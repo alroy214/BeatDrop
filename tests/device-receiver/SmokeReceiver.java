@@ -3,6 +3,8 @@ package com.alroy.beatdrop.testreceiver;
 import android.app.Activity;
 import android.content.ClipData;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 import android.os.Bundle;
 import android.widget.TextView;
@@ -57,7 +59,23 @@ public final class SmokeReceiver extends Activity {
                 }
                 digests.add(hex.toString());
             }
+            verifyFrame(uri);
         }
-        return "RECEIVED " + String.join(",", digests);
+        return "DECODED AND RECEIVED " + String.join(",", digests);
+    }
+
+    private void verifyFrame(Uri uri) throws Exception {
+        try (MediaMetadataRetriever decoder = new MediaMetadataRetriever()) {
+            decoder.setDataSource(this, uri);
+            Bitmap frame = decoder.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+            if (frame == null) throw new IllegalStateException("no playable video frame");
+            try {
+                if (frame.getWidth() != 64 || frame.getHeight() != 64) {
+                    throw new IllegalStateException("unexpected decoded frame size");
+                }
+            } finally {
+                frame.recycle();
+            }
+        }
     }
 }

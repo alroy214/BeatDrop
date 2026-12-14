@@ -184,9 +184,9 @@ def exercise_receiver(expected):
           lambda: input_focus_matches(r"/[^ ]*ChooserActivity[A-Za-z]*\b"))
     tap_test_receiver()
     until("separate test app received the share", lambda: is_foreground(RECEIVER_COMPONENT))
-    result = "RECEIVED " + ",".join(expected)
+    result = "DECODED AND RECEIVED " + ",".join(expected)
     until("receiver read exactly the expected videos in order", lambda: nodes(snapshot(), result))
-    print(f"PASS: Sharesheet delivered {len(expected)} verified synthetic clip(s) to the test app.",
+    print(f"PASS: Sharesheet delivered {len(expected)} verified and decodable synthetic clip(s) to the test app.",
           flush=True)
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     until("Back returns to the BeatDrop library", lambda: nodes(snapshot(), "Local videos"))
