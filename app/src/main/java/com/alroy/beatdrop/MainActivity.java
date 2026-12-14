@@ -37,6 +37,10 @@ public class MainActivity extends AppCompatActivity {
     private MarkStore marks;
     private RecipientStore recipients;
     private PhotosLinkStore photosLinks;
+    private EventStore events;
+    private Button eventButton;
+    private boolean eventOnly;
+    private List<LocalMedia.Clip> allClips = List.of();
     private ListView list;
     private TextView status;
     private Button share, shareByRecipient, clear, refresh;
@@ -48,6 +52,8 @@ public class MainActivity extends AppCompatActivity {
         marks = new MarkStore(this);
         recipients = new RecipientStore(this);
         photosLinks = new PhotosLinkStore(this);
+        events = new EventStore(this);
+        eventOnly = events.active();
         selection = marks.load();
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -64,6 +70,7 @@ public class MainActivity extends AppCompatActivity {
         title.setText(R.string.library_title); title.setTextSize(26); root.addView(title);
         TextView hint = new TextView(this);
         hint.setText(R.string.library_hint); root.addView(hint);
+        eventButton = button(root, R.string.start_event, this::toggleEvent);
         share = button(root, R.string.share_marked, this::confirmShare);
         shareByRecipient = button(root, R.string.share_by_recipient, this::chooseRecipient);
         clear = button(root, R.string.clear_marks, this::confirmClear);
@@ -118,7 +125,7 @@ public class MainActivity extends AppCompatActivity {
     private void refreshLibrary() {
         int request = ++generation;
         if (!hasAccess()) {
-            clips = List.of(); busy = false; renderRows(); updateStatus(); return;
+            allClips = List.of(); clips = List.of(); busy = false; renderRows(); updateStatus(); return;
         }
         busy = true; updateStatus();
         worker.execute(() -> {
@@ -126,16 +133,71 @@ public class MainActivity extends AppCompatActivity {
                 List<LocalMedia.Clip> loaded = LocalMedia.read(getContentResolver());
                 runOnUiThread(() -> {
                     if (isDestroyed() || request != generation) return;
-                    clips = loaded; busy = false; renderRows(); updateStatus();
+                    allClips = loaded; busy = false; applyEventFilter();
                 });
             } catch (RuntimeException e) {
                 runOnUiThread(() -> {
                     if (isDestroyed() || request != generation) return;
-                    clips = List.of(); busy = false; renderRows(); updateStatus();
+                    allClips = List.of(); clips = List.of(); busy = false; renderRows(); updateStatus();
                     status.setText(R.string.library_failed);
                 });
             }
         });
+    }
+    private boolean hasFullAccess() {
+        String permission = Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_VIDEO
+                : Manifest.permission.READ_EXTERNAL_STORAGE;
+        return checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED;
+    }
+    private void toggleEvent() {
+        if (events.active()) {
+            new MaterialAlertDialogBuilder(this).setTitle(R.string.event_active)
+                    .setItems(new CharSequence[]{getString(eventOnly ? R.string.show_all : R.string.show_event),
+                            getString(R.string.open_camera), getString(R.string.stop_event)}, (d, which) -> {
+                        if (which == 0) { eventOnly = !eventOnly; applyEventFilter(); }
+                        else if (which == 1) openCamera();
+                        else { events.stop(); eventOnly = false; applyEventFilter(); }
+                    }).setNegativeButton(android.R.string.cancel, null).show();
+            return;
+        }
+        if (!hasFullAccess()) { status.setText(R.string.event_full_permission); return; }
+        busy = true; updateStatus();
+        worker.execute(() -> {
+            try {
+                List<LocalMedia.Clip> baseline = LocalMedia.read(getContentResolver());
+                runOnUiThread(() -> {
+                    if (isDestroyed()) return;
+                    if (!hasFullAccess()) { busy = false; updateStatus(); status.setText(R.string.event_full_permission); return; }
+                    List<String> ids = new ArrayList<>();
+                    for (LocalMedia.Clip clip : baseline) ids.add(clip.id());
+                    events.start(ids); eventOnly = true; allClips = baseline; busy = false;
+                    applyEventFilter(); openCamera();
+                });
+            } catch (RuntimeException e) {
+                runOnUiThread(() -> {
+                    if (isDestroyed()) return;
+                    busy = false; updateStatus(); status.setText(R.string.library_failed);
+                });
+            }
+        });
+    }
+    private void applyEventFilter() {
+        if (eventOnly && events.active()) {
+            if (!hasFullAccess()) {
+                clips = List.of(); renderRows(); updateStatus(); status.setText(R.string.event_full_permission); return;
+            }
+            List<String> ids = new ArrayList<>();
+            for (LocalMedia.Clip clip : allClips) ids.add(clip.id());
+            Set<String> added = new HashSet<>(EventSession.newVideos(events.baseline(), ids));
+            List<LocalMedia.Clip> filtered = new ArrayList<>();
+            for (LocalMedia.Clip clip : allClips) if (added.contains(clip.id())) filtered.add(clip);
+            clips = filtered;
+        } else clips = allClips;
+        renderRows(); updateStatus();
+    }
+    private void openCamera() {
+        try { startActivity(new Intent(android.provider.MediaStore.INTENT_ACTION_VIDEO_CAMERA)); }
+        catch (ActivityNotFoundException | SecurityException e) { status.setText(R.string.camera_unavailable); }
     }
     private void renderRows() {
         ArrayList<String> labels = new ArrayList<>();
@@ -155,10 +217,12 @@ public class MainActivity extends AppCompatActivity {
     }
     private Set<String> available() {
         Set<String> ids = new HashSet<>();
-        for (LocalMedia.Clip clip : clips) ids.add(clip.id());
+        for (LocalMedia.Clip clip : allClips) ids.add(clip.id());
         return ids;
     }
     private void updateStatus() {
+        eventButton.setText(events.active() ? R.string.event_active : R.string.start_event);
+        eventButton.setEnabled(!busy);
         int count = selection.snapshot().size();
         int unavailable = 0;
         Set<String> visible = available();
@@ -169,7 +233,7 @@ public class MainActivity extends AppCompatActivity {
         list.setEnabled(!busy);
         if (busy) status.setText(R.string.library_loading);
         else if (!hasAccess()) status.setText(R.string.library_permission);
-        else status.setText(getString(R.string.library_summary, clips.size(), count, unavailable));
+        else status.setText(getString(eventOnly && events.active() ? R.string.event_summary : R.string.library_summary, clips.size(), count, unavailable));
     }
     private Map<String, List<String>> recipientGroups() {
         List<String> ids = selection.snapshot();

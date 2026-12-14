@@ -8,3 +8,5 @@ Explicit recipient labels are stored in private local preferences. Recipient-gro
 User-pasted Google Photos sharing URLs are stored locally. They may grant access to anyone who has the link. Link sharing transmits only the chosen URL; local deletion does not revoke it in Photos. No clipboard monitoring, Google account access or media upload by BeatDrop.
 
 An explicitly confirmed international recipient number and saved Photos link are passed to the chosen WhatsApp app only when opening a draft. No contact access, chat access, background sending or delivery confirmation.
+
+Event mode stores local video URI identifiers for the baseline only. It launches the regular camera on explicit action and filters newly visible media on return. Ending the event removes its baseline. No background monitoring or media copying.
