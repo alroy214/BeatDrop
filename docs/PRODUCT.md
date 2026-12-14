@@ -1,5 +1,5 @@
 # Product brief
-**Goal:** assign a video to the correct recipient in roughly five seconds, then return to dancing.
+**Goal:** make sharing recorded videos quick and easy. Mark recordings, assign recipients, then share. Timestamp matching is only a retrospective Backlog helper, not the primary workflow.
 - Live: explicit event mode, Quick Settings tile, regular camera, nonblocking prompt. Outside an event no automatic QR or capture. Choose QR, phone, known dancer or later.
 - Backlog: import own self-chat export, pasted text or screenshot (local OCR planned). Match timestamp/date/time zone against local videos; support cloud-only clips later if a lawful provider path exists. Show thumbnails, ambiguity and explicit approval. No automatic send from suggested matches.
 - Dancers: optional names, multiple recipients per clip, no mandatory contact creation.
