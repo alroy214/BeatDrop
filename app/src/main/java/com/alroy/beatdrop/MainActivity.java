@@ -9,6 +9,8 @@ import android.os.Build;
 import android.os.Bundle;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
+import android.widget.EditText;
+import android.text.InputType;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
@@ -21,6 +23,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -32,15 +35,17 @@ public class MainActivity extends AppCompatActivity {
     private List<LocalMedia.Clip> clips = List.of();
     private VideoSelection selection;
     private MarkStore marks;
+    private RecipientStore recipients;
     private ListView list;
     private TextView status;
-    private Button share, clear, refresh;
+    private Button share, shareByRecipient, clear, refresh;
     private boolean busy;
     private int generation;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         marks = new MarkStore(this);
+        recipients = new RecipientStore(this);
         selection = marks.load();
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -58,6 +63,7 @@ public class MainActivity extends AppCompatActivity {
         TextView hint = new TextView(this);
         hint.setText(R.string.library_hint); root.addView(hint);
         share = button(root, R.string.share_marked, this::confirmShare);
+        shareByRecipient = button(root, R.string.share_by_recipient, this::chooseRecipient);
         clear = button(root, R.string.clear_marks, this::confirmClear);
         refresh = button(root, R.string.refresh_library, this::requestOrRefresh);
         button(root, R.string.open_backlog, () -> startActivity(new Intent(this, BacklogActivity.class)));
@@ -70,7 +76,7 @@ public class MainActivity extends AppCompatActivity {
             marks.save(selection); updateStatus();
         });
         list.setOnItemLongClickListener((parent, view, position, id) -> {
-            play(clips.get(position).id()); return true;
+            review(clips.get(position)); return true;
         });
         setContentView(root);
         updateStatus();
@@ -135,7 +141,10 @@ public class MainActivity extends AppCompatActivity {
         for (LocalMedia.Clip clip : clips) {
             String name = clip.name() == null || clip.name().trim().isEmpty() ? getString(R.string.unnamed_video) : clip.name();
             String date = clip.recordedMillis() > 0 ? format.format(Instant.ofEpochMilli(clip.recordedMillis())) : getString(R.string.unknown_date);
-            labels.add(getString(R.string.library_row, name, date, Math.max(0, clip.durationMillis() / 1000)));
+            String label = getString(R.string.library_row, name, date, Math.max(0, clip.durationMillis() / 1000));
+            List<String> assigned = recipients.get(clip.id());
+            if (!assigned.isEmpty()) label += "\n" + getString(R.string.assigned_to, String.join(", ", assigned));
+            labels.add(label);
         }
         list.clearChoices();
         list.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_multiple_choice, labels));
@@ -152,11 +161,61 @@ public class MainActivity extends AppCompatActivity {
         Set<String> visible = available();
         for (String id : selection.snapshot()) if (!visible.contains(id)) unavailable++;
         share.setEnabled(!busy && count > 0 && unavailable == 0 && hasAccess());
+        shareByRecipient.setEnabled(!busy && hasAccess() && !recipientGroups().isEmpty());
         clear.setEnabled(!busy && count > 0); refresh.setEnabled(!busy);
         list.setEnabled(!busy);
         if (busy) status.setText(R.string.library_loading);
         else if (!hasAccess()) status.setText(R.string.library_permission);
         else status.setText(getString(R.string.library_summary, clips.size(), count, unavailable));
+    }
+    private Map<String, List<String>> recipientGroups() {
+        List<String> ids = selection.snapshot();
+        return Recipients.groups(ids, recipients.forIds(ids));
+    }
+    private void review(LocalMedia.Clip clip) {
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(clip.name() == null ? getString(R.string.unnamed_video) : clip.name())
+                .setItems(new CharSequence[]{getString(R.string.play_video), getString(R.string.assign_recipients)},
+                        (dialog, which) -> { if (which == 0) play(clip.id()); else editRecipients(clip.id()); })
+                .setNegativeButton(android.R.string.cancel, null).show();
+    }
+    private void editRecipients(String id) {
+        EditText field = new EditText(this);
+        field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        field.setHint(R.string.recipient_hint);
+        field.setText(String.join("\n", recipients.get(id)));
+        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.assign_recipients).setMessage(R.string.recipient_message)
+                .setView(field).setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(android.R.string.ok, null).create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    try {
+                        List<String> labels = Recipients.parse(field.getText().toString());
+                        recipients.put(id, labels);
+                        if (!labels.isEmpty()) { selection.setMarked(id, true); marks.save(selection); }
+                        renderRows(); updateStatus(); dialog.dismiss();
+                    } catch (IllegalArgumentException e) { field.setError(getString(R.string.recipient_invalid)); }
+                }));
+        dialog.show();
+    }
+    private void chooseRecipient() {
+        Map<String, List<String>> groups = recipientGroups();
+        List<String> names = new ArrayList<>(groups.keySet());
+        if (names.isEmpty()) return;
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.share_by_recipient)
+                .setItems(names.stream().map(name -> getString(R.string.recipient_group, name, groups.get(name).size()))
+                        .toArray(CharSequence[]::new), (dialog, which) -> {
+                    String name = names.get(which);
+                    List<String> ids = groups.get(name);
+                    if (!hasAccess() || !available().containsAll(ids)) {
+                        status.setText(R.string.video_unavailable); return;
+                    }
+                    new MaterialAlertDialogBuilder(this).setTitle(R.string.share_by_recipient)
+                            .setMessage(getString(R.string.recipient_share_confirmation, ids.size(), name))
+                            .setNegativeButton(android.R.string.cancel, null)
+                            .setPositiveButton(R.string.share_video, (d, w) -> openShare(ids)).show();
+                }).setNegativeButton(android.R.string.cancel, null).show();
     }
     private void confirmClear() {
         new MaterialAlertDialogBuilder(this).setTitle(R.string.clear_marks)
