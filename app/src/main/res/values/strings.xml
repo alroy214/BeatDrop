@@ -89,7 +89,7 @@
     <string name="choose_theme">Appearance</string>
     <string name="settings_done">Done</string>
     <string name="mode_summary">Integration mode: Standard (no root)</string>
-    <string name="mode_details">Accessibility-assisted and LSPosed Enabler integration are planned but not available yet. Standard mode does not require either permission. System colors require a compatible Android device.</string>
+    <string name="mode_details">Accessibility and LSPosed provider automation are not available yet. Standard mode requires neither. The built-in LSPosed module currently tests activation only.</string>
     <string-array name="color_choices"><item>Violet</item><item>Blue</item><item>Green</item><item>Rose</item><item>Orange</item><item>System dynamic colors</item><item>Custom accent</item></string-array>
     <string-array name="theme_choices"><item>Follow system</item><item>Light</item><item>Dark</item></string-array>
     <string name="enable_monitor">Enable event notifications</string>
@@ -127,4 +127,7 @@
     <string name="color_value">Brightness</string>
     <string name="color_invalid">Enter a valid six-digit color.</string>
     <string name="color_rgb_invalid">Use values between 0 and 255.</string>
+    <string name="xposed_loaded">LSPosed module: loaded in BeatDrop. Provider automation is not implemented.</string>
+    <string name="xposed_inactive">LSPosed module: not detected. Optional: enable BeatDrop in a compatible LSPosed manager, select BeatDrop itself, then restart the app.</string>
+    <string name="xposed_description">Optional BeatDrop integration module. Current version tests activation in BeatDrop only.</string>
 </resources>

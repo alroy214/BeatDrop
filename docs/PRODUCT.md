@@ -12,3 +12,5 @@
 Three integration modes share one APK and core: Standard (no root), optional Accessibility-assisted, optional LSPosed Enabler. Enhanced modes require actual capability checks and explicit user enablement. See [integration modes](INTEGRATION_MODES.md).
 
 No standalone Magisk or generic root mode; shared event monitoring, notifications and queue are standard capabilities.
+
+LSPosed is embedded in the main APK, not separately installed. It remains optional, and the activation diagnostic is not proof of provider capabilities.

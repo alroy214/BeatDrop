@@ -44,6 +44,8 @@ public class SettingsActivity extends AppCompatActivity {
                 }).setNegativeButton(android.R.string.cancel, null).show());
         TextView mode = new TextView(this); mode.setText(R.string.mode_summary); root.addView(mode);
         TextView details = new TextView(this); details.setText(R.string.mode_details); root.addView(details);
+        TextView xposed = new TextView(this); root.addView(xposed);
+        xposed.setText(XposedStatus.isModuleLoaded() ? R.string.xposed_loaded : R.string.xposed_inactive);
         MaterialButton back = new MaterialButton(this); back.setText(R.string.settings_done); root.addView(back);
         back.setOnClickListener(v -> { setResult(RESULT_OK); finish(); });
         appearance.tint(root);

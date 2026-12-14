@@ -14,3 +14,5 @@ Event mode stores local video URI identifiers for the baseline only. It launches
 During an explicitly active event, a foreground service observes local MediaStore changes and shows a private ongoing count notification with a stop action. It does not read chats, copy files or run after event end. No automatic restart after process death or boot; resume manually.
 
 The local delivery queue stores explicit video references, phone numbers, saved sharing links and user-reported outcomes in app-private preferences; no network or auto-send. Removing completed/cancelled history deletes the local entry, not the remote message.
+
+Embedded LSPosed diagnostic uses only BeatDrop's own package scope and changes a local activation boolean; no external app hooks, data access, IPC, network or additional permissions. Standard functionality runs without LSPosed.
