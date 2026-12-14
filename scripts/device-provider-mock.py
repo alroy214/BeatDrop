@@ -97,11 +97,14 @@ def enter_number():
     # The recipient dialog can be obscured by the IME or have a stale
     # prefilling value. Verify the actual field before submitting.
     def field():
-        for n in snapshot().iter("node"):
-            if n.get("class","").endswith("EditText") and n.get("enabled")=="true":
-                return n
+        # ElementTree leaf nodes are false in boolean context on Python 3.14.
+        # Return a nonempty list, not the leaf itself, to the polling helper.
+        fields=[n for n in snapshot().iter("node")
+                if n.get("class","").endswith("EditText") and n.get("enabled")=="true"
+                and n.get("package")==PACKAGE]
+        return fields if len(fields)==1 else []
     try:
-        n=until("WhatsApp recipient field",field)
+        n=until("WhatsApp recipient field",field)[0]
     except AssertionError:
         print("RECIPIENT_DIALOG_VISIBLE="+repr([(n.get("class"),n.get("text"),n.get("bounds")) for n in snapshot().iter("node") if n.get("text") or n.get("class","").endswith("EditText")]),flush=True)
         raise
@@ -111,8 +114,11 @@ def enter_number():
         x,y,x2,y2=map(int,m.groups())
         adb("shell","input","tap",str((x+x2)//2),str((y+y2)//2))
         adb("shell","input","keyevent","KEYCODE_MOVE_END")
-        for _ in range(len(n.get("text",""))):
-            adb("shell","input","keyevent","KEYCODE_DEL")
+        prior=n.get("text","")
+        # UIAutomator exposes an empty EditText hint as text; it is not input.
+        if prior!="+ country code and phone number":
+            for _ in range(len(prior)):
+                adb("shell","input","keyevent","KEYCODE_DEL")
         adb("shell","input","text","+12025550100")
     until("exact international test number in field",lambda: any(n.get("class","").endswith("EditText") and n.get("text")=="+12025550100" for n in snapshot().iter("node")))
 
@@ -144,13 +150,14 @@ def main():
     photos_menu()
     tap("Open WhatsApp draft")
     enter_number()
+    print("PASS: actual recipient field contains exact synthetic number",flush=True)
     tap("OK",button=True)
     try:
         tap("Add to queue",button=True)
     except AssertionError:
         print("QUEUE_DIALOG_VISIBLE_LABELS="+repr([n.get("text") for n in snapshot().iter("node") if n.get("text")]),flush=True)
         raise
-    until("ready queue row",lambda:nodes(snapshot(),"+12025550100",starts=True))
+    until("ready queue row",lambda:any(n.get("text","").startswith("+12025550100") and "Ready to open" in n.get("text","") for n in snapshot().iter("node")))
     # Start with mismatched recipient. Nothing can send, and outcome stays under review.
     configure(WA,"wrong-recipient")
     library()
