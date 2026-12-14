@@ -22,6 +22,7 @@ final class LocalShare {
         else share.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);
         ClipData clips = ClipData.newRawUri(label, uris.get(0));
         for (int i = 1; i < uris.size(); i++) clips.addItem(new ClipData.Item(uris.get(i)));
-        return share.setClipData(clips);
+        share.setClipData(clips);
+        return share;
     }
 }

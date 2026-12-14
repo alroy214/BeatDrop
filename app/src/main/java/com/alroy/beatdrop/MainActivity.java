@@ -7,7 +7,6 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
-import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -37,14 +36,12 @@ public class MainActivity extends AppCompatActivity {
     private TextView status;
     private Button share, clear, refresh;
     private boolean busy;
-    private boolean permissionAsked;
     private int generation;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         marks = new MarkStore(this);
         selection = marks.load();
-        permissionAsked = state != null && state.getBoolean("asked");
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         int pad = (int) (16 * getResources().getDisplayMetrics().density);
@@ -83,9 +80,6 @@ public class MainActivity extends AppCompatActivity {
         button.setText(label); root.addView(button);
         button.setOnClickListener(v -> action.run()); return button;
     }
-    @Override protected void onSaveInstanceState(Bundle out) {
-        super.onSaveInstanceState(out); out.putBoolean("asked", permissionAsked);
-    }
     @Override protected void onResume() {
         super.onResume();
         selection = marks.load();
@@ -103,7 +97,6 @@ public class MainActivity extends AppCompatActivity {
                 && checkSelfPermission(Manifest.permission.READ_MEDIA_VIDEO) != PackageManager.PERMISSION_GRANTED)) {
             refreshLibrary(); return;
         }
-        permissionAsked = true;
         String permission = Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_VIDEO
                 : Manifest.permission.READ_EXTERNAL_STORAGE;
         requestPermissions(Build.VERSION.SDK_INT >= 34
@@ -140,7 +133,7 @@ public class MainActivity extends AppCompatActivity {
         ArrayList<String> labels = new ArrayList<>();
         DateTimeFormatter format = DateTimeFormatter.ofPattern("dd MMM yyyy HH:mm").withZone(ZoneId.systemDefault());
         for (LocalMedia.Clip clip : clips) {
-            String name = clip.name() == null || clip.name().isBlank() ? getString(R.string.unnamed_video) : clip.name();
+            String name = clip.name() == null || clip.name().trim().isEmpty() ? getString(R.string.unnamed_video) : clip.name();
             String date = clip.recordedMillis() > 0 ? format.format(Instant.ofEpochMilli(clip.recordedMillis())) : getString(R.string.unknown_date);
             labels.add(getString(R.string.library_row, name, date, Math.max(0, clip.durationMillis() / 1000)));
         }
