@@ -467,7 +467,7 @@ public class MainActivity extends AppCompatActivity {
         new MaterialAlertDialogBuilder(this).setTitle(R.string.share_marked)
                 .setMessage(shareReviewMessage(ids))
                 .setNegativeButton(android.R.string.cancel, null)
-                .setNeutralButton(ids.size() == 1 ? R.string.review_remove_only_mark : R.string.review_remove_mark,
+                .setNeutralButton(ids.size() == 1 ? R.string.review_remove_only_mark : R.string.review_edit_selection,
                         (d, w) -> {
                             if (ids.size() == 1) removeReviewedMark(ids, 0);
                             else chooseMarkToRemove(ids);
@@ -482,10 +482,20 @@ public class MainActivity extends AppCompatActivity {
             choices[i] = getString(R.string.review_remove_mark_item, i + 1, names.get(i));
         }
         new MaterialAlertDialogBuilder(this).setTitle(R.string.review_remove_mark_title)
+                .setNeutralButton(R.string.review_reverse_order, (d, w) -> reverseReviewOrder(ids))
                 .setItems(choices, (dialog, which) -> removeReviewedMark(ids, which))
                 .setNegativeButton(R.string.back_to_share_review, (d, w) -> confirmShare())
                 .setOnCancelListener(d -> confirmShare())
                 .show();
+    }
+    private void reverseReviewOrder(List<String> ids) {
+        if (!shareReviewIsCurrent(ids)) return;
+        selection.clear();
+        for (int i = ids.size() - 1; i >= 0; i--) selection.setMarked(ids.get(i), true);
+        marks.save(selection);
+        renderRows();
+        updateStatus();
+        confirmShare();
     }
     private void removeReviewedMark(List<String> ids, int index) {
         if (!shareReviewIsCurrent(ids)) return;

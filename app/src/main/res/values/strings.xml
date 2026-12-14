@@ -51,9 +51,10 @@
     <string name="clear_unavailable_marks_message">Remove marks from unavailable videos only? Available marks stay selected. No videos will be deleted.</string>
     <string name="clear_marks_message">Remove all marks? No videos will be deleted.</string>
     <string name="share_review_total_duration">Total playback: %1$s</string>
-    <string name="review_remove_mark">Unmark a video</string>
+    <string name="review_edit_selection">Edit selection</string>
+    <string name="review_reverse_order">Reverse order</string>
     <string name="review_remove_only_mark">Unmark this video</string>
-    <string name="review_remove_mark_title">Unmark a video to leave it out</string>
+    <string name="review_remove_mark_title">Tap a video to unmark it</string>
     <string name="review_remove_mark_item">%1$d. %2$s</string>
     <string name="back_to_share_review">Back to review</string>
     <plurals name="share_marked_message">

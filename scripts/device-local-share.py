@@ -297,11 +297,19 @@ def main():
     until("share cancellation keeps both marks", lambda: check_library(2, package))
 
     tap(LIBRARY_SHARE, button=True)
-    tap("Unmark a video", button=True)
+    tap("Edit selection", button=True)
     until("numbered unmark choices are displayed", lambda: nodes(snapshot(), "2. " + VIDEOS[1]))
     tap("Back to review", button=True)
     until("back keeps both marked videos", lambda: confirmed_filenames("Share 2 marked videos?", VIDEOS))
-    tap("Unmark a video", button=True)
+    tap("Edit selection", button=True)
+    tap("Reverse order", button=True)
+    until("reversing keeps both videos but swaps their order",
+          lambda: confirmed_filenames("Share 2 marked videos?", VIDEOS[::-1]))
+    tap("Edit selection", button=True)
+    tap("Reverse order", button=True)
+    until("reversing again restores original review order",
+          lambda: confirmed_filenames("Share 2 marked videos?", VIDEOS))
+    tap("Edit selection", button=True)
     tap("2. " + VIDEOS[1])
     until("unmark returns to a one-video confirmation", lambda: confirmed_filenames(CONFIRMATION, VIDEOS[:1]))
     tap("Unmark this video", button=True)
