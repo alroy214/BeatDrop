@@ -44,6 +44,7 @@ public class MainActivity extends AppCompatActivity {
     private boolean eventOnly;
     private List<LocalMedia.Clip> allClips = List.of();
     private ListView list;
+    private android.widget.EditText videoFilter;
     private TextView status;
     private Button share, shareByRecipient, clear, clearUnavailable, refresh;
     private boolean busy, loadedFullLibrary;
@@ -84,6 +85,11 @@ public class MainActivity extends AppCompatActivity {
         button(root, R.string.settings_title, () -> startActivityForResult(new Intent(this, SettingsActivity.class), 22));
         button(root, R.string.open_backlog, () -> startActivity(new Intent(this, BacklogActivity.class)));
         status = new TextView(this); root.addView(status);
+        videoFilter = new android.widget.EditText(this);
+        videoFilter.setHint(R.string.library_search);
+        videoFilter.setSingleLine(true);
+        videoFilter.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        root.addView(videoFilter);
         list = new ListView(this);
         list.setChoiceMode(ListView.CHOICE_MODE_MULTIPLE);
         root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -94,7 +100,16 @@ public class MainActivity extends AppCompatActivity {
         list.setOnItemLongClickListener((parent, view, position, id) -> {
             review(clips.get(position)); return true;
         });
+        videoFilter.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                applyEventFilter();
+            }
+            @Override public void afterTextChanged(android.text.Editable s) {}
+        });
+        root.setFocusableInTouchMode(true);
         setContentView(root);
+        root.requestFocus();
         updateStatus();
     }
     private Button button(LinearLayout root, int label, Runnable action) {
@@ -239,6 +254,15 @@ public class MainActivity extends AppCompatActivity {
             for (LocalMedia.Clip clip : allClips) if (added.contains(clip.id())) filtered.add(clip);
             clips = filtered;
         } else clips = allClips;
+        String query = videoFilter.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
+        if (!query.isEmpty()) {
+            List<LocalMedia.Clip> matches = new ArrayList<>();
+            for (LocalMedia.Clip clip : clips) {
+                String name = clip.name();
+                if (name != null && name.toLowerCase(java.util.Locale.ROOT).contains(query)) matches.add(clip);
+            }
+            clips = matches;
+        }
         renderRows(); updateStatus();
     }
     private void openCamera() {
@@ -280,6 +304,7 @@ public class MainActivity extends AppCompatActivity {
         clear.setEnabled(!busy && count > 0); refresh.setEnabled(!busy);
         refresh.setText(hasFullAccess() ? R.string.refresh_library : R.string.choose_library_access);
         list.setEnabled(!busy);
+        videoFilter.setEnabled(!busy && hasAccess());
         if (busy) status.setText(R.string.library_loading);
         else if (!hasAccess()) status.setText(R.string.library_permission);
         else if (!hasFullAccess() && unavailable > 0) status.setText(R.string.library_partial_selection_help);
@@ -287,6 +312,8 @@ public class MainActivity extends AppCompatActivity {
             status.setText(getString(R.string.event_summary, clips.size(), count, unavailable));
         } else if (unavailable > 0) {
             status.setText(getString(R.string.library_unavailable_summary, clips.size(), count, unavailable));
+        } else if (clips.isEmpty() && !videoFilter.getText().toString().trim().isEmpty()) {
+            status.setText(getString(R.string.library_no_matches, count));
         } else if (clips.isEmpty()) {
             status.setText(R.string.library_empty);
         } else {
