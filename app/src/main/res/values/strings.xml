@@ -35,6 +35,7 @@
     <string name="library_search">Search video names</string>
     <string name="library_clear_search">Clear search</string>
     <string name="library_mark_search_matches">Mark all %1$d matches</string>
+    <string name="library_unmark_search_matches">Unmark all %1$d matches</string>
     <plurals name="library_marked_hidden_by_search">
         <item quantity="one">%d marked video is hidden by search and stays selected.</item>
         <item quantity="other">%d marked videos are hidden by search and stay selected.</item>

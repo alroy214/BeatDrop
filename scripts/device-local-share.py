@@ -332,8 +332,13 @@ def main():
     adb("shell", "input", "text", "BeatDrop%sSynthetic")
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     tap("Mark all 2 matches", button=True)
-    until("both matching clips are marked and the action is hidden",
-          lambda: check_library(2, package) and not nodes(snapshot(), "Mark all 2 matches"))
+    until("both matching clips are marked and can be unmarked together",
+          lambda: check_library(2, package) and nodes(snapshot(), "Unmark all 2 matches"))
+    tap("Unmark all 2 matches", button=True)
+    until("the matching clips are unmarked, without removing them",
+          lambda: check_library(0, package) and nodes(snapshot(), "Mark all 2 matches"))
+    tap("Mark all 2 matches", button=True)
+    until("the same clips can be marked again", lambda: check_library(2, package))
     tap("Clear search", button=True)
     until("clearing the search preserves both marks", lambda: check_library(2, package))
     tap(LIBRARY_SHARE, button=True)

@@ -112,7 +112,7 @@ public class MainActivity extends AppCompatActivity {
         root.addView(searchRow);
         markSearchMatches = new Button(this, null, android.R.attr.borderlessButtonStyle);
         markSearchMatches.setVisibility(View.GONE);
-        markSearchMatches.setOnClickListener(v -> markVisibleSearchMatches());
+        markSearchMatches.setOnClickListener(v -> toggleVisibleSearchMatches());
         root.addView(markSearchMatches);
         hiddenSearchNotice = new TextView(this);
         hiddenSearchNotice.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -363,9 +363,11 @@ public class MainActivity extends AppCompatActivity {
         videoFilter.setEnabled(!busy && hasAccess());
         clearVideoFilter.setEnabled(!busy && hasAccess());
         clearVideoFilter.setVisibility(videoFilter.length() > 0 ? View.VISIBLE : View.GONE);
-        boolean showMarkMatches = canMarkVisibleSearchMatches();
+        boolean showMarkMatches = canEditVisibleSearchMatches();
         if (showMarkMatches) {
-            markSearchMatches.setText(getString(R.string.library_mark_search_matches, clips.size()));
+            int label = allVisibleSearchMatchesMarked() ? R.string.library_unmark_search_matches
+                    : R.string.library_mark_search_matches;
+            markSearchMatches.setText(getString(label, clips.size()));
         }
         markSearchMatches.setVisibility(showMarkMatches ? View.VISIBLE : View.GONE);
         if (busy) status.setText(R.string.library_loading);
@@ -383,18 +385,22 @@ public class MainActivity extends AppCompatActivity {
             status.setText(getString(R.string.library_ready_summary, clips.size(), count));
         }
     }
-    private boolean canMarkVisibleSearchMatches() {
-        if (busy || !hasAccess() || clips.size() < 2
-                || videoFilter.getText().toString().trim().isEmpty()) return false;
-        for (LocalMedia.Clip clip : clips) {
-            if (!selection.contains(clip.id())) return true;
-        }
-        return false;
+    private boolean canEditVisibleSearchMatches() {
+        return !busy && hasAccess() && clips.size() >= 2
+                && !videoFilter.getText().toString().trim().isEmpty();
     }
 
-    private void markVisibleSearchMatches() {
-        if (!canMarkVisibleSearchMatches()) return;
-        for (LocalMedia.Clip clip : clips) selection.setMarked(clip.id(), true);
+    private boolean allVisibleSearchMatchesMarked() {
+        for (LocalMedia.Clip clip : clips) {
+            if (!selection.contains(clip.id())) return false;
+        }
+        return true;
+    }
+
+    private void toggleVisibleSearchMatches() {
+        if (!canEditVisibleSearchMatches()) return;
+        boolean mark = !allVisibleSearchMatchesMarked();
+        for (LocalMedia.Clip clip : clips) selection.setMarked(clip.id(), mark);
         marks.save(selection);
         renderRows();
         updateStatus();
