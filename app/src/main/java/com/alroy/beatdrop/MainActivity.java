@@ -48,6 +48,7 @@ public class MainActivity extends AppCompatActivity {
     private int generation;
 
     @Override public void onCreate(Bundle state) {
+        new Appearance(this).apply(this);
         super.onCreate(state);
         marks = new MarkStore(this);
         recipients = new RecipientStore(this);
@@ -75,6 +76,7 @@ public class MainActivity extends AppCompatActivity {
         shareByRecipient = button(root, R.string.share_by_recipient, this::chooseRecipient);
         clear = button(root, R.string.clear_marks, this::confirmClear);
         refresh = button(root, R.string.refresh_library, this::requestOrRefresh);
+        button(root, R.string.settings_title, () -> startActivityForResult(new Intent(this, SettingsActivity.class), 22));
         button(root, R.string.open_backlog, () -> startActivity(new Intent(this, BacklogActivity.class)));
         status = new TextView(this); root.addView(status);
         list = new ListView(this);
@@ -94,6 +96,10 @@ public class MainActivity extends AppCompatActivity {
         Button button = new MaterialButton(this);
         button.setText(label); root.addView(button);
         button.setOnClickListener(v -> action.run()); return button;
+    }
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request == 22) recreate();
     }
     @Override protected void onResume() {
         super.onResume();

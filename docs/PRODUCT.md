@@ -8,3 +8,5 @@
 - Standard: no root required; explicit import and user-mediated share.
 - Enhanced: isolated, opt-in adapters for Google Photos and WhatsApp; physical-device feasibility pending. No broad chat or credential collection.
 - Design: Material 3, adaptive nav, light/dark/system, optional dynamic color, RTL, accessible text, vector icons, stable screen layout, clear empty/loading/error states.
+
+Three integration modes share one APK and core: Standard (no root), optional Accessibility-assisted, optional Root/LSPosed. Enhanced modes require actual capability checks and explicit user enablement. See [integration modes](INTEGRATION_MODES.md).

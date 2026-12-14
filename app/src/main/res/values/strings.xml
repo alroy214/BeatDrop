@@ -84,4 +84,12 @@
     <string name="camera_unavailable">No video camera app available. Use your regular camera manually.</string>
     <string name="event_full_permission">Event mode needs full local video access to distinguish new recordings. Use Refresh / allow videos.</string>
     <string name="event_summary">%1$d new event videos · %2$d marked across library · %3$d unavailable. Review and mark the recordings you want to share.</string>
+    <string name="settings_title">Settings</string>
+    <string name="choose_color">App color</string>
+    <string name="choose_theme">Appearance</string>
+    <string name="settings_done">Done</string>
+    <string name="mode_summary">Integration mode: Standard (no root)</string>
+    <string name="mode_details">Accessibility-assisted and root integration are planned but not available yet. Standard mode does not require either permission. System colors require a compatible Android device.</string>
+    <string-array name="color_choices"><item>Violet</item><item>Blue</item><item>Green</item><item>Rose</item><item>Orange</item><item>System dynamic colors</item></string-array>
+    <string-array name="theme_choices"><item>Follow system</item><item>Light</item><item>Dark</item></string-array>
 </resources>

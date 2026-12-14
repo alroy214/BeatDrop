@@ -1,0 +1,46 @@
+package com.alroy.beatdrop;
+
+import android.os.Bundle;
+import android.view.ViewGroup;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import androidx.appcompat.app.AppCompatActivity;
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+
+public class SettingsActivity extends AppCompatActivity {
+    private Appearance appearance;
+    @Override public void onCreate(Bundle state) {
+        appearance = new Appearance(this);
+        appearance.apply(this);
+        super.onCreate(state);
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        int pad = (int)(20 * getResources().getDisplayMetrics().density);
+        root.setPadding(pad, pad, pad, pad);
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
+            androidx.core.graphics.Insets bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars());
+            v.setPadding(pad + bars.left, pad + bars.top, pad + bars.right, pad + bars.bottom);
+            return insets;
+        });
+        scroll.addView(root, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        setContentView(scroll);
+        TextView title = new TextView(this); title.setText(R.string.settings_title); title.setTextSize(26); root.addView(title);
+        MaterialButton color = new MaterialButton(this); color.setText(R.string.choose_color); root.addView(color);
+        color.setOnClickListener(v -> new MaterialAlertDialogBuilder(this).setTitle(R.string.choose_color)
+                .setSingleChoiceItems(R.array.color_choices, appearance.palette(), (d, i) -> {
+                    appearance.savePalette(i); setResult(RESULT_OK); d.dismiss(); recreate();
+                }).setNegativeButton(android.R.string.cancel, null).show());
+        MaterialButton night = new MaterialButton(this); night.setText(R.string.choose_theme); root.addView(night);
+        night.setOnClickListener(v -> new MaterialAlertDialogBuilder(this).setTitle(R.string.choose_theme)
+                .setSingleChoiceItems(R.array.theme_choices, appearance.night(), (d, i) -> {
+                    appearance.saveNight(i); setResult(RESULT_OK); d.dismiss(); recreate();
+                }).setNegativeButton(android.R.string.cancel, null).show());
+        TextView mode = new TextView(this); mode.setText(R.string.mode_summary); root.addView(mode);
+        TextView details = new TextView(this); details.setText(R.string.mode_details); root.addView(details);
+        MaterialButton back = new MaterialButton(this); back.setText(R.string.settings_done); root.addView(back);
+        back.setOnClickListener(v -> { setResult(RESULT_OK); finish(); });
+    }
+}
