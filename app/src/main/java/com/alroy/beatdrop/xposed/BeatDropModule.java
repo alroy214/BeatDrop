@@ -2,6 +2,8 @@ package com.alroy.beatdrop.xposed;
 
 import android.util.Log;
 import android.app.Activity;
+import android.app.Dialog;
+import com.alroy.beatdrop.PhotosEventButton;
 import android.content.ClipboardManager;
 import android.content.ClipData;
 import android.view.MotionEvent;
@@ -35,19 +37,33 @@ public final class BeatDropModule extends XposedModule {
         try {
             hook(Activity.class.getDeclaredMethod("onResume")).intercept(chain -> {
                 Object result = chain.proceed();
-                try { XposedProviderActions.resume((Activity)chain.getThisObject()); }
+                try {
+                    Activity a = (Activity)chain.getThisObject();
+                    XposedProviderActions.resume(a);
+                    if (photos) PhotosEventButton.attach(a.getWindow(), getModuleApplicationInfo().packageName);
+                }
                 catch (RuntimeException ignored) { /* Preserve original provider behavior. */ }
                 return result;
             });
             hook(Activity.class.getDeclaredMethod("onPause")).intercept(chain -> {
-                try { XposedProviderActions.cancel((Activity)chain.getThisObject()); }
-                catch (RuntimeException ignored) {}
+                try {
+                    Activity a = (Activity)chain.getThisObject();
+                    XposedProviderActions.cancel(a);
+                    if (photos) PhotosEventButton.detach(a.getWindow());
+                } catch (RuntimeException ignored) {}
                 return chain.proceed();
             });
             hook(Activity.class.getDeclaredMethod("dispatchTouchEvent", MotionEvent.class)).intercept(chain -> {
                 try { XposedProviderActions.cancel((Activity)chain.getThisObject()); }
                 catch (RuntimeException ignored) {}
                 return chain.proceed();
+            });
+            if (photos) hook(Dialog.class.getDeclaredMethod("show")).intercept(chain -> {
+                Object result = chain.proceed();
+                try { PhotosEventButton.attach(((Dialog)chain.getThisObject()).getWindow(),
+                        getModuleApplicationInfo().packageName); }
+                catch (RuntimeException ignored) {}
+                return result;
             });
             if (photos) hook(ClipboardManager.class.getDeclaredMethod("setPrimaryClip",ClipData.class)).intercept(chain -> {
                 Object result = chain.proceed();

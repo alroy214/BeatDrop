@@ -21,6 +21,11 @@ public final class ProviderFixture extends Activity {
         int pad=(int)(32*getResources().getDisplayMetrics().density);
         root.setPadding(pad,pad*2,pad,pad);
         setContentView(root);
+        if ("fixture.settings".equals(getIntent().getAction())) {
+            text("OFFLINE SETTINGS FIXTURE");
+            button("Photos settings", () -> text("ORIGINAL_SETTINGS_CLICKED"));
+            return;
+        }
         if ("fixture.configure".equals(getIntent().getAction())) {
             getPreferences(MODE_PRIVATE).edit().putString("scenario",getIntent().getStringExtra("scenario")).commit();
             text("FIXTURE_CONFIGURED"); return;

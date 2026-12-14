@@ -33,6 +33,31 @@ def configure(pkg,scenario):
     until("fixture config",lambda:nodes(snapshot(),"FIXTURE_CONFIGURED"))
     adb("shell","am","force-stop",pkg)
 
+def settings_button():
+    def show():
+        adb("shell","am","force-stop",PHOTOS)
+        out=adb("shell","am","start","-W","-n",PHOTOS+"/"+CLASS,"-a","fixture.settings")
+        assert "Status: ok" in out
+        until("one injected event button",lambda:len(nodes(snapshot(),"BeatDrop"))==1)
+    show()
+    root=snapshot()
+    settings=nodes(root,"Photos settings")
+    injected=nodes(root,"BeatDrop")
+    assert len(settings)==len(injected)==1
+    def box(node):
+        return tuple(map(int,re.findall(r"\d+",node.get("bounds",""))))
+    sx,sy,sr,sb=box(settings[0]); bx,by,br,bb=box(injected[0])
+    assert by>=sb and bx<=sr and br>=sx,"Button not adjacent below fixture settings"
+    tap("Photos settings",button=True)
+    until("original settings preserved",lambda:nodes(snapshot(),"ORIGINAL_SETTINGS_CLICKED"))
+    assert len(nodes(snapshot(),"BeatDrop"))==1
+    tap("BeatDrop",button=True)
+    until("BeatDrop event confirmation",lambda:ui.is_foreground(re.escape(PACKAGE)+r"/.*MainActivity") and nodes(snapshot(),"Cancel") and nodes(snapshot(),"Start event"))
+    tap("Cancel",button=True)
+    show()
+    assert len(nodes(snapshot(),"BeatDrop"))==1
+    print("PASS: actual injected fixture button adjacent to settings, original settings preserved, event mode reached, no duplicates after restart",flush=True)
+
 def library():
     adb("shell","am","force-stop",PACKAGE)
     ui.start_library(PACKAGE)
@@ -75,7 +100,11 @@ def enter_number():
         for n in snapshot().iter("node"):
             if n.get("class","").endswith("EditText") and n.get("enabled")=="true":
                 return n
-    n=until("WhatsApp recipient field",field)
+    try:
+        n=until("WhatsApp recipient field",field)
+    except AssertionError:
+        print("RECIPIENT_DIALOG_VISIBLE="+repr([(n.get("class"),n.get("text"),n.get("bounds")) for n in snapshot().iter("node") if n.get("text") or n.get("class","").endswith("EditText")]),flush=True)
+        raise
     if n.get("text")!="+12025550100":
         m=re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]",n.get("bounds",""))
         assert m,"Recipient input bounds missing"
@@ -94,6 +123,7 @@ def queue_review():
 
 def main():
     guard()
+    settings_button()
     configure(PHOTOS,"no-backup")
     library()
     start_photos()
@@ -123,7 +153,8 @@ def main():
     until("ready queue row",lambda:nodes(snapshot(),"+12025550100",starts=True))
     # Start with mismatched recipient. Nothing can send, and outcome stays under review.
     configure(WA,"wrong-recipient")
-    adb("shell","am","start","-W","-n",PACKAGE+"/com.alroy.beatdrop.QueueActivity")
+    library()
+    tap("Delivery queue",button=True)
     queue_review()
     no_action(WA,"+12025550101")
     back()
@@ -133,7 +164,8 @@ def main():
     tap("I did not send it",button=True)
     tap("OK",button=True)
     configure(WA,"success")
-    adb("shell","am","start","-W","-n",PACKAGE+"/com.alroy.beatdrop.QueueActivity")
+    library()
+    tap("Delivery queue",button=True)
     queue_review()
     until("one synthetic send click",lambda:nodes(snapshot(),"SYNTHETIC_SEND_COUNT=1"))
     time.sleep(2)
