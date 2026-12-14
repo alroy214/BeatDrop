@@ -127,4 +127,10 @@
     <string name="color_value">Brightness</string>
     <string name="color_invalid">Enter a valid six-digit color.</string>
     <string name="color_rgb_invalid">Use values between 0 and 255.</string>
+    <string name="qr_title">Video QR</string>
+    <string name="qr_local">Local identity preview</string>
+    <string name="qr_direct">Direct Photos link QR</string>
+    <string name="qr_local_note">This stable identifier is stored on this device. It is not a recipient link and cannot play a video. The dynamic resolver is not deployed yet.</string>
+    <string name="qr_direct_note">This QR contains the saved Google Photos link. Anyone with it may be able to view the media. It is not a dynamic BeatDrop link.</string>
+    <string name="qr_error">Could not save the identity or generate its QR.</string>
 </resources>

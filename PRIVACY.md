@@ -14,3 +14,5 @@ Event mode stores local video URI identifiers for the baseline only. It launches
 During an explicitly active event, a foreground service observes local MediaStore changes and shows a private ongoing count notification with a stop action. It does not read chats, copy files or run after event end. No automatic restart after process death or boot; resume manually.
 
 The local delivery queue stores explicit video references, phone numbers, saved sharing links and user-reported outcomes in app-private preferences; no network or auto-send. Removing completed/cancelled history deletes the local entry, not the remote message.
+
+Local QR identities are random UUIDs associated with MediaStore URI references. The direct link QR encodes only the explicitly saved Photos URL. No resolver is deployed and no network requests are made by this implementation.
