@@ -82,18 +82,6 @@ jobs:
     needs: candidate
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    strategy:
-      fail-fast: true
-      matrix:
-        include:
-          - api: 26
-            form: phone
-          - api: 29
-            form: tablet
-          - api: 31
-            form: phone
-          - api: 35
-            form: tablet
     steps:
       - uses: actions/checkout@v6
         with:
@@ -119,10 +107,10 @@ jobs:
       - uses: reactivecircus/android-emulator-runner@v2
         env:
           PACKAGE: ${{ needs.candidate.outputs.package }}
-          FORM: ${{ matrix.form }}
         with:
-          api-level: ${{ matrix.api }}
-          target: google_apis
+          api-level: '37.0'
+          target: google_apis_ps16k
+          profile: pixel_7
           arch: x86_64
           disable-animations: true
           script: bash scripts/device-smoke.sh

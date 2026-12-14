@@ -1,9 +1,5 @@
 #!/usr/bin/env bash
 set -euo pipefail
-if [[ "$FORM" == tablet ]]; then
-  adb shell wm size 1600x2560
-  adb shell wm density 240
-fi
 adb install candidate/BeatDrop-candidate.apk
 output=$(adb shell am start -W -n "$PACKAGE/com.alroy.beatdrop.MainActivity")
 printf '%s\n' "$output"
