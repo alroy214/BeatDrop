@@ -1,112 +1,207 @@
 package com.alroy.beatdrop;
 
 import android.Manifest;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.widget.ArrayAdapter;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.ListView;
+import android.widget.TextView;
 import androidx.appcompat.app.AppCompatActivity;
 import com.google.android.material.button.MaterialButton;
-import android.content.*;
-import android.content.pm.PackageManager;
-import android.database.Cursor;
-import android.net.Uri;
-import android.os.*;
-import android.provider.MediaStore;
-import android.widget.*;
-import java.io.*;
-import java.nio.charset.StandardCharsets;
-import java.time.*;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
-import java.util.*;
-import java.util.concurrent.Executors;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
+/** Offline local library. A mark is not a send instruction. */
 public class MainActivity extends AppCompatActivity {
-    private static final int PICK = 10, PERMISSION = 11;
+    private static final int VIDEO_PERMISSION = 21;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private List<LocalMedia.Clip> clips = List.of();
+    private VideoSelection selection;
+    private MarkStore marks;
+    private ListView list;
     private TextView status;
-    private LinearLayout results;
-    private CheckBox dayFirst;
-    private EditText minutes, zone;
-    private String imported;
+    private Button share, clear, refresh;
+    private boolean busy;
+    private int generation;
+
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
-        int pad = (int)(20 * getResources().getDisplayMetrics().density);
-        root.setPaddingRelative(pad,pad,pad,pad); scroll.addView(root); setContentView(scroll);
-        root.setOnApplyWindowInsetsListener((v,insets) -> {
+        marks = new MarkStore(this);
+        selection = marks.load();
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        root.setPadding(pad, pad, pad, pad);
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
             if (Build.VERSION.SDK_INT >= 30) {
                 android.graphics.Insets bars = insets.getInsets(android.view.WindowInsets.Type.systemBars());
-                v.setPadding(pad + bars.left,pad + bars.top,pad + bars.right,pad + bars.bottom);
+                v.setPadding(pad + bars.left, pad + bars.top, pad + bars.right, pad + bars.bottom);
             }
             return insets;
         });
-        TextView title = new TextView(this); title.setText(R.string.backlog_title); title.setTextSize(26); root.addView(title);
-        TextView description = new TextView(this); description.setText(R.string.description); root.addView(description); description.setPaddingRelative(0,pad/2,0,pad);
-        Button load = new MaterialButton(this); load.setText(R.string.import_chat); root.addView(load);
-        load.setOnClickListener(v -> { Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("text/plain").addCategory(Intent.CATEGORY_OPENABLE); startActivityForResult(i,PICK); });
-        dayFirst = new CheckBox(this); dayFirst.setText(R.string.date_order); dayFirst.setChecked(true); root.addView(dayFirst);
-        zone = new EditText(this); zone.setSingleLine(true); zone.setText(ZoneId.systemDefault().getId()); zone.setHint(R.string.timezone_hint); root.addView(zone);
-        minutes = new EditText(this); minutes.setSingleLine(true); minutes.setInputType(android.text.InputType.TYPE_CLASS_NUMBER); minutes.setText("15"); minutes.setHint(R.string.window_hint); root.addView(minutes);
-        Button scan = new MaterialButton(this); scan.setText(R.string.find_matches); root.addView(scan); scan.setOnClickListener(v -> scan());
-        status = new TextView(this); status.setText(R.string.no_chat); root.addView(status); status.setPaddingRelative(0,pad/2,0,pad/2);
-        results = new LinearLayout(this); results.setOrientation(LinearLayout.VERTICAL); root.addView(results);
-    }
-    @Override protected void onActivityResult(int request, int result, Intent data) {
-        super.onActivityResult(request,result,data);
-        if (request != PICK || result != RESULT_OK || data == null || data.getData() == null) return;
-        Uri uri = data.getData(); imported = null; results.removeAllViews(); status.setText(R.string.reading);
-        worker.execute(() -> {
-            try (InputStream stream = getContentResolver().openInputStream(uri)) {
-                if (stream == null) throw new IOException("Cannot open export");
-                ByteArrayOutputStream buffer = new ByteArrayOutputStream(); byte[] chunk = new byte[8192]; int n;
-                while ((n = stream.read(chunk)) != -1) { if (buffer.size() + n > 20 * 1024 * 1024) throw new IOException("Export exceeds 20 MB"); buffer.write(chunk,0,n); }
-                String value = buffer.toString(StandardCharsets.UTF_8.name());
-                runOnUiThread(() -> { imported = value; status.setText(R.string.imported); });
-            } catch (Exception e) { runOnUiThread(() -> status.setText(getString(R.string.import_failed,e.getMessage()))); }
+        TextView title = new TextView(this);
+        title.setText(R.string.library_title); title.setTextSize(26); root.addView(title);
+        TextView hint = new TextView(this);
+        hint.setText(R.string.library_hint); root.addView(hint);
+        share = button(root, R.string.share_marked, this::confirmShare);
+        clear = button(root, R.string.clear_marks, this::confirmClear);
+        refresh = button(root, R.string.refresh_library, this::requestOrRefresh);
+        button(root, R.string.open_backlog, () -> startActivity(new Intent(this, BacklogActivity.class)));
+        status = new TextView(this); root.addView(status);
+        list = new ListView(this);
+        list.setChoiceMode(ListView.CHOICE_MODE_MULTIPLE);
+        root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
+        list.setOnItemClickListener((parent, view, position, id) -> {
+            selection.setMarked(clips.get(position).id(), list.isItemChecked(position));
+            marks.save(selection); updateStatus();
         });
+        list.setOnItemLongClickListener((parent, view, position, id) -> {
+            play(clips.get(position).id()); return true;
+        });
+        setContentView(root);
+        updateStatus();
     }
-    private void scan() {
-        if (imported == null) { status.setText(R.string.import_first); return; }
-        String permission = Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_VIDEO : Manifest.permission.READ_EXTERNAL_STORAGE;
-        if (checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED && !(Build.VERSION.SDK_INT >= 34 && checkSelfPermission(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED)) {
-            requestPermissions(Build.VERSION.SDK_INT >= 34 ? new String[]{permission, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED} : new String[]{permission},PERMISSION); return;
+    private Button button(LinearLayout root, int label, Runnable action) {
+        Button button = new MaterialButton(this);
+        button.setText(label); root.addView(button);
+        button.setOnClickListener(v -> action.run()); return button;
+    }
+    @Override protected void onResume() {
+        super.onResume();
+        selection = marks.load();
+        if (!busy) refreshLibrary();
+    }
+    private boolean hasAccess() {
+        String permission = Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_VIDEO
+                : Manifest.permission.READ_EXTERNAL_STORAGE;
+        return checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+                || (Build.VERSION.SDK_INT >= 34 && checkSelfPermission(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+                == PackageManager.PERMISSION_GRANTED);
+    }
+    private void requestOrRefresh() {
+        if (hasAccess() && !(Build.VERSION.SDK_INT >= 34
+                && checkSelfPermission(Manifest.permission.READ_MEDIA_VIDEO) != PackageManager.PERMISSION_GRANTED)) {
+            refreshLibrary(); return;
         }
-        final String text = imported; final boolean dmy = dayFirst.isChecked(); final ZoneId tz; final int window;
-        try { tz = ZoneId.of(zone.getText().toString().trim()); window = Integer.parseInt(minutes.getText().toString()); if (window < 1 || window > 120) throw new IllegalArgumentException(); }
-        catch (RuntimeException e) { status.setText(R.string.invalid_options); return; }
-        results.removeAllViews(); status.setText(R.string.matching);
+        String permission = Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_VIDEO
+                : Manifest.permission.READ_EXTERNAL_STORAGE;
+        requestPermissions(Build.VERSION.SDK_INT >= 34
+                ? new String[]{permission, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED}
+                : new String[]{permission}, VIDEO_PERMISSION);
+    }
+    @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] grants) {
+        super.onRequestPermissionsResult(code, permissions, grants);
+        if (code == VIDEO_PERMISSION) refreshLibrary();
+    }
+    private void refreshLibrary() {
+        int request = ++generation;
+        if (!hasAccess()) {
+            clips = List.of(); busy = false; renderRows(); updateStatus(); return;
+        }
+        busy = true; updateStatus();
         worker.execute(() -> {
             try {
-                Backlog.ParseResult parsed = Backlog.parse(text,dmy);
-                List<Backlog.Video> videos = readVideos();
-                List<Backlog.Match> matches = Backlog.match(parsed.entries(),videos,tz,Duration.ofMinutes(window));
-                runOnUiThread(() -> render(parsed,matches,videos.size(),tz));
-            } catch (Exception e) { runOnUiThread(() -> status.setText(getString(R.string.scan_failed,e.getMessage()))); }
+                List<LocalMedia.Clip> loaded = LocalMedia.read(getContentResolver());
+                runOnUiThread(() -> {
+                    if (isDestroyed() || request != generation) return;
+                    clips = loaded; busy = false; renderRows(); updateStatus();
+                });
+            } catch (RuntimeException e) {
+                runOnUiThread(() -> {
+                    if (isDestroyed() || request != generation) return;
+                    clips = List.of(); busy = false; renderRows(); updateStatus();
+                    status.setText(R.string.library_failed);
+                });
+            }
         });
     }
-    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] grants) {
-        super.onRequestPermissionsResult(code,permissions,grants);
-        if (code == PERMISSION) { if (Arrays.stream(grants).anyMatch(g -> g == PackageManager.PERMISSION_GRANTED)) scan(); else status.setText(R.string.denied); }
-    }
-    private List<Backlog.Video> readVideos() {
-        Uri base = MediaStore.Video.Media.EXTERNAL_CONTENT_URI;
-        String[] fields = {"_id","_display_name","datetaken","duration"};
-        List<Backlog.Video> videos = new ArrayList<>();
-        try (Cursor c = getContentResolver().query(base,fields,"datetaken > 0",null,"datetaken DESC")) {
-            if (c != null) while(c.moveToNext()) videos.add(new Backlog.Video(ContentUris.withAppendedId(base,c.getLong(0)).toString(),c.getString(1),Instant.ofEpochMilli(c.getLong(2)),c.getLong(3)));
+    private void renderRows() {
+        ArrayList<String> labels = new ArrayList<>();
+        DateTimeFormatter format = DateTimeFormatter.ofPattern("dd MMM yyyy HH:mm").withZone(ZoneId.systemDefault());
+        for (LocalMedia.Clip clip : clips) {
+            String name = clip.name() == null || clip.name().trim().isEmpty() ? getString(R.string.unnamed_video) : clip.name();
+            String date = clip.recordedMillis() > 0 ? format.format(Instant.ofEpochMilli(clip.recordedMillis())) : getString(R.string.unknown_date);
+            labels.add(getString(R.string.library_row, name, date, Math.max(0, clip.durationMillis() / 1000)));
         }
-        return videos;
+        list.clearChoices();
+        list.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_multiple_choice, labels));
+        for (int i = 0; i < clips.size(); i++) list.setItemChecked(i, selection.contains(clips.get(i).id()));
     }
-    private void render(Backlog.ParseResult parsed,List<Backlog.Match> matches,int count,ZoneId tz) {
-        results.removeAllViews(); long found = matches.stream().filter(m -> !m.candidates().isEmpty()).count();
-        status.setText(getString(R.string.summary,parsed.entries().size(),count,found,parsed.skippedLines()));
-        for (Backlog.Match match : matches) {
-            TextView label = new TextView(this); label.setText(getString(R.string.entry_label,match.entry().matchTime(),match.entry().phone(),getString(match.entry().explicitTime()?R.string.explicit:R.string.message_time))); label.setTextSize(16); results.addView(label);
-            if (match.candidates().isEmpty()) { TextView none = new TextView(this); none.setText(R.string.no_candidate); results.addView(none); }
-            for (Backlog.Candidate candidate : match.candidates()) {
-                Button b = new MaterialButton(this); b.setAllCaps(false); b.setText(getString(R.string.candidate,candidate.video().start().atZone(tz).format(DateTimeFormatter.ofPattern("HH:mm:ss")),candidate.video().name(),candidate.distanceSeconds())); results.addView(b);
-                b.setOnClickListener(v -> { try { startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(candidate.video().id()),"video/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)); } catch (ActivityNotFoundException ex) { Toast.makeText(this,R.string.no_player,Toast.LENGTH_SHORT).show(); } });
+    private Set<String> available() {
+        Set<String> ids = new HashSet<>();
+        for (LocalMedia.Clip clip : clips) ids.add(clip.id());
+        return ids;
+    }
+    private void updateStatus() {
+        int count = selection.snapshot().size();
+        int unavailable = 0;
+        Set<String> visible = available();
+        for (String id : selection.snapshot()) if (!visible.contains(id)) unavailable++;
+        share.setEnabled(!busy && count > 0 && unavailable == 0 && hasAccess());
+        clear.setEnabled(!busy && count > 0); refresh.setEnabled(!busy);
+        list.setEnabled(!busy);
+        if (busy) status.setText(R.string.library_loading);
+        else if (!hasAccess()) status.setText(R.string.library_permission);
+        else status.setText(getString(R.string.library_summary, clips.size(), count, unavailable));
+    }
+    private void confirmClear() {
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.clear_marks)
+                .setMessage(R.string.clear_marks_message).setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.clear_marks, (d, w) -> {
+                    selection.clear(); marks.save(selection); renderRows(); updateStatus();
+                }).show();
+    }
+    private void confirmShare() {
+        List<String> ids = selection.snapshot();
+        if (ids.isEmpty() || !selection.allAvailable(available()) || !hasAccess()) return;
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.share_marked)
+                .setMessage(getString(R.string.share_marked_message, ids.size()))
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.share_video, (d, w) -> openShare(ids)).show();
+    }
+    private void openShare(List<String> ids) {
+        busy = true; updateStatus();
+        worker.execute(() -> {
+            try {
+                LocalMedia.verifyReadable(getContentResolver(), ids);
+                Intent send = LocalShare.intent(ids, getString(R.string.share_marked));
+                runOnUiThread(() -> {
+                    if (isDestroyed()) return;
+                    busy = false; updateStatus();
+                    try {
+                        startActivity(Intent.createChooser(send, getString(R.string.share_marked)));
+                        status.setText(R.string.share_opened);
+                    } catch (ActivityNotFoundException e) { status.setText(R.string.no_share_app); }
+                    catch (SecurityException e) { status.setText(R.string.video_unavailable); }
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    if (isDestroyed()) return;
+                    busy = false; updateStatus(); status.setText(R.string.video_unavailable);
+                });
             }
-        }
+        });
     }
-    @Override protected void onDestroy() { worker.shutdownNow(); super.onDestroy(); }
+    private void play(String id) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(id), "video/*")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+        } catch (ActivityNotFoundException e) { status.setText(R.string.no_player); }
+        catch (SecurityException e) { status.setText(R.string.video_unavailable); }
+    }
+    @Override protected void onDestroy() { generation++; worker.shutdownNow(); super.onDestroy(); }
 }

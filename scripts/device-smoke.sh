@@ -7,4 +7,5 @@ grep -q 'Status: ok' <<< "$output"
 adb shell pidof "$PACKAGE" | grep -E '[0-9]+'
 adb shell uiautomator dump /sdcard/beatdrop-smoke.xml
 adb pull /sdcard/beatdrop-smoke.xml /tmp/beatdrop-smoke.xml
-grep -F 'Find matching videos' /tmp/beatdrop-smoke.xml
+grep -F 'Share marked videos' /tmp/beatdrop-smoke.xml
+grep -F 'Backlog' /tmp/beatdrop-smoke.xml
