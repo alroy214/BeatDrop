@@ -33,8 +33,12 @@ public final class EventTileService extends TileService {
             } else openLegacy(intent);
         });
     }
+    // The PendingIntent overload only exists on API 34+. Never call the legacy overload there.
+    @android.annotation.SuppressLint("StartActivityAndCollapseDeprecated")
     @SuppressWarnings("deprecation")
-    private void openLegacy(Intent intent) { startActivityAndCollapse(intent); }
+    private void openLegacy(Intent intent) {
+        if (Build.VERSION.SDK_INT < 34) startActivityAndCollapse(intent);
+    }
     static void refresh(Context context) {
         requestListeningState(context, new ComponentName(context, EventTileService.class));
     }
