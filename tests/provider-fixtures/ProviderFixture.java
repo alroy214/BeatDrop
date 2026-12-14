@@ -23,7 +23,12 @@ public final class ProviderFixture extends Activity {
         setContentView(root);
         if ("fixture.settings".equals(getIntent().getAction())) {
             text("OFFLINE SETTINGS FIXTURE");
-            button("Photos settings", () -> text("ORIGINAL_SETTINGS_CLICKED"));
+            android.widget.FrameLayout wrapper = new android.widget.FrameLayout(this);
+            Button settings = new Button(this);
+            settings.setText("Photos settings"); settings.setAllCaps(false);
+            settings.setOnClickListener(v -> text("ORIGINAL_SETTINGS_CLICKED"));
+            wrapper.addView(settings, new android.widget.FrameLayout.LayoutParams(-1,-2));
+            root.addView(wrapper, new LinearLayout.LayoutParams(-1,-2));
             return;
         }
         if ("fixture.configure".equals(getIntent().getAction())) {
