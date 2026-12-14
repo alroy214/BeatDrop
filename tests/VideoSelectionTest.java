@@ -1,0 +1,25 @@
+package com.alroy.beatdrop;
+
+import java.util.List;
+
+final class VideoSelectionTest {
+    private static final String A = "content://media/external/video/media/1";
+    private static final String B = "content://media/external/video/media/2";
+    public static void main(String[] args) {
+        VideoSelection marks = new VideoSelection(List.of(A, A, "https://example.invalid"));
+        expect(marks.snapshot().equals(List.of(A)));
+        marks.setMarked(B, true);
+        marks.setMarked(B, true);
+        expect(marks.snapshot().equals(List.of(A, B)));
+        expect(!marks.allAvailable(List.of(A)));
+        expect(marks.allAvailable(List.of(B, A)));
+        marks.setMarked(A, false);
+        expect(!marks.contains(A) && marks.contains(B));
+        expect(new VideoSelection(marks.snapshot()).snapshot().equals(List.of(B)));
+        try { marks.setMarked("file:///tmp/video.mp4", true); throw new AssertionError("invalid accepted"); }
+        catch (IllegalArgumentException expected) { }
+        marks.clear();
+        expect(marks.snapshot().isEmpty());
+    }
+    private static void expect(boolean value) { if (!value) throw new AssertionError("selection invariant"); }
+}

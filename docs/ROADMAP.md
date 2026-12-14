@@ -6,3 +6,5 @@
 - 0.5: durable end-to-end queue, retry/deduplication, dancer grouping, explicit retrospective approvals, tests.
 - 1.0: signed public APK, privacy/compatibility notes, release verification, real-device acceptance.
 Do not require arbitrary pilot or feature counts. Milestones follow actual evidence.
+
+Owner priority: local video library, persistent selection and user-mediated sharing first; Google Photos integration second; WhatsApp integration third. Keep provider adapters separate and do not introduce automatic upload or sending in the local stage.

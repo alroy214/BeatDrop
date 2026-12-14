@@ -4,5 +4,6 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <application android:label="${appLabel}" android:theme="@style/Theme.BeatDrop" android:icon="@drawable/ic_beatdrop" android:supportsRtl="true" android:allowBackup="false">
         <activity android:name=".MainActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
+        <activity android:name=".BacklogActivity" android:exported="false" />
     </application>
 </manifest>

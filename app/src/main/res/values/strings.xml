@@ -31,4 +31,21 @@
     <string name="share_opened">BeatDrop can’t confirm delivery. Check the app you shared with.</string>
     <string name="video_unavailable">This video is no longer available. Check video access and find matches again.</string>
     <string name="no_share_app">No app is available to share this video.</string>
+    <string name="library_title">Local videos</string>
+    <string name="library_hint">Mark videos to share. Long-press a video to play it. Your marks stay on this device.</string>
+    <string name="share_marked">Share marked videos</string>
+    <string name="clear_marks">Clear marks</string>
+    <string name="refresh_library">Refresh / allow videos</string>
+    <string name="open_backlog">Backlog</string>
+    <string name="library_permission">Allow video access to browse your library. Existing marks are kept.</string>
+    <string name="library_loading">Reading local videos…</string>
+    <string name="library_failed">Could not read local videos. Check access and refresh.</string>
+    <string name="library_summary">%1$d videos · %2$d marked · %3$d unavailable. Sharing is disabled until all marked videos are available or marks are cleared.</string>
+    <string name="library_row">%1$s\n%2$s · %3$d s</string>
+    <string name="unknown_date">Unknown date</string>
+    <string name="clear_marks_message">Remove all marks? No videos will be deleted.</string>
+    <string name="share_marked_message">Open Android sharing with %1$d marked videos? You choose the destination. BeatDrop cannot confirm delivery.</string>
+    <string name="library_review_title">%1$s · %2$s</string>
+    <string name="mark_video">Mark for sharing</string>
+    <string name="mark_added">Marked for sharing in Local videos.</string>
 </resources>
