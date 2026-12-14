@@ -53,10 +53,12 @@ def nodes(root, label, *, starts=False, attribute=None):
     return found
 
 
-def tap(label, *, starts=False, button=False):
+def tap(label, *, starts=False, button=False, resource_id=None):
     def target():
         for node in nodes(snapshot(), label, starts=starts, attribute=("enabled", "true")):
             if button and not node.get("class", "").endswith("Button"):
+                continue
+            if resource_id and node.get("resource-id") != resource_id:
                 continue
             bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
             if bounds:
@@ -205,6 +207,29 @@ def main():
     adb("shell", "am", "force-stop", package)
     start_library(package)
     until("mark persists after restarting BeatDrop", lambda: check_library(1, package))
+    tap(VIDEOS[1], starts=True)
+    until("two marked clips", lambda: check_library(2, package))
+    tap(LIBRARY_SHARE, button=True)
+    until("confirmation for exactly two clips", lambda: nodes(
+        snapshot(), "Open Android sharing with 2 marked videos?", starts=True))
+    tap("Cancel", button=True)
+    until("share cancellation keeps both marks", lambda: check_library(2, package))
+
+    clear_message = "Remove all marks? No videos will be deleted."
+    tap("Clear marks", button=True)
+    until("clear marks confirmation", lambda: nodes(snapshot(), clear_message))
+    tap("Cancel", button=True)
+    until("clear cancellation keeps both marks", lambda: check_library(2, package))
+    tap("Clear marks", button=True)
+    until("clear marks reconfirmation", lambda: nodes(snapshot(), clear_message))
+    # Dialog and library both expose a Clear marks button. Tap the dialog's
+    # platform-positive button, not the action behind the confirmation.
+    tap("Clear marks", button=True, resource_id="android:id/button1")
+    until("clearing marks disables sharing", lambda: check_library(0, package))
+    until("clearing marks leaves both media files listed", both_clips_visible)
+    print("PASS: batch confirmation counts both clips, clear Cancel keeps marks, "
+          "and clear confirmation leaves both videos listed.", flush=True)
+
     print("PASS: real MediaStore clips, one mark, confirmation, cancel, Android Sharesheet, "
           "back, and mark persistence; no share destination was selected.")
 
