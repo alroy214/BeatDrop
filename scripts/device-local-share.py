@@ -158,7 +158,16 @@ def main():
     tap(VIDEOS[0], starts=True)
     until("one available marked clip", lambda: check_library(1, package))
     tap(LIBRARY_SHARE, button=True)
-    until("confirmation for exactly one clip", lambda: nodes(snapshot(), CONFIRMATION, starts=True))
+    def confirmed_filenames(confirmation, selected):
+        for node in nodes(snapshot(), confirmation, starts=True):
+            lines = node.get("text", "").splitlines()
+            names = [line.removeprefix("• ") for line in lines if line.startswith("• ")]
+            if sorted(names) == sorted(selected):
+                return True
+        return False
+
+    until("one-clip confirmation names only the marked video",
+          lambda: confirmed_filenames(CONFIRMATION, VIDEOS[:1]))
     tap("Cancel", button=True)
     until("Cancel returns to BeatDrop with the mark intact", lambda: check_library(1, package))
     print("PASS: both synthetic videos were shown; exactly one was marked; Cancel retained it.", flush=True)
@@ -210,8 +219,8 @@ def main():
     tap(VIDEOS[1], starts=True)
     until("two marked clips", lambda: check_library(2, package))
     tap(LIBRARY_SHARE, button=True)
-    until("confirmation for exactly two clips", lambda: nodes(
-        snapshot(), "Open Android sharing with 2 marked videos?", starts=True))
+    until("two-clip confirmation names both marked videos", lambda: confirmed_filenames(
+        "Open Android sharing with 2 marked videos?", VIDEOS))
     tap("Cancel", button=True)
     until("share cancellation keeps both marks", lambda: check_library(2, package))
 

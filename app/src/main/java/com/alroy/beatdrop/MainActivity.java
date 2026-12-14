@@ -424,9 +424,21 @@ public class MainActivity extends AppCompatActivity {
         List<String> ids = selection.snapshot();
         if (ids.isEmpty() || !selection.allAvailable(available()) || !hasAccess()) return;
         new MaterialAlertDialogBuilder(this).setTitle(R.string.share_marked)
-                .setMessage(getString(R.string.share_marked_message, ids.size()))
+                .setMessage(shareReviewMessage(ids))
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.share_video, (d, w) -> openShare(ids)).show();
+    }
+    private String shareReviewMessage(List<String> ids) {
+        StringBuilder message = new StringBuilder(getString(R.string.share_marked_message, ids.size()));
+        Set<String> marked = new HashSet<>(ids);
+        message.append("\n");
+        for (LocalMedia.Clip clip : allClips) {
+            if (!marked.contains(clip.id())) continue;
+            String name = clip.name() == null ? "" : clip.name().replaceAll("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]", " ").trim();
+            if (name.isEmpty()) name = getString(R.string.unnamed_video);
+            message.append("\n\u2022 ").append(name);
+        }
+        return message.toString();
     }
     private void openShare(List<String> ids) {
         busy = true; updateStatus();
