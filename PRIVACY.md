@@ -4,3 +4,11 @@ The local prototype processes selected exports and video metadata on-device, wit
 Local marks store MediaStore URI references in private preferences, not video bytes. Clearing marks does not delete media.
 
 Explicit recipient labels are stored in private local preferences. Recipient-group sharing hands only the group's marked videos to Android; the recipient label is not passed to the destination. Clearing marks does not clear recipient assignments; edit each video's labels to remove them.
+
+User-pasted Google Photos sharing URLs are stored locally. They may grant access to anyone who has the link. Link sharing transmits only the chosen URL; local deletion does not revoke it in Photos. No clipboard monitoring, Google account access or media upload by BeatDrop.
+
+An explicitly confirmed international recipient number and saved Photos link are passed to the chosen WhatsApp app only when opening a draft. No contact access, chat access, background sending or delivery confirmation.
+
+Event mode stores local video URI identifiers for the baseline only. It launches the regular camera on explicit action and filters newly visible media on return. Ending the event removes its baseline. No background monitoring or media copying.
+
+During an explicitly active event, a foreground service observes local MediaStore changes and shows a private ongoing count notification with a stop action. It does not read chats, copy files or run after event end. No automatic restart after process death or boot; resume manually.

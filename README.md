@@ -8,6 +8,6 @@
 
 BeatDrop is an Android media delivery manager. Record with your usual camera, match clips to recipients, and stop chasing links after the event. The primary workflow is marking local recordings and assigning recipients; timestamp matching is a retrospective helper for imported self-chat exports. Browse local videos, persist marks, review or play clips, and explicitly share one or multiple marked videos via Android. Backlog candidates can be marked too. BeatDrop does not upload videos or send them automatically.
 
-Planned: event mode, recipient QR before backup, Google Photos and WhatsApp adapters, durable delivery queue.
+Event mode filters new local videos after an explicit start. User-mediated Google Photos link association and WhatsApp drafts are included. Planned: automatic provider integration, recipient QR before backup and durable delivery queue.
 
 Developed by [Eitan Alroy](https://github.com/alroy214). Project-wide license not yet selected.

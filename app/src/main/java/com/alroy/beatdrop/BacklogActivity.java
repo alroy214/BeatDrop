@@ -28,6 +28,7 @@ public class BacklogActivity extends AppCompatActivity {
     private EditText minutes, zone;
     private String imported;
     @Override public void onCreate(Bundle state) {
+        new Appearance(this).apply(this);
         super.onCreate(state);
         ScrollView scroll = new ScrollView(this);
         LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);

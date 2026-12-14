@@ -11,3 +11,5 @@ Keep each capability isolated with a typed contract, implementation, fake/test a
 | WhatsApp | Explicit self-chat import and recipient delivery adapter |
 | QR | Random ID, pending/ready/revoked resolver |
 For each actual reuse record source path, exact commit, license/attribution, changes and tests. No copying unrelated pointer engine.
+
+Pointify reference snapshot reviewed: `372785b8fef1a524654cec4593047f495e8a8b0f` (PR #95). `engine/AdaptiveScalingService.kt`, `notifications/PointifyNotification.kt`, `engine/PointerTileService.kt`, `engine/EnablerStatus.kt`, `StudioAppearance.kt`, `StudioColorPicker.kt`. BeatDrop event monitor is an independent Java adaptation of the lifecycle/channel pattern, not copied pointer logic. No source transplant or license claim; full color picker and tile ports pending.

@@ -8,9 +8,15 @@ javac --release 17 -Xlint:all -Werror -d "$out" \
   app/src/main/java/com/alroy/beatdrop/VideoAttachment.java \
   app/src/main/java/com/alroy/beatdrop/VideoSelection.java \
   app/src/main/java/com/alroy/beatdrop/Recipients.java \
-  tests/BacklogTest.java tests/VideoAttachmentTest.java tests/VideoSelectionTest.java tests/RecipientsTest.java
+  app/src/main/java/com/alroy/beatdrop/PhotosLink.java \
+  app/src/main/java/com/alroy/beatdrop/WhatsAppRecipient.java \
+  app/src/main/java/com/alroy/beatdrop/EventSession.java \
+  tests/EventSessionTest.java tests/WhatsAppRecipientTest.java tests/PhotosLinkTest.java tests/BacklogTest.java tests/VideoAttachmentTest.java tests/VideoSelectionTest.java tests/RecipientsTest.java
 java -cp "$out" com.alroy.beatdrop.BacklogTest
 java -cp "$out" com.alroy.beatdrop.VideoAttachmentTest
 java -cp "$out" com.alroy.beatdrop.VideoSelectionTest
 java -cp "$out" com.alroy.beatdrop.RecipientsTest
+java -cp "$out" com.alroy.beatdrop.PhotosLinkTest
+java -cp "$out" com.alroy.beatdrop.WhatsAppRecipientTest
+java -cp "$out" com.alroy.beatdrop.EventSessionTest
 ! grep -q 'android.permission.INTERNET' app/src/main/AndroidManifest.xml
