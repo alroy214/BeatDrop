@@ -476,7 +476,7 @@ public class MainActivity extends AppCompatActivity {
     }
     private void chooseMarkToRemove(List<String> ids) {
         if (!shareReviewIsCurrent(ids)) return;
-        List<String> names = shareReviewNames(ids);
+        List<String> names = shareReviewNames(ids, reviewClipsById());
         CharSequence[] choices = new CharSequence[names.size()];
         for (int i = 0; i < names.size(); i++) {
             choices[i] = getString(R.string.review_remove_mark_item, i + 1, names.get(i));
@@ -501,16 +501,37 @@ public class MainActivity extends AppCompatActivity {
     private String shareReviewMessage(List<String> ids) {
         StringBuilder message = new StringBuilder(getResources().getQuantityString(
                 R.plurals.share_marked_message, ids.size(), ids.size()));
+        Map<String, LocalMedia.Clip> clipsById = reviewClipsById();
+        long duration = reviewDurationMillis(ids, clipsById);
+        if (duration > 0) {
+            long seconds = 1 + (duration - 1) / 1000;
+            message.append("\n").append(getString(R.string.share_review_total_duration,
+                    android.text.format.DateUtils.formatElapsedTime(seconds)));
+        }
         message.append("\n");
-        List<String> names = shareReviewNames(ids);
+        List<String> names = shareReviewNames(ids, clipsById);
         for (int i = 0; i < names.size(); i++) {
             message.append("\n").append(getString(R.string.review_remove_mark_item, i + 1, names.get(i)));
         }
         return message.toString();
     }
-    private List<String> shareReviewNames(List<String> ids) {
+    private Map<String, LocalMedia.Clip> reviewClipsById() {
         Map<String, LocalMedia.Clip> clipsById = new HashMap<>();
         for (LocalMedia.Clip clip : allClips) clipsById.put(clip.id(), clip);
+        return clipsById;
+    }
+    private static long reviewDurationMillis(List<String> ids, Map<String, LocalMedia.Clip> clipsById) {
+        long total = 0;
+        for (String id : ids) {
+            LocalMedia.Clip clip = clipsById.get(id);
+            if (clip == null || clip.durationMillis() <= 0 || clip.durationMillis() > Long.MAX_VALUE - total) {
+                return 0;
+            }
+            total += clip.durationMillis();
+        }
+        return total;
+    }
+    private List<String> shareReviewNames(List<String> ids, Map<String, LocalMedia.Clip> clipsById) {
         List<String> names = new ArrayList<>();
         for (String id : ids) {
             LocalMedia.Clip clip = clipsById.get(id);

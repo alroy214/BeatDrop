@@ -219,11 +219,22 @@ def main():
     tap(VIDEOS[0], starts=True)
     until("one available marked clip", lambda: check_library(1, package))
     tap(LIBRARY_SHARE, button=True)
+    def indexed_duration(name):
+        query = ('content query --uri content://media/external/video/media '
+                 '--projection duration --where "_display_name=\'' + name + '\'"')
+        match = re.search(r"duration=(\d+)", adb("shell", query))
+        return int(match.group(1)) if match and int(match.group(1)) > 0 else None
+
+    durations = {name: until(f"indexed duration for {name}", lambda: indexed_duration(name)) for name in VIDEOS}
+
     def confirmed_filenames(confirmation, selected):
+        seconds = (sum(durations[name] for name in selected) + 999) // 1000
+        minutes, seconds = divmod(seconds, 60)
+        expected_total = f"Total playback: {minutes:02d}:{seconds:02d}"
         for node in nodes(snapshot(), confirmation, starts=True):
             lines = node.get("text", "").splitlines()
             numbered = [line for line in lines if re.match(r"^\d+\. ", line)]
-            if numbered == [f"{i}. {name}" for i, name in enumerate(selected, start=1)]:
+            if expected_total in lines and numbered == [f"{i}. {name}" for i, name in enumerate(selected, start=1)]:
                 return True
         return False
 
