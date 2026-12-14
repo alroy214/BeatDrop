@@ -22,6 +22,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -463,11 +464,13 @@ public class MainActivity extends AppCompatActivity {
     private String shareReviewMessage(List<String> ids) {
         StringBuilder message = new StringBuilder(getResources().getQuantityString(
                 R.plurals.share_marked_message, ids.size(), ids.size()));
-        Set<String> marked = new HashSet<>(ids);
+        Map<String, LocalMedia.Clip> clipsById = new HashMap<>();
+        for (LocalMedia.Clip clip : allClips) clipsById.put(clip.id(), clip);
         message.append("\n");
-        for (LocalMedia.Clip clip : allClips) {
-            if (!marked.contains(clip.id())) continue;
-            String name = clip.name() == null ? "" : clip.name().replaceAll("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]", " ").trim();
+        for (String id : ids) {
+            LocalMedia.Clip clip = clipsById.get(id);
+            String name = clip == null || clip.name() == null
+                    ? "" : clip.name().replaceAll("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]", " ").trim();
             if (name.isEmpty()) name = getString(R.string.unnamed_video);
             message.append("\n\u2022 ").append(name);
         }

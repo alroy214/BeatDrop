@@ -223,7 +223,7 @@ def main():
         for node in nodes(snapshot(), confirmation, starts=True):
             lines = node.get("text", "").splitlines()
             names = [line.removeprefix("• ") for line in lines if line.startswith("• ")]
-            if sorted(names) == sorted(selected):
+            if names == list(selected):
                 return True
         return False
 
@@ -315,7 +315,16 @@ def main():
             exercise_receiver(expected_digests[:1])
             tap(VIDEOS[1], starts=True)
             until("two marks before receiver test", lambda: check_library(2, package))
-            exercise_receiver(expected_digests)
+            # Re-mark the first video last, reversing the confirmation order.
+            tap(VIDEOS[0], starts=True)
+            until("one mark after unmarking the first clip", lambda: check_library(1, package))
+            tap(VIDEOS[0], starts=True)
+            until("two marks in reversed order", lambda: check_library(2, package))
+            tap(LIBRARY_SHARE, button=True)
+            until("review follows the newly selected attachment order",
+                  lambda: confirmed_filenames("Share 2 marked videos?", VIDEOS[::-1]))
+            tap("Cancel", button=True)
+            exercise_receiver(expected_digests[::-1])
         finally:
             adb("uninstall", "com.alroy.beatdrop.testreceiver")
 
