@@ -277,9 +277,11 @@ public class MainActivity extends AppCompatActivity {
         clearUnavailable.setVisibility(!busy && loadedFullLibrary && hasFullAccess() && unavailable > 0
                 ? View.VISIBLE : View.GONE);
         clear.setEnabled(!busy && count > 0); refresh.setEnabled(!busy);
+        refresh.setText(hasFullAccess() ? R.string.refresh_library : R.string.choose_library_access);
         list.setEnabled(!busy);
         if (busy) status.setText(R.string.library_loading);
         else if (!hasAccess()) status.setText(R.string.library_permission);
+        else if (!hasFullAccess() && unavailable > 0) status.setText(R.string.library_partial_selection_help);
         else status.setText(getString(eventOnly && events.active() ? R.string.event_summary : R.string.library_summary, clips.size(), count, unavailable));
     }
     private Map<String, List<String>> recipientGroups() {

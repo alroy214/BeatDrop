@@ -36,6 +36,8 @@
     <string name="share_marked">Share marked videos</string>
     <string name="clear_marks">Clear marks</string>
     <string name="refresh_library">Refresh / allow videos</string>
+    <string name="choose_library_access">Choose video access</string>
+    <string name="library_partial_selection_help">Some marked videos aren’t visible with your current access. Choose video access to check again. Your marks are kept.</string>
     <string name="open_backlog">Backlog</string>
     <string name="library_permission">Allow video access to browse your library. Existing marks are kept.</string>
     <string name="library_loading">Reading local videos…</string>

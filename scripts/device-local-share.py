@@ -331,6 +331,26 @@ def main():
     start_library(package)
     action = "Clear unavailable marks"
     until("selective clearing appears", lambda: nodes(snapshot(), action))
+    # Revoking access must never convert unknown files into removable marks.
+    permission = "android.permission.READ_MEDIA_VIDEO"
+    adb("shell", "pm", "revoke", package, permission)
+    try:
+        adb("shell", "am", "force-stop", package)
+        start_library(package)
+
+        def permission_recovery_is_available():
+            root = snapshot()
+            return (nodes(root, "Choose video access", attribute=("enabled", "true"))
+                    and nodes(root, LIBRARY_SHARE, attribute=("enabled", "false"))
+                    and not nodes(root, action))
+
+        until("access recovery is shown without a selective clear action",
+              permission_recovery_is_available)
+    finally:
+        adb("shell", "pm", "grant", package, permission)
+    adb("shell", "am", "force-stop", package)
+    start_library(package)
+    until("full access recovers the unavailable mark", lambda: nodes(snapshot(), action))
     tap(action, button=True)
     tap("Cancel", button=True)
     until("cancel preserves unavailable mark", lambda: nodes(snapshot(), action))
