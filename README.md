@@ -1,1 +1,13 @@
-# BeatDrop
+<div align="center">
+<img src="docs/assets/banner.svg" alt="BeatDrop" width="100%">
+  
+**Capture the beat. Share the moment.**
+
+[Product plan](docs/PRODUCT.md) · [Roadmap](docs/ROADMAP.md) · [Engineering](docs/ENGINEERING.md) · [Actions](../../actions)
+</div>
+
+BeatDrop is an Android media delivery manager. Record with your usual camera, match clips to recipients, and stop chasing links after the event. The first prototype matches explicitly imported self-chat exports against local videos. No messages are sent or videos uploaded by this prototype.
+
+Planned: event mode, recipient QR before backup, Google Photos and WhatsApp adapters, durable delivery queue.
+
+Developed by [Eitan Alroy](https://github.com/alroy214). Project-wide license not yet selected.

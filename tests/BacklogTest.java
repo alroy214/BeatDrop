@@ -1,0 +1,25 @@
+package com.alroy.beatdrop;
+import java.time.*;
+import java.util.*;
+public class BacklogTest {
+    static void check(boolean value, String msg) { if (!value) throw new AssertionError(msg); }
+    public static void main(String[] args) {
+        String chat="13/12/2026, 22:18 - Me: 050-000-0001\n13/12/2026, 22:20 - Me: 22:14 +972 50 000 0002\n14/12/2026, 00:02 - Me: 23:58 0500000003\n14/12/2026, 00:05 - Me: https://example.test/0500000004\n[14/12/2026, 12:30:15 AM] Me: 0500000005\n14/12/2026, 01:00 - Me: 00:45 01:00 0500000006\n14/12/2026, 01:01 - Me: 0500000001\n0500000002";
+        var p = Backlog.parse(chat,true);
+        check(p.entries().size()==6,"six phone entries");
+        check(p.entries().get(0).phone().equals("0500000001"),"local number normalization");
+        check(p.entries().get(1).phone().equals("+972500000002"),"international normalization");
+        check(p.entries().get(2).matchTime().equals(LocalDateTime.of(2026,12,13,23,58)),"midnight rollover");
+        check(p.entries().get(3).matchTime().getHour()==0,"12-hour AM");
+        ZoneId z=ZoneId.of("Asia/Jerusalem");
+        var videos=List.of(new Backlog.Video("a","a",LocalDateTime.of(2026,12,13,22,14).atZone(z).toInstant(),180000), new Backlog.Video("b","b",LocalDateTime.of(2026,12,13,22,18,30).atZone(z).toInstant(),120000),new Backlog.Video("c","c",LocalDateTime.of(2026,12,13,22,10).atZone(z).toInstant(),60000));
+        var matches=Backlog.match(p.entries(),videos,z,Duration.ofMinutes(15));
+        check(matches.get(0).candidates().size()==2,"future clip excluded");
+        check(matches.get(0).candidates().get(0).video().id().equals("a"),"closest clip first");
+        check(matches.get(1).candidates().get(0).distanceSeconds()==0,"explicit time inside clip");
+        check(matches.get(2).candidates().isEmpty(),"no candidate across unmatched time");
+        check(Backlog.parse("12/13/26, 10:15 PM - Me: 0500000001",false).entries().get(0).matchTime().getHour()==22,"US dates");
+        check(Backlog.normalize("001234567890").equals("+1234567890"),"international prefix");
+        System.out.println("PASS: 11 offline parser/matcher assertions");
+    }
+}

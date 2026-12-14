@@ -1,0 +1,26 @@
+<resources>
+    <string name="app_name">BeatDrop</string>
+    <string name="backlog_title">Backlog</string>
+    <string name="description">Find your dance videos using the numbers and times you saved. Nothing is uploaded or sent.</string>
+    <string name="import_chat">Import chat</string>
+    <string name="date_order">Dates are day/month/year</string>
+    <string name="timezone_hint">Time zone of chat timestamps</string>
+    <string name="window_hint">Matching window in minutes</string>
+    <string name="find_matches">Find matching videos</string>
+    <string name="no_chat">No chat imported</string>
+    <string name="reading">Reading export…</string>
+    <string name="imported">Chat imported. Choose Find matching videos.</string>
+    <string name="import_failed">Import failed: %1$s</string>
+    <string name="import_first">Import a chat first.</string>
+    <string name="invalid_options">Use a valid time zone and a 1–120 minute window.</string>
+    <string name="matching">Matching locally…</string>
+    <string name="scan_failed">Scan failed: %1$s</string>
+    <string name="denied">Video access denied. No scan performed.</string>
+    <string name="summary">%1$d phone entries · %2$d local videos · %3$d entries with candidates · %4$d skipped lines. Suggestions only; review before sharing.</string>
+    <string name="explicit">Explicit time</string>
+    <string name="message_time">Message time</string>
+    <string name="entry_label">%1$s | %2$s · %3$s</string>
+    <string name="no_candidate">No local candidate</string>
+    <string name="candidate">%1$s · %2$s · %3$d s away</string>
+    <string name="no_player">No video player available</string>
+</resources>
