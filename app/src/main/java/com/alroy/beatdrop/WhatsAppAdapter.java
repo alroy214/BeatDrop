@@ -4,8 +4,8 @@ import android.content.Intent;
 import android.net.Uri;
 
 final class WhatsAppAdapter {
-    static final String PACKAGE = "com.whatsapp";
-    static final String BUSINESS_PACKAGE = "com.whatsapp.w4b";
+    static final String PACKAGE = "com.alroy.beatdrop.fixture.whatsapp";
+    static final String BUSINESS_PACKAGE = "com.alroy.beatdrop.fixture.business";
     private WhatsAppAdapter() {}
     static Intent draft(String number, String link, boolean business) {
         Uri target = new Uri.Builder().scheme("https").authority("wa.me")

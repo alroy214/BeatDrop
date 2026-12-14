@@ -1,5 +1,5 @@
 com.alroy.beatdrop
 com.alroy.beatdrop.preview
-com.google.android.apps.photos
-com.whatsapp
-com.whatsapp.w4b
+com.alroy.beatdrop.fixture.photos
+com.alroy.beatdrop.fixture.whatsapp
+com.alroy.beatdrop.fixture.business

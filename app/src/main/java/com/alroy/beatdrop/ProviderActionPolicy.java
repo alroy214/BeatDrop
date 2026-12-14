@@ -4,9 +4,9 @@ import java.net.URI;
 
 /** Pure fail-closed rules for a single explicitly requested provider action. */
 final class ProviderActionPolicy {
-    static final String PHOTOS = "com.google.android.apps.photos";
-    static final String WHATSAPP = "com.whatsapp";
-    static final String BUSINESS = "com.whatsapp.w4b";
+    static final String PHOTOS = "com.alroy.beatdrop.fixture.photos";
+    static final String WHATSAPP = "com.alroy.beatdrop.fixture.whatsapp";
+    static final String BUSINESS = "com.alroy.beatdrop.fixture.business";
     private ProviderActionPolicy() {}
     static boolean owner(String name) {
         return "com.alroy.beatdrop".equals(name) || "com.alroy.beatdrop.preview".equals(name);
