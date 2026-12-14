@@ -33,6 +33,7 @@
     <string name="no_share_app">No app is available to share this video.</string>
     <string name="library_title">Local videos</string>
     <string name="library_search">Search video names</string>
+    <string name="library_clear_search">Clear search</string>
     <string name="library_no_matches">No matching videos · Marked: %1$d</string>
     <string name="library_hint">Mark videos to share. Long-press a video to play it or assign recipients. Your marks stay on this device.</string>
     <string name="share_marked">Share marked videos</string>

@@ -230,7 +230,17 @@ def main():
 
     until("case-insensitive search keeps hidden marked clip available for sharing",
           search_preserves_hidden_mark)
-    adb("shell", "input", "keyevent", "KEYCODE_MOVE_END", *(["KEYCODE_DEL"] * len("UNSELECTED")))
+    tap("UNSELECTED")
+    adb("shell", "input", "text", "ZZZZ")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+
+    def empty_search_keeps_mark():
+        tree = snapshot()
+        return (nodes(tree, "No matching videos · Marked: 1")
+                and nodes(tree, LIBRARY_SHARE, attribute=("enabled", "true")))
+
+    until("empty search clearly shows the preserved marked clip", empty_search_keeps_mark)
+    tap("Clear search", button=True)
     until("clearing filename search restores both rows and preserves the mark",
           lambda: both_clips_visible() and check_library(1, package))
     tap(LIBRARY_SHARE, button=True)

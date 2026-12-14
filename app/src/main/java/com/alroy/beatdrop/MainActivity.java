@@ -45,6 +45,7 @@ public class MainActivity extends AppCompatActivity {
     private List<LocalMedia.Clip> allClips = List.of();
     private ListView list;
     private android.widget.EditText videoFilter;
+    private Button clearVideoFilter;
     private TextView status;
     private Button share, shareByRecipient, clear, clearUnavailable, refresh;
     private boolean busy, loadedFullLibrary;
@@ -89,7 +90,21 @@ public class MainActivity extends AppCompatActivity {
         videoFilter.setHint(R.string.library_search);
         videoFilter.setSingleLine(true);
         videoFilter.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
-        root.addView(videoFilter);
+        LinearLayout searchRow = new LinearLayout(this);
+        searchRow.setOrientation(LinearLayout.HORIZONTAL);
+        searchRow.addView(videoFilter, new LinearLayout.LayoutParams(0, -2, 1f));
+        clearVideoFilter = new Button(this, null, android.R.attr.borderlessButtonStyle);
+        clearVideoFilter.setText(R.string.library_clear_search);
+        clearVideoFilter.setVisibility(View.GONE);
+        clearVideoFilter.setOnClickListener(v -> {
+            videoFilter.setText("");
+            root.requestFocus();
+            android.view.inputmethod.InputMethodManager keyboard =
+                    getSystemService(android.view.inputmethod.InputMethodManager.class);
+            if (keyboard != null) keyboard.hideSoftInputFromWindow(videoFilter.getWindowToken(), 0);
+        });
+        searchRow.addView(clearVideoFilter, new LinearLayout.LayoutParams(-2, -2));
+        root.addView(searchRow);
         list = new ListView(this);
         list.setChoiceMode(ListView.CHOICE_MODE_MULTIPLE);
         root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -305,6 +320,8 @@ public class MainActivity extends AppCompatActivity {
         refresh.setText(hasFullAccess() ? R.string.refresh_library : R.string.choose_library_access);
         list.setEnabled(!busy);
         videoFilter.setEnabled(!busy && hasAccess());
+        clearVideoFilter.setEnabled(!busy && hasAccess());
+        clearVideoFilter.setVisibility(videoFilter.length() > 0 ? View.VISIBLE : View.GONE);
         if (busy) status.setText(R.string.library_loading);
         else if (!hasAccess()) status.setText(R.string.library_permission);
         else if (!hasFullAccess() && unavailable > 0) status.setText(R.string.library_partial_selection_help);
