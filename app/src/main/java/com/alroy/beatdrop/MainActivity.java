@@ -2,6 +2,7 @@ package com.alroy.beatdrop;
 
 import android.Manifest;
 import androidx.appcompat.app.AppCompatActivity;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.button.MaterialButton;
 import android.content.*;
 import android.content.pm.PackageManager;
@@ -104,9 +105,57 @@ public class MainActivity extends AppCompatActivity {
             if (match.candidates().isEmpty()) { TextView none = new TextView(this); none.setText(R.string.no_candidate); results.addView(none); }
             for (Backlog.Candidate candidate : match.candidates()) {
                 Button b = new MaterialButton(this); b.setAllCaps(false); b.setText(getString(R.string.candidate,candidate.video().start().atZone(tz).format(DateTimeFormatter.ofPattern("HH:mm:ss")),candidate.video().name(),candidate.distanceSeconds())); results.addView(b);
-                b.setOnClickListener(v -> { try { startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(candidate.video().id()),"video/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)); } catch (ActivityNotFoundException ex) { Toast.makeText(this,R.string.no_player,Toast.LENGTH_SHORT).show(); } });
+                b.setOnClickListener(v -> reviewVideo(candidate.video(), tz));
             }
         }
     }
+    private void reviewVideo(Backlog.Video video, ZoneId tz) {
+        if (!VideoAttachment.isLocalVideo(video.id())) {
+            status.setText(R.string.video_unavailable);
+            return;
+        }
+        Uri uri = Uri.parse(video.id());
+        String time = video.start().atZone(tz).format(DateTimeFormatter.ofPattern("HH:mm:ss"));
+        String name = video.name() != null && !video.name().trim().isEmpty()
+                ? video.name() : getString(R.string.unnamed_video);
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.review_video)
+                .setMessage(getString(R.string.review_video_message, name, time))
+                .setNegativeButton(android.R.string.cancel, null)
+                .setNeutralButton(R.string.play_video, (dialog, which) -> playVideo(uri))
+                .setPositiveButton(R.string.share_video, (dialog, which) -> shareVideo(uri))
+                .show();
+    }
+
+    private void playVideo(Uri uri) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(uri, "video/*")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+        } catch (ActivityNotFoundException e) {
+            status.setText(R.string.no_player);
+        } catch (SecurityException e) {
+            status.setText(R.string.video_unavailable);
+        }
+    }
+
+    private void shareVideo(Uri uri) {
+        // No inferred recipient, contact information, chat export, or other attachment
+        // is placed in the Intent. The user chooses the destination in Android.
+        Intent share = new Intent(Intent.ACTION_SEND)
+                .setType("video/*")
+                .putExtra(Intent.EXTRA_STREAM, uri)
+                .setClipData(ClipData.newRawUri(getString(R.string.share_video), uri))
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            startActivity(Intent.createChooser(share, getString(R.string.share_video)));
+            status.setText(R.string.share_opened);
+        } catch (ActivityNotFoundException e) {
+            status.setText(R.string.no_share_app);
+        } catch (SecurityException e) {
+            status.setText(R.string.video_unavailable);
+        }
+    }
+
     @Override protected void onDestroy() { worker.shutdownNow(); super.onDestroy(); }
 }

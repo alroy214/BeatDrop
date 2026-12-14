@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">BeatDrop</string>
     <string name="backlog_title">Backlog</string>
-    <string name="description">Find your dance videos using the numbers and times you saved. Nothing is uploaded or sent.</string>
+    <string name="description">Find your dance videos using the numbers and times you saved. BeatDrop does not upload videos or send them automatically.</string>
     <string name="import_chat">Import chat</string>
     <string name="date_order">Dates are day/month/year</string>
     <string name="timezone_hint">Time zone of chat timestamps</string>
@@ -23,4 +23,12 @@
     <string name="no_candidate">No local candidate</string>
     <string name="candidate">%1$s · %2$s · %3$d s away</string>
     <string name="no_player">No video player available</string>
+    <string name="review_video">Review video</string>
+    <string name="review_video_message">%1$s · %2$s\n\nMake sure this is the right video before sharing. You choose where to send it in the next screen.</string>
+    <string name="unnamed_video">Video</string>
+    <string name="play_video">Play</string>
+    <string name="share_video">Share video</string>
+    <string name="share_opened">BeatDrop can’t confirm delivery. Check the app you shared with.</string>
+    <string name="video_unavailable">This video is no longer available. Check video access and find matches again.</string>
+    <string name="no_share_app">No app is available to share this video.</string>
 </resources>

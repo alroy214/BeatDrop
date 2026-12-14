@@ -6,7 +6,7 @@
 [Product plan](docs/PRODUCT.md) · [Roadmap](docs/ROADMAP.md) · [Engineering](docs/ENGINEERING.md) · [Actions](../../actions)
 </div>
 
-BeatDrop is an Android media delivery manager. Record with your usual camera, match clips to recipients, and stop chasing links after the event. The first prototype matches explicitly imported self-chat exports against local videos. No messages are sent or videos uploaded by this prototype.
+BeatDrop is an Android media delivery manager. Record with your usual camera, match clips to recipients, and stop chasing links after the event. The first prototype matches explicitly imported self-chat exports against local videos. Review a candidate, then optionally share that one video using Android. BeatDrop does not upload videos or send them automatically.
 
 Planned: event mode, recipient QR before backup, Google Photos and WhatsApp adapters, durable delivery queue.
 
