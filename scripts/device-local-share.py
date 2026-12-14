@@ -337,6 +337,10 @@ def main():
     tap("Unmark all 2 matches", button=True)
     until("the matching clips are unmarked, without removing them",
           lambda: check_library(0, package) and nodes(snapshot(), "Mark all 2 matches"))
+    # Set the first selection explicitly: a new bulk selection follows the
+    # current library sort, not the erased selection order after unmarking.
+    tap(VIDEOS[0], starts=True)
+    until("the first video can be marked again", lambda: check_library(1, package))
     tap("Mark all 2 matches", button=True)
     until("the same clips can be marked again", lambda: check_library(2, package))
     tap("Clear search", button=True)
