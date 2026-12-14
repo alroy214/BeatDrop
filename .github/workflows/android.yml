@@ -110,7 +110,7 @@ jobs:
         with:
           api-level: '37.0'
           target: google_apis_ps16k
-          profile: pixel_7
+          profile: pixel_9_pro
           arch: x86_64
           disable-animations: true
           script: bash scripts/device-smoke.sh
