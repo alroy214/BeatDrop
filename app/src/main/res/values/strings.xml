@@ -70,7 +70,7 @@
     <string name="whatsapp_number_hint">+ country code and phone number</string>
     <string name="whatsapp_number_message">Enter the intended recipient in international format. No contact needs to be created.</string>
     <string name="whatsapp_number_invalid">Enter a full international phone number starting with + or 00.</string>
-    <string name="whatsapp_confirmation">Open a chat with %1$s containing the saved Google Photos link? Check the recipient and link in WhatsApp before sending.</string>
+    <string name="whatsapp_confirmation">Add a draft for %1$s with the saved Google Photos link? Review it in the queue before opening WhatsApp.</string>
     <string name="whatsapp_business">Business</string>
     <string name="whatsapp_normal">WhatsApp</string>
     <string name="whatsapp_opened">WhatsApp opened. Review and send there. Delivery is not confirmed.</string>
@@ -100,4 +100,20 @@
     <string name="event_monitor_unavailable">Background monitoring could not start. You can still refresh manually.</string>
     <string name="event_tile">BeatDrop event</string>
     <string name="tile_start_confirmation">Start an event and open your regular video camera? You can end the event at any time.</string>
+    <string name="queue_title">Sharing queue</string>
+    <string name="queue_add">Add to queue</string>
+    <string name="queue_added">Draft added to queue.</string>
+    <string name="queue_duplicate">This video and recipient already have a queue or history entry.</string>
+    <string name="queue_empty">No queued drafts yet.</string>
+    <string name="queue_hint">Choose a draft to open or review. Nothing sends automatically.</string>
+    <string name="queue_ready">Ready to open</string>
+    <string name="queue_review">Review required · send not verified</string>
+    <string name="queue_sent">Sent · confirmed by you</string>
+    <string name="queue_cancelled">Cancelled</string>
+    <string name="queue_confirm_sent">I sent it</string>
+    <string name="queue_confirm_not_sent">I did not send it</string>
+    <string name="queue_reconcile_confirmation">Check the actual WhatsApp conversation before confirming. BeatDrop cannot verify sending or delivery.</string>
+    <string name="queue_cancel_item">Cancel draft</string>
+    <string name="queue_remove">Remove history entry</string>
+    <string name="queue_error">Queue could not be read or saved. No new send was started.</string>
 </resources>

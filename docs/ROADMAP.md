@@ -8,3 +8,5 @@
 Do not require arbitrary pilot or feature counts. Milestones follow actual evidence.
 
 Owner priority: local video library, persistent selection and user-mediated sharing first; Google Photos integration second; WhatsApp integration third. Keep provider adapters separate and do not introduce automatic upload or sending in the local stage.
+
+Initial durable local queue: one draft per video/normalized number, saved before launch, review required after handoff, user reconciliation and explicit retry, cancelled/sent history. No remote delivery status or unattended retry. QR resolver and provider automation still pending.

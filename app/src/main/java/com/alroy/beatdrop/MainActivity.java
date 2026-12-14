@@ -80,6 +80,7 @@ public class MainActivity extends AppCompatActivity {
         shareByRecipient = button(root, R.string.share_by_recipient, this::chooseRecipient);
         clear = button(root, R.string.clear_marks, this::confirmClear);
         refresh = button(root, R.string.refresh_library, this::requestOrRefresh);
+        button(root, R.string.queue_title, () -> startActivity(new Intent(this, QueueActivity.class)));
         button(root, R.string.settings_title, () -> startActivityForResult(new Intent(this, SettingsActivity.class), 22));
         button(root, R.string.open_backlog, () -> startActivity(new Intent(this, BacklogActivity.class)));
         status = new TextView(this); root.addView(status);
@@ -338,25 +339,23 @@ public class MainActivity extends AppCompatActivity {
                         String number = "+" + WhatsAppRecipient.digits(field.getText().toString());
                         PhotosLink.validate(link);
                         dialog.dismiss();
-                        confirmWhatsApp(number, link);
+                        confirmWhatsApp(clip.id(), number, link);
                     } catch (IllegalArgumentException e) { field.setError(getString(R.string.whatsapp_number_invalid)); }
                 }));
         dialog.show();
     }
-    private void confirmWhatsApp(String number, String link) {
+    private void confirmWhatsApp(String video, String number, String link) {
         new MaterialAlertDialogBuilder(this).setTitle(R.string.whatsapp_draft)
                 .setMessage(getString(R.string.whatsapp_confirmation, number))
                 .setNegativeButton(android.R.string.cancel, null)
-                .setNeutralButton(R.string.whatsapp_business, (d, w) -> openWhatsApp(number, link, true))
-                .setPositiveButton(R.string.whatsapp_normal, (d, w) -> openWhatsApp(number, link, false)).show();
+                .setPositiveButton(R.string.queue_add, (d, w) -> enqueue(video, number, link)).show();
     }
-    private void openWhatsApp(String number, String link, boolean business) {
+    private void enqueue(String video, String number, String link) {
         try {
-            startActivity(WhatsAppAdapter.draft(number, link, business));
-            status.setText(R.string.whatsapp_opened);
-        } catch (ActivityNotFoundException | SecurityException e) {
-            status.setText(R.string.whatsapp_unavailable);
-        }
+            boolean added = new DeliveryStore(this).add(new Delivery.Item(video, number, link, Delivery.State.READY));
+            status.setText(added ? R.string.queue_added : R.string.queue_duplicate);
+            startActivity(new Intent(this, QueueActivity.class));
+        } catch (IllegalStateException | IllegalArgumentException e) { status.setText(R.string.queue_error); }
     }
     private void openPhotos() {
         Intent launch = PhotosAdapter.open(this);
