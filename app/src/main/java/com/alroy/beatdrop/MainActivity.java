@@ -47,10 +47,13 @@ public class MainActivity extends AppCompatActivity {
     private boolean busy;
     private int generation;
     private boolean cameraAfterPermission;
+    private boolean showEventControls;
 
     @Override public void onCreate(Bundle state) {
         new Appearance(this).apply(this);
         super.onCreate(state);
+        showEventControls = EventTileService.OPEN_EVENT.equals(getIntent().getAction());
+        getIntent().setAction(null);
         marks = new MarkStore(this);
         recipients = new RecipientStore(this);
         photosLinks = new PhotosLinkStore(this);
@@ -102,11 +105,28 @@ public class MainActivity extends AppCompatActivity {
         super.onActivityResult(request, result, data);
         if (request == 22) recreate();
     }
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (EventTileService.OPEN_EVENT.equals(intent.getAction())) {
+            showEventControls = true;
+            if (!busy) showEventControlsIfRequested();
+        }
+    }
+    private void showEventControlsIfRequested() {
+        if (!showEventControls || busy || isFinishing() || isDestroyed()) return;
+        showEventControls = false;
+        if (events.active()) toggleEvent();
+        else new MaterialAlertDialogBuilder(this).setTitle(R.string.start_event)
+                .setMessage(R.string.tile_start_confirmation)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.start_event, (d, w) -> toggleEvent()).show();
+    }
     @Override protected void onResume() {
         super.onResume();
         selection = marks.load();
         if (!events.active()) eventOnly = false;
         if (!busy) refreshLibrary();
+        showEventControlsIfRequested();
     }
     private boolean hasAccess() {
         String permission = Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_VIDEO
@@ -146,13 +166,13 @@ public class MainActivity extends AppCompatActivity {
                 List<LocalMedia.Clip> loaded = LocalMedia.read(getContentResolver());
                 runOnUiThread(() -> {
                     if (isDestroyed() || request != generation) return;
-                    allClips = loaded; busy = false; applyEventFilter();
+                    allClips = loaded; busy = false; applyEventFilter(); showEventControlsIfRequested();
                 });
             } catch (RuntimeException e) {
                 runOnUiThread(() -> {
                     if (isDestroyed() || request != generation) return;
                     allClips = List.of(); clips = List.of(); busy = false; renderRows(); updateStatus();
-                    status.setText(R.string.library_failed);
+                    status.setText(R.string.library_failed); showEventControlsIfRequested();
                 });
             }
         });
@@ -170,7 +190,7 @@ public class MainActivity extends AppCompatActivity {
                         if (which == 0) { eventOnly = !eventOnly; applyEventFilter(); }
                         else if (which == 1) openCamera();
                         else if (which == 2) enableMonitor(false);
-                        else { events.stop(); stopService(new Intent(this, EventMonitorService.class)); eventOnly = false; applyEventFilter(); }
+                        else { events.stop(); EventTileService.refresh(this); stopService(new Intent(this, EventMonitorService.class)); eventOnly = false; applyEventFilter(); }
                     }).setNegativeButton(android.R.string.cancel, null).show();
             return;
         }
@@ -184,7 +204,7 @@ public class MainActivity extends AppCompatActivity {
                     if (!hasFullAccess()) { busy = false; updateStatus(); status.setText(R.string.event_full_permission); return; }
                     List<String> ids = new ArrayList<>();
                     for (LocalMedia.Clip clip : baseline) ids.add(clip.id());
-                    events.start(ids); eventOnly = true; allClips = baseline; busy = false;
+                    events.start(ids); EventTileService.refresh(this); eventOnly = true; allClips = baseline; busy = false;
                     applyEventFilter(); enableMonitor(true);
                 });
             } catch (RuntimeException e) {

@@ -8,3 +8,5 @@ One APK, one library/queue/theme, replaceable provider adapters. Standard is alw
 - Delivery: durable per-clip recipient/link state, deduplicate, explicit retry, no false send/delivery confirmation, stable QR resolver with no media storage.
 
 Owner decision 2026-12-14: no separate generic root mode or standalone Magisk module. Magisk/KernelSU may host LSPosed on the owner's device but grant no standalone BeatDrop capability. Standard, Accessibility and LSPosed Enabler are the only three planned modes. PR implements event foreground observation and ongoing notification with open/stop action; notification updates show counts, not recipient details. No boot restart, no automatic send. Quick Settings tile and separate new-clip/queue/error alerts remain pending.
+
+Quick Settings implementation: active/inactive session status, lockscreen unlock and Android 14+ PendingIntent launch. Opens event controls for explicit start/end; no capture or privileged action in the tile. Physical tile validation pending.

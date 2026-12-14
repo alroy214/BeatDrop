@@ -98,4 +98,6 @@
     <string name="event_monitoring">Watching for new local videos</string>
     <string name="event_notification_count">%1$d new videos available to review</string>
     <string name="event_monitor_unavailable">Background monitoring could not start. You can still refresh manually.</string>
+    <string name="event_tile">BeatDrop event</string>
+    <string name="tile_start_confirmation">Start an event and open your regular video camera? You can end the event at any time.</string>
 </resources>

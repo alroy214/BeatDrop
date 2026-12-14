@@ -49,7 +49,7 @@ public final class EventMonitorService extends Service {
     @Override public IBinder onBind(Intent intent) { return null; }
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && STOP.equals(intent.getAction())) {
-            events.stop(); stopSelf(); return START_NOT_STICKY;
+            events.stop(); EventTileService.refresh(this); stopSelf(); return START_NOT_STICKY;
         }
         if (!events.active() || !hasFullAccess()) {
             stopSelf(); return START_NOT_STICKY;
