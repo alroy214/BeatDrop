@@ -13,3 +13,11 @@ Keep each capability isolated with a typed contract, implementation, fake/test a
 For each actual reuse record source path, exact commit, license/attribution, changes and tests. No copying unrelated pointer engine.
 
 Pointify reference snapshot reviewed: `372785b8fef1a524654cec4593047f495e8a8b0f` (PR #95). `engine/AdaptiveScalingService.kt`, `notifications/PointifyNotification.kt`, `engine/PointerTileService.kt`, `engine/EnablerStatus.kt`, `StudioAppearance.kt`, `StudioColorPicker.kt`. BeatDrop event monitor is an independent Java adaptation of the lifecycle/channel pattern, not copied pointer logic. No source transplant or license claim; full color picker and tile ports pending.
+
+EventTileService independently adapts Pointify PointerTileService's active-state and lifecycle pattern; no pointer code transplanted.
+
+Custom accent editor independently adapts Pointify StudioColorPicker and StudioAppearance behavior (HEX, RGB, HSV, contrast), using Java Views instead of Compose; no source transplanted. Exact Pointify reference SHA above.
+
+Embedded Xposed module adapts the Pointify EnablerStatus fail-closed readiness pattern and modern API 102 packaging from the previously recorded PR #95 SHA. No pointer/system hooks or bridge code reused. Self-scope only.
+
+Runtime gate independently adapts Pointify `enabler/integration/emulator.sh` at the recorded PR #95 SHA: pinned Magisk/Vector checksums, disposable API37 userdebug guard and restart/disable sequence. No pointer, system-server or provider hook reused. No production keys or physical device changes.

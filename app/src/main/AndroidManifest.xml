@@ -6,12 +6,26 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <queries><package android:name="com.google.android.apps.photos" /><package android:name="com.whatsapp" /><package android:name="com.whatsapp.w4b" /></queries>
-    <application android:label="${appLabel}" android:theme="@style/Theme.BeatDrop" android:icon="@drawable/ic_beatdrop" android:supportsRtl="true" android:allowBackup="false">
+    <application android:label="${appLabel}" android:description="@string/xposed_description" android:theme="@style/Theme.BeatDrop" android:icon="@drawable/ic_beatdrop" android:supportsRtl="true" android:allowBackup="false">
         <activity android:name=".MainActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
         <activity android:name=".BacklogActivity" android:exported="false" />
         <activity android:name=".SettingsActivity" android:exported="false" />
         <service android:name=".EventMonitorService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-started event session observing newly saved local videos for review" />
         </service>
+        <service android:name=".EventTileService" android:exported="true"
+            android:label="@string/event_tile" android:icon="@drawable/ic_beatdrop"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+            <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="true" />
+        </service>
+        <activity android:name=".QueueActivity" android:exported="false" />
+        <activity android:name=".PhotosHandoffActivity" android:exported="true" android:label="@string/handoff_title">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="text/plain"/>
+            </intent-filter>
+        </activity>
     </application>
 </manifest>

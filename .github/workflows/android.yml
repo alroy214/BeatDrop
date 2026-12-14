@@ -81,7 +81,7 @@ jobs:
   device-smoke:
     needs: candidate
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v6
         with:
@@ -113,7 +113,14 @@ jobs:
           profile: pixel_9_pro
           arch: x86_64
           disable-animations: true
-          script: bash scripts/device-smoke.sh
+          script: bash -e -c 'bash scripts/device-smoke.sh && bash scripts/xposed-runtime.sh'
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: xposed-runtime-evidence
+          path: xposed-evidence/
+          if-no-files-found: ignore
+          retention-days: 7
   required-validation:
     if: always()
     needs: [quality, candidate, device-smoke]
