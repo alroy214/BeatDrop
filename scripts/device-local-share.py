@@ -1,5 +1,6 @@
 """Exercise BeatDrop's real marked-video Sharesheet with synthetic emulator media only."""
 import base64
+import hashlib
 from pathlib import Path
 import os
 import re
@@ -116,9 +117,13 @@ def seed_media():
     payload = base64.b64decode(encoded.read_text().strip(), validate=True)
     with tempfile.TemporaryDirectory(prefix="beatdrop-smoke-") as directory:
         local = Path(directory) / "synthetic.mp4"
-        local.write_bytes(payload)
         adb("shell", "mkdir", "-p", "/storage/emulated/0/Movies")
-        for name in VIDEOS:
+        expected = []
+        for index, name in enumerate(VIDEOS):
+            # A legal MP4 free box distinguishes the clips without changing playback.
+            clip = payload + b"\x00\x00\x00\x0cfree" + index.to_bytes(4, "big")
+            local.write_bytes(clip)
+            expected.append(hashlib.sha256(clip).hexdigest())
             remote = "/storage/emulated/0/Movies/" + name
             adb("push", str(local), remote)
         # A provider call's shell rendering isn't a reliable representation
@@ -129,6 +134,27 @@ def seed_media():
             query = ('content query --uri content://media/external/video/media '
                      '--projection _id:_display_name --where "_display_name=\'' + name + '\'"')
             until(f"MediaStore video row for {name}", lambda: name in adb("shell", query))
+
+    return expected
+
+
+RECEIVER_LABEL = "BeatDrop Test Receiver"
+RECEIVER_COMPONENT = r"com\.alroy\.beatdrop\.testreceiver/[^ ]*SmokeReceiver"
+
+def exercise_receiver(expected):
+    # This is the system Sharesheet, not an explicit launch or a mock.
+    tap(LIBRARY_SHARE, button=True)
+    tap("Share video", button=True)
+    until("system Sharesheet focused before selecting test receiver",
+          lambda: input_focus_matches(r"/[^ ]*ChooserActivity[A-Za-z]*\b"))
+    tap(RECEIVER_LABEL)
+    until("separate test app received the share", lambda: is_foreground(RECEIVER_COMPONENT))
+    result = "RECEIVED " + ",".join(expected)
+    until("receiver read exactly the expected videos in order", lambda: nodes(snapshot(), result))
+    print(f"PASS: Sharesheet delivered {len(expected)} verified synthetic clip(s) to the test app.",
+          flush=True)
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    until("Back returns to the BeatDrop library", lambda: nodes(snapshot(), "Local videos"))
 
 
 def main():
@@ -144,7 +170,7 @@ def main():
     # UiAutomation sometimes has no root immediately after Android reports a
     # successful start. Retain all launch assertions, but wait for a real tree.
     until("initial Local videos, Share marked videos, and Backlog controls", initial_library_controls)
-    seed_media()
+    expected_digests = seed_media()
     adb("shell", "pm", "grant", package, "android.permission.READ_MEDIA_VIDEO")
     adb("shell", "am", "force-stop", package)
     start_library(package)
@@ -238,6 +264,21 @@ def main():
     until("clearing marks leaves both media files listed", both_clips_visible)
     print("PASS: batch confirmation counts both clips, clear Cancel keeps marks, "
           "and clear confirmation leaves both videos listed.", flush=True)
+
+    with tempfile.TemporaryDirectory(prefix="beatdrop-receiver-") as directory:
+        apk = Path(directory) / "receiver.apk"
+        subprocess.run(["bash", str(ROOT / "scripts/build-device-receiver.sh"), str(apk)],
+                       cwd=ROOT, check=True, timeout=90)
+        adb("install", str(apk))
+        try:
+            tap(VIDEOS[0], starts=True)
+            until("one mark before receiver test", lambda: check_library(1, package))
+            exercise_receiver(expected_digests[:1])
+            tap(VIDEOS[1], starts=True)
+            until("two marks before receiver test", lambda: check_library(2, package))
+            exercise_receiver(expected_digests)
+        finally:
+            adb("uninstall", "com.alroy.beatdrop.testreceiver")
 
     print("PASS: real MediaStore clips, one mark, confirmation, cancel, Android Sharesheet, "
           "back, and mark persistence; no share destination was selected.")
