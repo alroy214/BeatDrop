@@ -147,13 +147,31 @@ def main():
     until("confirmation for exactly one clip", lambda: nodes(snapshot(), CONFIRMATION, starts=True))
     tap("Cancel", button=True)
     until("Cancel returns to BeatDrop with the mark intact", lambda: check_library(1, package))
+    print("PASS: both synthetic videos were shown; exactly one was marked; Cancel retained it.", flush=True)
 
     tap(LIBRARY_SHARE, button=True)
     until("confirmation still says exactly one clip", lambda: nodes(snapshot(), CONFIRMATION, starts=True))
     tap("Share video", button=True)
-    until("Android system Sharesheet", lambda: is_foreground(r"/[^ ]*ChooserActivity[A-Za-z]*\b"))
+    chooser_component = r"/[^ ]*ChooserActivity[A-Za-z]*\b"
+    until("Android system Sharesheet", lambda: is_foreground(chooser_component))
+    print("PASS: the real Android Sharesheet opened; no destination was selected.", flush=True)
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
-    until("Back returns to BeatDrop with the mark intact", lambda: check_library(1, package))
+
+    def back_at_library():
+        return (is_foreground(re.escape(package) + r"/(?:[^ ]*\.)?MainActivity\b")
+                and bool(nodes(snapshot(), LIBRARY_SHARE, attribute=("enabled", "true"))))
+
+    try:
+        until("Back returns to BeatDrop with an enabled share action", back_at_library)
+    except AssertionError:
+        print(f"After Back: chooser still focused = {is_foreground(chooser_component)}", flush=True)
+        raise
+    # The live app may show a delivery notice in place of its mark count.
+    # Confirm the actual carried selection by reopening its one-video dialog.
+    tap(LIBRARY_SHARE, button=True)
+    until("Back preserved the one-video confirmation", lambda: nodes(snapshot(), CONFIRMATION, starts=True))
+    tap("Cancel", button=True)
+    print("PASS: Android Back returned to BeatDrop and the one-video selection was retained.", flush=True)
 
     adb("shell", "am", "force-stop", package)
     start_library(package)
