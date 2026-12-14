@@ -307,7 +307,7 @@ def main():
         adb("install", str(apk))
         try:
             for action in ("SEND", "SEND_MULTIPLE"):
-                result = adb("shell", "cmd", "package", "query-intent-activities", "--brief",
+                result = adb("shell", "cmd", "package", "query-activities", "--brief",
                              "-a", f"android.intent.action.{action}", "-t", "'video/*'")
                 assert "com.alroy.beatdrop.testreceiver" in result, result
             tap(VIDEOS[0], starts=True)
