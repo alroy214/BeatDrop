@@ -222,10 +222,12 @@ def main():
     adb("shell", "input", "text", "UNSELECTED")
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
 
+    hidden_notice = "1 marked video is hidden by search and stays selected."
+
     def search_preserves_hidden_mark():
         tree = snapshot()
         return (nodes(tree, VIDEOS[1], starts=True) and not nodes(tree, VIDEOS[0], starts=True)
-                and nodes(tree, "Videos: 1 · Marked: 1")
+                and nodes(tree, "Videos: 1 · Marked: 1") and nodes(tree, hidden_notice)
                 and nodes(tree, LIBRARY_SHARE, attribute=("enabled", "true")))
 
     until("case-insensitive search keeps hidden marked clip available for sharing",
@@ -237,12 +239,14 @@ def main():
     def empty_search_keeps_mark():
         tree = snapshot()
         return (nodes(tree, "No matching videos · Marked: 1")
+                and nodes(tree, hidden_notice)
                 and nodes(tree, LIBRARY_SHARE, attribute=("enabled", "true")))
 
     until("empty search clearly shows the preserved marked clip", empty_search_keeps_mark)
     tap("Clear search", button=True)
     until("clearing filename search restores both rows and preserves the mark",
-          lambda: both_clips_visible() and check_library(1, package))
+          lambda: both_clips_visible() and check_library(1, package)
+          and not nodes(snapshot(), hidden_notice))
     tap(LIBRARY_SHARE, button=True)
     def indexed_duration(name):
         query = ('content query --uri content://media/external/video/media '

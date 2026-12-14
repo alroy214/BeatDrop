@@ -46,6 +46,8 @@ public class MainActivity extends AppCompatActivity {
     private ListView list;
     private android.widget.EditText videoFilter;
     private Button clearVideoFilter;
+    private TextView hiddenSearchNotice;
+    private Set<String> hiddenByVideoSearch = Set.of();
     private TextView status;
     private Button share, shareByRecipient, clear, clearUnavailable, refresh;
     private boolean busy, loadedFullLibrary;
@@ -105,6 +107,10 @@ public class MainActivity extends AppCompatActivity {
         });
         searchRow.addView(clearVideoFilter, new LinearLayout.LayoutParams(-2, -2));
         root.addView(searchRow);
+        hiddenSearchNotice = new TextView(this);
+        hiddenSearchNotice.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        hiddenSearchNotice.setVisibility(View.GONE);
+        root.addView(hiddenSearchNotice);
         list = new ListView(this);
         list.setChoiceMode(ListView.CHOICE_MODE_MULTIPLE);
         root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -258,6 +264,7 @@ public class MainActivity extends AppCompatActivity {
         } catch (RuntimeException e) { status.setText(R.string.event_monitor_unavailable); }
     }
     private void applyEventFilter() {
+        hiddenByVideoSearch = Set.of();
         if (eventOnly && events.active()) {
             if (!hasFullAccess()) {
                 clips = List.of(); renderRows(); updateStatus(); status.setText(R.string.event_full_permission); return;
@@ -272,11 +279,14 @@ public class MainActivity extends AppCompatActivity {
         String query = videoFilter.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
         if (!query.isEmpty()) {
             List<LocalMedia.Clip> matches = new ArrayList<>();
+            Set<String> hidden = new HashSet<>();
             for (LocalMedia.Clip clip : clips) {
                 String name = clip.name();
                 if (name != null && name.toLowerCase(java.util.Locale.ROOT).contains(query)) matches.add(clip);
+                else hidden.add(clip.id());
             }
             clips = matches;
+            hiddenByVideoSearch = hidden;
         }
         renderRows(); updateStatus();
     }
@@ -311,7 +321,18 @@ public class MainActivity extends AppCompatActivity {
         int count = selection.snapshot().size();
         int unavailable = 0;
         Set<String> visible = available();
-        for (String id : selection.snapshot()) if (!visible.contains(id)) unavailable++;
+        int markedOutsideSearch = 0;
+        for (String id : selection.snapshot()) {
+            if (!visible.contains(id)) unavailable++;
+            else if (hiddenByVideoSearch.contains(id)) markedOutsideSearch++;
+        }
+        boolean showHiddenSearchNotice = !busy && hasAccess() && markedOutsideSearch > 0;
+        if (showHiddenSearchNotice) {
+            String message = getResources().getQuantityString(
+                    R.plurals.library_marked_hidden_by_search, markedOutsideSearch, markedOutsideSearch);
+            if (!message.contentEquals(hiddenSearchNotice.getText())) hiddenSearchNotice.setText(message);
+        }
+        hiddenSearchNotice.setVisibility(showHiddenSearchNotice ? View.VISIBLE : View.GONE);
         share.setEnabled(!busy && count > 0 && unavailable == 0 && hasAccess());
         shareByRecipient.setEnabled(!busy && hasAccess() && !recipientGroups().isEmpty());
         clearUnavailable.setVisibility(!busy && loadedFullLibrary && hasFullAccess() && unavailable > 0
