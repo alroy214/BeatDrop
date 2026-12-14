@@ -1,0 +1,3 @@
+# WhatsApp integration
+Initial implementation: official click-to-chat URI (https://faq.whatsapp.com/5913398998672934/) with explicitly confirmed full international number and a validated, user-associated Google Photos share link. Package-restricted to the chosen WhatsApp or WhatsApp Business app; no browser fallback, contacts read, chat read, background send or delivery claim. The user presses Send in WhatsApp.
+Physical test still required using the owner's self-chat/synthetic link: installed and absent packages, international number formatting, correct draft and recipient, cancellation, offline, actual recipient playback. A launch is never proof of send. Enhanced automation and reliable outcome reconciliation remain separate work.
