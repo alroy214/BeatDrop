@@ -89,7 +89,13 @@
     <string name="choose_theme">Appearance</string>
     <string name="settings_done">Done</string>
     <string name="mode_summary">Integration mode: Standard (no root)</string>
-    <string name="mode_details">Accessibility-assisted and root integration are planned but not available yet. Standard mode does not require either permission. System colors require a compatible Android device.</string>
+    <string name="mode_details">Accessibility-assisted and LSPosed Enabler integration are planned but not available yet. Standard mode does not require either permission. System colors require a compatible Android device.</string>
     <string-array name="color_choices"><item>Violet</item><item>Blue</item><item>Green</item><item>Rose</item><item>Orange</item><item>System dynamic colors</item></string-array>
     <string-array name="theme_choices"><item>Follow system</item><item>Light</item><item>Dark</item></string-array>
+    <string name="enable_monitor">Enable event notifications</string>
+    <string name="event_channel">Active event</string>
+    <string name="event_channel_description">Shows event monitoring and newly visible videos.</string>
+    <string name="event_monitoring">Watching for new local videos</string>
+    <string name="event_notification_count">%1$d new videos available to review</string>
+    <string name="event_monitor_unavailable">Background monitoring could not start. You can still refresh manually.</string>
 </resources>

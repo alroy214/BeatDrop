@@ -46,6 +46,7 @@ public class MainActivity extends AppCompatActivity {
     private Button share, shareByRecipient, clear, refresh;
     private boolean busy;
     private int generation;
+    private boolean cameraAfterPermission;
 
     @Override public void onCreate(Bundle state) {
         new Appearance(this).apply(this);
@@ -104,6 +105,7 @@ public class MainActivity extends AppCompatActivity {
     @Override protected void onResume() {
         super.onResume();
         selection = marks.load();
+        if (!events.active()) eventOnly = false;
         if (!busy) refreshLibrary();
     }
     private boolean hasAccess() {
@@ -127,6 +129,11 @@ public class MainActivity extends AppCompatActivity {
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] grants) {
         super.onRequestPermissionsResult(code, permissions, grants);
         if (code == VIDEO_PERMISSION) refreshLibrary();
+        if (code == 23 && events.active()) {
+            startMonitor();
+            if (cameraAfterPermission) openCamera();
+            cameraAfterPermission = false;
+        }
     }
     private void refreshLibrary() {
         int request = ++generation;
@@ -159,10 +166,11 @@ public class MainActivity extends AppCompatActivity {
         if (events.active()) {
             new MaterialAlertDialogBuilder(this).setTitle(R.string.event_active)
                     .setItems(new CharSequence[]{getString(eventOnly ? R.string.show_all : R.string.show_event),
-                            getString(R.string.open_camera), getString(R.string.stop_event)}, (d, which) -> {
+                            getString(R.string.open_camera), getString(R.string.enable_monitor), getString(R.string.stop_event)}, (d, which) -> {
                         if (which == 0) { eventOnly = !eventOnly; applyEventFilter(); }
                         else if (which == 1) openCamera();
-                        else { events.stop(); eventOnly = false; applyEventFilter(); }
+                        else if (which == 2) enableMonitor(false);
+                        else { events.stop(); stopService(new Intent(this, EventMonitorService.class)); eventOnly = false; applyEventFilter(); }
                     }).setNegativeButton(android.R.string.cancel, null).show();
             return;
         }
@@ -177,7 +185,7 @@ public class MainActivity extends AppCompatActivity {
                     List<String> ids = new ArrayList<>();
                     for (LocalMedia.Clip clip : baseline) ids.add(clip.id());
                     events.start(ids); eventOnly = true; allClips = baseline; busy = false;
-                    applyEventFilter(); openCamera();
+                    applyEventFilter(); enableMonitor(true);
                 });
             } catch (RuntimeException e) {
                 runOnUiThread(() -> {
@@ -186,6 +194,22 @@ public class MainActivity extends AppCompatActivity {
                 });
             }
         });
+    }
+    private void enableMonitor(boolean launchCamera) {
+        if (!hasFullAccess()) { status.setText(R.string.event_full_permission); return; }
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            cameraAfterPermission = launchCamera;
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 23);
+            return;
+        }
+        startMonitor();
+        if (launchCamera) openCamera();
+    }
+    private void startMonitor() {
+        try {
+            startForegroundService(new Intent(this, EventMonitorService.class));
+        } catch (RuntimeException e) { status.setText(R.string.event_monitor_unavailable); }
     }
     private void applyEventFilter() {
         if (eventOnly && events.active()) {
