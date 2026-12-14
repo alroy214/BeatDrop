@@ -128,9 +128,9 @@ def seed_media():
             adb("push", str(local), remote)
         # A provider call's shell rendering isn't a reliable representation
         # of its returned Bundle. Verify the actual indexed rows instead.
-        adb("shell", "content", "call", "--uri", "content://media/",
-            "--method", "scan_volume", "--arg", "external_primary")
         for name in VIDEOS:
+            adb("shell", "content", "call", "--uri", "content://media/",
+                "--method", "scan_file", "--arg", "/storage/emulated/0/Movies/" + name)
             query = ('content query --uri content://media/external/video/media '
                      '--projection _id:_display_name --where "_display_name=\'' + name + '\'"')
             until(f"MediaStore video row for {name}", lambda: name in adb("shell", query))
