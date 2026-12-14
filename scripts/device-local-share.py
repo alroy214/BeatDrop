@@ -78,13 +78,16 @@ def is_foreground(component_pattern):
     )
 
 
+def input_focus_lines():
+    # WindowManager routes "displays" to DisplayContent's dump, whose
+    # mCurrentFocus tracks the input window; "windows" only lists windows.
+    displays = adb("shell", "dumpsys", "window", "displays")
+    return [line.strip() for line in displays.splitlines()
+            if re.search(r"\bmCurrentFocus\s*=", line)]
+
+
 def input_focus_matches(component_pattern):
-    windows = adb("shell", "dumpsys", "window", "windows")
-    return any(
-        re.search(component_pattern, line)
-        for line in windows.splitlines()
-        if re.search(r"\bmCurrentFocus\s*=", line)
-    )
+    return any(re.search(component_pattern, line) for line in input_focus_lines())
 
 
 def check_library(count, package):
@@ -167,11 +170,15 @@ def main():
 
     # Activity resume can precede its actual input-focused window. Sending
     # Back before that window is ready can go to the underlying activity.
-    until("input-focused Android system Sharesheet", chooser_input_ready)
+    try:
+        until("input-focused Android system Sharesheet", chooser_input_ready)
+    except AssertionError:
+        print(f"Focus diagnostic on synthetic emulator: {input_focus_lines()}", flush=True)
+        raise
     print("PASS: the real Android Sharesheet gained input focus; no destination was selected.", flush=True)
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     try:
-        until("Sharesheet no longer owns Back input", lambda: not is_foreground(chooser_component), seconds=6)
+        until("Sharesheet no longer owns Back input", lambda: not input_focus_matches(chooser_component), seconds=6)
     except AssertionError:
         if not chooser_input_ready():
             raise
