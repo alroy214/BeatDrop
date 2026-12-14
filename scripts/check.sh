@@ -13,7 +13,8 @@ javac --release 17 -Xlint:all -Werror -d "$out" \
   app/src/main/java/com/alroy/beatdrop/EventSession.java \
   app/src/main/java/com/alroy/beatdrop/Delivery.java \
   app/src/main/java/com/alroy/beatdrop/AccentColor.java \
-  tests/AccentColorTest.java tests/DeliveryTest.java tests/EventSessionTest.java tests/WhatsAppRecipientTest.java tests/PhotosLinkTest.java tests/BacklogTest.java tests/VideoAttachmentTest.java tests/VideoSelectionTest.java tests/RecipientsTest.java
+  app/src/main/java/com/alroy/beatdrop/PhotosHandoff.java \
+  tests/PhotosHandoffTest.java tests/AccentColorTest.java tests/DeliveryTest.java tests/EventSessionTest.java tests/WhatsAppRecipientTest.java tests/PhotosLinkTest.java tests/BacklogTest.java tests/VideoAttachmentTest.java tests/VideoSelectionTest.java tests/RecipientsTest.java
 java -cp "$out" com.alroy.beatdrop.BacklogTest
 java -cp "$out" com.alroy.beatdrop.VideoAttachmentTest
 java -cp "$out" com.alroy.beatdrop.VideoSelectionTest
@@ -23,4 +24,5 @@ java -cp "$out" com.alroy.beatdrop.WhatsAppRecipientTest
 java -cp "$out" com.alroy.beatdrop.EventSessionTest
 java -cp "$out" com.alroy.beatdrop.DeliveryTest
 java -cp "$out" com.alroy.beatdrop.AccentColorTest
+java -cp "$out" com.alroy.beatdrop.PhotosHandoffTest
 ! grep -q 'android.permission.INTERNET' app/src/main/AndroidManifest.xml

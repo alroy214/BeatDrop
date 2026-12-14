@@ -130,4 +130,15 @@
     <string name="xposed_loaded">LSPosed module: loaded in BeatDrop. Provider automation is not implemented.</string>
     <string name="xposed_inactive">LSPosed module: not detected. Optional: enable BeatDrop in a compatible LSPosed manager, select BeatDrop itself, then restart the app.</string>
     <string name="xposed_description">Optional BeatDrop integration module. Current version tests activation in BeatDrop only.</string>
+    <string name="handoff_title">Save Photos link to BeatDrop</string>
+    <string name="handoff_invalid">Share one supported Google Photos link.</string>
+    <string name="handoff_choose">Select the exact marked video represented by this link.</string>
+    <string name="handoff_no_marks">No marked accessible videos. Mark the video in BeatDrop first, then share the link again.</string>
+    <string name="handoff_confirm">Confirm that this link points to this exact video:\n%1$s\n\nBeatDrop cannot verify backup or remote content.</string>
+    <string name="handoff_save">Save link</string>
+    <string name="handoff_queue">Save and queue</string>
+    <string name="handoff_select_recipients">Select intended recipients</string>
+    <string name="handoff_replace">Replace existing saved link? Existing drafts will not change.</string>
+    <string name="handoff_done">Link saved. %1$d new drafts added. Nothing sent.</string>
+    <string name="handoff_error">Could not complete handoff. Check saved link and queue before retrying.</string>
 </resources>
