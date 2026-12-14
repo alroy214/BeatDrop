@@ -37,7 +37,9 @@ def until(description, attempt):
 
 
 def snapshot():
-    adb("shell", "uiautomator", "dump", REMOTE_XML)
+    output = adb("shell", "uiautomator", "dump", REMOTE_XML)
+    if REMOTE_XML not in output or re.search(r"\berror\b", output, flags=re.IGNORECASE):
+        raise ET.ParseError("UI hierarchy not available yet")
     return ET.fromstring(adb("exec-out", "cat", REMOTE_XML))
 
 
@@ -117,6 +119,13 @@ def main():
         raise AssertionError("Unexpected BeatDrop test package")
     if not re.fullmatch(r"emulator-\d+", adb("get-serialno").strip()):
         raise AssertionError("Never seed media on a physical phone")
+    def initial_library_controls():
+        tree = snapshot()
+        return all(nodes(tree, label) for label in ("Local videos", LIBRARY_SHARE, "Backlog"))
+
+    # UiAutomation sometimes has no root immediately after Android reports a
+    # successful start. Retain all launch assertions, but wait for a real tree.
+    until("initial Local videos, Share marked videos, and Backlog controls", initial_library_controls)
     seed_media()
     adb("shell", "pm", "grant", package, "android.permission.READ_MEDIA_VIDEO")
     adb("shell", "am", "force-stop", package)
