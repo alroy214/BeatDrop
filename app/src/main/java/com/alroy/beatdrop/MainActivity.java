@@ -33,6 +33,7 @@ import java.util.concurrent.Executors;
 /** Offline local library. A mark is not a send instruction. */
 public class MainActivity extends AppCompatActivity {
     private static final int VIDEO_PERMISSION = 21;
+    private static final String VIDEO_FILTER_STATE = "localVideoNameFilter";
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private List<LocalMedia.Clip> clips = List.of();
     private VideoSelection selection;
@@ -44,6 +45,11 @@ public class MainActivity extends AppCompatActivity {
     private boolean eventOnly;
     private List<LocalMedia.Clip> allClips = List.of();
     private ListView list;
+    private android.widget.EditText videoFilter;
+    private Button clearVideoFilter;
+    private Button markSearchMatches;
+    private TextView hiddenSearchNotice;
+    private Set<String> hiddenByVideoSearch = Set.of();
     private TextView status;
     private Button share, shareByRecipient, clear, clearUnavailable, refresh;
     private boolean busy, loadedFullLibrary;
@@ -90,6 +96,34 @@ public class MainActivity extends AppCompatActivity {
         button(root, R.string.settings_title, () -> startActivityForResult(new Intent(this, SettingsActivity.class), 22));
         button(root, R.string.open_backlog, () -> startActivity(new Intent(this, BacklogActivity.class)));
         status = new TextView(this); root.addView(status);
+        videoFilter = new android.widget.EditText(this);
+        videoFilter.setHint(R.string.library_search);
+        videoFilter.setSingleLine(true);
+        if (state != null) videoFilter.setText(state.getString(VIDEO_FILTER_STATE, ""));
+        videoFilter.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        LinearLayout searchRow = new LinearLayout(this);
+        searchRow.setOrientation(LinearLayout.HORIZONTAL);
+        searchRow.addView(videoFilter, new LinearLayout.LayoutParams(0, -2, 1f));
+        clearVideoFilter = new Button(this, null, android.R.attr.borderlessButtonStyle);
+        clearVideoFilter.setText(R.string.library_clear_search);
+        clearVideoFilter.setVisibility(View.GONE);
+        clearVideoFilter.setOnClickListener(v -> {
+            videoFilter.setText("");
+            root.requestFocus();
+            android.view.inputmethod.InputMethodManager keyboard =
+                    getSystemService(android.view.inputmethod.InputMethodManager.class);
+            if (keyboard != null) keyboard.hideSoftInputFromWindow(videoFilter.getWindowToken(), 0);
+        });
+        searchRow.addView(clearVideoFilter, new LinearLayout.LayoutParams(-2, -2));
+        root.addView(searchRow);
+        markSearchMatches = new Button(this, null, android.R.attr.borderlessButtonStyle);
+        markSearchMatches.setVisibility(View.GONE);
+        markSearchMatches.setOnClickListener(v -> toggleVisibleSearchMatches());
+        root.addView(markSearchMatches);
+        hiddenSearchNotice = new TextView(this);
+        hiddenSearchNotice.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        hiddenSearchNotice.setVisibility(View.GONE);
+        root.addView(hiddenSearchNotice);
         list = new ListView(this);
         list.setChoiceMode(ListView.CHOICE_MODE_MULTIPLE);
         root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -100,14 +134,27 @@ public class MainActivity extends AppCompatActivity {
         list.setOnItemLongClickListener((parent, view, position, id) -> {
             review(clips.get(position)); return true;
         });
+        videoFilter.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                applyEventFilter();
+            }
+            @Override public void afterTextChanged(android.text.Editable s) {}
+        });
+        root.setFocusableInTouchMode(true);
         setContentView(root);
         new Appearance(this).tint(root);
+        root.requestFocus();
         updateStatus();
     }
     private Button button(LinearLayout root, int label, Runnable action) {
         Button button = new MaterialButton(this);
         button.setText(label); root.addView(button);
         button.setOnClickListener(v -> action.run()); return button;
+    }
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putString(VIDEO_FILTER_STATE, videoFilter.getText().toString());
     }
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
@@ -267,6 +314,7 @@ public class MainActivity extends AppCompatActivity {
         } catch (RuntimeException e) { status.setText(R.string.event_monitor_unavailable); }
     }
     private void applyEventFilter() {
+        hiddenByVideoSearch = Set.of();
         if (eventOnly && events.active()) {
             if (!hasFullAccess()) {
                 clips = List.of(); renderRows(); updateStatus(); status.setText(R.string.event_full_permission); return;
@@ -278,8 +326,39 @@ public class MainActivity extends AppCompatActivity {
             for (LocalMedia.Clip clip : allClips) if (added.contains(clip.id())) filtered.add(clip);
             clips = filtered;
         } else clips = allClips;
+        String query = videoSearchKey(videoFilter.getText().toString().trim());
+        if (!query.isEmpty()) {
+            String[] terms = query.split("\\s+");
+            List<LocalMedia.Clip> matches = new ArrayList<>();
+            Set<String> hidden = new HashSet<>();
+            for (LocalMedia.Clip clip : clips) {
+                if (matchesVideoName(clip.name(), terms)) matches.add(clip);
+                else hidden.add(clip.id());
+            }
+            clips = matches;
+            hiddenByVideoSearch = hidden;
+        }
         renderRows(); updateStatus();
     }
+
+    private static boolean matchesVideoName(String name, String[] normalizedTerms) {
+        if (name == null) return false;
+        String normalizedName = videoSearchKey(name);
+        for (String term : normalizedTerms) {
+            if (!normalizedName.contains(term)) return false;
+        }
+        return true;
+    }
+    private static final java.util.regex.Pattern SEARCH_ACCENTS =
+            java.util.regex.Pattern.compile("[\u0300-\u036f]+");
+
+    private static String videoSearchKey(String name) {
+        String lower = name.toLowerCase(java.util.Locale.ROOT);
+        String decomposed = java.text.Normalizer.normalize(lower, java.text.Normalizer.Form.NFD);
+        String folded = SEARCH_ACCENTS.matcher(decomposed).replaceAll("");
+        return folded.isEmpty() ? lower : folded;
+    }
+
     private void openCamera() {
         try { startActivity(new Intent(android.provider.MediaStore.INTENT_ACTION_VIDEO_CAMERA)); }
         catch (ActivityNotFoundException | SecurityException e) { status.setText(R.string.camera_unavailable); }
@@ -311,7 +390,18 @@ public class MainActivity extends AppCompatActivity {
         int count = selection.snapshot().size();
         int unavailable = 0;
         Set<String> visible = available();
-        for (String id : selection.snapshot()) if (!visible.contains(id)) unavailable++;
+        int markedOutsideSearch = 0;
+        for (String id : selection.snapshot()) {
+            if (!visible.contains(id)) unavailable++;
+            else if (hiddenByVideoSearch.contains(id)) markedOutsideSearch++;
+        }
+        boolean showHiddenSearchNotice = !busy && hasAccess() && markedOutsideSearch > 0;
+        if (showHiddenSearchNotice) {
+            String message = getResources().getQuantityString(
+                    R.plurals.library_marked_hidden_by_search, markedOutsideSearch, markedOutsideSearch);
+            if (!message.contentEquals(hiddenSearchNotice.getText())) hiddenSearchNotice.setText(message);
+        }
+        hiddenSearchNotice.setVisibility(showHiddenSearchNotice ? View.VISIBLE : View.GONE);
         share.setEnabled(!busy && count > 0 && unavailable == 0 && hasAccess());
         shareByRecipient.setEnabled(!busy && hasAccess() && !recipientGroups().isEmpty());
         clearUnavailable.setVisibility(!busy && loadedFullLibrary && hasFullAccess() && unavailable > 0
@@ -319,6 +409,16 @@ public class MainActivity extends AppCompatActivity {
         clear.setEnabled(!busy && count > 0); refresh.setEnabled(!busy);
         refresh.setText(hasFullAccess() ? R.string.refresh_library : R.string.choose_library_access);
         list.setEnabled(!busy);
+        videoFilter.setEnabled(!busy && hasAccess());
+        clearVideoFilter.setEnabled(!busy && hasAccess());
+        clearVideoFilter.setVisibility(videoFilter.length() > 0 ? View.VISIBLE : View.GONE);
+        boolean showMarkMatches = canEditVisibleSearchMatches();
+        if (showMarkMatches) {
+            int label = allVisibleSearchMatchesMarked() ? R.string.library_unmark_search_matches
+                    : R.string.library_mark_search_matches;
+            markSearchMatches.setText(getString(label, clips.size()));
+        }
+        markSearchMatches.setVisibility(showMarkMatches ? View.VISIBLE : View.GONE);
         if (busy) status.setText(R.string.library_loading);
         else if (!hasAccess()) status.setText(R.string.library_permission);
         else if (!hasFullAccess() && unavailable > 0) status.setText(R.string.library_partial_selection_help);
@@ -326,12 +426,35 @@ public class MainActivity extends AppCompatActivity {
             status.setText(getString(R.string.event_summary, clips.size(), count, unavailable));
         } else if (unavailable > 0) {
             status.setText(getString(R.string.library_unavailable_summary, clips.size(), count, unavailable));
+        } else if (clips.isEmpty() && !videoFilter.getText().toString().trim().isEmpty()) {
+            status.setText(getString(R.string.library_no_matches, count));
         } else if (clips.isEmpty()) {
             status.setText(R.string.library_empty);
         } else {
             status.setText(getString(R.string.library_ready_summary, clips.size(), count));
         }
     }
+    private boolean canEditVisibleSearchMatches() {
+        return !busy && hasAccess() && clips.size() >= 2
+                && !videoFilter.getText().toString().trim().isEmpty();
+    }
+
+    private boolean allVisibleSearchMatchesMarked() {
+        for (LocalMedia.Clip clip : clips) {
+            if (!selection.contains(clip.id())) return false;
+        }
+        return true;
+    }
+
+    private void toggleVisibleSearchMatches() {
+        if (!canEditVisibleSearchMatches()) return;
+        boolean mark = !allVisibleSearchMatchesMarked();
+        for (LocalMedia.Clip clip : clips) selection.setMarked(clip.id(), mark);
+        marks.save(selection);
+        renderRows();
+        updateStatus();
+    }
+
     private Map<String, List<String>> recipientGroups() {
         List<String> ids = selection.snapshot();
         return Recipients.groups(ids, recipients.forIds(ids));

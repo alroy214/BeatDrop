@@ -32,6 +32,15 @@
     <string name="video_unavailable">This video is no longer available. Check video access and find matches again.</string>
     <string name="no_share_app">No app is available to share this video.</string>
     <string name="library_title">Local videos</string>
+    <string name="library_search">Search video names</string>
+    <string name="library_clear_search">Clear search</string>
+    <string name="library_mark_search_matches">Mark all %1$d matches</string>
+    <string name="library_unmark_search_matches">Unmark all %1$d matches</string>
+    <plurals name="library_marked_hidden_by_search">
+        <item quantity="one">%d marked video is hidden by search and stays selected.</item>
+        <item quantity="other">%d marked videos are hidden by search and stay selected.</item>
+    </plurals>
+    <string name="library_no_matches">No matching videos · Marked: %1$d</string>
     <string name="library_hint">Mark videos to share. Long-press a video to play it or assign recipients. Your marks stay on this device.</string>
     <string name="share_marked">Share marked videos</string>
     <string name="clear_marks">Clear marks</string>

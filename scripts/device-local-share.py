@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 REMOTE_XML = "/data/local/tmp/beatdrop-local-share-smoke.xml"
 LIBRARY_SHARE = "Share marked videos"
 CONFIRMATION = "Share 1 marked video?"
-VIDEOS = ("BeatDrop-synthetic-selected.mp4", "BeatDrop-synthetic-unselected.mp4")
+VIDEOS = ("BeatDrop-synthetic-selected.mp4", "BeatDrop-synthétic-unselected.mp4")
 
 
 def adb(*args):
@@ -218,6 +218,39 @@ def main():
 
     tap(VIDEOS[0], starts=True)
     until("one available marked clip", lambda: check_library(1, package))
+    tap("Search video names")
+    adb("shell", "input", "text", "UNSELECTED%sBeatDrop")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+
+    hidden_notice = "1 marked video is hidden by search and stays selected."
+
+    def search_preserves_hidden_mark():
+        tree = snapshot()
+        return (nodes(tree, VIDEOS[1], starts=True) and not nodes(tree, VIDEOS[0], starts=True)
+                and nodes(tree, "Videos: 1 · Marked: 1") and nodes(tree, hidden_notice)
+                and nodes(tree, LIBRARY_SHARE, attribute=("enabled", "true")))
+
+    until("case-insensitive search matches terms out of filename order; hidden mark stays shareable",
+          search_preserves_hidden_mark)
+    tap("Settings", button=True)
+    until("Settings opens from the filtered library", lambda: nodes(snapshot(), "Done"))
+    tap("Done", button=True)
+    until("returning from Settings restores search and the hidden mark", search_preserves_hidden_mark)
+    tap("UNSELECTED BeatDrop")
+    adb("shell", "input", "text", "ZZZZ")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+
+    def empty_search_keeps_mark():
+        tree = snapshot()
+        return (nodes(tree, "No matching videos · Marked: 1")
+                and nodes(tree, hidden_notice)
+                and nodes(tree, LIBRARY_SHARE, attribute=("enabled", "true")))
+
+    until("empty search clearly shows the preserved marked clip", empty_search_keeps_mark)
+    tap("Clear search", button=True)
+    until("clearing filename search restores both rows and preserves the mark",
+          lambda: both_clips_visible() and check_library(1, package)
+          and not nodes(snapshot(), hidden_notice))
     tap(LIBRARY_SHARE, button=True)
     def indexed_duration(name):
         query = ('content query --uri content://media/external/video/media '
@@ -294,8 +327,24 @@ def main():
     adb("shell", "am", "force-stop", package)
     start_library(package)
     until("mark persists after restarting BeatDrop", lambda: check_library(1, package))
-    tap(VIDEOS[1], starts=True)
-    until("two marked clips", lambda: check_library(2, package))
+    assert not nodes(snapshot(), "Mark all 2 matches"), "Bulk mark should not appear without a search"
+    tap("Search video names")
+    adb("shell", "input", "text", "BeatDrop%sSynthetic")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    tap("Mark all 2 matches", button=True)
+    until("both clips, including the accented filename, match and can be unmarked together",
+          lambda: check_library(2, package) and nodes(snapshot(), "Unmark all 2 matches"))
+    tap("Unmark all 2 matches", button=True)
+    until("the matching clips are unmarked, without removing them",
+          lambda: check_library(0, package) and nodes(snapshot(), "Mark all 2 matches"))
+    # Set the first selection explicitly: a new bulk selection follows the
+    # current library sort, not the erased selection order after unmarking.
+    tap(VIDEOS[0], starts=True)
+    until("the first video can be marked again", lambda: check_library(1, package))
+    tap("Mark all 2 matches", button=True)
+    until("the same clips can be marked again", lambda: check_library(2, package))
+    tap("Clear search", button=True)
+    until("clearing the search preserves both marks", lambda: check_library(2, package))
     tap(LIBRARY_SHARE, button=True)
     until("two-clip confirmation names both marked videos", lambda: confirmed_filenames(
         "Share 2 marked videos?", VIDEOS))
