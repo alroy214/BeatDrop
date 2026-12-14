@@ -464,7 +464,7 @@ public class MainActivity extends AppCompatActivity {
     private void confirmShare() {
         List<String> ids = selection.snapshot();
         if (ids.isEmpty() || !selection.allAvailable(available()) || !hasAccess()) return;
-        new MaterialAlertDialogBuilder(this).setTitle(R.string.share_marked)
+        var builder = new MaterialAlertDialogBuilder(this).setTitle(R.string.share_marked)
                 .setMessage(shareReviewMessage(ids))
                 .setNegativeButton(android.R.string.cancel, null)
                 .setNeutralButton(ids.size() == 1 ? R.string.review_remove_only_mark : R.string.review_edit_selection,
@@ -472,7 +472,24 @@ public class MainActivity extends AppCompatActivity {
                             if (ids.size() == 1) removeReviewedMark(ids, 0);
                             else chooseMarkToRemove(ids);
                         })
-                .setPositiveButton(R.string.share_video, (d, w) -> openShare(ids)).show();
+                .setPositiveButton(R.string.share_video, (d, w) -> openShare(ids));
+        if (ids.size() == 1) {
+            android.widget.FrameLayout actions = new android.widget.FrameLayout(this);
+            int inset = (int) (24 * getResources().getDisplayMetrics().density);
+            actions.setPaddingRelative(inset, 0, inset, 0);
+            Button preview = new Button(this, null, android.R.attr.borderlessButtonStyle);
+            preview.setText(R.string.review_preview_video);
+            actions.addView(preview, new android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.START));
+            var dialog = builder.setView(actions).create();
+            preview.setOnClickListener(v -> {
+                if (!shareReviewIsCurrent(ids)) return;
+                dialog.dismiss();
+                previewReviewedVideo(ids, 0, shareReviewNames(ids, reviewClipsById()).get(0));
+            });
+            dialog.show();
+        } else {
+            builder.show();
+        }
     }
     private void chooseMarkToRemove(List<String> ids) {
         if (!shareReviewIsCurrent(ids)) return;
