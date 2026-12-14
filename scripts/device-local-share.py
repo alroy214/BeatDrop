@@ -22,8 +22,8 @@ def adb(*args):
     ).stdout.decode("utf-8", errors="replace")
 
 
-def until(description, attempt):
-    deadline = time.monotonic() + 45
+def until(description, attempt, *, seconds=45):
+    deadline = time.monotonic() + seconds
     last = None
     while time.monotonic() < deadline:
         try:
@@ -75,6 +75,15 @@ def is_foreground(component_pattern):
         re.search(component_pattern, line)
         for line in activities.splitlines()
         if re.search(r"(?:topResumedActivity|mResumedActivity|ResumedActivity)\s*[:=]", line)
+    )
+
+
+def input_focus_matches(component_pattern):
+    windows = adb("shell", "dumpsys", "window", "windows")
+    return any(
+        re.search(component_pattern, line)
+        for line in windows.splitlines()
+        if re.search(r"\bmCurrentFocus\s*=", line)
     )
 
 
@@ -153,9 +162,22 @@ def main():
     until("confirmation still says exactly one clip", lambda: nodes(snapshot(), CONFIRMATION, starts=True))
     tap("Share video", button=True)
     chooser_component = r"/[^ ]*ChooserActivity[A-Za-z]*\b"
-    until("Android system Sharesheet", lambda: is_foreground(chooser_component))
-    print("PASS: the real Android Sharesheet opened; no destination was selected.", flush=True)
+    def chooser_input_ready():
+        return is_foreground(chooser_component) and input_focus_matches(chooser_component)
+
+    # Activity resume can precede its actual input-focused window. Sending
+    # Back before that window is ready can go to the underlying activity.
+    until("input-focused Android system Sharesheet", chooser_input_ready)
+    print("PASS: the real Android Sharesheet gained input focus; no destination was selected.", flush=True)
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    try:
+        until("Sharesheet no longer owns Back input", lambda: not is_foreground(chooser_component), seconds=6)
+    except AssertionError:
+        if not chooser_input_ready():
+            raise
+        # Some platform sheets collapse on the first Back. Act only when
+        # this is still the focused Chooser, never when another UI took over.
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
 
     def back_at_library():
         return (is_foreground(re.escape(package) + r"/(?:[^ ]*\.)?MainActivity\b")
