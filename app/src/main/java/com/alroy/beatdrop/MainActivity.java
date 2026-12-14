@@ -340,12 +340,28 @@ public class MainActivity extends AppCompatActivity {
         new MaterialAlertDialogBuilder(this)
                 .setTitle(clip.name() == null ? getString(R.string.unnamed_video) : clip.name())
                 .setItems(new CharSequence[]{getString(R.string.play_video), getString(R.string.assign_recipients),
-                        getString(R.string.photos_link_action)}, (dialog, which) -> {
+                        getString(R.string.photos_link_action), getString(R.string.qr_title)}, (dialog, which) -> {
                     if (which == 0) play(clip.id());
                     else if (which == 1) editRecipients(clip.id());
-                    else photosMenu(clip);
+                    else if (which == 2) photosMenu(clip);
+                    else qrMenu(clip);
                 })
                 .setNegativeButton(android.R.string.cancel, null).show();
+    }
+    private void qrMenu(LocalMedia.Clip clip) {
+        try {
+            String id = new QrIdentityStore(this).getOrCreate(clip.id());
+            String saved = photosLinks.get(clip.id());
+            List<String> actions = new ArrayList<>();
+            actions.add(getString(R.string.qr_local));
+            if (!saved.isEmpty()) actions.add(getString(R.string.qr_direct));
+            new MaterialAlertDialogBuilder(this).setTitle(R.string.qr_title)
+                    .setItems(actions.toArray(new String[0]), (dialog, which) -> {
+                        try {
+                            QrPreview.show(this, which == 0 ? QrIdentity.localPayload(id) : PhotosLink.validate(saved), which != 0);
+                        } catch (IllegalArgumentException | IllegalStateException e) { status.setText(R.string.qr_error); }
+                    }).setNegativeButton(android.R.string.cancel, null).show();
+        } catch (IllegalArgumentException | IllegalStateException e) { status.setText(R.string.qr_error); }
     }
     private void photosMenu(LocalMedia.Clip clip) {
         String saved = photosLinks.get(clip.id());

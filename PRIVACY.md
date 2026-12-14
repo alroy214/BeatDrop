@@ -20,3 +20,6 @@ Embedded LSPosed diagnostic uses only BeatDrop's own package scope and changes a
 The explicit Photos link share target accepts untrusted text, validates one Google Photos URL and requires manual association with a marked local video. Selected recipients are local and drafts remain private until explicit WhatsApp launch. No private provider data access.
 
 Experimental provider hooks are limited to exact Photos/WhatsApp packages, only activate for a verified BeatDrop caller and explicit action, stop on interaction/timeout/pause. Photos observes a single outbound clipboard write after its authorized Create link action, never reads clipboard history. WhatsApp checks the intended visible recipient and draft only, never reads message history. No credentials, unrelated content, remote logging or background auto-send.
+
+
+Local QR identities are random UUIDs associated with MediaStore URI references. The direct link QR encodes only the explicitly saved Photos URL. No resolver is deployed and no network requests are made by this implementation.
