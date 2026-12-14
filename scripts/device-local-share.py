@@ -1,0 +1,153 @@
+"""Exercise BeatDrop's real marked-video Sharesheet with synthetic emulator media only."""
+import base64
+from pathlib import Path
+import os
+import re
+import subprocess
+import tempfile
+import time
+import xml.etree.ElementTree as ET
+
+
+ROOT = Path(__file__).resolve().parent.parent
+REMOTE_XML = "/sdcard/beatdrop-local-share-smoke.xml"
+LIBRARY_SHARE = "Share marked videos"
+CONFIRMATION = "Open Android sharing with 1 marked videos?"
+VIDEOS = ("BeatDrop-synthetic-selected.mp4", "BeatDrop-synthetic-unselected.mp4")
+
+
+def adb(*args):
+    return subprocess.run(
+        ["adb", *args], check=True, capture_output=True, timeout=25
+    ).stdout.decode("utf-8", errors="replace")
+
+
+def until(description, attempt):
+    deadline = time.monotonic() + 45
+    last = None
+    while time.monotonic() < deadline:
+        try:
+            result = attempt()
+            if result:
+                return result
+        except (subprocess.SubprocessError, ET.ParseError) as error:
+            last = type(error).__name__
+        time.sleep(0.6)
+    raise AssertionError(f"Timed out waiting for {description} (last transport result: {last})")
+
+
+def snapshot():
+    adb("shell", "uiautomator", "dump", REMOTE_XML)
+    return ET.fromstring(adb("exec-out", "cat", REMOTE_XML))
+
+
+def nodes(root, label, *, starts=False, attribute=None):
+    found = []
+    for node in root.iter("node"):
+        name = node.get("text", "")
+        if (name.startswith(label) if starts else name.casefold() == label.casefold()):
+            if attribute is None or node.get(attribute[0]) == attribute[1]:
+                found.append(node)
+    return found
+
+
+def tap(label, *, starts=False, button=False):
+    def target():
+        for node in nodes(snapshot(), label, starts=starts, attribute=("enabled", "true")):
+            if button and not node.get("class", "").endswith("Button"):
+                continue
+            bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
+            if bounds:
+                left, top, right, bottom = map(int, bounds.groups())
+                if right > left and bottom > top:
+                    return (left + right) // 2, (top + bottom) // 2
+        return None
+
+    x, y = until(f"clickable {label!r}", target)
+    adb("shell", "input", "tap", str(x), str(y))
+
+
+def is_foreground(component_pattern):
+    activities = adb("shell", "dumpsys", "activity", "activities")
+    return any(
+        re.search(component_pattern, line)
+        for line in activities.splitlines()
+        if re.search(r"(?:topResumedActivity|mResumedActivity|ResumedActivity)\s*[:=]", line)
+    )
+
+
+def check_library(count, package):
+    root = snapshot()
+    marks = [
+        node for node in root.iter("node")
+        if re.search(rf"· {count} marked · 0 unavailable\.", node.get("text", ""))
+    ]
+    return (
+        bool(marks)
+        and bool(nodes(root, LIBRARY_SHARE, attribute=("enabled", str(bool(count)).lower())))
+        and is_foreground(re.escape(package) + r"/(?:[^ ]*\.)?MainActivity\b")
+    )
+
+
+def start_library(package):
+    output = adb("shell", "am", "start", "-W", "-n", package + "/com.alroy.beatdrop.MainActivity")
+    if "Status: ok" not in output:
+        raise AssertionError("BeatDrop did not start")
+
+
+def seed_media():
+    encoded = ROOT / "tests" / "fixtures" / "synthetic-local-share.mp4.b64"
+    payload = base64.b64decode(encoded.read_text().strip(), validate=True)
+    with tempfile.TemporaryDirectory(prefix="beatdrop-smoke-") as directory:
+        local = Path(directory) / "synthetic.mp4"
+        local.write_bytes(payload)
+        adb("shell", "mkdir", "-p", "/storage/emulated/0/Movies")
+        for name in VIDEOS:
+            remote = "/storage/emulated/0/Movies/" + name
+            adb("push", str(local), remote)
+            result = adb("shell", "content", "call", "--uri", "content://media",
+                         "--method", "scan_file", "--arg", remote)
+            if "content://media/" not in result:
+                raise AssertionError("Android did not index one of the synthetic videos")
+
+
+def main():
+    package = os.environ["PACKAGE"]
+    if package not in {"com.alroy.beatdrop", "com.alroy.beatdrop.preview"}:
+        raise AssertionError("Unexpected BeatDrop test package")
+    if not re.fullmatch(r"emulator-\d+", adb("get-serialno").strip()):
+        raise AssertionError("Never seed media on a physical phone")
+    seed_media()
+    adb("shell", "pm", "grant", package, "android.permission.READ_MEDIA_VIDEO")
+    adb("shell", "am", "force-stop", package)
+    start_library(package)
+    until("unmarked library and disabled sharing", lambda: check_library(0, package))
+    def both_clips_visible():
+        root = snapshot()
+        return all(nodes(root, name, starts=True) for name in VIDEOS)
+
+    until("both synthetic clips in the visible library", both_clips_visible)
+
+    tap(VIDEOS[0], starts=True)
+    until("one available marked clip", lambda: check_library(1, package))
+    tap(LIBRARY_SHARE, button=True)
+    until("confirmation for exactly one clip", lambda: nodes(snapshot(), CONFIRMATION, starts=True))
+    tap("Cancel", button=True)
+    until("Cancel returns to BeatDrop with the mark intact", lambda: check_library(1, package))
+
+    tap(LIBRARY_SHARE, button=True)
+    until("confirmation still says exactly one clip", lambda: nodes(snapshot(), CONFIRMATION, starts=True))
+    tap("Share video", button=True)
+    until("Android system Sharesheet", lambda: is_foreground(r"/[^ ]*ChooserActivity[A-Za-z]*\b"))
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    until("Back returns to BeatDrop with the mark intact", lambda: check_library(1, package))
+
+    adb("shell", "am", "force-stop", package)
+    start_library(package)
+    until("mark persists after restarting BeatDrop", lambda: check_library(1, package))
+    print("PASS: real MediaStore clips, one mark, confirmation, cancel, Android Sharesheet, "
+          "back, and mark persistence; no share destination was selected.")
+
+
+if __name__ == "__main__":
+    main()
