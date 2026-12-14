@@ -10,7 +10,7 @@ import xml.etree.ElementTree as ET
 
 
 ROOT = Path(__file__).resolve().parent.parent
-REMOTE_XML = "/sdcard/beatdrop-local-share-smoke.xml"
+REMOTE_XML = "/data/local/tmp/beatdrop-local-share-smoke.xml"
 LIBRARY_SHARE = "Share marked videos"
 CONFIRMATION = "Open Android sharing with 1 marked videos?"
 VIDEOS = ("BeatDrop-synthetic-selected.mp4", "BeatDrop-synthetic-unselected.mp4")
