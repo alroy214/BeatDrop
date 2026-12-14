@@ -240,6 +240,12 @@ def main():
 
     until("one-clip confirmation names only the marked video",
           lambda: confirmed_filenames(CONFIRMATION, VIDEOS[:1]))
+    tap("Preview video", button=True)
+    until("the single reviewed clip prepares without autoplay",
+          lambda: nodes(snapshot(), "Preview ready") and nodes(snapshot(), "Play preview"))
+    tap("Back to review", button=True)
+    until("single-clip preview preserves its mark and review",
+          lambda: confirmed_filenames(CONFIRMATION, VIDEOS[:1]))
     tap("Cancel", button=True)
     until("Cancel returns to BeatDrop with the mark intact", lambda: check_library(1, package))
     print("PASS: both synthetic videos were shown; exactly one was marked; Cancel retained it.", flush=True)
@@ -306,6 +312,11 @@ def main():
     tap(VIDEOS[1])
     until("the selected synthetic clip prepares for local playback",
           lambda: nodes(snapshot(), "Preview ready") and nodes(snapshot(), VIDEOS[1]))
+    tap("Play preview", button=True)
+    until("playback ends and can be replayed",
+          lambda: nodes(snapshot(), "Preview finished") and nodes(snapshot(), "Replay preview"))
+    tap("Replay preview", button=True)
+    until("the same selected clip can play again", lambda: nodes(snapshot(), "Preview finished"))
     tap("Back to review", button=True)
     until("preview returns to the original review without changing marks",
           lambda: confirmed_filenames("Share 2 marked videos?", VIDEOS))
