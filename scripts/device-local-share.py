@@ -107,10 +107,14 @@ def seed_media():
         for name in VIDEOS:
             remote = "/storage/emulated/0/Movies/" + name
             adb("push", str(local), remote)
-            result = adb("shell", "content", "call", "--uri", "content://media",
-                         "--method", "scan_file", "--arg", remote)
-            if "content://media/" not in result:
-                raise AssertionError("Android did not index one of the synthetic videos")
+        # A provider call's shell rendering isn't a reliable representation
+        # of its returned Bundle. Verify the actual indexed rows instead.
+        adb("shell", "content", "call", "--uri", "content://media/",
+            "--method", "scan_volume", "--arg", "external_primary")
+        for name in VIDEOS:
+            query = ('content query --uri content://media/external/video/media '
+                     '--projection _id:_display_name --where "_display_name=\'' + name + '\'"')
+            until(f"MediaStore video row for {name}", lambda: name in adb("shell", query))
 
 
 def main():
