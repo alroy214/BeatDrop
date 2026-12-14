@@ -141,13 +141,48 @@ def seed_media():
 RECEIVER_LABEL = "BeatDrop Test Receiver"
 RECEIVER_COMPONENT = r"com\.alroy\.beatdrop\.testreceiver/[^ ]*SmokeReceiver"
 
+def tap_test_receiver():
+    def receiver_target():
+        for node in snapshot().iter("node"):
+            labels = (node.get("text", ""), node.get("content-desc", ""))
+            if not any(RECEIVER_LABEL in value for value in labels):
+                continue
+            bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
+            if bounds:
+                left, top, right, bottom = map(int, bounds.groups())
+                if right > left and bottom > top:
+                    return ((left + right) // 2, (top + bottom) // 2)
+        return None
+
+    def expand_sheet():
+        sizes = re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))
+        width, height = map(int, sizes[-1])
+        adb("shell", "input", "swipe", str(width // 2), str(height * 87 // 100),
+            str(width // 2), str(height * 35 // 100), "380")
+
+    for _ in range(3):
+        try:
+            x, y = until("visible synthetic receiver in Sharesheet", receiver_target, seconds=5)
+            adb("shell", "input", "tap", str(x), str(y))
+            return
+        except AssertionError:
+            if not input_focus_matches(r"/[^ ]*ChooserActivity[A-Za-z]*\b"):
+                raise
+            expand_sheet()
+    tree = snapshot()
+    raise AssertionError("Synthetic receiver not shown by Sharesheet. Visible labels: " +
+                         repr([node.get("text") or node.get("content-desc")
+                               for node in tree.iter("node")
+                               if node.get("text") or node.get("content-desc")]))
+
+
 def exercise_receiver(expected):
     # This is the system Sharesheet, not an explicit launch or a mock.
     tap(LIBRARY_SHARE, button=True)
     tap("Share video", button=True)
     until("system Sharesheet focused before selecting test receiver",
           lambda: input_focus_matches(r"/[^ ]*ChooserActivity[A-Za-z]*\b"))
-    tap(RECEIVER_LABEL)
+    tap_test_receiver()
     until("separate test app received the share", lambda: is_foreground(RECEIVER_COMPONENT))
     result = "RECEIVED " + ",".join(expected)
     until("receiver read exactly the expected videos in order", lambda: nodes(snapshot(), result))
@@ -271,6 +306,10 @@ def main():
                        cwd=ROOT, check=True, timeout=90)
         adb("install", str(apk))
         try:
+            for action in ("SEND", "SEND_MULTIPLE"):
+                result = adb("shell", "cmd", "package", "query-intent-activities", "--brief",
+                             "-a", f"android.intent.action.{action}", "-t", "'video/*'")
+                assert "com.alroy.beatdrop.testreceiver" in result, result
             tap(VIDEOS[0], starts=True)
             until("one mark before receiver test", lambda: check_library(1, package))
             exercise_receiver(expected_digests[:1])
