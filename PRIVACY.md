@@ -4,3 +4,5 @@ The local prototype processes selected exports and video metadata on-device, wit
 Local marks store MediaStore URI references in private preferences, not video bytes. Clearing marks does not delete media.
 
 Explicit recipient labels are stored in private local preferences. Recipient-group sharing hands only the group's marked videos to Android; the recipient label is not passed to the destination. Clearing marks does not clear recipient assignments; edit each video's labels to remove them.
+
+User-pasted Google Photos sharing URLs are stored locally. They may grant access to anyone who has the link. Link sharing transmits only the chosen URL; local deletion does not revoke it in Photos. No clipboard monitoring, Google account access or media upload by BeatDrop.

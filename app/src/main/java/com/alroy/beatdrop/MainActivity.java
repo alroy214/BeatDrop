@@ -36,6 +36,7 @@ public class MainActivity extends AppCompatActivity {
     private VideoSelection selection;
     private MarkStore marks;
     private RecipientStore recipients;
+    private PhotosLinkStore photosLinks;
     private ListView list;
     private TextView status;
     private Button share, shareByRecipient, clear, refresh;
@@ -46,6 +47,7 @@ public class MainActivity extends AppCompatActivity {
         super.onCreate(state);
         marks = new MarkStore(this);
         recipients = new RecipientStore(this);
+        photosLinks = new PhotosLinkStore(this);
         selection = marks.load();
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -144,6 +146,7 @@ public class MainActivity extends AppCompatActivity {
             String label = getString(R.string.library_row, name, date, Math.max(0, clip.durationMillis() / 1000));
             List<String> assigned = recipients.get(clip.id());
             if (!assigned.isEmpty()) label += "\n" + getString(R.string.assigned_to, String.join(", ", assigned));
+            if (!photosLinks.get(clip.id()).isEmpty()) label += "\n" + getString(R.string.photos_link_saved);
             labels.add(label);
         }
         list.clearChoices();
@@ -175,9 +178,63 @@ public class MainActivity extends AppCompatActivity {
     private void review(LocalMedia.Clip clip) {
         new MaterialAlertDialogBuilder(this)
                 .setTitle(clip.name() == null ? getString(R.string.unnamed_video) : clip.name())
-                .setItems(new CharSequence[]{getString(R.string.play_video), getString(R.string.assign_recipients)},
-                        (dialog, which) -> { if (which == 0) play(clip.id()); else editRecipients(clip.id()); })
+                .setItems(new CharSequence[]{getString(R.string.play_video), getString(R.string.assign_recipients),
+                        getString(R.string.photos_link_action)}, (dialog, which) -> {
+                    if (which == 0) play(clip.id());
+                    else if (which == 1) editRecipients(clip.id());
+                    else photosMenu(clip);
+                })
                 .setNegativeButton(android.R.string.cancel, null).show();
+    }
+    private void photosMenu(LocalMedia.Clip clip) {
+        String saved = photosLinks.get(clip.id());
+        List<String> actions = new ArrayList<>();
+        actions.add(getString(R.string.open_photos));
+        actions.add(getString(R.string.save_photos_link));
+        if (!saved.isEmpty()) actions.add(getString(R.string.share_photos_link));
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.photos_link_action)
+                .setItems(actions.toArray(new String[0]), (dialog, which) -> {
+                    if (which == 0) openPhotos();
+                    else if (which == 1) editPhotosLink(clip);
+                    else confirmPhotosLink(saved);
+                }).setNegativeButton(android.R.string.cancel, null).show();
+    }
+    private void openPhotos() {
+        Intent launch = PhotosAdapter.open(this);
+        if (launch == null) { status.setText(R.string.photos_unavailable); return; }
+        try { startActivity(launch); }
+        catch (ActivityNotFoundException | SecurityException e) { status.setText(R.string.photos_unavailable); }
+    }
+    private void editPhotosLink(LocalMedia.Clip clip) {
+        EditText field = new EditText(this);
+        field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        field.setSingleLine(true);
+        field.setText(photosLinks.get(clip.id()));
+        field.setHint(R.string.photos_link_hint);
+        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.save_photos_link).setMessage(R.string.photos_link_message)
+                .setView(field).setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(android.R.string.ok, null).create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    try {
+                        photosLinks.save(clip.id(), field.getText().toString());
+                        renderRows(); updateStatus(); dialog.dismiss();
+                    } catch (IllegalArgumentException e) { field.setError(getString(R.string.photos_link_invalid)); }
+                }));
+        dialog.show();
+    }
+    private void confirmPhotosLink(String link) {
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.share_photos_link)
+                .setMessage(R.string.photos_share_confirmation)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.share_photos_link, (d, w) -> {
+                    try { startActivity(Intent.createChooser(PhotosAdapter.shareLink(link),
+                            getString(R.string.share_photos_link))); }
+                    catch (ActivityNotFoundException | SecurityException | IllegalArgumentException e) {
+                        status.setText(R.string.photos_link_invalid);
+                    }
+                }).show();
     }
     private void editRecipients(String id) {
         EditText field = new EditText(this);

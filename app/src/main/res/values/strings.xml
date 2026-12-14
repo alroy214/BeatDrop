@@ -56,4 +56,14 @@
     <string name="assigned_to">For: %1$s</string>
     <string name="recipient_group">%1$s · %2$d videos</string>
     <string name="recipient_share_confirmation">Share %1$d marked videos for %2$s? Select the correct recipient in the next app. BeatDrop does not send automatically.</string>
+    <string name="photos_link_action">Google Photos link</string>
+    <string name="open_photos">Open Google Photos</string>
+    <string name="save_photos_link">Save or remove link</string>
+    <string name="share_photos_link">Share link</string>
+    <string name="photos_link_saved">Google Photos link saved</string>
+    <string name="photos_link_hint">https://photos.app.goo.gl/…</string>
+    <string name="photos_link_message">In Google Photos, select this exact video and choose Create link. Paste the link here only after confirming the video. Leave empty to remove it. BeatDrop cannot verify the link or backup status.</string>
+    <string name="photos_share_confirmation">Share only the saved link, not the video file? Anyone with the link may be able to view the media. Choose the correct recipient in the next app.</string>
+    <string name="photos_unavailable">Google Photos is not available on this device.</string>
+    <string name="photos_link_invalid">Use a valid Google Photos sharing link.</string>
 </resources>
