@@ -33,6 +33,7 @@ import java.util.concurrent.Executors;
 /** Offline local library. A mark is not a send instruction. */
 public class MainActivity extends AppCompatActivity {
     private static final int VIDEO_PERMISSION = 21;
+    private static final String VIDEO_FILTER_STATE = "localVideoNameFilter";
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private List<LocalMedia.Clip> clips = List.of();
     private VideoSelection selection;
@@ -91,6 +92,7 @@ public class MainActivity extends AppCompatActivity {
         videoFilter = new android.widget.EditText(this);
         videoFilter.setHint(R.string.library_search);
         videoFilter.setSingleLine(true);
+        if (state != null) videoFilter.setText(state.getString(VIDEO_FILTER_STATE, ""));
         videoFilter.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
         LinearLayout searchRow = new LinearLayout(this);
         searchRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -137,6 +139,10 @@ public class MainActivity extends AppCompatActivity {
         Button button = new MaterialButton(this);
         button.setText(label); root.addView(button);
         button.setOnClickListener(v -> action.run()); return button;
+    }
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putString(VIDEO_FILTER_STATE, videoFilter.getText().toString());
     }
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);

@@ -232,6 +232,10 @@ def main():
 
     until("case-insensitive search keeps hidden marked clip available for sharing",
           search_preserves_hidden_mark)
+    tap("Settings", button=True)
+    until("Settings opens from the filtered library", lambda: nodes(snapshot(), "Done"))
+    tap("Done", button=True)
+    until("returning from Settings restores search and the hidden mark", search_preserves_hidden_mark)
     tap("UNSELECTED")
     adb("shell", "input", "text", "ZZZZ")
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
