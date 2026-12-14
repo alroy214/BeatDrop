@@ -219,7 +219,7 @@ def main():
     tap(VIDEOS[0], starts=True)
     until("one available marked clip", lambda: check_library(1, package))
     tap("Search video names")
-    adb("shell", "input", "text", "UNSELECTED")
+    adb("shell", "input", "text", "UNSELECTED%sBeatDrop")
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
 
     hidden_notice = "1 marked video is hidden by search and stays selected."
@@ -230,13 +230,13 @@ def main():
                 and nodes(tree, "Videos: 1 · Marked: 1") and nodes(tree, hidden_notice)
                 and nodes(tree, LIBRARY_SHARE, attribute=("enabled", "true")))
 
-    until("case-insensitive search keeps hidden marked clip available for sharing",
+    until("case-insensitive search matches terms out of filename order; hidden mark stays shareable",
           search_preserves_hidden_mark)
     tap("Settings", button=True)
     until("Settings opens from the filtered library", lambda: nodes(snapshot(), "Done"))
     tap("Done", button=True)
     until("returning from Settings restores search and the hidden mark", search_preserves_hidden_mark)
-    tap("UNSELECTED")
+    tap("UNSELECTED BeatDrop")
     adb("shell", "input", "text", "ZZZZ")
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
 

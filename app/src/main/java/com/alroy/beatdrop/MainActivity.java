@@ -284,17 +284,26 @@ public class MainActivity extends AppCompatActivity {
         } else clips = allClips;
         String query = videoFilter.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
         if (!query.isEmpty()) {
+            String[] terms = query.split("\\s+");
             List<LocalMedia.Clip> matches = new ArrayList<>();
             Set<String> hidden = new HashSet<>();
             for (LocalMedia.Clip clip : clips) {
-                String name = clip.name();
-                if (name != null && name.toLowerCase(java.util.Locale.ROOT).contains(query)) matches.add(clip);
+                if (matchesVideoName(clip.name(), terms)) matches.add(clip);
                 else hidden.add(clip.id());
             }
             clips = matches;
             hiddenByVideoSearch = hidden;
         }
         renderRows(); updateStatus();
+    }
+
+    private static boolean matchesVideoName(String name, String[] normalizedTerms) {
+        if (name == null) return false;
+        String normalizedName = name.toLowerCase(java.util.Locale.ROOT);
+        for (String term : normalizedTerms) {
+            if (!normalizedName.contains(term)) return false;
+        }
+        return true;
     }
     private void openCamera() {
         try { startActivity(new Intent(android.provider.MediaStore.INTENT_ACTION_VIDEO_CAMERA)); }
