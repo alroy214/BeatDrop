@@ -68,6 +68,25 @@ def no_action(pkg,label):
     assert not nodes(snapshot(),"FIXTURE_CREATE_LINK_ONCE")
     assert not nodes(snapshot(),"SYNTHETIC_SEND_COUNT=1")
 
+def enter_number():
+    # The recipient dialog can be obscured by the IME or have a stale
+    # prefilling value. Verify the actual field before submitting.
+    def field():
+        for n in snapshot().iter("node"):
+            if n.get("class","").endswith("EditText") and n.get("enabled")=="true":
+                return n
+    n=until("WhatsApp recipient field",field)
+    if n.get("text")!="+12025550100":
+        m=re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]",n.get("bounds",""))
+        assert m,"Recipient input bounds missing"
+        x,y,x2,y2=map(int,m.groups())
+        adb("shell","input","tap",str((x+x2)//2),str((y+y2)//2))
+        adb("shell","input","keyevent","KEYCODE_MOVE_END")
+        for _ in range(len(n.get("text",""))):
+            adb("shell","input","keyevent","KEYCODE_DEL")
+        adb("shell","input","text","+12025550100")
+    until("exact international test number in field",lambda: any(n.get("class","").endswith("EditText") and n.get("text")=="+12025550100" for n in snapshot().iter("node")))
+
 def queue_review():
     tap("+12025550100",starts=True)
     tap("WhatsApp",button=True)
@@ -90,14 +109,17 @@ def main():
     tap("Save link",button=True)
     until("library after saving synthetic link",lambda:nodes(snapshot(),"Local videos"))
     print("PASS: real Xposed Photos hook returned synthetic URL",flush=True)
-    longpress()
-    tap("Assign recipients")
-    adb("shell","input","text","+12025550100")
-    tap("OK",button=True)
+    # Exercise the real queue flow directly with an explicit international
+    # number; this lab is testing the provider, not recipient prefilling.
     photos_menu()
     tap("Open WhatsApp draft")
+    enter_number()
     tap("OK",button=True)
-    tap("Add to queue",button=True)
+    try:
+        tap("Add to queue",button=True)
+    except AssertionError:
+        print("QUEUE_DIALOG_VISIBLE_LABELS="+repr([n.get("text") for n in snapshot().iter("node") if n.get("text")]),flush=True)
+        raise
     until("ready queue row",lambda:nodes(snapshot(),"+12025550100",starts=True))
     # Start with mismatched recipient. Nothing can send, and outcome stays under review.
     configure(WA,"wrong-recipient")
