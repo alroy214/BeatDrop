@@ -75,4 +75,13 @@
     <string name="whatsapp_normal">WhatsApp</string>
     <string name="whatsapp_opened">WhatsApp opened. Review and send there. Delivery is not confirmed.</string>
     <string name="whatsapp_unavailable">Could not open the selected WhatsApp app. Use Share link instead.</string>
+    <string name="start_event">Start event</string>
+    <string name="event_active">Event active</string>
+    <string name="stop_event">End event</string>
+    <string name="show_all">Show all local videos</string>
+    <string name="show_event">Show new event videos</string>
+    <string name="open_camera">Open video camera</string>
+    <string name="camera_unavailable">No video camera app available. Use your regular camera manually.</string>
+    <string name="event_full_permission">Event mode needs full local video access to distinguish new recordings. Use Refresh / allow videos.</string>
+    <string name="event_summary">%1$d new event videos · %2$d marked across library · %3$d unavailable. Review and mark the recordings you want to share.</string>
 </resources>
