@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 REMOTE_XML = "/data/local/tmp/beatdrop-local-share-smoke.xml"
 LIBRARY_SHARE = "Share marked videos"
 CONFIRMATION = "Share 1 marked video?"
-VIDEOS = ("BeatDrop-synthetic-selected.mp4", "BeatDrop-synthetic-unselected.mp4")
+VIDEOS = ("BeatDrop-synthetic-selected.mp4", "BeatDrop-synthétic-unselected.mp4")
 
 
 def adb(*args):
@@ -332,7 +332,7 @@ def main():
     adb("shell", "input", "text", "BeatDrop%sSynthetic")
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     tap("Mark all 2 matches", button=True)
-    until("both matching clips are marked and can be unmarked together",
+    until("both clips, including the accented filename, match and can be unmarked together",
           lambda: check_library(2, package) and nodes(snapshot(), "Unmark all 2 matches"))
     tap("Unmark all 2 matches", button=True)
     until("the matching clips are unmarked, without removing them",

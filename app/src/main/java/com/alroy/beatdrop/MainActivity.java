@@ -326,7 +326,7 @@ public class MainActivity extends AppCompatActivity {
             for (LocalMedia.Clip clip : allClips) if (added.contains(clip.id())) filtered.add(clip);
             clips = filtered;
         } else clips = allClips;
-        String query = videoFilter.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
+        String query = videoSearchKey(videoFilter.getText().toString().trim());
         if (!query.isEmpty()) {
             String[] terms = query.split("\\s+");
             List<LocalMedia.Clip> matches = new ArrayList<>();
@@ -343,12 +343,22 @@ public class MainActivity extends AppCompatActivity {
 
     private static boolean matchesVideoName(String name, String[] normalizedTerms) {
         if (name == null) return false;
-        String normalizedName = name.toLowerCase(java.util.Locale.ROOT);
+        String normalizedName = videoSearchKey(name);
         for (String term : normalizedTerms) {
             if (!normalizedName.contains(term)) return false;
         }
         return true;
     }
+    private static final java.util.regex.Pattern SEARCH_ACCENTS =
+            java.util.regex.Pattern.compile("[\u0300-\u036f]+");
+
+    private static String videoSearchKey(String name) {
+        String lower = name.toLowerCase(java.util.Locale.ROOT);
+        String decomposed = java.text.Normalizer.normalize(lower, java.text.Normalizer.Form.NFD);
+        String folded = SEARCH_ACCENTS.matcher(decomposed).replaceAll("");
+        return folded.isEmpty() ? lower : folded;
+    }
+
     private void openCamera() {
         try { startActivity(new Intent(android.provider.MediaStore.INTENT_ACTION_VIDEO_CAMERA)); }
         catch (ActivityNotFoundException | SecurityException e) { status.setText(R.string.camera_unavailable); }
