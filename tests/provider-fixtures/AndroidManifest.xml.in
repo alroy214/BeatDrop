@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="__PACKAGE__">
+  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+  <application android:label="BeatDrop OFFLINE TEST FIXTURE" android:allowBackup="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+    <activity android:name="com.alroy.beatdrop.fixtures.ProviderFixture" android:exported="true">
+      <intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/>__DATA__</intent-filter>
+    </activity>
+  </application>
+</manifest>

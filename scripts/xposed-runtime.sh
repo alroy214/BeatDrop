@@ -106,6 +106,22 @@ server="$(a shell pidof system_server | tr -d '\r')"
 ui_status active "LSPosed module: loaded in BeatDrop."
 ui_status process_restart "LSPosed module: loaded in BeatDrop."
 [[ "$(a shell pidof system_server | tr -d '\r')" == "$server" ]]
+# The provider package names below belong ONLY to locally built no-INTERNET test fixtures.
+for pkg in com.google.android.apps.photos com.whatsapp; do
+  if a shell pm list packages "$pkg" | tr -d '\r' | grep -Fx "package:$pkg"; then
+    echo "Refusing to overwrite an installed provider: $pkg" >&2; exit 1
+  fi
+done
+bash scripts/build-provider-fixtures.sh "$tmp/fixtures"
+for pkg in com.google.android.apps.photos com.whatsapp; do
+  a install "$tmp/fixtures/$pkg.apk"
+done
+cli scope set "$PACKAGE" "$PACKAGE/0" "com.google.android.apps.photos/0" "com.whatsapp/0"
+cli scope ls "$PACKAGE" | tee xposed-evidence/fixture-scope.txt
+restart_runtime
+python3 scripts/device-provider-mock.py | tee xposed-evidence/provider-fixtures.txt
+for pkg in com.google.android.apps.photos com.whatsapp; do a uninstall "$pkg"; done
+cli scope set "$PACKAGE" "$PACKAGE/0"
 cli modules disable "$PACKAGE"
 restart_runtime
 ui_status disabled "LSPosed module: not detected."
