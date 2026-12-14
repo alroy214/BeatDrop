@@ -13,7 +13,7 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parent.parent
 REMOTE_XML = "/data/local/tmp/beatdrop-local-share-smoke.xml"
 LIBRARY_SHARE = "Share marked videos"
-CONFIRMATION = "Open Android sharing with 1 marked videos?"
+CONFIRMATION = "Share 1 marked video?"
 VIDEOS = ("BeatDrop-synthetic-selected.mp4", "BeatDrop-synthetic-unselected.mp4")
 
 
@@ -281,7 +281,7 @@ def main():
     until("two marked clips", lambda: check_library(2, package))
     tap(LIBRARY_SHARE, button=True)
     until("two-clip confirmation names both marked videos", lambda: confirmed_filenames(
-        "Open Android sharing with 2 marked videos?", VIDEOS))
+        "Share 2 marked videos?", VIDEOS))
     tap("Cancel", button=True)
     until("share cancellation keeps both marks", lambda: check_library(2, package))
 
@@ -320,7 +320,7 @@ def main():
             adb("uninstall", "com.alroy.beatdrop.testreceiver")
 
     print("PASS: real MediaStore clips, one mark, confirmation, cancel, Android Sharesheet, "
-          "back, and mark persistence; no share destination was selected.")
+          "Back, and mark persistence before receiver verification.")
 
 
 if __name__ == "__main__":

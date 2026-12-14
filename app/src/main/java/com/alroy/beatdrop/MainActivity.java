@@ -429,7 +429,8 @@ public class MainActivity extends AppCompatActivity {
                 .setPositiveButton(R.string.share_video, (d, w) -> openShare(ids)).show();
     }
     private String shareReviewMessage(List<String> ids) {
-        StringBuilder message = new StringBuilder(getString(R.string.share_marked_message, ids.size()));
+        StringBuilder message = new StringBuilder(getResources().getQuantityString(
+                R.plurals.share_marked_message, ids.size(), ids.size()));
         Set<String> marked = new HashSet<>(ids);
         message.append("\n");
         for (LocalMedia.Clip clip : allClips) {
