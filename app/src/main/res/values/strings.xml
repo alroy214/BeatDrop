@@ -43,6 +43,8 @@
     <string name="library_summary">%1$d videos · %2$d marked · %3$d unavailable. Sharing is disabled until all marked videos are available or marks are cleared.</string>
     <string name="library_row">%1$s\n%2$s · %3$d s</string>
     <string name="unknown_date">Unknown date</string>
+    <string name="clear_unavailable_marks">Clear unavailable marks</string>
+    <string name="clear_unavailable_marks_message">Remove marks from unavailable videos only? Available marks stay selected. No videos will be deleted.</string>
     <string name="clear_marks_message">Remove all marks? No videos will be deleted.</string>
     <plurals name="share_marked_message">
         <item quantity="one">Share %1$d marked video? Choose where to share it on the next screen. BeatDrop cannot confirm delivery.</item>

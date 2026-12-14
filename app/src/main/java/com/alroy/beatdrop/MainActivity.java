@@ -12,6 +12,7 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.text.InputType;
 import android.widget.LinearLayout;
+import android.view.View;
 import android.widget.ListView;
 import android.widget.TextView;
 import androidx.appcompat.app.AppCompatActivity;
@@ -43,8 +44,8 @@ public class MainActivity extends AppCompatActivity {
     private List<LocalMedia.Clip> allClips = List.of();
     private ListView list;
     private TextView status;
-    private Button share, shareByRecipient, clear, refresh;
-    private boolean busy;
+    private Button share, shareByRecipient, clear, clearUnavailable, refresh;
+    private boolean busy, loadedFullLibrary;
     private int generation;
     private boolean cameraAfterPermission;
 
@@ -76,6 +77,8 @@ public class MainActivity extends AppCompatActivity {
         share = button(root, R.string.share_marked, this::confirmShare);
         shareByRecipient = button(root, R.string.share_by_recipient, this::chooseRecipient);
         clear = button(root, R.string.clear_marks, this::confirmClear);
+        clearUnavailable = button(root, R.string.clear_unavailable_marks, this::confirmClearUnavailable);
+        clearUnavailable.setVisibility(View.GONE);
         refresh = button(root, R.string.refresh_library, this::requestOrRefresh);
         button(root, R.string.settings_title, () -> startActivityForResult(new Intent(this, SettingsActivity.class), 22));
         button(root, R.string.open_backlog, () -> startActivity(new Intent(this, BacklogActivity.class)));
@@ -135,8 +138,11 @@ public class MainActivity extends AppCompatActivity {
             cameraAfterPermission = false;
         }
     }
-    private void refreshLibrary() {
+    private void refreshLibrary() { refreshLibrary(List.of()); }
+    private void refreshLibrary(List<String> confirmedUnavailable) {
         int request = ++generation;
+        loadedFullLibrary = false;
+        boolean fullAccessAtStart = hasFullAccess();
         if (!hasAccess()) {
             allClips = List.of(); clips = List.of(); busy = false; renderRows(); updateStatus(); return;
         }
@@ -146,7 +152,16 @@ public class MainActivity extends AppCompatActivity {
                 List<LocalMedia.Clip> loaded = LocalMedia.read(getContentResolver());
                 runOnUiThread(() -> {
                     if (isDestroyed() || request != generation) return;
-                    allClips = loaded; busy = false; applyEventFilter();
+                    allClips = loaded;
+                    loadedFullLibrary = fullAccessAtStart && hasFullAccess();
+                    if (loadedFullLibrary && !confirmedUnavailable.isEmpty()) {
+                        Set<String> stillAvailable = available();
+                        for (String id : confirmedUnavailable) {
+                            if (!stillAvailable.contains(id)) selection.setMarked(id, false);
+                        }
+                        marks.save(selection);
+                    }
+                    busy = false; applyEventFilter();
                 });
             } catch (RuntimeException e) {
                 runOnUiThread(() -> {
@@ -259,6 +274,8 @@ public class MainActivity extends AppCompatActivity {
         for (String id : selection.snapshot()) if (!visible.contains(id)) unavailable++;
         share.setEnabled(!busy && count > 0 && unavailable == 0 && hasAccess());
         shareByRecipient.setEnabled(!busy && hasAccess() && !recipientGroups().isEmpty());
+        clearUnavailable.setVisibility(!busy && loadedFullLibrary && hasFullAccess() && unavailable > 0
+                ? View.VISIBLE : View.GONE);
         clear.setEnabled(!busy && count > 0); refresh.setEnabled(!busy);
         list.setEnabled(!busy);
         if (busy) status.setText(R.string.library_loading);
@@ -412,6 +429,19 @@ public class MainActivity extends AppCompatActivity {
                             .setNegativeButton(android.R.string.cancel, null)
                             .setPositiveButton(R.string.share_video, (d, w) -> openShare(ids)).show();
                 }).setNegativeButton(android.R.string.cancel, null).show();
+    }
+    private void confirmClearUnavailable() {
+        if (busy || !loadedFullLibrary || !hasFullAccess()) return;
+        Set<String> visible = available();
+        List<String> unavailable = new ArrayList<>();
+        for (String id : selection.snapshot()) if (!visible.contains(id)) unavailable.add(id);
+        if (unavailable.isEmpty()) return;
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.clear_unavailable_marks)
+                .setMessage(R.string.clear_unavailable_marks_message)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.clear_unavailable_marks, (d, w) -> {
+                    if (!busy && hasFullAccess()) refreshLibrary(unavailable);
+                }).show();
     }
     private void confirmClear() {
         new MaterialAlertDialogBuilder(this).setTitle(R.string.clear_marks)

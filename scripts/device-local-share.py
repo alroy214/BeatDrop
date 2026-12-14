@@ -319,6 +319,30 @@ def main():
         finally:
             adb("uninstall", "com.alroy.beatdrop.testreceiver")
 
+    # Delete only the known synthetic fixture after both receiver scenarios.
+    fixture = "/storage/emulated/0/Movies/" + VIDEOS[1]
+    adb("shell", "rm", "--", fixture)
+    adb("shell", "content", "call", "--uri", "content://media/",
+        "--method", "scan_file", "--arg", fixture)
+    query = ('content query --uri content://media/external/video/media '
+             '--projection _id:_display_name --where "_display_name=\'' + VIDEOS[1] + '\'"')
+    until("removed synthetic video is no longer indexed", lambda: "No result found" in adb("shell", query))
+    adb("shell", "am", "force-stop", package)
+    start_library(package)
+    action = "Clear unavailable marks"
+    until("selective clearing appears", lambda: nodes(snapshot(), action))
+    tap(action, button=True)
+    tap("Cancel", button=True)
+    until("cancel preserves unavailable mark", lambda: nodes(snapshot(), action))
+    tap(action, button=True)
+    tap(action, button=True, resource_id="android:id/button1")
+    until("one available mark remains and sharing is enabled", lambda: check_library(1, package))
+    tap(LIBRARY_SHARE, button=True)
+    until("only the still-available fixture is ready to share",
+          lambda: confirmed_filenames(CONFIRMATION, VIDEOS[:1]))
+    tap("Cancel", button=True)
+    print("PASS: clearing unavailable marks preserves available selections.", flush=True)
+
     print("PASS: real MediaStore clips, one mark, confirmation, cancel, Android Sharesheet, "
           "Back, and mark persistence before receiver verification.")
 
