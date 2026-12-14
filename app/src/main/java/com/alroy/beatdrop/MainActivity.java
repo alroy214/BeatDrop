@@ -283,7 +283,15 @@ public class MainActivity extends AppCompatActivity {
         if (busy) status.setText(R.string.library_loading);
         else if (!hasAccess()) status.setText(R.string.library_permission);
         else if (!hasFullAccess() && unavailable > 0) status.setText(R.string.library_partial_selection_help);
-        else status.setText(getString(eventOnly && events.active() ? R.string.event_summary : R.string.library_summary, clips.size(), count, unavailable));
+        else if (eventOnly && events.active()) {
+            status.setText(getString(R.string.event_summary, clips.size(), count, unavailable));
+        } else if (unavailable > 0) {
+            status.setText(getString(R.string.library_unavailable_summary, clips.size(), count, unavailable));
+        } else if (clips.isEmpty()) {
+            status.setText(R.string.library_empty);
+        } else {
+            status.setText(getString(R.string.library_ready_summary, clips.size(), count));
+        }
     }
     private Map<String, List<String>> recipientGroups() {
         List<String> ids = selection.snapshot();

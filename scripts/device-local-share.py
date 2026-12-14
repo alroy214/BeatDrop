@@ -97,7 +97,7 @@ def check_library(count, package):
     root = snapshot()
     marks = [
         node for node in root.iter("node")
-        if re.search(rf"· {count} marked · 0 unavailable\.", node.get("text", ""))
+        if re.search(rf"^Videos: \d+ · Marked: {count}$", node.get("text", ""))
     ]
     return (
         bool(marks)
@@ -355,6 +355,8 @@ def main():
     start_library(package)
     action = "Clear unavailable marks"
     until("selective clearing appears", lambda: nodes(snapshot(), action))
+    until("unavailable selection explains why sharing is blocked",
+          lambda: nodes(snapshot(), "Videos: 1 · Marked: 2 · Unavailable: 1. Restore access or clear unavailable marks to share."))
     # Revoking access must never convert unknown files into removable marks.
     permission = "android.permission.READ_MEDIA_VIDEO"
     adb("shell", "pm", "revoke", package, permission)
