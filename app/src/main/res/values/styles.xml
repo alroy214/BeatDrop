@@ -1,1 +1,9 @@
-<resources><style name="Theme.BeatDrop" parent="Theme.Material3.DayNight.NoActionBar"><item name="colorPrimary">#6750A4</item></style></resources>
+<resources>
+    <style name="Theme.BeatDrop" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">#6750A4</item><item name="colorOnPrimary">#FFFFFF</item>
+    </style>
+    <style name="Theme.BeatDrop.Blue" parent="Theme.BeatDrop"><item name="colorPrimary">#285CA8</item></style>
+    <style name="Theme.BeatDrop.Green" parent="Theme.BeatDrop"><item name="colorPrimary">#246B4E</item></style>
+    <style name="Theme.BeatDrop.Rose" parent="Theme.BeatDrop"><item name="colorPrimary">#A13C68</item></style>
+    <style name="Theme.BeatDrop.Orange" parent="Theme.BeatDrop"><item name="colorPrimary">#A14B12</item></style>
+</resources>
