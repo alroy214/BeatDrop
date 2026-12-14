@@ -467,7 +467,11 @@ public class MainActivity extends AppCompatActivity {
         new MaterialAlertDialogBuilder(this).setTitle(R.string.share_marked)
                 .setMessage(shareReviewMessage(ids))
                 .setNegativeButton(android.R.string.cancel, null)
-                .setNeutralButton(R.string.review_remove_mark, (d, w) -> chooseMarkToRemove(ids))
+                .setNeutralButton(ids.size() == 1 ? R.string.review_remove_only_mark : R.string.review_remove_mark,
+                        (d, w) -> {
+                            if (ids.size() == 1) removeReviewedMark(ids, 0);
+                            else chooseMarkToRemove(ids);
+                        })
                 .setPositiveButton(R.string.share_video, (d, w) -> openShare(ids)).show();
     }
     private void chooseMarkToRemove(List<String> ids) {
@@ -478,17 +482,18 @@ public class MainActivity extends AppCompatActivity {
             choices[i] = getString(R.string.review_remove_mark_item, i + 1, names.get(i));
         }
         new MaterialAlertDialogBuilder(this).setTitle(R.string.review_remove_mark_title)
-                .setItems(choices, (dialog, which) -> {
-                    if (!shareReviewIsCurrent(ids)) return;
-                    selection.setMarked(ids.get(which), false);
-                    marks.save(selection);
-                    renderRows();
-                    updateStatus();
-                    confirmShare();
-                })
+                .setItems(choices, (dialog, which) -> removeReviewedMark(ids, which))
                 .setNegativeButton(R.string.back_to_share_review, (d, w) -> confirmShare())
                 .setOnCancelListener(d -> confirmShare())
                 .show();
+    }
+    private void removeReviewedMark(List<String> ids, int index) {
+        if (!shareReviewIsCurrent(ids)) return;
+        selection.setMarked(ids.get(index), false);
+        marks.save(selection);
+        renderRows();
+        updateStatus();
+        if (ids.size() > 1) confirmShare();
     }
     private boolean shareReviewIsCurrent(List<String> ids) {
         return !busy && hasAccess() && selection.snapshot().equals(ids) && selection.allAvailable(available());
