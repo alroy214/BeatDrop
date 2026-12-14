@@ -47,6 +47,7 @@ public class MainActivity extends AppCompatActivity {
     private ListView list;
     private android.widget.EditText videoFilter;
     private Button clearVideoFilter;
+    private Button markSearchMatches;
     private TextView hiddenSearchNotice;
     private Set<String> hiddenByVideoSearch = Set.of();
     private TextView status;
@@ -109,6 +110,10 @@ public class MainActivity extends AppCompatActivity {
         });
         searchRow.addView(clearVideoFilter, new LinearLayout.LayoutParams(-2, -2));
         root.addView(searchRow);
+        markSearchMatches = new Button(this, null, android.R.attr.borderlessButtonStyle);
+        markSearchMatches.setVisibility(View.GONE);
+        markSearchMatches.setOnClickListener(v -> markVisibleSearchMatches());
+        root.addView(markSearchMatches);
         hiddenSearchNotice = new TextView(this);
         hiddenSearchNotice.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         hiddenSearchNotice.setVisibility(View.GONE);
@@ -358,6 +363,11 @@ public class MainActivity extends AppCompatActivity {
         videoFilter.setEnabled(!busy && hasAccess());
         clearVideoFilter.setEnabled(!busy && hasAccess());
         clearVideoFilter.setVisibility(videoFilter.length() > 0 ? View.VISIBLE : View.GONE);
+        boolean showMarkMatches = canMarkVisibleSearchMatches();
+        if (showMarkMatches) {
+            markSearchMatches.setText(getString(R.string.library_mark_search_matches, clips.size()));
+        }
+        markSearchMatches.setVisibility(showMarkMatches ? View.VISIBLE : View.GONE);
         if (busy) status.setText(R.string.library_loading);
         else if (!hasAccess()) status.setText(R.string.library_permission);
         else if (!hasFullAccess() && unavailable > 0) status.setText(R.string.library_partial_selection_help);
@@ -373,6 +383,23 @@ public class MainActivity extends AppCompatActivity {
             status.setText(getString(R.string.library_ready_summary, clips.size(), count));
         }
     }
+    private boolean canMarkVisibleSearchMatches() {
+        if (busy || !hasAccess() || clips.size() < 2
+                || videoFilter.getText().toString().trim().isEmpty()) return false;
+        for (LocalMedia.Clip clip : clips) {
+            if (!selection.contains(clip.id())) return true;
+        }
+        return false;
+    }
+
+    private void markVisibleSearchMatches() {
+        if (!canMarkVisibleSearchMatches()) return;
+        for (LocalMedia.Clip clip : clips) selection.setMarked(clip.id(), true);
+        marks.save(selection);
+        renderRows();
+        updateStatus();
+    }
+
     private Map<String, List<String>> recipientGroups() {
         List<String> ids = selection.snapshot();
         return Recipients.groups(ids, recipients.forIds(ids));

@@ -327,8 +327,15 @@ def main():
     adb("shell", "am", "force-stop", package)
     start_library(package)
     until("mark persists after restarting BeatDrop", lambda: check_library(1, package))
-    tap(VIDEOS[1], starts=True)
-    until("two marked clips", lambda: check_library(2, package))
+    assert not nodes(snapshot(), "Mark all 2 matches"), "Bulk mark should not appear without a search"
+    tap("Search video names")
+    adb("shell", "input", "text", "BeatDrop%sSynthetic")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    tap("Mark all 2 matches", button=True)
+    until("both matching clips are marked and the action is hidden",
+          lambda: check_library(2, package) and not nodes(snapshot(), "Mark all 2 matches"))
+    tap("Clear search", button=True)
+    until("clearing the search preserves both marks", lambda: check_library(2, package))
     tap(LIBRARY_SHARE, button=True)
     until("two-clip confirmation names both marked videos", lambda: confirmed_filenames(
         "Share 2 marked videos?", VIDEOS))
