@@ -1,0 +1,9 @@
+# Engineering & delivery
+Reference: [Pointify workflow](https://github.com/alroy214/Pointify/blob/main/docs/DEVELOPMENT_WORKFLOW.md), [quality standard](https://github.com/alroy214/Pointify/blob/main/docs/CODE_QUALITY.md), [signing](https://github.com/alroy214/Pointify/blob/main/docs/SIGNING.md), [preview signing](https://github.com/alroy214/Pointify/blob/main/docs/PREVIEW_SIGNING.md).
+
+- Keep core Java/Kotlin platform-independent; use typed state, repository boundaries, resource strings, single source of truth, named limits and regression tests. UI renders and launches platform intents.
+- Reuse selected design tokens, adaptive navigation, update-channel handling, settings, diagnostics and CI as capsules only after provenance and license review.
+- Current prototype minSdk 26, compile/target 35. CI runs one Android API 37.0 phone emulator, as requested by the owner. Older Android versions and tablets are not covered by routine emulator CI. The minimum SDK remains 26; compatibility outside API 37 is unverified.
+- Fast gate: javac -Xlint:all -Werror, synthetic tests and manifest privacy check. Then Android lint, unit tasks and one optimized APK; SHA-256 verified by the single phone smoke job. Aggregate required-validation and concurrency cancellation remain mandatory. Smoke is not comprehensive instrumentation.
+- PR preview package com.alroy.beatdrop.preview; separate stable package com.alroy.beatdrop. CI candidates debug-signed, not distribution releases. Permanent keys in protected environments; verify cert/package/version, publish direct APK and SHA256 only after checks. Main Preview and Stable share stable signing identity; PR Preview separate. Signing publisher is follow-up work; branch protection is active and requires required-validation.
+- No credentials in PR CI. No user data in fixtures. No broad root hooks or unattended sends until explicit consent and verified narrow integration. Never retry ambiguous sends blindly.

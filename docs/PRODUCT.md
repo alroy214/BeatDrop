@@ -1,0 +1,10 @@
+# Product brief
+**Goal:** assign a video to the correct recipient in roughly five seconds, then return to dancing.
+- Live: explicit event mode, Quick Settings tile, regular camera, nonblocking prompt. Outside an event no automatic QR or capture. Choose QR, phone, known dancer or later.
+- Backlog: import own self-chat export, pasted text or screenshot (local OCR planned). Match timestamp/date/time zone against local videos; support cloud-only clips later if a lawful provider path exists. Show thumbnails, ambiguity and explicit approval. No automatic send from suggested matches.
+- Dancers: optional names, multiple recipients per clip, no mandatory contact creation.
+- Queue/history: durable state, deduplication, cancel, safe retries and confirmed outcomes. Unknown send outcome requires reconciliation.
+- QR: generate an opaque cryptographically random ID locally before upload; sync mapping when online; pending page becomes ready when link exists. No video upload to BeatDrop. Revoking the resolver does not revoke a Google Photos URL already copied.
+- Standard: no root required; explicit import and user-mediated share.
+- Enhanced: isolated, opt-in adapters for Google Photos and WhatsApp; physical-device feasibility pending. No broad chat or credential collection.
+- Design: Material 3, adaptive nav, light/dark/system, optional dynamic color, RTL, accessible text, vector icons, stable screen layout, clear empty/loading/error states.

@@ -1,0 +1,126 @@
+name: Android CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: bash scripts/check.sh
+  candidate:
+    needs: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      package: ${{ steps.config.outputs.package }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '8.9'
+      - uses: android-actions/setup-android@v4
+        with:
+          cmdline-tools-version: '15859902'
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - id: config
+        env:
+          IS_PR: ${{ github.event_name == 'pull_request' }}
+        run: |
+          set -euo pipefail
+          package=com.alroy.beatdrop
+          if [[ "$IS_PR" == true ]]; then package+=.preview; fi
+          echo "package=$package" >> "$GITHUB_OUTPUT"
+          echo "PREVIEW=$IS_PR" >> "$GITHUB_ENV"
+      - run: |
+          gradle --no-daemon :app:lintDebug :app:lintRelease :app:testDebugUnitTest :app:assembleRelease \
+            -PbeatDropPreview="$PREVIEW" -PbeatDropRun="$GITHUB_RUN_NUMBER" -PbeatDropCandidate=true
+      - env:
+          PACKAGE: ${{ steps.config.outputs.package }}
+        run: |
+          set -euo pipefail
+          mkdir -p candidate
+          cp app/build/outputs/apk/release/app-release.apk candidate/BeatDrop-candidate.apk
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/apksigner" verify candidate/BeatDrop-candidate.apk
+          "$tools/aapt" dump badging candidate/BeatDrop-candidate.apk | grep -F "package: name='$PACKAGE'"
+          (cd candidate && sha256sum BeatDrop-candidate.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: beatdrop-candidate
+          path: candidate/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: android-reports
+          path: app/build/reports/
+          if-no-files-found: ignore
+          retention-days: 7
+  device-smoke:
+    needs: candidate
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: beatdrop-candidate
+          path: candidate
+      - run: cd candidate && sha256sum -c SHA256SUMS
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+        with:
+          cmdline-tools-version: '15859902'
+          packages: 'platform-tools'
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          PACKAGE: ${{ needs.candidate.outputs.package }}
+        with:
+          api-level: '37.0'
+          target: google_apis_ps16k
+          profile: pixel_9_pro
+          arch: x86_64
+          disable-animations: true
+          script: bash scripts/device-smoke.sh
+  required-validation:
+    if: always()
+    needs: [quality, candidate, device-smoke]
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          QUALITY: ${{ needs.quality.result }}
+          BUILD: ${{ needs.candidate.result }}
+          DEVICE: ${{ needs.device-smoke.result }}
+        run: test "$QUALITY/$BUILD/$DEVICE" = success/success/success
