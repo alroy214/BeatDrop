@@ -56,6 +56,10 @@
     <string name="review_preview_video">Preview video</string>
     <string name="review_preview_loading">Loading preview…</string>
     <string name="review_preview_ready">Preview ready</string>
+    <string name="review_preview_play">Play preview</string>
+    <string name="review_preview_pause">Pause preview</string>
+    <string name="review_preview_replay">Replay preview</string>
+    <string name="review_preview_finished">Preview finished</string>
     <string name="review_remove_only_mark">Unmark this video</string>
     <string name="review_remove_mark_title">Tap a video to unmark it</string>
     <string name="review_remove_mark_item">%1$d. %2$s</string>
