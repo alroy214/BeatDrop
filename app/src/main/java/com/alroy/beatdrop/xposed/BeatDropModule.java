@@ -15,9 +15,9 @@ public final class BeatDropModule extends XposedModule {
     @Override public void onPackageReady(PackageReadyParam param) {
         String name = param.getPackageName();
         if (!param.isFirstPackage()) return;
-        if ("com.google.android.apps.photos".equals(name) || "com.whatsapp".equals(name)
-                || "com.whatsapp.w4b".equals(name)) {
-            installProviderHooks("com.google.android.apps.photos".equals(name));
+        if ("com.alroy.beatdrop.fixture.photos".equals(name) || "com.alroy.beatdrop.fixture.whatsapp".equals(name)
+                || "com.alroy.beatdrop.fixture.business".equals(name)) {
+            installProviderHooks("com.alroy.beatdrop.fixture.photos".equals(name));
             return;
         }
         if (!("com.alroy.beatdrop".equals(name) || "com.alroy.beatdrop.preview".equals(name))) return;

@@ -27,7 +27,7 @@ import sys, zipfile
 with zipfile.ZipFile(sys.argv[1]) as z:
     root = "META-INF/xposed/"
     assert z.read(root + "java_init.list").decode().strip() == "com.alroy.beatdrop.xposed.BeatDropModule"
-    assert set(z.read(root + "scope.list").decode().split()) == {"com.alroy.beatdrop", "com.alroy.beatdrop.preview", "com.google.android.apps.photos", "com.whatsapp", "com.whatsapp.w4b"}
+    assert set(z.read(root + "scope.list").decode().split()) == {"com.alroy.beatdrop", "com.alroy.beatdrop.preview", "com.alroy.beatdrop.fixture.photos", "com.alroy.beatdrop.fixture.whatsapp", "com.alroy.beatdrop.fixture.business"}
     props = dict(line.split("=", 1) for line in z.read(root + "module.prop").decode().splitlines() if line)
     assert props["minApiVersion"] == props["targetApiVersion"] == "102"
     assert props["staticScope"] == "true"
@@ -107,20 +107,20 @@ ui_status active "LSPosed module: loaded in BeatDrop."
 ui_status process_restart "LSPosed module: loaded in BeatDrop."
 [[ "$(a shell pidof system_server | tr -d '\r')" == "$server" ]]
 # The provider package names below belong ONLY to locally built no-INTERNET test fixtures.
-for pkg in com.google.android.apps.photos com.whatsapp; do
+for pkg in com.alroy.beatdrop.fixture.photos com.alroy.beatdrop.fixture.whatsapp; do
   if a shell pm list packages "$pkg" | tr -d '\r' | grep -Fx "package:$pkg"; then
     echo "Refusing to overwrite an installed provider: $pkg" >&2; exit 1
   fi
 done
 bash scripts/build-provider-fixtures.sh "$tmp/fixtures"
-for pkg in com.google.android.apps.photos com.whatsapp; do
+for pkg in com.alroy.beatdrop.fixture.photos com.alroy.beatdrop.fixture.whatsapp; do
   a install "$tmp/fixtures/$pkg.apk"
 done
-cli scope set "$PACKAGE" "$PACKAGE/0" "com.google.android.apps.photos/0" "com.whatsapp/0"
+cli scope set "$PACKAGE" "$PACKAGE/0" "com.alroy.beatdrop.fixture.photos/0" "com.alroy.beatdrop.fixture.whatsapp/0"
 cli scope ls "$PACKAGE" | tee xposed-evidence/fixture-scope.txt
 restart_runtime
 python3 scripts/device-provider-mock.py | tee xposed-evidence/provider-fixtures.txt
-for pkg in com.google.android.apps.photos com.whatsapp; do a uninstall "$pkg"; done
+for pkg in com.alroy.beatdrop.fixture.photos com.alroy.beatdrop.fixture.whatsapp; do a uninstall "$pkg"; done
 cli scope set "$PACKAGE" "$PACKAGE/0"
 cli modules disable "$PACKAGE"
 restart_runtime

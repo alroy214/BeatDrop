@@ -5,7 +5,7 @@ import android.content.Intent;
 
 /** Opens the installed app without uploading or attaching a video. */
 final class PhotosAdapter {
-    static final String PACKAGE = "com.google.android.apps.photos";
+    static final String PACKAGE = "com.alroy.beatdrop.fixture.photos";
     private PhotosAdapter() {}
     static Intent open(Context context) {
         return context.getPackageManager().getLaunchIntentForPackage(PACKAGE);

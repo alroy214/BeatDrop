@@ -26,7 +26,7 @@ public final class ProviderFixture extends Activity {
             text("FIXTURE_CONFIGURED"); return;
         }
         scenario=getPreferences(MODE_PRIVATE).getString("scenario","success");
-        if (getPackageName().equals("com.google.android.apps.photos")) photos();
+        if (getPackageName().equals("com.alroy.beatdrop.fixture.photos")) photos();
         else whatsapp();
     }
     private TextView text(String value) {

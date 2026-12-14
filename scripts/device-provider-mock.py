@@ -10,8 +10,8 @@ ui = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ui)
 adb, until, snapshot, nodes, tap = ui.adb, ui.until, ui.snapshot, ui.nodes, ui.tap
 PACKAGE = os.environ["PACKAGE"]
-PHOTOS = "com.google.android.apps.photos"
-WA = "com.whatsapp"
+PHOTOS = "com.alroy.beatdrop.fixture.photos"
+WA = "com.alroy.beatdrop.fixture.whatsapp"
 CLASS = "com.alroy.beatdrop.fixtures.ProviderFixture"
 VIDEO = ui.VIDEOS[0]
 LINK = "https://photos.app.goo.gl/BeatDropSyntheticFixture"
@@ -93,7 +93,6 @@ def main():
     longpress()
     tap("Assign recipients")
     adb("shell","input","text","+12025550100")
-    back()
     tap("OK",button=True)
     photos_menu()
     tap("Open WhatsApp draft")

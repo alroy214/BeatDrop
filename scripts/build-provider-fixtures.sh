@@ -15,8 +15,8 @@ javac -source 8 -target 8 -classpath "$android_jar" -d "$work/classes" "$root/te
 "$tools/d8" --lib "$android_jar" --min-api 26 --output "$work/dex" $(find "$work/classes" -name '*.class')
 echo '<resources><item type="id" name="conversation_contact_name"/></resources>' > "$work/res/values/ids.xml"
 "$tools/aapt2" compile --dir "$work/res" -o "$work/res.zip"
-for pkg in com.google.android.apps.photos com.whatsapp; do
-  if [[ "$pkg" == com.google.android.apps.photos ]]; then data='<data android:scheme="content" android:mimeType="video/*"/>'; else data='<data android:scheme="https" android:host="wa.me"/>'; fi
+for pkg in com.alroy.beatdrop.fixture.photos com.alroy.beatdrop.fixture.whatsapp; do
+  if [[ "$pkg" == com.alroy.beatdrop.fixture.photos ]]; then data='<data android:scheme="content" android:mimeType="video/*"/>'; else data='<data android:scheme="https" android:host="wa.me"/>'; fi
   sed "s|__PACKAGE__|$pkg|g;s|__DATA__|$data|g" "$root/tests/provider-fixtures/AndroidManifest.xml.in" > "$work/AndroidManifest.xml"
   "$tools/aapt2" link -I "$android_jar" --manifest "$work/AndroidManifest.xml" "$work/res.zip" -o "$work/unsigned.apk"
   (cd "$work/dex" && zip -q -0 "$work/unsigned.apk" classes.dex)
