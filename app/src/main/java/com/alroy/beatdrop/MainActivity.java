@@ -191,13 +191,58 @@ public class MainActivity extends AppCompatActivity {
         List<String> actions = new ArrayList<>();
         actions.add(getString(R.string.open_photos));
         actions.add(getString(R.string.save_photos_link));
-        if (!saved.isEmpty()) actions.add(getString(R.string.share_photos_link));
+        if (!saved.isEmpty()) {
+            actions.add(getString(R.string.share_photos_link));
+            actions.add(getString(R.string.whatsapp_draft));
+        }
         new MaterialAlertDialogBuilder(this).setTitle(R.string.photos_link_action)
                 .setItems(actions.toArray(new String[0]), (dialog, which) -> {
                     if (which == 0) openPhotos();
                     else if (which == 1) editPhotosLink(clip);
-                    else confirmPhotosLink(saved);
+                    else if (which == 2) confirmPhotosLink(saved);
+                    else whatsappDraft(clip, saved);
                 }).setNegativeButton(android.R.string.cancel, null).show();
+    }
+    private void whatsappDraft(LocalMedia.Clip clip, String link) {
+        EditText field = new EditText(this);
+        field.setInputType(InputType.TYPE_CLASS_PHONE);
+        field.setSingleLine(true);
+        field.setHint(R.string.whatsapp_number_hint);
+        List<String> numbers = new ArrayList<>();
+        for (String label : recipients.get(clip.id())) {
+            try { numbers.add("+" + WhatsAppRecipient.digits(label)); }
+            catch (IllegalArgumentException ignored) { /* Name or local number requires manual entry. */ }
+        }
+        if (numbers.size() == 1) field.setText(numbers.get(0));
+        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.whatsapp_draft).setMessage(R.string.whatsapp_number_message)
+                .setView(field).setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(android.R.string.ok, null).create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    try {
+                        String number = "+" + WhatsAppRecipient.digits(field.getText().toString());
+                        PhotosLink.validate(link);
+                        dialog.dismiss();
+                        confirmWhatsApp(number, link);
+                    } catch (IllegalArgumentException e) { field.setError(getString(R.string.whatsapp_number_invalid)); }
+                }));
+        dialog.show();
+    }
+    private void confirmWhatsApp(String number, String link) {
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.whatsapp_draft)
+                .setMessage(getString(R.string.whatsapp_confirmation, number))
+                .setNegativeButton(android.R.string.cancel, null)
+                .setNeutralButton(R.string.whatsapp_business, (d, w) -> openWhatsApp(number, link, true))
+                .setPositiveButton(R.string.whatsapp_normal, (d, w) -> openWhatsApp(number, link, false)).show();
+    }
+    private void openWhatsApp(String number, String link, boolean business) {
+        try {
+            startActivity(WhatsAppAdapter.draft(number, link, business));
+            status.setText(R.string.whatsapp_opened);
+        } catch (ActivityNotFoundException | SecurityException e) {
+            status.setText(R.string.whatsapp_unavailable);
+        }
     }
     private void openPhotos() {
         Intent launch = PhotosAdapter.open(this);

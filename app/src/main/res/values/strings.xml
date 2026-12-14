@@ -66,4 +66,13 @@
     <string name="photos_share_confirmation">Share only the saved link, not the video file? Anyone with the link may be able to view the media. Choose the correct recipient in the next app.</string>
     <string name="photos_unavailable">Google Photos is not available on this device.</string>
     <string name="photos_link_invalid">Use a valid Google Photos sharing link.</string>
+    <string name="whatsapp_draft">Open WhatsApp draft</string>
+    <string name="whatsapp_number_hint">+ country code and phone number</string>
+    <string name="whatsapp_number_message">Enter the intended recipient in international format. No contact needs to be created.</string>
+    <string name="whatsapp_number_invalid">Enter a full international phone number starting with + or 00.</string>
+    <string name="whatsapp_confirmation">Open a chat with %1$s containing the saved Google Photos link? Check the recipient and link in WhatsApp before sending.</string>
+    <string name="whatsapp_business">Business</string>
+    <string name="whatsapp_normal">WhatsApp</string>
+    <string name="whatsapp_opened">WhatsApp opened. Review and send there. Delivery is not confirmed.</string>
+    <string name="whatsapp_unavailable">Could not open the selected WhatsApp app. Use Share link instead.</string>
 </resources>
