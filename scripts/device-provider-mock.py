@@ -154,7 +154,7 @@ def main():
     # Start with mismatched recipient. Nothing can send, and outcome stays under review.
     configure(WA,"wrong-recipient")
     library()
-    tap("Delivery queue",button=True)
+    tap("Sharing queue",button=True)
     queue_review()
     no_action(WA,"+12025550101")
     back()
@@ -165,7 +165,7 @@ def main():
     tap("OK",button=True)
     configure(WA,"success")
     library()
-    tap("Delivery queue",button=True)
+    tap("Sharing queue",button=True)
     queue_review()
     until("one synthetic send click",lambda:nodes(snapshot(),"SYNTHETIC_SEND_COUNT=1"))
     time.sleep(2)
