@@ -55,10 +55,15 @@ public class MainActivity extends AppCompatActivity {
     private boolean busy, loadedFullLibrary;
     private int generation;
     private boolean cameraAfterPermission;
+    private boolean showEventControls;
+    private String photosOperationVideo;
+    private String photosOperationName;
 
     @Override public void onCreate(Bundle state) {
         new Appearance(this).apply(this);
         super.onCreate(state);
+        showEventControls = EventTileService.OPEN_EVENT.equals(getIntent().getAction());
+        getIntent().setAction(null);
         marks = new MarkStore(this);
         recipients = new RecipientStore(this);
         photosLinks = new PhotosLinkStore(this);
@@ -87,6 +92,7 @@ public class MainActivity extends AppCompatActivity {
         clearUnavailable = button(root, R.string.clear_unavailable_marks, this::confirmClearUnavailable);
         clearUnavailable.setVisibility(View.GONE);
         refresh = button(root, R.string.refresh_library, this::requestOrRefresh);
+        button(root, R.string.queue_title, () -> startActivity(new Intent(this, QueueActivity.class)));
         button(root, R.string.settings_title, () -> startActivityForResult(new Intent(this, SettingsActivity.class), 22));
         button(root, R.string.open_backlog, () -> startActivity(new Intent(this, BacklogActivity.class)));
         status = new TextView(this); root.addView(status);
@@ -137,6 +143,7 @@ public class MainActivity extends AppCompatActivity {
         });
         root.setFocusableInTouchMode(true);
         setContentView(root);
+        new Appearance(this).tint(root);
         root.requestFocus();
         updateStatus();
     }
@@ -152,12 +159,44 @@ public class MainActivity extends AppCompatActivity {
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (request == 22) recreate();
+        if (request == XposedProviderActions.PHOTOS_REQUEST) {
+            String video = photosOperationVideo, name = photosOperationName;
+            photosOperationVideo = null; photosOperationName = null;
+            if (video != null && result == RESULT_OK && data != null) {
+                try {
+                    String link = PhotosLink.validate(data.getStringExtra(XposedProviderActions.LINK));
+                    new MaterialAlertDialogBuilder(this).setTitle(name)
+                            .setMessage(getString(R.string.handoff_confirm,link))
+                            .setNegativeButton(android.R.string.cancel,null)
+                            .setPositiveButton(R.string.handoff_save,(d,w) -> {
+                                photosLinks.save(video,link); renderRows(); updateStatus();
+                            }).show();
+                } catch (IllegalArgumentException failure) { status.setText(R.string.photos_link_invalid); }
+            } else if (video != null) android.widget.Toast.makeText(this,R.string.xposed_action_unavailable,android.widget.Toast.LENGTH_LONG).show();
+        }
+    }
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (EventTileService.OPEN_EVENT.equals(intent.getAction())) {
+            showEventControls = true;
+            if (!busy) showEventControlsIfRequested();
+        }
+    }
+    private void showEventControlsIfRequested() {
+        if (!showEventControls || busy || isFinishing() || isDestroyed()) return;
+        showEventControls = false;
+        if (events.active()) toggleEvent();
+        else new MaterialAlertDialogBuilder(this).setTitle(R.string.start_event)
+                .setMessage(R.string.tile_start_confirmation)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.start_event, (d, w) -> toggleEvent()).show();
     }
     @Override protected void onResume() {
         super.onResume();
         selection = marks.load();
         if (!events.active()) eventOnly = false;
         if (!busy) refreshLibrary();
+        showEventControlsIfRequested();
     }
     private boolean hasAccess() {
         String permission = Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_VIDEO
@@ -209,13 +248,13 @@ public class MainActivity extends AppCompatActivity {
                         }
                         marks.save(selection);
                     }
-                    busy = false; applyEventFilter();
+                    busy = false; applyEventFilter(); showEventControlsIfRequested();
                 });
             } catch (RuntimeException e) {
                 runOnUiThread(() -> {
                     if (isDestroyed() || request != generation) return;
                     allClips = List.of(); clips = List.of(); busy = false; renderRows(); updateStatus();
-                    status.setText(R.string.library_failed);
+                    status.setText(R.string.library_failed); showEventControlsIfRequested();
                 });
             }
         });
@@ -233,7 +272,7 @@ public class MainActivity extends AppCompatActivity {
                         if (which == 0) { eventOnly = !eventOnly; applyEventFilter(); }
                         else if (which == 1) openCamera();
                         else if (which == 2) enableMonitor(false);
-                        else { events.stop(); stopService(new Intent(this, EventMonitorService.class)); eventOnly = false; applyEventFilter(); }
+                        else { events.stop(); EventTileService.refresh(this); stopService(new Intent(this, EventMonitorService.class)); eventOnly = false; applyEventFilter(); }
                     }).setNegativeButton(android.R.string.cancel, null).show();
             return;
         }
@@ -247,7 +286,7 @@ public class MainActivity extends AppCompatActivity {
                     if (!hasFullAccess()) { busy = false; updateStatus(); status.setText(R.string.event_full_permission); return; }
                     List<String> ids = new ArrayList<>();
                     for (LocalMedia.Clip clip : baseline) ids.add(clip.id());
-                    events.start(ids); eventOnly = true; allClips = baseline; busy = false;
+                    events.start(ids); EventTileService.refresh(this); eventOnly = true; allClips = baseline; busy = false;
                     applyEventFilter(); enableMonitor(true);
                 });
             } catch (RuntimeException e) {
@@ -414,12 +453,28 @@ public class MainActivity extends AppCompatActivity {
         new MaterialAlertDialogBuilder(this)
                 .setTitle(clip.name() == null ? getString(R.string.unnamed_video) : clip.name())
                 .setItems(new CharSequence[]{getString(R.string.play_video), getString(R.string.assign_recipients),
-                        getString(R.string.photos_link_action)}, (dialog, which) -> {
+                        getString(R.string.photos_link_action), getString(R.string.qr_title)}, (dialog, which) -> {
                     if (which == 0) play(clip.id());
                     else if (which == 1) editRecipients(clip.id());
-                    else photosMenu(clip);
+                    else if (which == 2) photosMenu(clip);
+                    else qrMenu(clip);
                 })
                 .setNegativeButton(android.R.string.cancel, null).show();
+    }
+    private void qrMenu(LocalMedia.Clip clip) {
+        try {
+            String id = new QrIdentityStore(this).getOrCreate(clip.id());
+            String saved = photosLinks.get(clip.id());
+            List<String> actions = new ArrayList<>();
+            actions.add(getString(R.string.qr_local));
+            if (!saved.isEmpty()) actions.add(getString(R.string.qr_direct));
+            new MaterialAlertDialogBuilder(this).setTitle(R.string.qr_title)
+                    .setItems(actions.toArray(new String[0]), (dialog, which) -> {
+                        try {
+                            QrPreview.show(this, which == 0 ? QrIdentity.localPayload(id) : PhotosLink.validate(saved), which != 0);
+                        } catch (IllegalArgumentException | IllegalStateException e) { status.setText(R.string.qr_error); }
+                    }).setNegativeButton(android.R.string.cancel, null).show();
+        } catch (IllegalArgumentException | IllegalStateException e) { status.setText(R.string.qr_error); }
     }
     private void photosMenu(LocalMedia.Clip clip) {
         String saved = photosLinks.get(clip.id());
@@ -430,13 +485,32 @@ public class MainActivity extends AppCompatActivity {
             actions.add(getString(R.string.share_photos_link));
             actions.add(getString(R.string.whatsapp_draft));
         }
+        if (XposedStatus.isModuleLoaded()) actions.add(getString(R.string.xposed_create_link));
         new MaterialAlertDialogBuilder(this).setTitle(R.string.photos_link_action)
                 .setItems(actions.toArray(new String[0]), (dialog, which) -> {
                     if (which == 0) openPhotos();
                     else if (which == 1) editPhotosLink(clip);
+                    else if (XposedStatus.isModuleLoaded() && which == actions.size()-1) confirmXposedPhotos(clip);
                     else if (which == 2) confirmPhotosLink(saved);
                     else whatsappDraft(clip, saved);
                 }).setNegativeButton(android.R.string.cancel, null).show();
+    }
+    private void confirmXposedPhotos(LocalMedia.Clip clip) {
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.xposed_create_link)
+                .setMessage(getString(R.string.xposed_photos_confirmation,clip.name()))
+                .setNegativeButton(android.R.string.cancel,null)
+                .setPositiveButton(android.R.string.ok,(d,w) -> {
+                    try {
+                        photosOperationVideo = clip.id(); photosOperationName = clip.name();
+                        Intent i = new Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(clip.id()),"video/*")
+                                .setPackage(PhotosAdapter.PACKAGE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                .putExtra(XposedProviderActions.OP,XposedProviderActions.PHOTOS);
+                        startActivityForResult(i,XposedProviderActions.PHOTOS_REQUEST);
+                    } catch (ActivityNotFoundException | SecurityException failure) {
+                        photosOperationVideo = null; photosOperationName = null;
+                        status.setText(R.string.photos_unavailable);
+                    }
+                }).show();
     }
     private void whatsappDraft(LocalMedia.Clip clip, String link) {
         EditText field = new EditText(this);
@@ -459,25 +533,23 @@ public class MainActivity extends AppCompatActivity {
                         String number = "+" + WhatsAppRecipient.digits(field.getText().toString());
                         PhotosLink.validate(link);
                         dialog.dismiss();
-                        confirmWhatsApp(number, link);
+                        confirmWhatsApp(clip.id(), number, link);
                     } catch (IllegalArgumentException e) { field.setError(getString(R.string.whatsapp_number_invalid)); }
                 }));
         dialog.show();
     }
-    private void confirmWhatsApp(String number, String link) {
+    private void confirmWhatsApp(String video, String number, String link) {
         new MaterialAlertDialogBuilder(this).setTitle(R.string.whatsapp_draft)
                 .setMessage(getString(R.string.whatsapp_confirmation, number))
                 .setNegativeButton(android.R.string.cancel, null)
-                .setNeutralButton(R.string.whatsapp_business, (d, w) -> openWhatsApp(number, link, true))
-                .setPositiveButton(R.string.whatsapp_normal, (d, w) -> openWhatsApp(number, link, false)).show();
+                .setPositiveButton(R.string.queue_add, (d, w) -> enqueue(video, number, link)).show();
     }
-    private void openWhatsApp(String number, String link, boolean business) {
+    private void enqueue(String video, String number, String link) {
         try {
-            startActivity(WhatsAppAdapter.draft(number, link, business));
-            status.setText(R.string.whatsapp_opened);
-        } catch (ActivityNotFoundException | SecurityException e) {
-            status.setText(R.string.whatsapp_unavailable);
-        }
+            boolean added = new DeliveryStore(this).add(new Delivery.Item(video, number, link, Delivery.State.READY));
+            status.setText(added ? R.string.queue_added : R.string.queue_duplicate);
+            startActivity(new Intent(this, QueueActivity.class));
+        } catch (IllegalStateException | IllegalArgumentException e) { status.setText(R.string.queue_error); }
     }
     private void openPhotos() {
         Intent launch = PhotosAdapter.open(this);

@@ -31,7 +31,11 @@ public class SettingsActivity extends AppCompatActivity {
         MaterialButton color = new MaterialButton(this); color.setText(R.string.choose_color); root.addView(color);
         color.setOnClickListener(v -> new MaterialAlertDialogBuilder(this).setTitle(R.string.choose_color)
                 .setSingleChoiceItems(R.array.color_choices, appearance.palette(), (d, i) -> {
-                    appearance.savePalette(i); setResult(RESULT_OK); d.dismiss(); recreate();
+                    d.dismiss();
+                    if (i == 6) AccentPicker.show(this, appearance.custom(), value -> {
+                        appearance.saveCustom(value); setResult(RESULT_OK); recreate();
+                    });
+                    else { appearance.savePalette(i); setResult(RESULT_OK); recreate(); }
                 }).setNegativeButton(android.R.string.cancel, null).show());
         MaterialButton night = new MaterialButton(this); night.setText(R.string.choose_theme); root.addView(night);
         night.setOnClickListener(v -> new MaterialAlertDialogBuilder(this).setTitle(R.string.choose_theme)
@@ -40,7 +44,10 @@ public class SettingsActivity extends AppCompatActivity {
                 }).setNegativeButton(android.R.string.cancel, null).show());
         TextView mode = new TextView(this); mode.setText(R.string.mode_summary); root.addView(mode);
         TextView details = new TextView(this); details.setText(R.string.mode_details); root.addView(details);
+        TextView xposed = new TextView(this); root.addView(xposed);
+        xposed.setText(XposedStatus.isModuleLoaded() ? R.string.xposed_loaded : R.string.xposed_inactive);
         MaterialButton back = new MaterialButton(this); back.setText(R.string.settings_done); root.addView(back);
         back.setOnClickListener(v -> { setResult(RESULT_OK); finish(); });
+        appearance.tint(root);
     }
 }

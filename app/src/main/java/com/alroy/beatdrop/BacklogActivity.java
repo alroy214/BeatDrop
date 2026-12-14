@@ -34,6 +34,7 @@ public class BacklogActivity extends AppCompatActivity {
         LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
         int pad = (int)(20 * getResources().getDisplayMetrics().density);
         root.setPaddingRelative(pad,pad,pad,pad); scroll.addView(root); setContentView(scroll);
+        new Appearance(this).tint(root);
         root.setOnApplyWindowInsetsListener((v,insets) -> {
             if (Build.VERSION.SDK_INT >= 30) {
                 android.graphics.Insets bars = insets.getInsets(android.view.WindowInsets.Type.systemBars());
@@ -51,6 +52,7 @@ public class BacklogActivity extends AppCompatActivity {
         Button scan = new MaterialButton(this); scan.setText(R.string.find_matches); root.addView(scan); scan.setOnClickListener(v -> scan());
         status = new TextView(this); status.setText(R.string.no_chat); root.addView(status); status.setPaddingRelative(0,pad/2,0,pad/2);
         results = new LinearLayout(this); results.setOrientation(LinearLayout.VERTICAL); root.addView(results);
+        new Appearance(this).tint(root);
     }
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request,result,data);

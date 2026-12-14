@@ -11,7 +11,12 @@ javac --release 17 -Xlint:all -Werror -d "$out" \
   app/src/main/java/com/alroy/beatdrop/PhotosLink.java \
   app/src/main/java/com/alroy/beatdrop/WhatsAppRecipient.java \
   app/src/main/java/com/alroy/beatdrop/EventSession.java \
-  tests/EventSessionTest.java tests/WhatsAppRecipientTest.java tests/PhotosLinkTest.java tests/BacklogTest.java tests/VideoAttachmentTest.java tests/VideoSelectionTest.java tests/RecipientsTest.java
+  app/src/main/java/com/alroy/beatdrop/Delivery.java \
+  app/src/main/java/com/alroy/beatdrop/AccentColor.java \
+  app/src/main/java/com/alroy/beatdrop/PhotosHandoff.java \
+  app/src/main/java/com/alroy/beatdrop/QrIdentity.java \
+  app/src/main/java/com/alroy/beatdrop/ProviderActionPolicy.java \
+  tests/QrIdentityTest.java tests/ProviderActionPolicyTest.java tests/PhotosHandoffTest.java tests/AccentColorTest.java tests/DeliveryTest.java tests/EventSessionTest.java tests/WhatsAppRecipientTest.java tests/PhotosLinkTest.java tests/BacklogTest.java tests/VideoAttachmentTest.java tests/VideoSelectionTest.java tests/RecipientsTest.java
 java -cp "$out" com.alroy.beatdrop.BacklogTest
 java -cp "$out" com.alroy.beatdrop.VideoAttachmentTest
 java -cp "$out" com.alroy.beatdrop.VideoSelectionTest
@@ -19,4 +24,9 @@ java -cp "$out" com.alroy.beatdrop.RecipientsTest
 java -cp "$out" com.alroy.beatdrop.PhotosLinkTest
 java -cp "$out" com.alroy.beatdrop.WhatsAppRecipientTest
 java -cp "$out" com.alroy.beatdrop.EventSessionTest
+java -cp "$out" com.alroy.beatdrop.DeliveryTest
+java -cp "$out" com.alroy.beatdrop.AccentColorTest
+java -cp "$out" com.alroy.beatdrop.PhotosHandoffTest
+java -cp "$out" com.alroy.beatdrop.ProviderActionPolicyTest
+java -cp "$out" com.alroy.beatdrop.QrIdentityTest
 ! grep -q 'android.permission.INTERNET' app/src/main/AndroidManifest.xml

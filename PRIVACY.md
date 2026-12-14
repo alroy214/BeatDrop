@@ -12,3 +12,14 @@ An explicitly confirmed international recipient number and saved Photos link are
 Event mode stores local video URI identifiers for the baseline only. It launches the regular camera on explicit action and filters newly visible media on return. Ending the event removes its baseline. No background monitoring or media copying.
 
 During an explicitly active event, a foreground service observes local MediaStore changes and shows a private ongoing count notification with a stop action. It does not read chats, copy files or run after event end. No automatic restart after process death or boot; resume manually.
+
+The local delivery queue stores explicit video references, phone numbers, saved sharing links and user-reported outcomes in app-private preferences; no network or auto-send. Removing completed/cancelled history deletes the local entry, not the remote message.
+
+Embedded LSPosed diagnostic uses only BeatDrop's own package scope and changes a local activation boolean; no external app hooks, data access, IPC, network or additional permissions. Standard functionality runs without LSPosed.
+
+The explicit Photos link share target accepts untrusted text, validates one Google Photos URL and requires manual association with a marked local video. Selected recipients are local and drafts remain private until explicit WhatsApp launch. No private provider data access.
+
+Experimental provider hooks are limited to exact Photos/WhatsApp packages, only activate for a verified BeatDrop caller and explicit action, stop on interaction/timeout/pause. Photos observes a single outbound clipboard write after its authorized Create link action, never reads clipboard history. WhatsApp checks the intended visible recipient and draft only, never reads message history. No credentials, unrelated content, remote logging or background auto-send.
+
+
+Local QR identities are random UUIDs associated with MediaStore URI references. The direct link QR encodes only the explicitly saved Photos URL. No resolver is deployed and no network requests are made by this implementation.
