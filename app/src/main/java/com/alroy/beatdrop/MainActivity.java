@@ -509,6 +509,20 @@ public class MainActivity extends AppCompatActivity {
         int height = (int) (180 * getResources().getDisplayMetrics().density);
         content.addView(player, new LinearLayout.LayoutParams(-1, height));
         content.addView(playbackStatus);
+        Button playback = new MaterialButton(this);
+        playback.setText(R.string.review_preview_play);
+        content.addView(playback);
+        playback.setEnabled(false);
+        playback.setOnClickListener(v -> {
+            if (player.isPlaying()) {
+                player.pause();
+                playback.setText(R.string.review_preview_play);
+            } else {
+                playbackStatus.setText(R.string.review_preview_ready);
+                player.start();
+                playback.setText(R.string.review_preview_pause);
+            }
+        });
         var dialog = new MaterialAlertDialogBuilder(this).setTitle(name).setView(content)
                 .setNegativeButton(R.string.back_to_share_review, null).create();
         dialog.setOnDismissListener(d -> {
@@ -517,10 +531,15 @@ public class MainActivity extends AppCompatActivity {
         });
         player.setOnPreparedListener(media -> {
             playbackStatus.setText(R.string.review_preview_ready);
-            player.start();
+            playback.setEnabled(true);
+        });
+        player.setOnCompletionListener(media -> {
+            playbackStatus.setText(R.string.review_preview_finished);
+            playback.setText(R.string.review_preview_replay);
         });
         player.setOnErrorListener((media, what, extra) -> {
             playbackStatus.setText(R.string.video_unavailable);
+            playback.setEnabled(false);
             return true;
         });
         dialog.show();

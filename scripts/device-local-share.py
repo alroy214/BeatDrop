@@ -306,6 +306,11 @@ def main():
     tap(VIDEOS[1])
     until("the selected synthetic clip prepares for local playback",
           lambda: nodes(snapshot(), "Preview ready") and nodes(snapshot(), VIDEOS[1]))
+    tap("Play preview", button=True)
+    until("playback ends and can be replayed",
+          lambda: nodes(snapshot(), "Preview finished") and nodes(snapshot(), "Replay preview"))
+    tap("Replay preview", button=True)
+    until("the same selected clip can play again", lambda: nodes(snapshot(), "Preview finished"))
     tap("Back to review", button=True)
     until("preview returns to the original review without changing marks",
           lambda: confirmed_filenames("Share 2 marked videos?", VIDEOS))
