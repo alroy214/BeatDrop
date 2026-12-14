@@ -12,3 +12,5 @@ Owner decision 2026-12-14: no separate generic root mode or standalone Magisk mo
 Quick Settings implementation: active/inactive session status, lockscreen unlock and Android 14+ PendingIntent launch. Opens event controls for explicit start/end; no capture or privileged action in the tile. Physical tile validation pending.
 
 Owner decision: embed the LSPosed module in BeatDrop itself, no separate Enabler APK. Modern libxposed API 102, compile-only, fixed self-only scope for both stable and preview application IDs, no system_server or other app scopes. R8 preserves the diagnostic ABI and module entry. Standard remains the active operational mode even when the self-test reports loaded. Real-device framework activation and provider feasibility are separate gates.
+
+Actual Xposed runtime acceptance harness added to ordinary CI (same emulator, after stock smoke). Provider operations remain separate: no guessed private methods or claims until exact installed version and owner-controlled test evidence are available.

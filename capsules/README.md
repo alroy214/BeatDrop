@@ -19,3 +19,5 @@ EventTileService independently adapts Pointify PointerTileService's active-state
 Custom accent editor independently adapts Pointify StudioColorPicker and StudioAppearance behavior (HEX, RGB, HSV, contrast), using Java Views instead of Compose; no source transplanted. Exact Pointify reference SHA above.
 
 Embedded Xposed module adapts the Pointify EnablerStatus fail-closed readiness pattern and modern API 102 packaging from the previously recorded PR #95 SHA. No pointer/system hooks or bridge code reused. Self-scope only.
+
+Runtime gate independently adapts Pointify `enabler/integration/emulator.sh` at the recorded PR #95 SHA: pinned Magisk/Vector checksums, disposable API37 userdebug guard and restart/disable sequence. No pointer, system-server or provider hook reused. No production keys or physical device changes.
