@@ -1,0 +1,426 @@
+"""Exercise BeatDrop's real marked-video Sharesheet with synthetic emulator media only."""
+import base64
+import hashlib
+from pathlib import Path
+import os
+import re
+import subprocess
+import tempfile
+import time
+import xml.etree.ElementTree as ET
+
+
+ROOT = Path(__file__).resolve().parent.parent
+REMOTE_XML = "/data/local/tmp/beatdrop-local-share-smoke.xml"
+LIBRARY_SHARE = "Share marked videos"
+CONFIRMATION = "Share 1 marked video?"
+VIDEOS = ("BeatDrop-synthetic-selected.mp4", "BeatDrop-synthetic-unselected.mp4")
+
+
+def adb(*args):
+    return subprocess.run(
+        ["adb", *args], check=True, capture_output=True, timeout=25
+    ).stdout.decode("utf-8", errors="replace")
+
+
+def until(description, attempt, *, seconds=45):
+    deadline = time.monotonic() + seconds
+    last = None
+    while time.monotonic() < deadline:
+        try:
+            result = attempt()
+            if result:
+                return result
+        except (subprocess.SubprocessError, ET.ParseError) as error:
+            last = type(error).__name__
+        time.sleep(0.6)
+    raise AssertionError(f"Timed out waiting for {description} (last transport result: {last})")
+
+
+def snapshot():
+    output = adb("shell", "uiautomator", "dump", REMOTE_XML)
+    if REMOTE_XML not in output or re.search(r"\berror\b", output, flags=re.IGNORECASE):
+        raise ET.ParseError("UI hierarchy not available yet")
+    return ET.fromstring(adb("exec-out", "cat", REMOTE_XML))
+
+
+def nodes(root, label, *, starts=False, attribute=None):
+    found = []
+    for node in root.iter("node"):
+        name = node.get("text", "")
+        if (name.startswith(label) if starts else name.casefold() == label.casefold()):
+            if attribute is None or node.get(attribute[0]) == attribute[1]:
+                found.append(node)
+    return found
+
+
+def tap(label, *, starts=False, button=False, resource_id=None):
+    def target():
+        for node in nodes(snapshot(), label, starts=starts, attribute=("enabled", "true")):
+            if button and not node.get("class", "").endswith("Button"):
+                continue
+            if resource_id and node.get("resource-id") != resource_id:
+                continue
+            bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
+            if bounds:
+                left, top, right, bottom = map(int, bounds.groups())
+                if right > left and bottom > top:
+                    return (left + right) // 2, (top + bottom) // 2
+        return None
+
+    x, y = until(f"clickable {label!r}", target)
+    adb("shell", "input", "tap", str(x), str(y))
+
+
+def is_foreground(component_pattern):
+    activities = adb("shell", "dumpsys", "activity", "activities")
+    return any(
+        re.search(component_pattern, line)
+        for line in activities.splitlines()
+        if re.search(r"(?:topResumedActivity|mResumedActivity|ResumedActivity)\s*[:=]", line)
+    )
+
+
+def input_focus_lines():
+    # WindowManager routes "displays" to DisplayContent's dump, whose
+    # mCurrentFocus tracks the input window; "windows" only lists windows.
+    displays = adb("shell", "dumpsys", "window", "displays")
+    return [line.strip() for line in displays.splitlines()
+            if re.search(r"\bmCurrentFocus\s*=", line)]
+
+
+def input_focus_matches(component_pattern):
+    return any(re.search(component_pattern, line) for line in input_focus_lines())
+
+
+def check_library(count, package):
+    root = snapshot()
+    marks = [
+        node for node in root.iter("node")
+        if re.search(rf"^Videos: \d+ · Marked: {count}$", node.get("text", ""))
+    ]
+    return (
+        bool(marks)
+        and bool(nodes(root, LIBRARY_SHARE, attribute=("enabled", str(bool(count)).lower())))
+        and is_foreground(re.escape(package) + r"/(?:[^ ]*\.)?MainActivity\b")
+    )
+
+
+def start_library(package):
+    output = adb("shell", "am", "start", "-W", "-n", package + "/com.alroy.beatdrop.MainActivity")
+    if "Status: ok" not in output:
+        raise AssertionError("BeatDrop did not start")
+
+
+def seed_media():
+    encoded = ROOT / "tests" / "fixtures" / "synthetic-local-share.mp4.b64"
+    payload = base64.b64decode(encoded.read_text().strip(), validate=True)
+    with tempfile.TemporaryDirectory(prefix="beatdrop-smoke-") as directory:
+        local = Path(directory) / "synthetic.mp4"
+        adb("shell", "mkdir", "-p", "/storage/emulated/0/Movies")
+        expected = []
+        for index, name in enumerate(VIDEOS):
+            # A legal MP4 free box distinguishes the clips without changing playback.
+            clip = payload + b"\x00\x00\x00\x0cfree" + index.to_bytes(4, "big")
+            local.write_bytes(clip)
+            expected.append(hashlib.sha256(clip).hexdigest())
+            remote = "/storage/emulated/0/Movies/" + name
+            adb("push", str(local), remote)
+        # A provider call's shell rendering isn't a reliable representation
+        # of its returned Bundle. Verify the actual indexed rows instead.
+        for name in VIDEOS:
+            adb("shell", "content", "call", "--uri", "content://media/",
+                "--method", "scan_file", "--arg", "/storage/emulated/0/Movies/" + name)
+            query = ('content query --uri content://media/external/video/media '
+                     '--projection _id:_display_name --where "_display_name=\'' + name + '\'"')
+            until(f"MediaStore video row for {name}", lambda: name in adb("shell", query))
+
+    return expected
+
+
+RECEIVER_LABEL = "BeatDrop Test Receiver"
+RECEIVER_COMPONENT = r"com\.alroy\.beatdrop\.testreceiver/[^ ]*SmokeReceiver"
+
+def tap_test_receiver():
+    def receiver_target():
+        for node in snapshot().iter("node"):
+            labels = (node.get("text", ""), node.get("content-desc", ""))
+            if not any(RECEIVER_LABEL in value for value in labels):
+                continue
+            bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
+            if bounds:
+                left, top, right, bottom = map(int, bounds.groups())
+                if right > left and bottom > top:
+                    return ((left + right) // 2, (top + bottom) // 2)
+        return None
+
+    def expand_sheet():
+        sizes = re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))
+        width, height = map(int, sizes[-1])
+        adb("shell", "input", "swipe", str(width // 2), str(height * 87 // 100),
+            str(width // 2), str(height * 35 // 100), "380")
+
+    for _ in range(3):
+        try:
+            x, y = until("visible synthetic receiver in Sharesheet", receiver_target, seconds=5)
+            adb("shell", "input", "tap", str(x), str(y))
+            return
+        except AssertionError:
+            if not input_focus_matches(r"/[^ ]*ChooserActivity[A-Za-z]*\b"):
+                raise
+            expand_sheet()
+    tree = snapshot()
+    raise AssertionError("Synthetic receiver not shown by Sharesheet. Visible labels: " +
+                         repr([node.get("text") or node.get("content-desc")
+                               for node in tree.iter("node")
+                               if node.get("text") or node.get("content-desc")]))
+
+
+def exercise_receiver(expected):
+    # This is the system Sharesheet, not an explicit launch or a mock.
+    tap(LIBRARY_SHARE, button=True)
+    tap("Share video", button=True)
+    until("system Sharesheet focused before selecting test receiver",
+          lambda: input_focus_matches(r"/[^ ]*ChooserActivity[A-Za-z]*\b"))
+    tap_test_receiver()
+    until("separate test app received the share", lambda: is_foreground(RECEIVER_COMPONENT))
+    result = "DECODED AND RECEIVED " + ",".join(expected)
+    until("receiver read exactly the expected videos in order", lambda: nodes(snapshot(), result))
+    print(f"PASS: Sharesheet delivered {len(expected)} verified and decodable synthetic clip(s) to the test app.",
+          flush=True)
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    until("Back returns to the BeatDrop library", lambda: nodes(snapshot(), "Local videos"))
+
+
+def main():
+    package = os.environ["PACKAGE"]
+    if package not in {"com.alroy.beatdrop", "com.alroy.beatdrop.preview"}:
+        raise AssertionError("Unexpected BeatDrop test package")
+    if not re.fullmatch(r"emulator-\d+", adb("get-serialno").strip()):
+        raise AssertionError("Never seed media on a physical phone")
+    def initial_library_controls():
+        tree = snapshot()
+        return all(nodes(tree, label) for label in ("Local videos", LIBRARY_SHARE, "Backlog"))
+
+    # UiAutomation sometimes has no root immediately after Android reports a
+    # successful start. Retain all launch assertions, but wait for a real tree.
+    until("initial Local videos, Share marked videos, and Backlog controls", initial_library_controls)
+    expected_digests = seed_media()
+    adb("shell", "pm", "grant", package, "android.permission.READ_MEDIA_VIDEO")
+    adb("shell", "am", "force-stop", package)
+    start_library(package)
+    until("unmarked library and disabled sharing", lambda: check_library(0, package))
+    def both_clips_visible():
+        root = snapshot()
+        return all(nodes(root, name, starts=True) for name in VIDEOS)
+
+    until("both synthetic clips in the visible library", both_clips_visible)
+
+    tap(VIDEOS[0], starts=True)
+    until("one available marked clip", lambda: check_library(1, package))
+    tap(LIBRARY_SHARE, button=True)
+    def indexed_duration(name):
+        query = ('content query --uri content://media/external/video/media '
+                 '--projection duration --where "_display_name=\'' + name + '\'"')
+        match = re.search(r"duration=(\d+)", adb("shell", query))
+        return int(match.group(1)) if match and int(match.group(1)) > 0 else None
+
+    durations = {name: until(f"indexed duration for {name}", lambda: indexed_duration(name)) for name in VIDEOS}
+
+    def confirmed_filenames(confirmation, selected):
+        seconds = (sum(durations[name] for name in selected) + 999) // 1000
+        minutes, seconds = divmod(seconds, 60)
+        expected_total = f"Total playback: {minutes:02d}:{seconds:02d}"
+        for node in nodes(snapshot(), confirmation, starts=True):
+            lines = node.get("text", "").splitlines()
+            numbered = [line for line in lines if re.match(r"^\d+\. ", line)]
+            if expected_total in lines and numbered == [f"{i}. {name}" for i, name in enumerate(selected, start=1)]:
+                return True
+        return False
+
+    until("one-clip confirmation names only the marked video",
+          lambda: confirmed_filenames(CONFIRMATION, VIDEOS[:1]))
+    tap("Cancel", button=True)
+    until("Cancel returns to BeatDrop with the mark intact", lambda: check_library(1, package))
+    print("PASS: both synthetic videos were shown; exactly one was marked; Cancel retained it.", flush=True)
+
+    tap(LIBRARY_SHARE, button=True)
+    until("confirmation still says exactly one clip", lambda: nodes(snapshot(), CONFIRMATION, starts=True))
+    tap("Share video", button=True)
+    chooser_component = r"/[^ ]*ChooserActivity[A-Za-z]*\b"
+    def chooser_input_ready():
+        return is_foreground(chooser_component) and input_focus_matches(chooser_component)
+
+    # Activity resume can precede its actual input-focused window. Sending
+    # Back before that window is ready can go to the underlying activity.
+    try:
+        until("input-focused Android system Sharesheet", chooser_input_ready)
+    except AssertionError:
+        print(f"Focus diagnostic on synthetic emulator: {input_focus_lines()}", flush=True)
+        raise
+    print("PASS: the real Android Sharesheet gained input focus; no destination was selected.", flush=True)
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    try:
+        until("Sharesheet no longer owns Back input", lambda: not input_focus_matches(chooser_component), seconds=6)
+    except AssertionError:
+        if not chooser_input_ready():
+            raise
+        # Some platform sheets collapse on the first Back. Act only when
+        # this is still the focused Chooser, never when another UI took over.
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+
+    def back_at_library():
+        return (is_foreground(re.escape(package) + r"/(?:[^ ]*\.)?MainActivity\b")
+                and bool(nodes(snapshot(), LIBRARY_SHARE, attribute=("enabled", "true"))))
+
+    try:
+        until("Back returns to BeatDrop with an enabled share action", back_at_library)
+    except AssertionError:
+        print(f"After Back: chooser still focused = {is_foreground(chooser_component)}", flush=True)
+        raise
+    # The live app may show a delivery notice in place of its mark count.
+    # Confirm the actual carried selection by reopening its one-video dialog.
+    tap(LIBRARY_SHARE, button=True)
+    until("Back preserved the one-video confirmation", lambda: nodes(snapshot(), CONFIRMATION, starts=True))
+    tap("Cancel", button=True)
+    print("PASS: Android Back returned to BeatDrop and the one-video selection was retained.", flush=True)
+
+    adb("shell", "am", "force-stop", package)
+    start_library(package)
+    until("mark persists after restarting BeatDrop", lambda: check_library(1, package))
+    tap(VIDEOS[1], starts=True)
+    until("two marked clips", lambda: check_library(2, package))
+    tap(LIBRARY_SHARE, button=True)
+    until("two-clip confirmation names both marked videos", lambda: confirmed_filenames(
+        "Share 2 marked videos?", VIDEOS))
+    tap("Cancel", button=True)
+    until("share cancellation keeps both marks", lambda: check_library(2, package))
+
+    tap(LIBRARY_SHARE, button=True)
+    tap("Edit selection", button=True)
+    until("numbered unmark choices are displayed", lambda: nodes(snapshot(), "2. " + VIDEOS[1]))
+    tap("Back to review", button=True)
+    until("back keeps both marked videos", lambda: confirmed_filenames("Share 2 marked videos?", VIDEOS))
+    tap("Edit selection", button=True)
+    tap("Preview video", button=True)
+    tap(VIDEOS[1])
+    until("the selected synthetic clip prepares for local playback",
+          lambda: nodes(snapshot(), "Preview ready") and nodes(snapshot(), VIDEOS[1]))
+    tap("Back to review", button=True)
+    until("preview returns to the original review without changing marks",
+          lambda: confirmed_filenames("Share 2 marked videos?", VIDEOS))
+    tap("Edit selection", button=True)
+    tap("Reverse order", button=True)
+    until("reversing keeps both videos but swaps their order",
+          lambda: confirmed_filenames("Share 2 marked videos?", VIDEOS[::-1]))
+    tap("Edit selection", button=True)
+    tap("Reverse order", button=True)
+    until("reversing again restores original review order",
+          lambda: confirmed_filenames("Share 2 marked videos?", VIDEOS))
+    tap("Edit selection", button=True)
+    tap("2. " + VIDEOS[1])
+    until("unmark returns to a one-video confirmation", lambda: confirmed_filenames(CONFIRMATION, VIDEOS[:1]))
+    tap("Unmark this video", button=True)
+    until("unmarking the last video returns to the library with sharing disabled",
+          lambda: check_library(0, package))
+    until("both unmarked media files remain listed", both_clips_visible)
+    tap(VIDEOS[0], starts=True)
+    tap(VIDEOS[1], starts=True)
+    until("the unmarked file can be selected again", lambda: check_library(2, package))
+    print("PASS: review can unmark one clip without deleting it; Back leaves both marks intact.", flush=True)
+
+    clear_message = "Remove all marks? No videos will be deleted."
+    tap("Clear marks", button=True)
+    until("clear marks confirmation", lambda: nodes(snapshot(), clear_message))
+    tap("Cancel", button=True)
+    until("clear cancellation keeps both marks", lambda: check_library(2, package))
+    tap("Clear marks", button=True)
+    until("clear marks reconfirmation", lambda: nodes(snapshot(), clear_message))
+    # Dialog and library both expose a Clear marks button. Tap the dialog's
+    # platform-positive button, not the action behind the confirmation.
+    tap("Clear marks", button=True, resource_id="android:id/button1")
+    until("clearing marks disables sharing", lambda: check_library(0, package))
+    until("clearing marks leaves both media files listed", both_clips_visible)
+    print("PASS: batch confirmation counts both clips, clear Cancel keeps marks, "
+          "and clear confirmation leaves both videos listed.", flush=True)
+
+    with tempfile.TemporaryDirectory(prefix="beatdrop-receiver-") as directory:
+        apk = Path(directory) / "receiver.apk"
+        subprocess.run(["bash", str(ROOT / "scripts/build-device-receiver.sh"), str(apk)],
+                       cwd=ROOT, check=True, timeout=90)
+        adb("install", str(apk))
+        try:
+            for action in ("SEND", "SEND_MULTIPLE"):
+                result = adb("shell", "cmd", "package", "query-activities", "--brief",
+                             "-a", f"android.intent.action.{action}", "-t", "'video/*'")
+                assert "com.alroy.beatdrop.testreceiver" in result, result
+            tap(VIDEOS[0], starts=True)
+            until("one mark before receiver test", lambda: check_library(1, package))
+            exercise_receiver(expected_digests[:1])
+            tap(VIDEOS[1], starts=True)
+            until("two marks before receiver test", lambda: check_library(2, package))
+            # Re-mark the first video last, reversing the confirmation order.
+            tap(VIDEOS[0], starts=True)
+            until("one mark after unmarking the first clip", lambda: check_library(1, package))
+            tap(VIDEOS[0], starts=True)
+            until("two marks in reversed order", lambda: check_library(2, package))
+            tap(LIBRARY_SHARE, button=True)
+            until("review follows the newly selected attachment order",
+                  lambda: confirmed_filenames("Share 2 marked videos?", VIDEOS[::-1]))
+            tap("Cancel", button=True)
+            exercise_receiver(expected_digests[::-1])
+        finally:
+            adb("uninstall", "com.alroy.beatdrop.testreceiver")
+
+    # Delete only the known synthetic fixture after both receiver scenarios.
+    fixture = "/storage/emulated/0/Movies/" + VIDEOS[1]
+    adb("shell", "rm", "--", fixture)
+    adb("shell", "content", "call", "--uri", "content://media/",
+        "--method", "scan_file", "--arg", fixture)
+    query = ('content query --uri content://media/external/video/media '
+             '--projection _id:_display_name --where "_display_name=\'' + VIDEOS[1] + '\'"')
+    until("removed synthetic video is no longer indexed", lambda: "No result found" in adb("shell", query))
+    adb("shell", "am", "force-stop", package)
+    start_library(package)
+    action = "Clear unavailable marks"
+    until("selective clearing appears", lambda: nodes(snapshot(), action))
+    until("unavailable selection explains why sharing is blocked",
+          lambda: nodes(snapshot(), "Videos: 1 · Marked: 2 · Unavailable: 1. Restore access or clear unavailable marks to share."))
+    # Revoking access must never convert unknown files into removable marks.
+    permission = "android.permission.READ_MEDIA_VIDEO"
+    adb("shell", "pm", "revoke", package, permission)
+    try:
+        adb("shell", "am", "force-stop", package)
+        start_library(package)
+
+        def permission_recovery_is_available():
+            root = snapshot()
+            return (nodes(root, "Choose video access", attribute=("enabled", "true"))
+                    and nodes(root, LIBRARY_SHARE, attribute=("enabled", "false"))
+                    and not nodes(root, action))
+
+        until("access recovery is shown without a selective clear action",
+              permission_recovery_is_available)
+    finally:
+        adb("shell", "pm", "grant", package, permission)
+    adb("shell", "am", "force-stop", package)
+    start_library(package)
+    until("full access recovers the unavailable mark", lambda: nodes(snapshot(), action))
+    tap(action, button=True)
+    tap("Cancel", button=True)
+    until("cancel preserves unavailable mark", lambda: nodes(snapshot(), action))
+    tap(action, button=True)
+    tap(action, button=True, resource_id="android:id/button1")
+    until("one available mark remains and sharing is enabled", lambda: check_library(1, package))
+    tap(LIBRARY_SHARE, button=True)
+    until("only the still-available fixture is ready to share",
+          lambda: confirmed_filenames(CONFIRMATION, VIDEOS[:1]))
+    tap("Cancel", button=True)
+    print("PASS: clearing unavailable marks preserves available selections.", flush=True)
+
+    print("PASS: real MediaStore clips, one mark, confirmation, cancel, Android Sharesheet, "
+          "Back, and mark persistence before receiver verification.")
+
+
+if __name__ == "__main__":
+    main()
