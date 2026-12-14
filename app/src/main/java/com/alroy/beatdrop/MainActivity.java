@@ -483,10 +483,48 @@ public class MainActivity extends AppCompatActivity {
         }
         new MaterialAlertDialogBuilder(this).setTitle(R.string.review_remove_mark_title)
                 .setNeutralButton(R.string.review_reverse_order, (d, w) -> reverseReviewOrder(ids))
+                .setPositiveButton(R.string.review_preview_video, (d, w) -> chooseVideoToPreview(ids))
                 .setItems(choices, (dialog, which) -> removeReviewedMark(ids, which))
                 .setNegativeButton(R.string.back_to_share_review, (d, w) -> confirmShare())
                 .setOnCancelListener(d -> confirmShare())
                 .show();
+    }
+    private void chooseVideoToPreview(List<String> ids) {
+        if (!shareReviewIsCurrent(ids)) return;
+        CharSequence[] names = shareReviewNames(ids, reviewClipsById()).toArray(new CharSequence[0]);
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.review_preview_video)
+                .setItems(names, (d, which) -> previewReviewedVideo(ids, which, names[which]))
+                .setNegativeButton(R.string.back_to_share_review, (d, w) -> confirmShare())
+                .setOnCancelListener(d -> confirmShare())
+                .show();
+    }
+    private void previewReviewedVideo(List<String> ids, int position, CharSequence name) {
+        if (!shareReviewIsCurrent(ids)) return;
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        android.widget.VideoView player = new android.widget.VideoView(this);
+        TextView playbackStatus = new TextView(this);
+        playbackStatus.setText(R.string.review_preview_loading);
+        playbackStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        int height = (int) (180 * getResources().getDisplayMetrics().density);
+        content.addView(player, new LinearLayout.LayoutParams(-1, height));
+        content.addView(playbackStatus);
+        var dialog = new MaterialAlertDialogBuilder(this).setTitle(name).setView(content)
+                .setNegativeButton(R.string.back_to_share_review, null).create();
+        dialog.setOnDismissListener(d -> {
+            player.stopPlayback();
+            if (!isFinishing() && !isDestroyed() && shareReviewIsCurrent(ids)) confirmShare();
+        });
+        player.setOnPreparedListener(media -> {
+            playbackStatus.setText(R.string.review_preview_ready);
+            player.start();
+        });
+        player.setOnErrorListener((media, what, extra) -> {
+            playbackStatus.setText(R.string.video_unavailable);
+            return true;
+        });
+        dialog.show();
+        player.setVideoURI(Uri.parse(ids.get(position)));
     }
     private void reverseReviewOrder(List<String> ids) {
         if (!shareReviewIsCurrent(ids)) return;

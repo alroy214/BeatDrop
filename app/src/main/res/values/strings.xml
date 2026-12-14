@@ -53,6 +53,9 @@
     <string name="share_review_total_duration">Total playback: %1$s</string>
     <string name="review_edit_selection">Edit selection</string>
     <string name="review_reverse_order">Reverse order</string>
+    <string name="review_preview_video">Preview video</string>
+    <string name="review_preview_loading">Loading preview…</string>
+    <string name="review_preview_ready">Preview ready</string>
     <string name="review_remove_only_mark">Unmark this video</string>
     <string name="review_remove_mark_title">Tap a video to unmark it</string>
     <string name="review_remove_mark_item">%1$d. %2$s</string>

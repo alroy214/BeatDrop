@@ -302,6 +302,14 @@ def main():
     tap("Back to review", button=True)
     until("back keeps both marked videos", lambda: confirmed_filenames("Share 2 marked videos?", VIDEOS))
     tap("Edit selection", button=True)
+    tap("Preview video", button=True)
+    tap(VIDEOS[1])
+    until("the selected synthetic clip prepares for local playback",
+          lambda: nodes(snapshot(), "Preview ready") and nodes(snapshot(), VIDEOS[1]))
+    tap("Back to review", button=True)
+    until("preview returns to the original review without changing marks",
+          lambda: confirmed_filenames("Share 2 marked videos?", VIDEOS))
+    tap("Edit selection", button=True)
     tap("Reverse order", button=True)
     until("reversing keeps both videos but swaps their order",
           lambda: confirmed_filenames("Share 2 marked videos?", VIDEOS[::-1]))
