@@ -5,6 +5,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.res.Resources;
 import android.view.View;
+import android.graphics.Rect;
+import android.util.Log;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.view.Window;
@@ -52,6 +54,13 @@ public final class PhotosEventButton {
         private Button button;
         private View anchor;
         private boolean closed, updating;
+        private String lastDiagnostic = "";
+        private void diagnostic(String state) {
+            if (!state.equals(lastDiagnostic)) {
+                lastDiagnostic = state;
+                Log.i("BeatDropPhotosButton", state);
+            }
+        }
         Binding(View root, String owner) {
             this.root = root; this.owner = owner;
             localizedSettings = string(root, "settings");
@@ -82,9 +91,24 @@ public final class PhotosEventButton {
                 List<View> candidates = new ArrayList<>();
                 collect(root, candidates);
                 // A unique clickable settings row, not a gallery caption or title.
-                if (candidates.size() != 1) return;
+                if (candidates.size() != 1) {
+                    diagnostic("ANCHOR_COUNT="+candidates.size());
+                    return;
+                }
                 View target = candidates.get(0);
-                if (!(target.getParent() instanceof LinearLayout parent)) return;
+                // Settings controls are often wrapped in a FrameLayout or a
+                // decorated menu row. Climb only through single-action wrappers.
+                View slot = target;
+                while (!(slot.getParent() instanceof LinearLayout)) {
+                    if (!(slot.getParent() instanceof ViewGroup wrapper) || wrapper == root
+                            || hasOtherAction(wrapper, slot)) {
+                        diagnostic("UNSUPPORTED_PARENT="+(slot.getParent() == null ? "none" :
+                                slot.getParent().getClass().getSimpleName()));
+                        return;
+                    }
+                    slot = wrapper;
+                }
+                LinearLayout parent = (LinearLayout) slot.getParent();
                 boolean horizontal = parent.getOrientation() == LinearLayout.HORIZONTAL;
                 int min = Math.round(48 * target.getResources().getDisplayMetrics().density);
                 int width = Math.round(92 * target.getResources().getDisplayMetrics().density);
@@ -97,7 +121,9 @@ public final class PhotosEventButton {
                         if (child.getLayoutParams() instanceof ViewGroup.MarginLayoutParams margins)
                             used += margins.leftMargin + margins.rightMargin;
                     }
-                    if (parent.getWidth() - used < width) return;
+                    if (parent.getWidth() - used < width) {
+                        diagnostic("NO_ADJACENT_SPACE"); return;
+                    }
                 }
                 Button added = new Button(target.getContext());
                 added.setText(LABEL);
@@ -109,15 +135,28 @@ public final class PhotosEventButton {
                 LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                         horizontal ? width : ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT);
-                parent.addView(added, parent.indexOfChild(target) + 1, params);
-                button = added; anchor = target;
+                parent.addView(added, parent.indexOfChild(slot) + 1, params);
+                button = added; anchor = slot;
+                diagnostic("INSERTED="+(horizontal ? "horizontal" : "vertical"));
             } catch (RuntimeException ignored) {
                 // Provider hierarchy changes must not interfere with normal Photos use.
                 removeButton();
+                diagnostic("INSERTION_ERROR="+ignored.getClass().getSimpleName());
             } finally { updating = false; }
         }
+        private boolean hasOtherAction(ViewGroup parent, View excluded) {
+            if (parent.isClickable() || parent.isLongClickable()) return true;
+            for (int i=0;i<parent.getChildCount();i++) {
+                View child = parent.getChildAt(i);
+                if (child == excluded || !child.isShown()) continue;
+                if (child.isClickable() || child.isLongClickable()
+                        || child instanceof ViewGroup group && hasOtherAction(group, null)) return true;
+            }
+            return false;
+        }
         private void collect(View v, List<View> out) {
-            if (!v.isShown() || v.getVisibility() != View.VISIBLE || v == button) return;
+            if (!v.isShown() || v.getVisibility() != View.VISIBLE || v == button
+                    || !v.getGlobalVisibleRect(new Rect())) return;
             CharSequence text = v instanceof TextView t ? t.getText() : null;
             if (PhotosSettingsAnchor.matches(resourceEntry(v), text, localizedSettings, localizedPhotosSettings)
                     || PhotosSettingsAnchor.matches("", v.getContentDescription(), localizedSettings, localizedPhotosSettings)) {
