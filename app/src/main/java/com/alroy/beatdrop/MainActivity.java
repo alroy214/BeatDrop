@@ -145,8 +145,8 @@ public class MainActivity extends AppCompatActivity {
         Intent share = new Intent(Intent.ACTION_SEND)
                 .setType("video/*")
                 .putExtra(Intent.EXTRA_STREAM, uri)
-                .setClipData(ClipData.newRawUri(getString(R.string.share_video), uri))
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        share.setClipData(ClipData.newRawUri(getString(R.string.share_video), uri));
         try {
             startActivity(Intent.createChooser(share, getString(R.string.share_video)));
             status.setText(R.string.share_opened);
