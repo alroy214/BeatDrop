@@ -459,22 +459,54 @@ public class MainActivity extends AppCompatActivity {
         new MaterialAlertDialogBuilder(this).setTitle(R.string.share_marked)
                 .setMessage(shareReviewMessage(ids))
                 .setNegativeButton(android.R.string.cancel, null)
+                .setNeutralButton(R.string.review_remove_mark, (d, w) -> chooseMarkToRemove(ids))
                 .setPositiveButton(R.string.share_video, (d, w) -> openShare(ids)).show();
+    }
+    private void chooseMarkToRemove(List<String> ids) {
+        if (!shareReviewIsCurrent(ids)) return;
+        List<String> names = shareReviewNames(ids);
+        CharSequence[] choices = new CharSequence[names.size()];
+        for (int i = 0; i < names.size(); i++) {
+            choices[i] = getString(R.string.review_remove_mark_item, i + 1, names.get(i));
+        }
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.review_remove_mark_title)
+                .setItems(choices, (dialog, which) -> {
+                    if (!shareReviewIsCurrent(ids)) return;
+                    selection.setMarked(ids.get(which), false);
+                    marks.save(selection);
+                    renderRows();
+                    updateStatus();
+                    confirmShare();
+                })
+                .setNegativeButton(R.string.back_to_share_review, (d, w) -> confirmShare())
+                .setOnCancelListener(d -> confirmShare())
+                .show();
+    }
+    private boolean shareReviewIsCurrent(List<String> ids) {
+        return !busy && hasAccess() && selection.snapshot().equals(ids) && selection.allAvailable(available());
     }
     private String shareReviewMessage(List<String> ids) {
         StringBuilder message = new StringBuilder(getResources().getQuantityString(
                 R.plurals.share_marked_message, ids.size(), ids.size()));
+        message.append("\n");
+        List<String> names = shareReviewNames(ids);
+        for (int i = 0; i < names.size(); i++) {
+            message.append("\n").append(getString(R.string.review_remove_mark_item, i + 1, names.get(i)));
+        }
+        return message.toString();
+    }
+    private List<String> shareReviewNames(List<String> ids) {
         Map<String, LocalMedia.Clip> clipsById = new HashMap<>();
         for (LocalMedia.Clip clip : allClips) clipsById.put(clip.id(), clip);
-        message.append("\n");
+        List<String> names = new ArrayList<>();
         for (String id : ids) {
             LocalMedia.Clip clip = clipsById.get(id);
             String name = clip == null || clip.name() == null
                     ? "" : clip.name().replaceAll("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]", " ").trim();
             if (name.isEmpty()) name = getString(R.string.unnamed_video);
-            message.append("\n\u2022 ").append(name);
+            names.add(name);
         }
-        return message.toString();
+        return names;
     }
     private void openShare(List<String> ids) {
         busy = true; updateStatus();

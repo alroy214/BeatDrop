@@ -222,8 +222,8 @@ def main():
     def confirmed_filenames(confirmation, selected):
         for node in nodes(snapshot(), confirmation, starts=True):
             lines = node.get("text", "").splitlines()
-            names = [line.removeprefix("• ") for line in lines if line.startswith("• ")]
-            if names == list(selected):
+            numbered = [line for line in lines if re.match(r"^\d+\. ", line)]
+            if numbered == [f"{i}. {name}" for i, name in enumerate(selected, start=1)]:
                 return True
         return False
 
@@ -284,6 +284,21 @@ def main():
         "Share 2 marked videos?", VIDEOS))
     tap("Cancel", button=True)
     until("share cancellation keeps both marks", lambda: check_library(2, package))
+
+    tap(LIBRARY_SHARE, button=True)
+    tap("Unmark a video", button=True)
+    until("numbered unmark choices are displayed", lambda: nodes(snapshot(), "2. " + VIDEOS[1]))
+    tap("Back to review", button=True)
+    until("back keeps both marked videos", lambda: confirmed_filenames("Share 2 marked videos?", VIDEOS))
+    tap("Unmark a video", button=True)
+    tap("2. " + VIDEOS[1])
+    until("unmark returns to a one-video confirmation", lambda: confirmed_filenames(CONFIRMATION, VIDEOS[:1]))
+    tap("Cancel", button=True)
+    until("only the intended mark was removed", lambda: check_library(1, package))
+    until("the unmarked media file remains listed", both_clips_visible)
+    tap(VIDEOS[1], starts=True)
+    until("the unmarked file can be selected again", lambda: check_library(2, package))
+    print("PASS: review can unmark one clip without deleting it; Back leaves both marks intact.", flush=True)
 
     clear_message = "Remove all marks? No videos will be deleted."
     tap("Clear marks", button=True)

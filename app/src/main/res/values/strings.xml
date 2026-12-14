@@ -48,6 +48,10 @@
     <string name="clear_unavailable_marks">Clear unavailable marks</string>
     <string name="clear_unavailable_marks_message">Remove marks from unavailable videos only? Available marks stay selected. No videos will be deleted.</string>
     <string name="clear_marks_message">Remove all marks? No videos will be deleted.</string>
+    <string name="review_remove_mark">Unmark a video</string>
+    <string name="review_remove_mark_title">Unmark a video to leave it out</string>
+    <string name="review_remove_mark_item">%1$d. %2$s</string>
+    <string name="back_to_share_review">Back to review</string>
     <plurals name="share_marked_message">
         <item quantity="one">Share %1$d marked video? Choose where to share it on the next screen. BeatDrop cannot confirm delivery.</item>
         <item quantity="other">Share %1$d marked videos? Choose where to share them on the next screen. BeatDrop cannot confirm delivery.</item>
