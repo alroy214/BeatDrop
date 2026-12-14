@@ -89,7 +89,7 @@
     <string name="choose_theme">Appearance</string>
     <string name="settings_done">Done</string>
     <string name="mode_summary">Integration mode: Standard (no root)</string>
-    <string name="mode_details">Accessibility and LSPosed provider automation are not available yet. Standard mode requires neither. The built-in LSPosed module currently tests activation only.</string>
+    <string name="mode_details">Standard works without Accessibility or LSPosed. Experimental Xposed provider actions require exact package scope, explicit confirmation and a matching screen.</string>
     <string-array name="color_choices"><item>Violet</item><item>Blue</item><item>Green</item><item>Rose</item><item>Orange</item><item>System dynamic colors</item><item>Custom accent</item></string-array>
     <string-array name="theme_choices"><item>Follow system</item><item>Light</item><item>Dark</item></string-array>
     <string name="enable_monitor">Enable event notifications</string>
@@ -105,7 +105,7 @@
     <string name="queue_added">Draft added to queue.</string>
     <string name="queue_duplicate">This video and recipient already have a queue or history entry.</string>
     <string name="queue_empty">No queued drafts yet.</string>
-    <string name="queue_hint">Choose a draft to open or review. Nothing sends automatically.</string>
+    <string name="queue_hint">Choose a draft to open or review. Experimental assisted sending requires separate confirmation.</string>
     <string name="queue_ready">Ready to open</string>
     <string name="queue_review">Review required · send not verified</string>
     <string name="queue_sent">Sent · confirmed by you</string>
@@ -127,9 +127,9 @@
     <string name="color_value">Brightness</string>
     <string name="color_invalid">Enter a valid six-digit color.</string>
     <string name="color_rgb_invalid">Use values between 0 and 255.</string>
-    <string name="xposed_loaded">LSPosed module: loaded in BeatDrop. Provider automation is not implemented.</string>
-    <string name="xposed_inactive">LSPosed module: not detected. Optional: enable BeatDrop in a compatible LSPosed manager, select BeatDrop itself, then restart the app.</string>
-    <string name="xposed_description">Optional BeatDrop integration module. Current version tests activation in BeatDrop only.</string>
+    <string name="xposed_loaded">LSPosed module: loaded in BeatDrop. Provider actions are experimental; enable the exact provider scopes separately.</string>
+    <string name="xposed_inactive">LSPosed module: not detected. Optional: enable BeatDrop in a compatible LSPosed manager, select BeatDrop and only the providers you wish to use, then restart the apps.</string>
+    <string name="xposed_description">Optional BeatDrop integration module with explicit, experimental provider actions.</string>
     <string name="handoff_title">Save Photos link to BeatDrop</string>
     <string name="handoff_invalid">Share one supported Google Photos link.</string>
     <string name="handoff_choose">Select the exact marked video represented by this link.</string>
@@ -141,4 +141,11 @@
     <string name="handoff_replace">Replace existing saved link? Existing drafts will not change.</string>
     <string name="handoff_done">Link saved. %1$d new drafts added. Nothing sent.</string>
     <string name="handoff_error">Could not complete handoff. Check saved link and queue before retrying.</string>
+    <string name="xposed_create_link">Create link with Xposed (experimental)</string>
+    <string name="xposed_photos_confirmation">Attempt to create a public sharing link for %1$s. Only a matching Photos screen with visible backup confirmation is accepted. Do not touch the screen during the attempt. If unavailable, use normal Photos sharing.</string>
+    <string name="xposed_send">Attempt send with Xposed</string>
+    <string name="xposed_send_confirmation">Send this exact link to %1$s?\n%2$s\nOnly a verified number and exact draft on the matching WhatsApp screen will be submitted. Do not touch the screen during the attempt. Always check the conversation afterward.</string>
+    <string name="xposed_manual_draft">Open draft manually</string>
+    <string name="xposed_send_attempted">Send action attempted; check the conversation. Delivery is not verified.</string>
+    <string name="xposed_action_unavailable">Provider action not verified. Continue manually; check the result before retrying.</string>
 </resources>

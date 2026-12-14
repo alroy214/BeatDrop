@@ -1,16 +1,26 @@
 package com.alroy.beatdrop.xposed;
 
 import android.util.Log;
+import android.app.Activity;
+import android.content.ClipboardManager;
+import android.content.ClipData;
+import android.view.MotionEvent;
+import com.alroy.beatdrop.XposedProviderActions;
 import io.github.libxposed.api.XposedModule;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 
-/** Self-scope diagnostic only. No hooks in system_server or other apps. */
+/** Exact package scope; no system_server hooks or background scanning. */
 public final class BeatDropModule extends XposedModule {
     @Override public void onPackageReady(PackageReadyParam param) {
         String name = param.getPackageName();
-        if (!param.isFirstPackage() || !("com.alroy.beatdrop".equals(name)
-                || "com.alroy.beatdrop.preview".equals(name))) return;
+        if (!param.isFirstPackage()) return;
+        if ("com.google.android.apps.photos".equals(name) || "com.whatsapp".equals(name)
+                || "com.whatsapp.w4b".equals(name)) {
+            installProviderHooks("com.google.android.apps.photos".equals(name));
+            return;
+        }
+        if (!("com.alroy.beatdrop".equals(name) || "com.alroy.beatdrop.preview".equals(name))) return;
         try {
             Class<?> owner = Class.forName("com.alroy.beatdrop.XposedStatus", false, param.getClassLoader());
             Method method = owner.getDeclaredMethod("isModuleLoaded");
@@ -20,5 +30,31 @@ public final class BeatDropModule extends XposedModule {
         } catch (Throwable failure) {
             log(Log.WARN, null, "BeatDrop self-scope diagnostic unavailable");
         }
+    }
+    private void installProviderHooks(boolean photos) {
+        try {
+            hook(Activity.class.getDeclaredMethod("onResume")).intercept(chain -> {
+                Object result = chain.proceed();
+                try { XposedProviderActions.resume((Activity)chain.getThisObject()); }
+                catch (RuntimeException ignored) { /* Preserve original provider behavior. */ }
+                return result;
+            });
+            hook(Activity.class.getDeclaredMethod("onPause")).intercept(chain -> {
+                try { XposedProviderActions.cancel((Activity)chain.getThisObject()); }
+                catch (RuntimeException ignored) {}
+                return chain.proceed();
+            });
+            hook(Activity.class.getDeclaredMethod("dispatchTouchEvent", MotionEvent.class)).intercept(chain -> {
+                try { XposedProviderActions.cancel((Activity)chain.getThisObject()); }
+                catch (RuntimeException ignored) {}
+                return chain.proceed();
+            });
+            if (photos) hook(ClipboardManager.class.getDeclaredMethod("setPrimaryClip",ClipData.class)).intercept(chain -> {
+                Object result = chain.proceed();
+                try { XposedProviderActions.clipboard((ClipData)chain.getArg(0)); }
+                catch (RuntimeException ignored) {}
+                return result;
+            });
+        } catch (Throwable failure) { log(Log.WARN, null, "BeatDrop provider hook unavailable"); }
     }
 }

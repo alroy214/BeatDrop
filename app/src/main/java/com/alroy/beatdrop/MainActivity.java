@@ -48,6 +48,8 @@ public class MainActivity extends AppCompatActivity {
     private int generation;
     private boolean cameraAfterPermission;
     private boolean showEventControls;
+    private String photosOperationVideo;
+    private String photosOperationName;
 
     @Override public void onCreate(Bundle state) {
         new Appearance(this).apply(this);
@@ -106,6 +108,21 @@ public class MainActivity extends AppCompatActivity {
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (request == 22) recreate();
+        if (request == XposedProviderActions.PHOTOS_REQUEST) {
+            String video = photosOperationVideo, name = photosOperationName;
+            photosOperationVideo = null; photosOperationName = null;
+            if (video != null && result == RESULT_OK && data != null) {
+                try {
+                    String link = PhotosLink.validate(data.getStringExtra(XposedProviderActions.LINK));
+                    new MaterialAlertDialogBuilder(this).setTitle(name)
+                            .setMessage(getString(R.string.handoff_confirm,link))
+                            .setNegativeButton(android.R.string.cancel,null)
+                            .setPositiveButton(R.string.handoff_save,(d,w) -> {
+                                photosLinks.save(video,link); renderRows(); updateStatus();
+                            }).show();
+                } catch (IllegalArgumentException failure) { status.setText(R.string.photos_link_invalid); }
+            } else if (video != null) android.widget.Toast.makeText(this,R.string.xposed_action_unavailable,android.widget.Toast.LENGTH_LONG).show();
+        }
     }
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
@@ -311,13 +328,32 @@ public class MainActivity extends AppCompatActivity {
             actions.add(getString(R.string.share_photos_link));
             actions.add(getString(R.string.whatsapp_draft));
         }
+        if (XposedStatus.isModuleLoaded()) actions.add(getString(R.string.xposed_create_link));
         new MaterialAlertDialogBuilder(this).setTitle(R.string.photos_link_action)
                 .setItems(actions.toArray(new String[0]), (dialog, which) -> {
                     if (which == 0) openPhotos();
                     else if (which == 1) editPhotosLink(clip);
+                    else if (XposedStatus.isModuleLoaded() && which == actions.size()-1) confirmXposedPhotos(clip);
                     else if (which == 2) confirmPhotosLink(saved);
                     else whatsappDraft(clip, saved);
                 }).setNegativeButton(android.R.string.cancel, null).show();
+    }
+    private void confirmXposedPhotos(LocalMedia.Clip clip) {
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.xposed_create_link)
+                .setMessage(getString(R.string.xposed_photos_confirmation,clip.name()))
+                .setNegativeButton(android.R.string.cancel,null)
+                .setPositiveButton(android.R.string.ok,(d,w) -> {
+                    try {
+                        photosOperationVideo = clip.id(); photosOperationName = clip.name();
+                        Intent i = new Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(clip.id()),"video/*")
+                                .setPackage(PhotosAdapter.PACKAGE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                .putExtra(XposedProviderActions.OP,XposedProviderActions.PHOTOS);
+                        startActivityForResult(i,XposedProviderActions.PHOTOS_REQUEST);
+                    } catch (ActivityNotFoundException | SecurityException failure) {
+                        photosOperationVideo = null; photosOperationName = null;
+                        status.setText(R.string.photos_unavailable);
+                    }
+                }).show();
     }
     private void whatsappDraft(LocalMedia.Clip clip, String link) {
         EditText field = new EditText(this);

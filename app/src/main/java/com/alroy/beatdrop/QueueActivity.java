@@ -63,8 +63,8 @@ public final class QueueActivity extends AppCompatActivity {
                 .setTitle(item.number()).setMessage(item.link() + "\n\n" + getString(label(item.state())))
                 .setNegativeButton(android.R.string.cancel, null);
         switch (item.state()) {
-            case READY -> dialog.setPositiveButton(R.string.whatsapp_normal, (d,w) -> launch(item, false))
-                    .setNeutralButton(R.string.whatsapp_business, (d,w) -> launch(item, true))
+            case READY -> dialog.setPositiveButton(R.string.whatsapp_normal, (d,w) -> chooseLaunch(item, false))
+                    .setNeutralButton(R.string.whatsapp_business, (d,w) -> chooseLaunch(item, true))
                     .setNegativeButton(R.string.queue_cancel_item, (d,w) -> confirmCancel(item));
             case REVIEW_REQUIRED -> dialog.setPositiveButton(R.string.queue_confirm_sent, (d,w) -> reconcile(item, true))
                     .setNeutralButton(R.string.queue_confirm_not_sent, (d,w) -> reconcile(item, false));
@@ -72,17 +72,39 @@ public final class QueueActivity extends AppCompatActivity {
         }
         dialog.show();
     }
-    private void launch(Delivery.Item item, boolean business) {
+    private void chooseLaunch(Delivery.Item item, boolean business) {
+        if (!XposedStatus.isModuleLoaded()) { launch(item,business,false); return; }
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.xposed_send)
+                .setMessage(getString(R.string.xposed_send_confirmation,item.number(),item.link()))
+                .setNegativeButton(android.R.string.cancel,null)
+                .setNeutralButton(R.string.xposed_manual_draft,(d,w) -> launch(item,business,false))
+                .setPositiveButton(R.string.xposed_send,(d,w) -> launch(item,business,true)).show();
+    }
+    private void launch(Delivery.Item item, boolean business, boolean automatic) {
         Delivery.Item pending = Delivery.begin(item);
         try {
             store.replace(item, pending);
         } catch (IllegalStateException e) { status.setText(R.string.queue_error); return; }
-        try { startActivity(WhatsAppAdapter.draft(item.number(), item.link(), business)); }
+        try {
+            android.content.Intent i = WhatsAppAdapter.draft(item.number(),item.link(),business);
+            if (automatic) {
+                i.putExtra(XposedProviderActions.OP,XposedProviderActions.SEND)
+                        .putExtra(XposedProviderActions.NUMBER,item.number())
+                        .putExtra(XposedProviderActions.LINK,item.link());
+                startActivityForResult(i,XposedProviderActions.WHATSAPP_REQUEST);
+            } else startActivity(i);
+        }
         catch (ActivityNotFoundException | SecurityException e) {
             try { store.replace(pending, Delivery.reconcile(pending, false)); }
             catch (IllegalStateException ignored) { /* Keep review-required if persistence fails. */ }
             render(); status.setText(R.string.whatsapp_unavailable);
         }
+    }
+    @Override protected void onActivityResult(int request,int result,android.content.Intent data) {
+        super.onActivityResult(request,result,data);
+        if (request == XposedProviderActions.WHATSAPP_REQUEST)
+            android.widget.Toast.makeText(this,result == RESULT_FIRST_USER ? R.string.xposed_send_attempted
+                    : R.string.xposed_action_unavailable,android.widget.Toast.LENGTH_LONG).show();
     }
     private void reconcile(Delivery.Item item, boolean sent) {
         new MaterialAlertDialogBuilder(this).setTitle(sent ? R.string.queue_confirm_sent : R.string.queue_confirm_not_sent)
