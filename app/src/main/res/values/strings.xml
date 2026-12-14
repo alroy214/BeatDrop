@@ -90,7 +90,7 @@
     <string name="settings_done">Done</string>
     <string name="mode_summary">Integration mode: Standard (no root)</string>
     <string name="mode_details">Accessibility-assisted and LSPosed Enabler integration are planned but not available yet. Standard mode does not require either permission. System colors require a compatible Android device.</string>
-    <string-array name="color_choices"><item>Violet</item><item>Blue</item><item>Green</item><item>Rose</item><item>Orange</item><item>System dynamic colors</item></string-array>
+    <string-array name="color_choices"><item>Violet</item><item>Blue</item><item>Green</item><item>Rose</item><item>Orange</item><item>System dynamic colors</item><item>Custom accent</item></string-array>
     <string-array name="theme_choices"><item>Follow system</item><item>Light</item><item>Dark</item></string-array>
     <string name="enable_monitor">Enable event notifications</string>
     <string name="event_channel">Active event</string>
@@ -116,4 +116,15 @@
     <string name="queue_cancel_item">Cancel draft</string>
     <string name="queue_remove">Remove history entry</string>
     <string name="queue_error">Queue could not be read or saved. No new send was started.</string>
+    <string name="custom_color">Custom accent</string>
+    <string name="color_preview">Color preview</string>
+    <string name="color_hex">HEX · #RRGGBB</string>
+    <string name="color_red">Red</string>
+    <string name="color_green">Green</string>
+    <string name="color_blue">Blue</string>
+    <string name="color_hue">Hue</string>
+    <string name="color_saturation">Saturation</string>
+    <string name="color_value">Brightness</string>
+    <string name="color_invalid">Enter a valid six-digit color.</string>
+    <string name="color_rgb_invalid">Use values between 0 and 255.</string>
 </resources>

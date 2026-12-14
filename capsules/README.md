@@ -15,3 +15,5 @@ For each actual reuse record source path, exact commit, license/attribution, cha
 Pointify reference snapshot reviewed: `372785b8fef1a524654cec4593047f495e8a8b0f` (PR #95). `engine/AdaptiveScalingService.kt`, `notifications/PointifyNotification.kt`, `engine/PointerTileService.kt`, `engine/EnablerStatus.kt`, `StudioAppearance.kt`, `StudioColorPicker.kt`. BeatDrop event monitor is an independent Java adaptation of the lifecycle/channel pattern, not copied pointer logic. No source transplant or license claim; full color picker and tile ports pending.
 
 EventTileService independently adapts Pointify PointerTileService's active-state and lifecycle pattern; no pointer code transplanted.
+
+Custom accent editor independently adapts Pointify StudioColorPicker and StudioAppearance behavior (HEX, RGB, HSV, contrast), using Java Views instead of Compose; no source transplanted. Exact Pointify reference SHA above.

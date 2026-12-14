@@ -95,6 +95,7 @@ public class MainActivity extends AppCompatActivity {
             review(clips.get(position)); return true;
         });
         setContentView(root);
+        new Appearance(this).tint(root);
         updateStatus();
     }
     private Button button(LinearLayout root, int label, Runnable action) {
