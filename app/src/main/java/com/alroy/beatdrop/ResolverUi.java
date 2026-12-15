@@ -53,7 +53,10 @@ final class ResolverUi {
                         .setNegativeButton(android.R.string.cancel,null)
                         .setPositiveButton(android.R.string.ok,(dd,ww)->run(a,()->ResolverSync.revoke(a.getApplicationContext(),video),()->{})).show())
                 .setNeutralButton(R.string.resolver_sync,(d,w)->run(a,()->ResolverSync.sync(a.getApplicationContext(),video),()->manage(a,video)))
-                .setPositiveButton(R.string.qr_dynamic,(d,w)->QrPreview.showDynamic(a,e.url())).show();
+                .setPositiveButton(R.string.qr_dynamic,(d,w)->run(a,()->ResolverSync.sync(a.getApplicationContext(),video),()->{
+                    ResolverStore.Entry fresh=new ResolverStore(a).get(video);
+                    if(fresh!=null&&fresh.reserved()&&!fresh.revoked())QrPreview.showDynamic(a,fresh.url());
+                })).show();
     }
     private interface Job{void run()throws Exception;}
     private static void run(AppCompatActivity a,Job job,Runnable done){

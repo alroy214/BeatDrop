@@ -33,15 +33,8 @@ public class BacklogActivity extends AppCompatActivity {
         ScrollView scroll = new ScrollView(this);
         LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
         int pad = (int)(20 * getResources().getDisplayMetrics().density);
-        root.setPaddingRelative(pad,pad,pad,pad); scroll.addView(root); setContentView(scroll);
+        root.setPaddingRelative(pad,pad,pad,pad); scroll.addView(root); BeatDropNavigation.showSecondary(this,scroll,BeatDropNavigation.BACKLOG);
         new Appearance(this).tint(root);
-        root.setOnApplyWindowInsetsListener((v,insets) -> {
-            if (Build.VERSION.SDK_INT >= 30) {
-                android.graphics.Insets bars = insets.getInsets(android.view.WindowInsets.Type.systemBars());
-                v.setPadding(pad + bars.left,pad + bars.top,pad + bars.right,pad + bars.bottom);
-            }
-            return insets;
-        });
         TextView title = new TextView(this); title.setText(R.string.backlog_title); MaterialUi.header(title); root.addView(title);
         TextView description = new TextView(this); description.setText(R.string.description); root.addView(description); description.setPaddingRelative(0,pad/2,0,pad);
         LinearLayout input=MaterialUi.section(root,R.string.backlog_input_section);

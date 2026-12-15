@@ -24,11 +24,6 @@ public final class QueueActivity extends AppCompatActivity {
         LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
         int pad = (int)(16 * getResources().getDisplayMetrics().density);
         root.setPadding(pad, pad, pad, pad);
-        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
-            androidx.core.graphics.Insets bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars());
-            v.setPadding(pad + bars.left, pad + bars.top, pad + bars.right, pad + bars.bottom);
-            return insets;
-        });
         TextView title = new TextView(this); title.setText(R.string.queue_title); MaterialUi.header(title); root.addView(title);
         LinearLayout summary=MaterialUi.section(root,0);
         status = new TextView(this); MaterialUi.secondary(status); summary.addView(status);
@@ -36,7 +31,7 @@ public final class QueueActivity extends AppCompatActivity {
         done.setOnClickListener(v -> finish());
         list = new ListView(this); list.setDivider(null); list.setDividerHeight(MaterialUi.dp(this,8)); root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
         list.setOnItemClickListener((p, v, position, id) -> review(items.get(position)));
-        setContentView(root);
+        BeatDropNavigation.showSecondary(this,root,BeatDropNavigation.QUEUE);
         new Appearance(this).tint(root);
     }
     @Override protected void onResume() { super.onResume(); render(); }

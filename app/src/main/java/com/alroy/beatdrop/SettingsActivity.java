@@ -20,13 +20,8 @@ public class SettingsActivity extends AppCompatActivity {
         root.setOrientation(LinearLayout.VERTICAL);
         int pad = (int)(20 * getResources().getDisplayMetrics().density);
         root.setPadding(pad, pad, pad, pad);
-        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
-            androidx.core.graphics.Insets bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars());
-            v.setPadding(pad + bars.left, pad + bars.top, pad + bars.right, pad + bars.bottom);
-            return insets;
-        });
         scroll.addView(root, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        setContentView(scroll);
+        BeatDropNavigation.showSecondary(this,scroll,BeatDropNavigation.SETTINGS);
         TextView title = new TextView(this); title.setText(R.string.settings_title); MaterialUi.header(title); root.addView(title);
         LinearLayout appearanceCard=MaterialUi.section(root,R.string.appearance_section);
         MaterialButton color = new MaterialButton(this); color.setText(R.string.choose_color); appearanceCard.addView(color);

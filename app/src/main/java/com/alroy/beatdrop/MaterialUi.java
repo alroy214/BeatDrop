@@ -28,8 +28,13 @@ final class MaterialUi {
         int pad=dp(c,16); body.setPadding(pad,pad,pad,pad); card.addView(body);
         if(title!=0) { TextView text=new TextView(c); text.setText(title);
             text.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleMedium);
-            body.addView(text); }
+            LinearLayout.LayoutParams titleParams=new LinearLayout.LayoutParams(-1,-2);
+            titleParams.bottomMargin=dp(c,8);body.addView(text,titleParams); }
         return body;
+    }
+    static LinearLayout.LayoutParams spaced(Context c,int top) {
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);
+        p.topMargin=dp(c,top);return p;
     }
     static void header(TextView view) {
         view.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_HeadlineSmall);
@@ -40,6 +45,8 @@ final class MaterialUi {
     }
     static void weighted(LinearLayout row,View v) {
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);
-        p.setMarginEnd(dp(row.getContext(),4)); row.addView(v,p);
+        p.topMargin=dp(row.getContext(),8);
+        if(row.getChildCount()>0)p.setMarginStart(dp(row.getContext(),8));
+        row.addView(v,p);
     }
 }

@@ -181,11 +181,7 @@
     <string name="xposed_send_attempted">Send action attempted; check the conversation. Delivery is not verified.</string>
     <string name="xposed_action_unavailable">Provider action not verified. Continue manually; check the result before retrying.</string>
     <string name="qr_title">Video QR</string>
-    <string name="qr_local">Local identity preview</string>
-    <string name="qr_direct">Direct Photos link QR</string>
-    <string name="qr_local_note">This stable identifier is stored on this device. It is not a recipient link and cannot play a video. The dynamic resolver is not deployed yet.</string>
-    <string name="qr_direct_note">This QR contains the saved Google Photos link. Anyone with it may be able to view the media. It is not a dynamic BeatDrop link.</string>
-    <string name="qr_error">Could not save the identity or generate its QR.</string>
+    <string name="qr_error">Could not create the server QR.</string>
     <string name="message_template">Default video message</string>
     <string name="message_for_video">Message for this video</string>
     <string name="message_template_help">Enter your preset text. Use {link} where the Photos link belongs, or leave it out to append the link automatically. An empty message shares only the link.</string>
@@ -223,4 +219,14 @@
     <string name="resolver_revoke">Revoke registration QR</string>
     <string name="resolver_revoke_help">Remove the pending registrations and public redirect. This does not revoke any Photos URL already shared.</string>
     <string name="resolver_failed">Could not contact the registration service. Check connection and configuration.</string>
+    <string name="nav_videos">Videos</string>
+    <string name="nav_event">Event</string>
+    <string name="nav_queue">Queue</string>
+    <string name="nav_backlog">Backlog</string>
+    <string name="nav_settings">Settings</string>
+    <string name="event_session_section">Event session</string>
+    <string name="event_camera_section">Camera</string>
+    <string name="event_camera_help">Record with your normal camera.</string>
+    <string name="event_notifications_section">Video notifications</string>
+    <string name="event_notifications_help">During an active event, tap the notification for a new video to preview and share it.</string>
 </resources>

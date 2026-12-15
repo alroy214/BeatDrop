@@ -232,14 +232,12 @@ def main():
 
     until("case-insensitive search matches terms out of filename order; hidden mark stays shareable",
           search_preserves_hidden_mark)
-    # Scroll the Material tab strip to expose Settings on narrow screens.
-    for _ in range(3):
-        if nodes(snapshot(),"Settings"): break
-        adb("shell","input","swipe","1000","160","100","160","350")
+    # All five short destinations are visible in the bottom navigation.
+    until("all five bottom destinations",lambda:all(nodes(snapshot(),label) for label in ("Videos","Event","Queue","Backlog","Settings")))
     tap("Settings")
     until("Settings opens from the filtered library", lambda: nodes(snapshot(), "Done"))
-    tap("Done", button=True)
-    until("returning from Settings restores search and the hidden mark", search_preserves_hidden_mark)
+    tap("Videos")
+    until("bottom navigation returns from Settings and preserves search and hidden mark", search_preserves_hidden_mark)
     tap("UNSELECTED BeatDrop")
     adb("shell", "input", "text", "ZZZZ")
     adb("shell", "input", "keyevent", "KEYCODE_BACK")

@@ -14,12 +14,13 @@ import com.google.zxing.common.BitMatrix;
 
 final class QrPreview {
     private QrPreview() {}
-    static void show(Context context, String payload, boolean direct) {
-        show(context,payload,direct ? R.string.qr_direct : R.string.qr_local,
-                direct ? R.string.qr_direct_note : R.string.qr_local_note);
-    }
-    static void showDynamic(Context context,String url) { show(context,url,R.string.qr_dynamic,R.string.qr_dynamic_note); }
-    private static void show(Context context,String payload,int title,int description) {
+    static void showDynamic(Context context,String url) {
+        java.net.URI parsed=java.net.URI.create(url);
+        String origin=ResolverStore.validOrigin("https://"+parsed.getHost());
+        if(!url.matches(java.util.regex.Pattern.quote(origin)+"/v/[A-Za-z0-9_-]{43}"))
+            throw new IllegalArgumentException("Only a server QR is supported");
+        String payload=url;
+        int title=R.string.qr_dynamic,description=R.string.qr_dynamic_note;
         final Bitmap bitmap;
         try {
             BitMatrix matrix = new QRCodeWriter().encode(payload, BarcodeFormat.QR_CODE, 768, 768);
