@@ -5,15 +5,17 @@ import java.util.Objects;
 /** No external launch or timeout can attest a successful send. */
 final class Delivery {
     enum State { READY, REVIEW_REQUIRED, USER_CONFIRMED_SENT, CANCELLED }
-    record Item(String video, String number, String link, State state) {
+    record Item(String video, String number, String link, String message, State state) {
+        Item(String video, String number, String link, State state) { this(video, number, link, link, state); }
         Item {
             if (!VideoAttachment.isLocalVideo(video)) throw new IllegalArgumentException("Invalid video");
             number = "+" + WhatsAppRecipient.digits(number);
             link = PhotosLink.validate(link);
+            message = ShareMessage.validate(message, link);
             Objects.requireNonNull(state);
         }
         String key() { return video + "|" + number; }
-        Item with(State next) { return new Item(video, number, link, next); }
+        Item with(State next) { return new Item(video, number, link, message, next); }
     }
     private Delivery() {}
     static Item begin(Item item) {

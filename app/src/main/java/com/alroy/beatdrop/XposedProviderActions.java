@@ -23,6 +23,7 @@ public final class XposedProviderActions {
     public static final String OP = "com.alroy.beatdrop.OP";
     public static final String NUMBER = "com.alroy.beatdrop.NUMBER";
     public static final String LINK = "com.alroy.beatdrop.LINK";
+    public static final String MESSAGE = "com.alroy.beatdrop.MESSAGE";
     public static final String PHOTOS = "create_photos_link";
     public static final String SEND = "submit_whatsapp_draft";
     public static final int PHOTOS_REQUEST = 81;
@@ -34,13 +35,14 @@ public final class XposedProviderActions {
     private XposedProviderActions() {}
     private static final class Session {
         final Activity activity;
-        final String operation, uri, number, link, caller;
+        final String operation, uri, number, link, message, caller;
         final long deadline = SystemClock.elapsedRealtime() + LIMIT_MS;
         int phase;
         Session(Activity a, String operation) {
             activity = a; this.operation = operation;
             Intent i = a.getIntent();
             uri = i.getDataString(); number = i.getStringExtra(NUMBER); link = i.getStringExtra(LINK);
+            message = i.hasExtra(MESSAGE) ? i.getStringExtra(MESSAGE) : link;
             caller = a.getCallingPackage();
         }
         boolean same() {
@@ -63,7 +65,7 @@ public final class XposedProviderActions {
         if (PHOTOS.equals(op)) {
             if (!ProviderActionPolicy.PHOTOS.equals(target) || !ProviderActionPolicy.photos(s.caller,s.uri)) return;
         } else if (!(ProviderActionPolicy.WHATSAPP.equals(target) || ProviderActionPolicy.BUSINESS.equals(target))
-                || !ProviderActionPolicy.draft(s.caller,s.uri,s.number,s.link)) return;
+                || !ProviderActionPolicy.draft(s.caller,s.uri,s.number,s.link,s.message)) return;
         if (active != null) cancel(active.activity);
         active = s;
         MAIN.postDelayed(() -> step(s), 500);
@@ -96,7 +98,7 @@ public final class XposedProviderActions {
                             if (!create.performClick()) { cancel(s.activity); return; }
                         }
                     }
-                } else if (s.phase == 0 && verifiedHeader(root, s.number) && verifiedDraft(root, s.link)) {
+                } else if (s.phase == 0 && verifiedHeader(root, s.number) && verifiedDraft(root, s.link, s.message)) {
                     View send = uniqueLabel(root, "Send", true);
                     if (send != null) {
                         s.phase = 1; active = null; // Never retry, even if the result is ambiguous.
@@ -161,10 +163,10 @@ public final class XposedProviderActions {
         }
         return matches == 1;
     }
-    private static boolean verifiedDraft(View root, String link) {
+    private static boolean verifiedDraft(View root, String link, String message) {
         int matches = 0;
         for (View v : visibleViews(root)) if (v instanceof EditText e
-                && ProviderActionPolicy.sameMessage(e.getText().toString(),link)) matches++;
+                && ProviderActionPolicy.sameMessage(e.getText().toString(),link,message)) matches++;
         return matches == 1;
     }
 }

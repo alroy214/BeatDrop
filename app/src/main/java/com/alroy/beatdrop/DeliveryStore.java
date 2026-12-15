@@ -22,7 +22,7 @@ final class DeliveryStore {
             for (int i = 0; i < json.length(); i++) {
                 JSONObject row = json.getJSONObject(i);
                 items.add(new Delivery.Item(row.getString("video"), row.getString("number"),
-                        row.getString("link"), Delivery.State.valueOf(row.getString("state"))));
+                        row.getString("link"), row.optString("message", row.getString("link")), Delivery.State.valueOf(row.getString("state"))));
             }
             return items;
         } catch (JSONException | IllegalArgumentException e) {
@@ -53,7 +53,7 @@ final class DeliveryStore {
             for (Delivery.Item item : items) {
                 JSONObject row = new JSONObject();
                 row.put("video", item.video()); row.put("number", item.number());
-                row.put("link", item.link()); row.put("state", item.state().name());
+                row.put("link", item.link()); row.put("message", item.message()); row.put("state", item.state().name());
                 json.put(row);
             }
         } catch (JSONException e) { throw new IllegalStateException("Cannot save queue", e); }

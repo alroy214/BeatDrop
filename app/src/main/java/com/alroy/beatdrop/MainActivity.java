@@ -372,12 +372,43 @@ public class MainActivity extends AppCompatActivity {
             String label = getString(R.string.library_row, name, date, Math.max(0, clip.durationMillis() / 1000));
             List<String> assigned = recipients.get(clip.id());
             if (!assigned.isEmpty()) label += "\n" + getString(R.string.assigned_to, String.join(", ", assigned));
-            if (!photosLinks.get(clip.id()).isEmpty()) label += "\n" + getString(R.string.photos_link_saved);
+            label += "\n" + getString(photosLinks.get(clip.id()).isEmpty() ? R.string.photos_link_missing : R.string.photos_link_saved);
             labels.add(label);
         }
         list.clearChoices();
-        list.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_multiple_choice, labels));
+        list.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_list_item_multiple_choice, labels) {
+            @Override public View getView(int position, View recycled, android.view.ViewGroup parent) {
+                VideoRow row = recycled instanceof VideoRow prior ? prior : new VideoRow();
+                LocalMedia.Clip clip = clips.get(position);
+                row.label.setText(getItem(position));
+                row.setChecked(selection.contains(clip.id()));
+                row.details.setContentDescription(getString(R.string.video_details_description,
+                        clip.name() == null ? getString(R.string.unnamed_video) : clip.name()));
+                row.details.setOnClickListener(v -> previewClip(clip));
+                return row;
+            }
+        });
         for (int i = 0; i < clips.size(); i++) list.setItemChecked(i, selection.contains(clips.get(i).id()));
+    }
+    private final class VideoRow extends LinearLayout implements android.widget.Checkable {
+        final android.widget.CheckedTextView label;
+        final Button details;
+        VideoRow() {
+            super(MainActivity.this);
+            setOrientation(HORIZONTAL);
+            setGravity(android.view.Gravity.CENTER_VERTICAL);
+            setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);
+            label = (android.widget.CheckedTextView) getLayoutInflater()
+                    .inflate(android.R.layout.simple_list_item_multiple_choice,this,false);
+            label.setFocusable(false); label.setClickable(false);
+            addView(label,new LinearLayout.LayoutParams(0,-2,1));
+            details = new MaterialButton(MainActivity.this);
+            details.setText(R.string.video_details); details.setAllCaps(false); details.setFocusable(false);
+            addView(details,new LinearLayout.LayoutParams(-2,-2));
+        }
+        @Override public boolean isChecked() { return label.isChecked(); }
+        @Override public void setChecked(boolean value) { label.setChecked(value); }
+        @Override public void toggle() { label.toggle(); }
     }
     private Set<String> available() {
         Set<String> ids = new HashSet<>();
@@ -463,11 +494,14 @@ public class MainActivity extends AppCompatActivity {
         new MaterialAlertDialogBuilder(this)
                 .setTitle(clip.name() == null ? getString(R.string.unnamed_video) : clip.name())
                 .setItems(new CharSequence[]{getString(R.string.play_video), getString(R.string.assign_recipients),
-                        getString(R.string.photos_link_action), getString(R.string.qr_title)}, (dialog, which) -> {
-                    if (which == 0) play(clip.id());
+                        getString(R.string.photos_link_action), getString(R.string.qr_title), getString(R.string.send_video_link),
+                        getString(R.string.message_for_video)}, (dialog, which) -> {
+                    if (which == 0) previewClip(clip);
                     else if (which == 1) editRecipients(clip.id());
                     else if (which == 2) photosMenu(clip);
-                    else qrMenu(clip);
+                    else if (which == 3) qrMenu(clip);
+                    else if (which == 4) sendVideoLink(clip);
+                    else MessageEditor.show(this,clip.id(),this::renderRows);
                 })
                 .setNegativeButton(android.R.string.cancel, null).show();
     }
@@ -498,12 +532,27 @@ public class MainActivity extends AppCompatActivity {
         if (XposedStatus.isModuleLoaded()) actions.add(getString(R.string.xposed_create_link));
         new MaterialAlertDialogBuilder(this).setTitle(R.string.photos_link_action)
                 .setItems(actions.toArray(new String[0]), (dialog, which) -> {
-                    if (which == 0) openPhotos();
+                    if (which == 0) openPhotos(clip);
                     else if (which == 1) editPhotosLink(clip);
                     else if (XposedStatus.isModuleLoaded() && which == actions.size()-1) confirmXposedPhotos(clip);
-                    else if (which == 2) confirmPhotosLink(saved);
+                    else if (which == 2) confirmPhotosLink(clip.id(),saved);
                     else whatsappDraft(clip, saved);
                 }).setNegativeButton(android.R.string.cancel, null).show();
+    }
+    private void sendVideoLink(LocalMedia.Clip clip) {
+        String link = photosLinks.get(clip.id());
+        if (link.isEmpty()) {
+            new MaterialAlertDialogBuilder(this).setTitle(R.string.photos_link_missing)
+                    .setMessage(R.string.get_link_first)
+                    .setNegativeButton(android.R.string.cancel,null)
+                    .setPositiveButton(R.string.photos_link_action,(d,w) -> photosMenu(clip)).show();
+            return;
+        }
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.send_video_link)
+                .setMessage(new MessageStore(this).render(clip.id(),link))
+                .setNegativeButton(android.R.string.cancel,null)
+                .setNeutralButton(R.string.share_photos_link,(d,w) -> confirmPhotosLink(clip.id(),link))
+                .setPositiveButton(R.string.whatsapp_normal,(d,w) -> whatsappDraft(clip,link)).show();
     }
     private void confirmXposedPhotos(LocalMedia.Clip clip) {
         new MaterialAlertDialogBuilder(this).setTitle(R.string.xposed_create_link)
@@ -549,21 +598,24 @@ public class MainActivity extends AppCompatActivity {
         dialog.show();
     }
     private void confirmWhatsApp(String video, String number, String link) {
+        final String message;
+        try { message = new MessageStore(this).render(video,link); }
+        catch (IllegalArgumentException failure) { status.setText(R.string.message_invalid); return; }
         new MaterialAlertDialogBuilder(this).setTitle(R.string.whatsapp_draft)
-                .setMessage(getString(R.string.whatsapp_confirmation, number))
+                .setMessage(getString(R.string.whatsapp_confirmation, number)+"\n\n"+message)
                 .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.queue_add, (d, w) -> enqueue(video, number, link)).show();
+                .setPositiveButton(R.string.queue_add, (d, w) -> enqueue(video, number, link, message)).show();
     }
-    private void enqueue(String video, String number, String link) {
+    private void enqueue(String video, String number, String link, String message) {
         try {
-            boolean added = new DeliveryStore(this).add(new Delivery.Item(video, number, link, Delivery.State.READY));
+            boolean added = new DeliveryStore(this).add(new Delivery.Item(video, number, link, message, Delivery.State.READY));
             status.setText(added ? R.string.queue_added : R.string.queue_duplicate);
             startActivity(new Intent(this, QueueActivity.class));
         } catch (IllegalStateException | IllegalArgumentException e) { status.setText(R.string.queue_error); }
     }
-    private void openPhotos() {
-        Intent launch = PhotosAdapter.open(this);
-        if (launch == null) { status.setText(R.string.photos_unavailable); return; }
+    private void openPhotos(LocalMedia.Clip clip) {
+        Intent launch = new Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(clip.id()),"video/*")
+                .setPackage(PhotosAdapter.PACKAGE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         try { startActivity(launch); }
         catch (ActivityNotFoundException | SecurityException e) { status.setText(R.string.photos_unavailable); }
     }
@@ -586,12 +638,15 @@ public class MainActivity extends AppCompatActivity {
                 }));
         dialog.show();
     }
-    private void confirmPhotosLink(String link) {
+    private void confirmPhotosLink(String video, String link) {
+        final String message;
+        try { message = new MessageStore(this).render(video,link); }
+        catch (IllegalArgumentException e) { status.setText(R.string.message_invalid); return; }
         new MaterialAlertDialogBuilder(this).setTitle(R.string.share_photos_link)
-                .setMessage(R.string.photos_share_confirmation)
+                .setMessage(getString(R.string.photos_share_confirmation)+"\n\n"+message)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.share_photos_link, (d, w) -> {
-                    try { startActivity(Intent.createChooser(PhotosAdapter.shareLink(link),
+                    try { startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,message),
                             getString(R.string.share_photos_link))); }
                     catch (ActivityNotFoundException | SecurityException | IllegalArgumentException e) {
                         status.setText(R.string.photos_link_invalid);
@@ -712,6 +767,15 @@ public class MainActivity extends AppCompatActivity {
     }
     private void previewReviewedVideo(List<String> ids, int position, CharSequence name) {
         if (!shareReviewIsCurrent(ids)) return;
+        showVideoPreview(ids.get(position), name, null, () -> {
+            if (shareReviewIsCurrent(ids)) confirmShare();
+        });
+    }
+    private void previewClip(LocalMedia.Clip clip) {
+        if (!hasAccess() || !available().contains(clip.id())) { status.setText(R.string.video_unavailable); return; }
+        showVideoPreview(clip.id(),clip.name() == null ? getString(R.string.unnamed_video) : clip.name(),clip,null);
+    }
+    private void showVideoPreview(String id, CharSequence name, LocalMedia.Clip clip, Runnable after) {
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         android.widget.VideoView player = new android.widget.VideoView(this);
@@ -735,11 +799,19 @@ public class MainActivity extends AppCompatActivity {
                 playback.setText(R.string.review_preview_pause);
             }
         });
-        var dialog = new MaterialAlertDialogBuilder(this).setTitle(name).setView(content)
-                .setNegativeButton(R.string.back_to_share_review, null).create();
+        var builder = new MaterialAlertDialogBuilder(this).setTitle(name).setView(content)
+                .setNegativeButton(clip == null ? R.string.back_to_share_review : android.R.string.cancel, null);
+        if (clip != null) {
+            TextView linkStatus = new TextView(this);
+            linkStatus.setText(photosLinks.get(id).isEmpty() ? R.string.photos_link_missing : R.string.photos_link_saved);
+            content.addView(linkStatus);
+            builder.setNeutralButton(R.string.photos_link_action,(d,w) -> photosMenu(clip))
+                    .setPositiveButton(R.string.send_video_link,(d,w) -> sendVideoLink(clip));
+        }
+        var dialog = builder.create();
         dialog.setOnDismissListener(d -> {
             player.stopPlayback();
-            if (!isFinishing() && !isDestroyed() && shareReviewIsCurrent(ids)) confirmShare();
+            if (!isFinishing() && !isDestroyed() && after != null) after.run();
         });
         player.setOnPreparedListener(media -> {
             playbackStatus.setText(R.string.review_preview_ready);
@@ -755,7 +827,7 @@ public class MainActivity extends AppCompatActivity {
             return true;
         });
         dialog.show();
-        player.setVideoURI(Uri.parse(ids.get(position)));
+        player.setVideoURI(Uri.parse(id));
     }
     private void reverseReviewOrder(List<String> ids) {
         if (!shareReviewIsCurrent(ids)) return;

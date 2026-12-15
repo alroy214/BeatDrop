@@ -12,12 +12,13 @@ javac --release 17 -Xlint:all -Werror -d "$out" \
   app/src/main/java/com/alroy/beatdrop/WhatsAppRecipient.java \
   app/src/main/java/com/alroy/beatdrop/EventSession.java \
   app/src/main/java/com/alroy/beatdrop/Delivery.java \
+  app/src/main/java/com/alroy/beatdrop/ShareMessage.java \
   app/src/main/java/com/alroy/beatdrop/AccentColor.java \
   app/src/main/java/com/alroy/beatdrop/PhotosHandoff.java \
   app/src/main/java/com/alroy/beatdrop/QrIdentity.java \
   app/src/main/java/com/alroy/beatdrop/ProviderActionPolicy.java \
   app/src/main/java/com/alroy/beatdrop/PhotosSettingsAnchor.java \
-  tests/PhotosSettingsAnchorTest.java tests/QrIdentityTest.java tests/ProviderActionPolicyTest.java tests/PhotosHandoffTest.java tests/AccentColorTest.java tests/DeliveryTest.java tests/EventSessionTest.java tests/WhatsAppRecipientTest.java tests/PhotosLinkTest.java tests/BacklogTest.java tests/VideoAttachmentTest.java tests/VideoSelectionTest.java tests/RecipientsTest.java
+  tests/ShareMessageTest.java tests/PhotosSettingsAnchorTest.java tests/QrIdentityTest.java tests/ProviderActionPolicyTest.java tests/PhotosHandoffTest.java tests/AccentColorTest.java tests/DeliveryTest.java tests/EventSessionTest.java tests/WhatsAppRecipientTest.java tests/PhotosLinkTest.java tests/BacklogTest.java tests/VideoAttachmentTest.java tests/VideoSelectionTest.java tests/RecipientsTest.java
 java -cp "$out" com.alroy.beatdrop.BacklogTest
 java -cp "$out" com.alroy.beatdrop.VideoAttachmentTest
 java -cp "$out" com.alroy.beatdrop.VideoSelectionTest
@@ -26,6 +27,7 @@ java -cp "$out" com.alroy.beatdrop.PhotosLinkTest
 java -cp "$out" com.alroy.beatdrop.WhatsAppRecipientTest
 java -cp "$out" com.alroy.beatdrop.EventSessionTest
 java -cp "$out" com.alroy.beatdrop.DeliveryTest
+java -cp "$out" com.alroy.beatdrop.ShareMessageTest
 java -cp "$out" com.alroy.beatdrop.AccentColorTest
 java -cp "$out" com.alroy.beatdrop.PhotosHandoffTest
 java -cp "$out" com.alroy.beatdrop.ProviderActionPolicyTest

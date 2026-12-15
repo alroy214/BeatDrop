@@ -60,7 +60,7 @@ public final class QueueActivity extends AppCompatActivity {
     }
     private void review(Delivery.Item item) {
         MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(this)
-                .setTitle(item.number()).setMessage(item.link() + "\n\n" + getString(label(item.state())))
+                .setTitle(item.number()).setMessage(item.message() + "\n\n" + getString(label(item.state())))
                 .setNegativeButton(android.R.string.cancel, null);
         switch (item.state()) {
             case READY -> dialog.setPositiveButton(R.string.whatsapp_normal, (d,w) -> chooseLaunch(item, false))
@@ -75,7 +75,7 @@ public final class QueueActivity extends AppCompatActivity {
     private void chooseLaunch(Delivery.Item item, boolean business) {
         if (!XposedStatus.isModuleLoaded()) { launch(item,business,false); return; }
         new MaterialAlertDialogBuilder(this).setTitle(R.string.xposed_send)
-                .setMessage(getString(R.string.xposed_send_confirmation,item.number(),item.link()))
+                .setMessage(getString(R.string.xposed_send_confirmation,item.number(),item.message()))
                 .setNegativeButton(android.R.string.cancel,null)
                 .setNeutralButton(R.string.xposed_manual_draft,(d,w) -> launch(item,business,false))
                 .setPositiveButton(R.string.xposed_send,(d,w) -> launch(item,business,true)).show();
@@ -86,11 +86,12 @@ public final class QueueActivity extends AppCompatActivity {
             store.replace(item, pending);
         } catch (IllegalStateException e) { status.setText(R.string.queue_error); return; }
         try {
-            android.content.Intent i = WhatsAppAdapter.draft(item.number(),item.link(),business);
+            android.content.Intent i = WhatsAppAdapter.draft(item.number(),item.link(),item.message(),business);
             if (automatic) {
                 i.putExtra(XposedProviderActions.OP,XposedProviderActions.SEND)
                         .putExtra(XposedProviderActions.NUMBER,item.number())
-                        .putExtra(XposedProviderActions.LINK,item.link());
+                        .putExtra(XposedProviderActions.LINK,item.link())
+                        .putExtra(XposedProviderActions.MESSAGE,item.message());
                 startActivityForResult(i,XposedProviderActions.WHATSAPP_REQUEST);
             } else startActivity(i);
         }

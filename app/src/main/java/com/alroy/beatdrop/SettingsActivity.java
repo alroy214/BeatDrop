@@ -42,6 +42,8 @@ public class SettingsActivity extends AppCompatActivity {
                 .setSingleChoiceItems(R.array.theme_choices, appearance.night(), (d, i) -> {
                     appearance.saveNight(i); setResult(RESULT_OK); d.dismiss(); recreate();
                 }).setNegativeButton(android.R.string.cancel, null).show());
+        MaterialButton message = new MaterialButton(this); message.setText(R.string.message_template); root.addView(message);
+        message.setOnClickListener(v -> MessageEditor.show(this,null,() -> setResult(RESULT_OK)));
         TextView mode = new TextView(this); mode.setText(R.string.mode_summary); root.addView(mode);
         TextView details = new TextView(this); details.setText(R.string.mode_details); root.addView(details);
         TextView xposed = new TextView(this); root.addView(xposed);
