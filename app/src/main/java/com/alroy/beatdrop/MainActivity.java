@@ -135,6 +135,7 @@ public class MainActivity extends AppCompatActivity {
         clearUnavailable = button(header,R.string.clear_unavailable_marks,this::confirmClearUnavailable);
         clearUnavailable.setVisibility(View.GONE);
         videoFilter = new android.widget.EditText(this);
+        videoFilter.setId(R.id.video_name_filter);
         videoFilter.setHint(R.string.library_search);
         videoFilter.setSingleLine(true);
         if (state != null) videoFilter.setText(state.getString(VIDEO_FILTER_STATE, ""));
