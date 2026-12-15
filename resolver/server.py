@@ -207,11 +207,34 @@ PAGE = """<!doctype html><html lang="en"><meta charset="utf-8">
 <script src="/recipient.js" defer></script></html>"""
 JS = """'use strict';
 const token=location.pathname.split('/').pop(),status=document.getElementById('status'),form=document.getElementById('form'),watch=document.getElementById('watch');
-let registered=false;const notify=document.getElementById('notify');
-async function enablePush(){try{const config=await (await fetch('/api/push-config',{cache:'no-store'})).json();if(!config.key||!('serviceWorker' in navigator)||!('PushManager' in window))return;notify.hidden=false;notify.onclick=async()=>{try{const permission=await Notification.requestPermission();if(permission!=='granted')return;const registration=await navigator.serviceWorker.register('/sw.js');await navigator.serviceWorker.ready;const k=config.key.replace(/-/g,'+').replace(/_/g,'/');const padded=k+'='.repeat((4-k.length%4)%4);const bytes=Uint8Array.from(atob(padded),c=>c.charCodeAt(0));const sub=await registration.pushManager.getSubscription()||await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:bytes});const response=await fetch('/api/subscribe/'+token,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(sub.toJSON())});if(!response.ok)throw Error();notify.hidden=true;status.textContent='Notifications enabled. We will notify you when the video is ready.';}catch{status.textContent='Could not enable notifications. You can still return to this page.';}};}catch{}}
-async function check(){try{const r=await fetch('/api/public/'+token,{cache:'no-store'});if(!r.ok){status.textContent='This video is unavailable or expired.';form.hidden=true;return;}const data=await r.json();if(data.ready){form.hidden=true;watch.href=data.link;watch.hidden=false;status.textContent='Your video is ready.';location.replace(data.link);return;}status.textContent=registered?'Registered. Waiting for your video…':'Your video is being prepared. You can wait here or register your number.';form.hidden=registered;setTimeout(check,5000);}catch{status.textContent='Connection unavailable. Retrying…';setTimeout(check,10000);}}
+let registered=false,pushOffered=false,terminal=false;const notify=document.getElementById('notify');
+async function enablePush(){try{const config=await (await fetch('/api/push-config',{cache:'no-store'})).json();if(terminal||!config.key||!('serviceWorker' in navigator)||!('PushManager' in window))return;notify.hidden=false;notify.onclick=async()=>{try{const permission=await Notification.requestPermission();if(permission!=='granted')return;const registration=await navigator.serviceWorker.register('/sw.js');await navigator.serviceWorker.ready;const k=config.key.replace(/-/g,'+').replace(/_/g,'/');const padded=k+'='.repeat((4-k.length%4)%4);const bytes=Uint8Array.from(atob(padded),c=>c.charCodeAt(0));const sub=await registration.pushManager.getSubscription()||await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:bytes});const response=await fetch('/api/subscribe/'+token,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(sub.toJSON())});if(!response.ok)throw Error();notify.hidden=true;status.textContent='Notifications enabled. We will notify you when the video is ready.';}catch{status.textContent='Could not enable notifications. You can still return to this page.';}};}catch{}}
+async function check(){
+    try {
+        const response=await fetch('/api/public/'+token,{cache:'no-store'});
+        if(response.status===404||response.status===410){
+            terminal=true;
+            status.textContent='This video is unavailable or expired. Ask the photographer for a new link.';
+            form.hidden=true;notify.hidden=true;return;
+        }
+        if(!response.ok)throw Error();
+        const data=await response.json();
+        if(data.ready){
+            terminal=true;
+            form.hidden=true;notify.hidden=true;watch.href=data.link;watch.hidden=false;
+            status.textContent='Your video is ready.';location.replace(data.link);return;
+        }
+        status.textContent=registered?'Registered. Waiting for your video…':'Your video is being prepared. You can wait here or register your number.';
+        form.hidden=registered;
+        if(!pushOffered){pushOffered=true;enablePush();}
+        setTimeout(check,5000);
+    }catch{
+        status.textContent='Connection unavailable. Retrying…';
+        setTimeout(check,10000);
+    }
+}
 form.addEventListener('submit',async e=>{e.preventDefault();try{const r=await fetch('/api/register/'+token,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone:document.getElementById('phone').value.trim(),consent:document.getElementById('consent').checked})});const data=await r.json();if(!r.ok){status.textContent=data.error||'Registration failed.';return;}if(data.ready){location.replace(data.link);return;}registered=true;form.hidden=true;document.getElementById('phone').value='';status.textContent='Registered. Waiting for your video…';}catch{status.textContent='Registration failed. Try again.';}});
-check();enablePush();"""
+check();"""
 SW = """'use strict';
 self.addEventListener('push',e=>{try{const data=e.data.json();if(!/^\\/v\\/[A-Za-z0-9_-]{32,64}$/.test(data.url))return;e.waitUntil(self.registration.showNotification('Your BeatDrop video is ready',{body:'Tap to open your video.',tag:data.url,data:{url:data.url}}));}catch{}});
 self.addEventListener('notificationclick',e=>{e.notification.close();const url=e.notification.data?.url;if(url&&/^\\/v\\/[A-Za-z0-9_-]{32,64}$/.test(url))e.waitUntil(clients.openWindow(url));});"""
