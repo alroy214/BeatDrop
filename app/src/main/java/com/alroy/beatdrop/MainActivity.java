@@ -910,12 +910,18 @@ public class MainActivity extends AppCompatActivity {
     private void showVideoPreview(String id, CharSequence name, LocalMedia.Clip clip, Runnable after) {
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
+        int inset = MaterialUi.dp(this, 24);
+        content.setPaddingRelative(inset, 0, inset, MaterialUi.dp(this, 8));
         android.widget.VideoView player = new android.widget.VideoView(this);
+        player.setId(R.id.video_preview_surface);
+        player.setContentDescription(getString(R.string.review_preview_video));
         TextView playbackStatus = new TextView(this);
         playbackStatus.setText(R.string.review_preview_loading);
         playbackStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        int height = (int) (180 * getResources().getDisplayMetrics().density);
-        content.addView(player, new LinearLayout.LayoutParams(-1, height));
+        playbackStatus.setGravity(android.view.Gravity.CENTER);
+        var viewport = new android.widget.FrameLayout(this);
+        viewport.addView(player, new android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.CENTER));
+        content.addView(viewport, new LinearLayout.LayoutParams(-1, MaterialUi.dp(this, 180)));
         content.addView(playbackStatus);
         Button playback = new MaterialButton(this);
         playback.setText(R.string.review_preview_play);
