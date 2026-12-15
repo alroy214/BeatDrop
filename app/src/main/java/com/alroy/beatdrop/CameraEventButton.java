@@ -59,7 +59,7 @@ public final class CameraEventButton {
         catch (RuntimeException e) { return ""; }
     }
     private static String normalized(CharSequence value) {
-        return value == null ? "" : value.toString().strip().toLowerCase(Locale.ROOT);
+        return value == null ? "" : value.toString().trim().toLowerCase(Locale.ROOT);
     }
     private static boolean oneOf(String value, String... values) {
         for (String candidate : values) if (candidate.equals(value)) return true;
@@ -174,7 +174,7 @@ public final class CameraEventButton {
                     "\u05d4\u05ea\u05d7\u05dc \u05d4\u05e7\u05dc\u05d8\u05d4")) s.start = true;
             if (oneOf(desc, "take photo", "take picture", "capture photo", "take a photo",
                     "\u05e6\u05d9\u05dc\u05d5\u05dd \u05ea\u05de\u05d5\u05e0\u05d4")
-                    || (selected && (oneOf(id, "photo_mode", "mode_photo", "camera_mode")
+                    || (selected && (oneOf(id, "photo_mode", "mode_photo")
                     || oneOf(label, "photo", "\u05ea\u05de\u05d5\u05e0\u05d4")))) s.photo = true;
             if (oneOf(desc, "stop recording", "stop video recording", "pause recording", "resume recording",
                     "stop video", "pause video recording", "resume video recording",
