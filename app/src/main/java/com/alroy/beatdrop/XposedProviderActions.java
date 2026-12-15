@@ -78,15 +78,7 @@ public final class XposedProviderActions {
             if (!s.same() || SystemClock.elapsedRealtime() >= s.deadline) { cancel(s.activity); return; }
             if (s.activity.hasWindowFocus()) {
                 View root = s.activity.getWindow().getDecorView();
-                if (s.phase == 1) {
-                        View create = uniqueLabel(root, "Create link", true);
-                        if (create != null) {
-                            // Accept a clipboard output only after this exact, authorized button press.
-                            s.phase = 2;
-                            if (!create.performClick()) { cancel(s.activity); return; }
-                        }
-                    }
-                } else if (s.phase == 0 && verifiedHeader(root, s.number) && verifiedDraft(root, s.link, s.message)) {
+                if (s.phase == 0 && verifiedHeader(root, s.number) && verifiedDraft(root, s.link, s.message)) {
                     View send = uniqueLabel(root, "Send", true);
                     if (send != null) {
                         s.phase = 1; active = null; // Never retry, even if the result is ambiguous.
