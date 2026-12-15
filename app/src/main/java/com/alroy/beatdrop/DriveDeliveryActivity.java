@@ -14,6 +14,8 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.IntentSenderRequest;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.lifecycle.ViewModel;
+import androidx.lifecycle.ViewModelProvider;
 import com.google.android.gms.auth.api.identity.AuthorizationRequest;
 import com.google.android.gms.auth.api.identity.AuthorizationResult;
 import com.google.android.gms.auth.api.identity.Identity;
@@ -42,7 +44,11 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
     private String accessToken;
     private volatile DriveVideoUpload.Session session;
     private String fileId;
-    private String sharedLink;
+    private LinkState linkState;
+
+    public static final class LinkState extends ViewModel {
+        final DriveLinkReview review = new DriveLinkReview();
+    }
     private boolean busy;
 
     @Override protected void onCreate(Bundle saved) {
@@ -99,10 +105,12 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         panel.addView(done);
         root.addView(panel);
         setContentView(root);
+        linkState = new ViewModelProvider(this).get(LinkState.class);
+        if (linkState.review.forVideo(video) != null) showIdle(R.string.drive_link_ready);
     }
 
     private void authorizeUpload() {
-        if (busy || fileId != null) return;
+        if (busy || fileId != null || linkState.review.forVideo(video) != null) return;
         // A resumable session remains bound to the authorization that started it.
         if (session != null && accessToken != null) {
             startUpload(accessToken);
@@ -207,11 +215,13 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
     }
 
     private void confirmSharing() {
-        if (busy || fileId == null || accessToken == null) return;
+        if (busy) return;
+        String sharedLink = linkState.review.forVideo(video);
         if (sharedLink != null) {
             showLinkOptions(sharedLink);
             return;
         }
+        if (fileId == null || accessToken == null) return;
         new MaterialAlertDialogBuilder(this).setTitle(R.string.drive_create_link)
                 .setMessage(R.string.drive_anyone_confirmation)
                 .setNegativeButton(android.R.string.cancel, null)
@@ -228,9 +238,8 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
                 String link = DriveVideoUpload.allowAnyoneWithLink(transport, id).toString();
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
+                    linkState.review.remember(video, link);
                     showIdle(R.string.drive_link_ready);
-                    sharedLink = link;
-                    share.setText(R.string.drive_link_ready);
                     showLinkOptions(link);
                 });
             } catch (IOException | SecurityException error) {
@@ -277,9 +286,11 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         if (isFinishing() || isDestroyed()) return;
         busy = false;
         status.setText(message);
-        upload.setEnabled(fileId == null);
+        boolean alreadyShared = linkState.review.forVideo(video) != null;
+        upload.setEnabled(fileId == null && !alreadyShared);
         upload.setText(session == null ? R.string.drive_upload_private : R.string.drive_resume_upload);
-        share.setEnabled(fileId != null && accessToken != null);
+        share.setText(alreadyShared ? R.string.drive_link_ready : R.string.drive_create_link);
+        share.setEnabled(alreadyShared || (fileId != null && accessToken != null));
     }
 
     @Override protected void onDestroy() {
