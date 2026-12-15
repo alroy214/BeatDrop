@@ -1,6 +1,10 @@
 <resources>
     <style name="Theme.BeatDrop" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="colorPrimary">#6750A4</item><item name="colorOnPrimary">#FFFFFF</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.BeatDrop.AlertDialog</item>
+    </style>
+    <style name="ThemeOverlay.BeatDrop.AlertDialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="android:windowAnimationStyle">@null</item>
     </style>
     <style name="Theme.BeatDrop.Blue" parent="Theme.BeatDrop"><item name="colorPrimary">#285CA8</item></style>
     <style name="Theme.BeatDrop.Green" parent="Theme.BeatDrop"><item name="colorPrimary">#246B4E</item></style>

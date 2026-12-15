@@ -1,11 +1,11 @@
 package com.alroy.beatdrop;
 final class ProviderActionPolicyTest {
     public static void main(String[] args) {
+        ok(ProviderActionPolicy.owner("com.alroy.beatdrop.preview"));
+        ok(ProviderActionPolicy.owner("com.alroy.beatdrop"));
+        ok(!ProviderActionPolicy.owner("com.google.android.apps.photos"));
         String host = "com.alroy.beatdrop.preview", number = "+12025550100";
         String link = "https://photos.app.goo.gl/Abc", url = "https://wa.me/12025550100?text=https%3A%2F%2Fphotos.app.goo.gl%2FAbc";
-        ok(ProviderActionPolicy.photos(host,"content://media/external/video/media/42"));
-        ok(!ProviderActionPolicy.photos("com.example", "content://media/external/video/media/42"));
-        ok(!ProviderActionPolicy.photos(host,"content://media/external/images/media/42"));
         ok(ProviderActionPolicy.draft(host,url,number,link));
         ok(!ProviderActionPolicy.draft(host,url,"+12025550101",link));
         ok(!ProviderActionPolicy.draft("com.example",url,number,link));

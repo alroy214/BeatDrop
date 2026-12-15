@@ -175,8 +175,6 @@
     <string name="handoff_replace">Replace existing saved link? Existing drafts will not change.</string>
     <string name="handoff_done">Link saved. %1$d new drafts added. Nothing sent.</string>
     <string name="handoff_error">Could not complete handoff. Check saved link and queue before retrying.</string>
-    <string name="xposed_create_link">Create link with Xposed (experimental)</string>
-    <string name="xposed_photos_confirmation">Attempt to create a public sharing link for %1$s. Only a matching Photos screen with visible backup confirmation is accepted. Do not touch the screen during the attempt. If unavailable, use normal Photos sharing.</string>
     <string name="xposed_send">Attempt send with Xposed</string>
     <string name="xposed_send_confirmation">Send this exact message to %1$s?\n%2$s\nOnly a verified number and exact draft on the matching WhatsApp screen will be submitted. Do not touch the screen during the attempt. Always check the conversation afterward.</string>
     <string name="xposed_manual_draft">Open draft manually</string>

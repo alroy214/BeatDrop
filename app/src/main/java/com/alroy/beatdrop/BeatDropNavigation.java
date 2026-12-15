@@ -1,6 +1,8 @@
 package com.alroy.beatdrop;
 
+import android.app.Activity;
 import android.content.Intent;
+import android.os.Build;
 import android.view.View;
 import android.widget.LinearLayout;
 import androidx.appcompat.app.AppCompatActivity;
@@ -40,7 +42,19 @@ final class BeatDropNavigation {
             return WindowInsetsCompat.CONSUMED;
         });
     }
+    @SuppressWarnings("deprecation")
+    static void launchTab(AppCompatActivity activity,Intent target,boolean replace) {
+        // This applies only to switching BeatDrop's own tabs, not external providers.
+        activity.startActivity(target.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION));
+        if (replace) activity.finish();
+        if (Build.VERSION.SDK_INT < 34) activity.overridePendingTransition(0,0);
+    }
+
     static void showSecondary(AppCompatActivity a,View content,int active) {
+        if (Build.VERSION.SDK_INT >= 34) {
+            a.overrideActivityTransition(Activity.OVERRIDE_TRANSITION_OPEN,0,0);
+            a.overrideActivityTransition(Activity.OVERRIDE_TRANSITION_CLOSE,0,0);
+        }
         LinearLayout shell=MaterialUi.column(a);
         insets(shell);
         shell.addView(content,new LinearLayout.LayoutParams(-1,0,1));
@@ -55,8 +69,7 @@ final class BeatDropNavigation {
             else if(id==VIDEOS||id==EVENT)next=new Intent(a,MainActivity.class).setAction(DESTINATION)
                     .putExtra(DESTINATION,id).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
             else return false;
-            a.startActivity(next);
-            a.finish();
+            launchTab(a,next,true);
             return false;
         }));
         a.setContentView(shell);
