@@ -27,7 +27,7 @@ public class BacklogActivity extends AppCompatActivity {
     private CheckBox dayFirst;
     private EditText minutes, zone;
     private String imported;
-    private int operation;
+    private final Backlog.LatestOperation operation = new Backlog.LatestOperation();
     private boolean reading;
     @Override public void onCreate(Bundle state) {
         new Appearance(this).apply(this);
@@ -54,7 +54,7 @@ public class BacklogActivity extends AppCompatActivity {
         super.onActivityResult(request,result,data);
         if (request != PICK || result != RESULT_OK || data == null || data.getData() == null) return;
         Uri uri = data.getData();
-        int requestId = ++operation;
+        Object requestId = operation.begin();
         reading = true;
         imported = null;
         results.removeAllViews(); status.setText(R.string.reading);
@@ -78,7 +78,7 @@ public class BacklogActivity extends AppCompatActivity {
         final String text = imported; final boolean dmy = dayFirst.isChecked(); final ZoneId tz; final int window;
         try { tz = ZoneId.of(zone.getText().toString().trim()); window = Integer.parseInt(minutes.getText().toString()); if (window < 1 || window > 120) throw new IllegalArgumentException(); }
         catch (RuntimeException e) { status.setText(R.string.invalid_options); return; }
-        int requestId = ++operation;
+        Object requestId = operation.begin();
         results.removeAllViews(); status.setText(R.string.matching);
         worker.execute(() -> {
             try {
@@ -164,11 +164,11 @@ public class BacklogActivity extends AppCompatActivity {
         }
     }
 
-    private void postIfCurrent(int requestId, Runnable update) {
+    private void postIfCurrent(Object requestId, Runnable update) {
         runOnUiThread(() -> {
-            if (requestId == operation && !isFinishing() && !isDestroyed()) update.run();
+            if (!isFinishing() && !isDestroyed()) operation.completeIfCurrent(requestId, update);
         });
     }
 
-    @Override protected void onDestroy() { ++operation; worker.shutdownNow(); super.onDestroy(); }
+    @Override protected void onDestroy() { operation.invalidate(); worker.shutdownNow(); super.onDestroy(); }
 }
