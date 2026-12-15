@@ -46,8 +46,16 @@ final class BeatDropNavigation {
         shell.addView(content,new LinearLayout.LayoutParams(-1,0,1));
         shell.addView(bar(a,active,id->{
             if(id==active)return true;
-            a.startActivity(new Intent(a,MainActivity.class).setAction(DESTINATION)
-                    .putExtra(DESTINATION,id).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP));
+            if(a.isFinishing())return false;
+            // Replace the current secondary screen without briefly resuming the library.
+            Intent next;
+            if(id==QUEUE)next=new Intent(a,QueueActivity.class);
+            else if(id==BACKLOG)next=new Intent(a,BacklogActivity.class);
+            else if(id==SETTINGS)next=new Intent(a,SettingsActivity.class);
+            else if(id==VIDEOS||id==EVENT)next=new Intent(a,MainActivity.class).setAction(DESTINATION)
+                    .putExtra(DESTINATION,id).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            else return false;
+            a.startActivity(next);
             a.finish();
             return false;
         }));
