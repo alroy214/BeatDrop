@@ -2,12 +2,8 @@ package com.alroy.beatdrop.xposed;
 
 import android.util.Log;
 import android.app.Activity;
-import android.app.Dialog;
-import com.alroy.beatdrop.PhotosEventButton;
 import com.alroy.beatdrop.CameraEventButton;
 import com.alroy.beatdrop.CameraEventPolicy;
-import android.content.ClipboardManager;
-import android.content.ClipData;
 import android.view.MotionEvent;
 import com.alroy.beatdrop.XposedProviderActions;
 import io.github.libxposed.api.XposedModule;
@@ -20,9 +16,8 @@ public final class BeatDropModule extends XposedModule {
         String name = param.getPackageName();
         if (!param.isFirstPackage()) return;
         if (CameraEventPolicy.CAMERA.equals(name)) { installCameraHooks(); return; }
-        if ("com.google.android.apps.photos".equals(name) || "com.whatsapp".equals(name)
-                || "com.whatsapp.w4b".equals(name)) {
-            installProviderHooks("com.google.android.apps.photos".equals(name));
+        if ("com.whatsapp".equals(name) || "com.whatsapp.w4b".equals(name)) {
+            installProviderHooks();
             return;
         }
         if (!("com.alroy.beatdrop".equals(name) || "com.alroy.beatdrop.preview".equals(name))) return;
@@ -52,14 +47,13 @@ public final class BeatDropModule extends XposedModule {
             log(Log.INFO, null, "BeatDrop Pixel Camera hooks ready");
         } catch (Throwable failure) { log(Log.WARN, null, "BeatDrop camera hook unavailable"); }
     }
-    private void installProviderHooks(boolean photos) {
+    private void installProviderHooks() {
         try {
             hook(Activity.class.getDeclaredMethod("onResume")).intercept(chain -> {
                 Object result = chain.proceed();
                 try {
                     Activity a = (Activity)chain.getThisObject();
                     XposedProviderActions.resume(a);
-                    if (photos) PhotosEventButton.attach(a.getWindow(), getModuleApplicationInfo().packageName);
                 }
                 catch (RuntimeException ignored) { /* Preserve original provider behavior. */ }
                 return result;
@@ -68,7 +62,6 @@ public final class BeatDropModule extends XposedModule {
                 try {
                     Activity a = (Activity)chain.getThisObject();
                     XposedProviderActions.cancel(a);
-                    if (photos) PhotosEventButton.detach(a.getWindow());
                 } catch (RuntimeException ignored) {}
                 return chain.proceed();
             });
@@ -76,19 +69,6 @@ public final class BeatDropModule extends XposedModule {
                 try { XposedProviderActions.cancel((Activity)chain.getThisObject()); }
                 catch (RuntimeException ignored) {}
                 return chain.proceed();
-            });
-            if (photos) hook(Dialog.class.getDeclaredMethod("show")).intercept(chain -> {
-                Object result = chain.proceed();
-                try { PhotosEventButton.attach(((Dialog)chain.getThisObject()).getWindow(),
-                        getModuleApplicationInfo().packageName); }
-                catch (RuntimeException ignored) {}
-                return result;
-            });
-            if (photos) hook(ClipboardManager.class.getDeclaredMethod("setPrimaryClip",ClipData.class)).intercept(chain -> {
-                Object result = chain.proceed();
-                try { XposedProviderActions.clipboard((ClipData)chain.getArg(0)); }
-                catch (RuntimeException ignored) {}
-                return result;
             });
         } catch (Throwable failure) { log(Log.WARN, null, "BeatDrop provider hook unavailable"); }
     }

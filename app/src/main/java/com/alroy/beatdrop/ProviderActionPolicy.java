@@ -4,15 +4,11 @@ import java.net.URI;
 
 /** Pure fail-closed rules for a single explicitly requested provider action. */
 final class ProviderActionPolicy {
-    static final String PHOTOS = "com.google.android.apps.photos";
     static final String WHATSAPP = "com.whatsapp";
     static final String BUSINESS = "com.whatsapp.w4b";
     private ProviderActionPolicy() {}
     static boolean owner(String name) {
         return "com.alroy.beatdrop".equals(name) || "com.alroy.beatdrop.preview".equals(name);
-    }
-    static boolean photos(String caller, String target) {
-        return owner(caller) && VideoAttachment.isLocalVideo(target);
     }
     static boolean recipient(String displayed, String expected) {
         try { return WhatsAppRecipient.digits(displayed).equals(WhatsAppRecipient.digits(expected)); }
