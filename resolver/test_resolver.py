@@ -25,6 +25,7 @@ class ResolverTest(unittest.TestCase):
         self.assertEqual(server.register(self.token,"+12025550101",True),{"ready":True,"link":link})
     @unittest.skipUnless(shutil.which("node"), "Node is required for the recipient browser script fixture")
     def test_recipient_retries_temporary_failure_without_changing_the_link(self):
+        self.assertIn('id="status" role="status" aria-atomic="true"', server.PAGE)
         browser_fixture = r"""
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
@@ -34,7 +35,13 @@ const ids = Object.fromEntries(['status', 'form', 'watch', 'notify'].map(id =>
     [id, {hidden: true, addEventListener() {}}]));
 const calls = [], timers = [], redirects = [];
 const token = 'a'.repeat(43);
-const replies = [503, 200, 404];
+const replies = [503, 200, 200, 404];
+let text = '';
+const announcements = [];
+Object.defineProperty(ids.status, 'textContent', {
+    get: () => text,
+    set: value => { text = value; announcements.push(value); },
+});
 vm.runInNewContext(code, {
     document: {getElementById: id => ids[id]},
     location: {pathname: '/v/' + token, replace: url => redirects.push(url)},
@@ -58,13 +65,17 @@ const tick = () => new Promise(resolve => setImmediate(resolve));
     assert.equal(timers[0].ms, 5000);
     timers.shift().run();
     await tick();
+    assert.equal(announcements.filter(message => /being prepared/.test(message)).length, 1);
+    assert.equal(timers[0].ms, 5000);
+    timers.shift().run();
+    await tick();
     assert.match(ids.status.textContent, /unavailable or expired/);
     assert.equal(ids.form.hidden, true);
     assert.equal(ids.notify.hidden, true);
     assert.equal(timers.length, 0);
     assert.deepEqual(redirects, []);
     assert.deepEqual(calls.filter(([path]) => path !== '/api/push-config'),
-        Array(3).fill(['/api/public/' + token, 'GET']));
+        Array(4).fill(['/api/public/' + token, 'GET']));
 })().catch(error => { console.error(error); process.exitCode = 1; });
 """
         result = subprocess.run(
