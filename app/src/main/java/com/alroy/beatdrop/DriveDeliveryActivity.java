@@ -222,10 +222,12 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
             return;
         }
         if (fileId == null || accessToken == null) return;
+        DriveShareConsent consent = new DriveShareConsent(fileId);
         new MaterialAlertDialogBuilder(this).setTitle(R.string.drive_create_link)
                 .setMessage(R.string.drive_anyone_confirmation)
                 .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.drive_create_link, (d, w) -> makeLink())
+                .setPositiveButton(R.string.drive_create_link, (d, w) ->
+                        consent.confirmFor(fileId, this::makeLink))
                 .show();
     }
 
