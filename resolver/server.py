@@ -25,6 +25,7 @@ VAPID_PRIVATE = os.environ.get('BEATDROP_VAPID_PRIVATE','')
 VAPID_SUBJECT = os.environ.get('BEATDROP_VAPID_SUBJECT','')
 PUSH_HOSTS = {'fcm.googleapis.com','updates.push.services.mozilla.com','web.push.apple.com','wns2-bl2p.notify.windows.com'}
 LINK = re.compile(r"https://(?:photos\.app\.goo\.gl/[A-Za-z0-9_-]+/?|photos\.google\.com/share/[A-Za-z0-9_-]+/?(?:\?key=[A-Za-z0-9_-]+)?)\Z")
+DRIVE_LINK = re.compile(r"https://drive\.google\.com/file/d/[A-Za-z0-9_-]{1,200}/view\Z")
 
 @contextmanager
 def db():
@@ -162,11 +163,13 @@ def push_loop():
 
 def publish(token,secret,link):
     check_token(token)
-    if not isinstance(link,str) or len(link)>2048 or not LINK.fullmatch(link):
-        raise ApiError(400,"Invalid Photos link")
+    if not isinstance(link,str) or len(link)>2048 or not (LINK.fullmatch(link) or DRIVE_LINK.fullmatch(link)):
+        raise ApiError(400,"Invalid video link")
     with db() as c:
         c.execute("BEGIN IMMEDIATE")
-        owner(c,token,secret)
+        existing=owner(c,token,secret)[1]
+        if existing and existing!=link and (DRIVE_LINK.fullmatch(existing) or DRIVE_LINK.fullmatch(link)):
+            raise ApiError(409,"This QR already points to a video")
         c.execute("UPDATE videos SET link=? WHERE token=?",(link,token))
         phones=[r[0] for r in c.execute("SELECT phone FROM recipients WHERE token=? ORDER BY phone",(token,))]
     return {"ready": True,"recipients":phones}

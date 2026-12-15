@@ -226,6 +226,7 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
                     showIdle(R.string.drive_link_ready);
                     new MaterialAlertDialogBuilder(this).setTitle(R.string.drive_link_ready)
                             .setMessage(link)
+                            .setNeutralButton(R.string.drive_use_for_qr, (d, w) -> confirmQr(link))
                             .setPositiveButton(R.string.drive_copy_link, (d, w) -> {
                                 ClipboardManager clipboard = getSystemService(ClipboardManager.class);
                                 if (clipboard != null) clipboard.setPrimaryClip(ClipData.newPlainText("Drive", link));
@@ -236,6 +237,22 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
                 runOnUiThread(() -> showIdle(R.string.drive_link_failed));
             }
         });
+    }
+
+    private void confirmQr(String link) {
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.drive_use_for_qr)
+                .setMessage(R.string.drive_qr_confirmation)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.drive_use_for_qr, (d,w) -> {
+                    setBusy(R.string.drive_qr_preparing);
+                    io.execute(() -> {
+                        boolean attached;
+                        try { attached = ResolverSync.attachDriveToPendingQr(this, video, link); }
+                        catch (RuntimeException failure) { attached = false; }
+                        int result = attached ? R.string.drive_qr_queued : R.string.drive_qr_unavailable;
+                        runOnUiThread(() -> showIdle(result));
+                    });
+                }).show();
     }
 
     private void setBusy(int message) {

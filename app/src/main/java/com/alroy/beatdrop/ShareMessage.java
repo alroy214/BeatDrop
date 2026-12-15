@@ -1,6 +1,6 @@
 package com.alroy.beatdrop;
 
-/** One explicit Photos URL and user-configured message. Queue snapshots never change with settings. */
+/** One explicit video URL and user-configured message. Queue snapshots never change with settings. */
 final class ShareMessage {
     static final String DEFAULT = "Here's your video!\n{link}";
     private static final int MAX_TEMPLATE = 2000;
@@ -14,14 +14,14 @@ final class ShareMessage {
         return raw;
     }
     static String render(String raw, String link) {
-        String url = PhotosLink.validate(link);
+        String url = VideoDeliveryLink.validate(link);
         String text = template(raw);
         String message = text.contains("{link}") ? text.replace("{link}", url)
                 : text.isBlank() ? url : text + "\n" + url;
         return validate(message, url);
     }
     static String validate(String message, String link) {
-        String url = PhotosLink.validate(link);
+        String url = VideoDeliveryLink.validate(link);
         if (message == null || message.length() > MAX_MESSAGE
                 || !message.contains(url) || message.indexOf(url) != message.lastIndexOf(url))
             throw new IllegalArgumentException("Expected one matching link");

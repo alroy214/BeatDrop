@@ -21,6 +21,25 @@ class ResolverTest(unittest.TestCase):
         self.assertEqual(server.publish(self.token,self.owner,link)["recipients"],["+12025550100"])
         self.assertEqual(server.public_state(self.token),{"ready":True,"link":link})
         self.assertEqual(server.register(self.token,"+12025550101",True),{"ready":True,"link":link})
+    def test_only_a_pending_qr_can_receive_a_drive_video(self):
+        link="https://drive.google.com/file/d/Video_123/view"
+        for bogus in (link+"?next=evil", link+"#example",
+                      "https://drive.google.com.evil.test/file/d/Video_123/view",
+                      "https://www.googleapis.com/upload/drive/v3/files?upload_id=opaque"):
+            with self.assertRaises(server.ApiError): server.publish(self.token,self.owner,bogus)
+        self.assertFalse(server.public_state(self.token)["ready"])
+        self.assertEqual(server.publish(self.token,self.owner,link)["ready"],True)
+        self.assertEqual(server.publish(self.token,self.owner,link)["ready"],True)
+        self.assertEqual(server.public_state(self.token),{"ready":True,"link":link})
+        with self.assertRaises(server.ApiError) as err:
+            server.publish(self.token,self.owner,"https://photos.app.goo.gl/Replace")
+        self.assertEqual(err.exception.status,409)
+        other="z"*43
+        server.reserve(other,self.owner,server.CREATE_KEY)
+        server.publish(other,self.owner,"https://photos.app.goo.gl/Original")
+        with self.assertRaises(server.ApiError) as old_video:
+            server.publish(other,self.owner,link)
+        self.assertEqual(old_video.exception.status,409)
     def test_unauthorized_and_revoke(self):
         with self.assertRaises(server.ApiError): server.register(self.token,"+12025550100",False)
         with self.assertRaises(server.ApiError): server.publish(self.token,"x"*43,"https://photos.app.goo.gl/Test")

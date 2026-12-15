@@ -8,6 +8,7 @@ javac --release 17 -Xlint:all -Werror -d "$out" \
   app/src/main/java/com/alroy/beatdrop/VideoAttachment.java \
   app/src/main/java/com/alroy/beatdrop/VideoSelection.java \
   app/src/main/java/com/alroy/beatdrop/Recipients.java \
+  app/src/main/java/com/alroy/beatdrop/VideoDeliveryLink.java \
   app/src/main/java/com/alroy/beatdrop/PhotosLink.java \
   app/src/main/java/com/alroy/beatdrop/WhatsAppRecipient.java \
   app/src/main/java/com/alroy/beatdrop/EventSession.java \

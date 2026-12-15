@@ -37,6 +37,19 @@ public final class DriveVideoUploadTest {
             return new DriveVideoUpload.Response(200, null, null, "anyoneWithLink");
         }, complete.fileId());
         require(link.toString().equals("https://drive.google.com/file/d/file_1/view"));
+        require(VideoDeliveryLink.validate(link.toString()).equals(link.toString()));
+        String message = ShareMessage.render("Video: {link}", link.toString());
+        var draft = new Delivery.Item("content://media/external/video/media/1", "+12025550100",
+                link.toString(), message, Delivery.State.READY);
+        require(draft.message().equals("Video: " + link));
+        require(Delivery.begin(draft).state() == Delivery.State.REVIEW_REQUIRED);
+        require(VideoDeliveryLink.validate("https://photos.app.goo.gl/Existing").contains("Existing"));
+        for (String unsafe : new String[]{link+"?next=evil", link+"#example", LOCATION}) {
+            try {
+                VideoDeliveryLink.validate(unsafe);
+                throw new AssertionError("Unrecognized recipient link was accepted");
+            } catch (IllegalArgumentException expected) { /* no recipient link */ }
+        }
         reject(() -> DriveVideoUpload.begin((m,u,h,b) ->
                 new DriveVideoUpload.Response(200, "https://www.googleapis.com.example/upload/drive/v3/files?upload_id=x", null, null),
                 "clip.mp4", "video/mp4", total));
