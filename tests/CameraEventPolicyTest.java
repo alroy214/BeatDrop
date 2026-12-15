@@ -13,16 +13,33 @@ public final class CameraEventPolicyTest {
         check(!CameraEventPolicy.allowed(pkg, "android.media.action.STILL_IMAGE_CAMERA_SECURE", false));
         check(!CameraEventPolicy.allowed(pkg, "android.intent.action.MAIN", true));
         check(!CameraEventPolicy.allowed("com.google.android.apps.photos", null, false));
-        var screen = new CameraEventPolicy.Area(0, 24, 360, 800);
-        var first = CameraEventPolicy.position(screen, 80, 48, 8, List.of());
-        check(first != null && first.left() > 180 && first.top() >= 24);
-        var second = CameraEventPolicy.position(screen, 80, 48, 8, List.of(first));
-        check(second != null && !first.overlaps(second));
-        check(CameraEventPolicy.position(screen, 80, 48, 8, List.of(screen)) == null);
-        check(CameraEventPolicy.position(new CameraEventPolicy.Area(0,0,90,60),80,48,8,List.of()) == null);
-        var landscape = CameraEventPolicy.position(new CameraEventPolicy.Area(30,0,800,360),
-                80,48,8,List.of(new CameraEventPolicy.Area(690,0,800,360)));
-        check(landscape != null && landscape.left() >= 30 && landscape.right() < 690);
-        System.out.println("PASS: 13 camera scope, secure-launch and placement assertions");
+        var hidden = CameraEventPolicy.Mode.HIDDEN;
+        var ready = CameraEventPolicy.Mode.VIDEO_READY;
+        var recording = CameraEventPolicy.Mode.RECORDING;
+        var uncertain = CameraEventPolicy.Mode.VIDEO_UNCERTAIN;
+        check(CameraEventPolicy.mode(false,false,false,false) == hidden);
+        check(CameraEventPolicy.mode(false,true,false,false) == ready);
+        check(CameraEventPolicy.mode(true,true,false,false) == ready);
+        check(CameraEventPolicy.mode(true,false,false,false) == uncertain);
+        check(CameraEventPolicy.mode(true,false,true,false) == recording);
+        check(CameraEventPolicy.mode(true,true,true,false) == recording);
+        check(CameraEventPolicy.mode(false,false,true,true) == recording);
+        check(CameraEventPolicy.mode(true,true,false,true) == hidden);
+        check(CameraEventPolicy.mode(false,false,false,true) == hidden);
+        var host = new CameraEventPolicy.Area(0,0,360,800);
+        var safe = new CameraEventPolicy.Area(0,24,360,780);
+        var settings = new CameraEventPolicy.Area(300,714,348,762);
+        var expected = new CameraEventPolicy.Area(12,714,60,762);
+        check(expected.equals(CameraEventPolicy.mirror(host,safe,settings,List.of(settings))));
+        check(CameraEventPolicy.mirror(host,safe,settings,List.of(expected)) == null);
+        check(CameraEventPolicy.mirror(host,safe,null,List.of()) == null);
+        check(CameraEventPolicy.mirror(host,safe,new CameraEventPolicy.Area(12,714,60,762),List.of()) == null);
+        check(CameraEventPolicy.mirror(host,safe,new CameraEventPolicy.Area(300,60,348,108),List.of()) == null);
+        check(CameraEventPolicy.mirror(host,new CameraEventPolicy.Area(30,24,360,780),settings,List.of()) == null);
+        var wide = new CameraEventPolicy.Area(30,0,800,360);
+        var wideSettings = new CameraEventPolicy.Area(732,298,780,346);
+        check(new CameraEventPolicy.Area(50,298,98,346)
+                .equals(CameraEventPolicy.mirror(wide,wide,wideSettings,List.of())));
+        System.out.println("PASS: 24 camera scope, mode and mirrored placement assertions");
     }
 }
