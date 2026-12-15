@@ -221,9 +221,9 @@ public class MainActivity extends AppCompatActivity {
     }
     private boolean navigate(int id) {
         if(id==BeatDropNavigation.VIDEOS||id==BeatDropNavigation.EVENT){showPage(id);return true;}
-        if(id==BeatDropNavigation.QUEUE)startActivity(new Intent(this,QueueActivity.class));
-        else if(id==BeatDropNavigation.BACKLOG)startActivity(new Intent(this,BacklogActivity.class));
-        else if(id==BeatDropNavigation.SETTINGS)startActivity(new Intent(this,SettingsActivity.class));
+        if(id==BeatDropNavigation.QUEUE)BeatDropNavigation.launchTab(this,new Intent(this,QueueActivity.class),false);
+        else if(id==BeatDropNavigation.BACKLOG)BeatDropNavigation.launchTab(this,new Intent(this,BacklogActivity.class),false);
+        else if(id==BeatDropNavigation.SETTINGS)BeatDropNavigation.launchTab(this,new Intent(this,SettingsActivity.class),false);
         return false;
     }
     private Button outlinedAction(int label,Runnable action) {
