@@ -28,6 +28,7 @@ jobs:
     timeout-minutes: 25
     outputs:
       package: ${{ steps.config.outputs.package }}
+      sha256: ${{ steps.verify.outputs.sha256 }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -55,7 +56,8 @@ jobs:
       - run: |
           gradle --no-daemon :app:lintDebug :app:lintRelease :app:testDebugUnitTest :app:assembleRelease \
             -PbeatDropPreview="$PREVIEW" -PbeatDropRun="$GITHUB_RUN_NUMBER" -PbeatDropCandidate=true
-      - env:
+      - id: verify
+        env:
           PACKAGE: ${{ steps.config.outputs.package }}
         run: |
           set -euo pipefail
@@ -64,11 +66,11 @@ jobs:
           tools="$ANDROID_HOME/build-tools/35.0.0"
           "$tools/apksigner" verify candidate/BeatDrop-candidate.apk
           "$tools/aapt" dump badging candidate/BeatDrop-candidate.apk | grep -F "package: name='$PACKAGE'"
-          (cd candidate && sha256sum BeatDrop-candidate.apk > SHA256SUMS)
+          echo "sha256=$(sha256sum candidate/BeatDrop-candidate.apk | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
         with:
-          name: beatdrop-candidate
-          path: candidate/
+          path: candidate/BeatDrop-candidate.apk
+          archive: false
           if-no-files-found: error
           retention-days: 7
       - uses: actions/upload-artifact@v7
@@ -88,9 +90,14 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
-          name: beatdrop-candidate
+          name: BeatDrop-candidate.apk
           path: candidate
-      - run: cd candidate && sha256sum -c SHA256SUMS
+      - name: Verify downloaded APK checksum
+        env:
+          EXPECTED_SHA256: ${{ needs.candidate.outputs.sha256 }}
+        run: |
+          test -n "$EXPECTED_SHA256"
+          printf '%s  %s\n' "$EXPECTED_SHA256" candidate/BeatDrop-candidate.apk | sha256sum -c -
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
