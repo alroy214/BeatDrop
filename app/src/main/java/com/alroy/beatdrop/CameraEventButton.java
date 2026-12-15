@@ -32,7 +32,7 @@ public final class CameraEventButton {
     }
 
     public static void attach(Activity a, String owner) {
-        if (!PhotosSettingsAnchor.owner(owner) || !allowed(a) || a.isFinishing() || a.isDestroyed()
+        if (!ProviderActionPolicy.owner(owner) || !allowed(a) || a.isFinishing() || a.isDestroyed()
                 || ACTIVE.containsKey(a)) return;
         Binding binding = new Binding(a, owner);
         ACTIVE.put(a, binding);

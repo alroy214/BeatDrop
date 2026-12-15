@@ -298,6 +298,24 @@ def main():
     tap("Preview video", button=True)
     until("the single reviewed clip prepares without autoplay",
           lambda: nodes(snapshot(), "Preview ready") and nodes(snapshot(), "Play preview"))
+    def preview_surface_is_centered():
+        tree = snapshot()
+        player = next((node for node in tree.iter("node")
+                       if node.get("resource-id", "").endswith(":id/video_preview_surface")), None)
+        controls = nodes(tree, "Play preview")
+        if player is None or not controls:
+            return False
+        video_bounds = [int(value) for value in re.findall(r"\d+", player.get("bounds", ""))]
+        button_bounds = [int(value) for value in re.findall(r"\d+", controls[0].get("bounds", ""))]
+        if len(video_bounds) != 4 or len(button_bounds) != 4:
+            return False
+        left, _, right, _ = video_bounds
+        button_left, _, button_right, _ = button_bounds
+        return (0 < button_left <= left < right <= button_right
+                and abs((left + right) - (button_left + button_right)) <= 2)
+
+    until("review preview surface is centered over the padded playback control",
+          preview_surface_is_centered)
     tap("Back to review", button=True)
     until("single-clip preview preserves its mark and review",
           lambda: confirmed_filenames(CONFIRMATION, VIDEOS[:1]))
