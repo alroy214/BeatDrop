@@ -34,8 +34,10 @@ import java.util.concurrent.Executors;
 public class MainActivity extends AppCompatActivity {
     private static final int VIDEO_PERMISSION = 21;
     private static final String VIDEO_FILTER_STATE = "localVideoNameFilter";
+    private static final String MARKED_ONLY_STATE = "localVideoMarkedOnly";
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private List<LocalMedia.Clip> clips = List.of();
+    private List<LocalMedia.Clip> shownClips = List.of();
     private VideoSelection selection;
     private MarkStore marks;
     private RecipientStore recipients;
@@ -48,6 +50,7 @@ public class MainActivity extends AppCompatActivity {
     private android.widget.EditText videoFilter;
     private Button clearVideoFilter;
     private Button markSearchMatches;
+    private com.google.android.material.checkbox.MaterialCheckBox markedOnly;
     private TextView hiddenSearchNotice;
     private Set<String> hiddenByVideoSearch = Set.of();
     private TextView status;
@@ -146,7 +149,14 @@ public class MainActivity extends AppCompatActivity {
         markSearchMatches = new Button(this, null, android.R.attr.borderlessButtonStyle);
         markSearchMatches.setVisibility(View.GONE);
         markSearchMatches.setOnClickListener(v -> toggleVisibleSearchMatches());
-        libraryPage.addView(markSearchMatches);
+        LinearLayout filters = new LinearLayout(this);
+        filters.setOrientation(LinearLayout.HORIZONTAL);
+        markedOnly = new com.google.android.material.checkbox.MaterialCheckBox(this);
+        markedOnly.setText(R.string.library_marked_only);
+        markedOnly.setChecked(state != null && state.getBoolean(MARKED_ONLY_STATE));
+        filters.addView(markedOnly, new LinearLayout.LayoutParams(0, -2, 1));
+        filters.addView(markSearchMatches, new LinearLayout.LayoutParams(-2, -2));
+        libraryPage.addView(filters);
         hiddenSearchNotice = new TextView(this);
         hiddenSearchNotice.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         hiddenSearchNotice.setVisibility(View.GONE);
@@ -156,11 +166,16 @@ public class MainActivity extends AppCompatActivity {
         list.setDivider(null); list.setDividerHeight(MaterialUi.dp(this,8));
         libraryPage.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
         list.setOnItemClickListener((parent, view, position, id) -> {
-            selection.setMarked(clips.get(position).id(), list.isItemChecked(position));
-            marks.save(selection); updateStatus();
+            selection.setMarked(shownClips.get(position).id(), list.isItemChecked(position));
+            marks.save(selection);
+            if (markedOnly.isChecked()) renderRows();
+            updateStatus();
         });
         list.setOnItemLongClickListener((parent, view, position, id) -> {
-            review(clips.get(position)); return true;
+            review(shownClips.get(position)); return true;
+        });
+        markedOnly.setOnCheckedChangeListener((button, checked) -> {
+            renderRows(); updateStatus();
         });
         videoFilter.addTextChangedListener(new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
@@ -200,6 +215,7 @@ public class MainActivity extends AppCompatActivity {
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         state.putString(VIDEO_FILTER_STATE, videoFilter.getText().toString());
+        state.putBoolean(MARKED_ONLY_STATE, markedOnly.isChecked());
         state.putString("pendingVideo", pendingVideo);
     }
     @Override protected void onActivityResult(int request, int result, Intent data) {
@@ -433,7 +449,12 @@ public class MainActivity extends AppCompatActivity {
     private void renderRows() {
         ArrayList<String> labels = new ArrayList<>();
         DateTimeFormatter format = DateTimeFormatter.ofPattern("dd MMM yyyy HH:mm").withZone(ZoneId.systemDefault());
-        for (LocalMedia.Clip clip : clips) {
+        if (markedOnly.isChecked()) {
+            List<LocalMedia.Clip> marked = new ArrayList<>();
+            for (LocalMedia.Clip clip : clips) if (selection.contains(clip.id())) marked.add(clip);
+            shownClips = marked;
+        } else shownClips = clips;
+        for (LocalMedia.Clip clip : shownClips) {
             String name = clip.name() == null || clip.name().trim().isEmpty() ? getString(R.string.unnamed_video) : clip.name();
             String date = clip.recordedMillis() > 0 ? format.format(Instant.ofEpochMilli(clip.recordedMillis())) : getString(R.string.unknown_date);
             String label = getString(R.string.library_row, name, date, Math.max(0, clip.durationMillis() / 1000));
@@ -446,7 +467,7 @@ public class MainActivity extends AppCompatActivity {
         list.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_list_item_multiple_choice, labels) {
             @Override public View getView(int position, View recycled, android.view.ViewGroup parent) {
                 VideoRow row = recycled instanceof VideoRow prior ? prior : new VideoRow();
-                LocalMedia.Clip clip = clips.get(position);
+                LocalMedia.Clip clip = shownClips.get(position);
                 row.label.setText(getItem(position));
                 new Appearance(MainActivity.this).tint(row);
                 row.setChecked(selection.contains(clip.id()));
@@ -456,7 +477,7 @@ public class MainActivity extends AppCompatActivity {
                 return row;
             }
         });
-        for (int i = 0; i < clips.size(); i++) list.setItemChecked(i, selection.contains(clips.get(i).id()));
+        for (int i = 0; i < shownClips.size(); i++) list.setItemChecked(i, selection.contains(shownClips.get(i).id()));
     }
     private final class VideoRow extends com.google.android.material.card.MaterialCardView implements android.widget.Checkable {
         final android.widget.CheckedTextView label;
@@ -518,6 +539,7 @@ public class MainActivity extends AppCompatActivity {
         clear.setEnabled(!busy && count > 0); refresh.setEnabled(!busy);
         refresh.setText(hasFullAccess() ? R.string.refresh_library : R.string.choose_library_access);
         list.setEnabled(!busy);
+        markedOnly.setEnabled(!busy && hasAccess());
         videoFilter.setEnabled(!busy && hasAccess());
         clearVideoFilter.setEnabled(!busy && hasAccess());
         clearVideoFilter.setVisibility(videoFilter.length() > 0 ? View.VISIBLE : View.GONE);
@@ -531,20 +553,21 @@ public class MainActivity extends AppCompatActivity {
         if (busy) status.setText(R.string.library_loading);
         else if (!hasAccess()) status.setText(R.string.library_permission);
         else if (!hasFullAccess() && unavailable > 0) status.setText(R.string.library_partial_selection_help);
+        else if (markedOnly.isChecked() && shownClips.isEmpty()) status.setText(R.string.library_no_marked_matches);
         else if (eventOnly && events.active()) {
-            status.setText(getString(R.string.event_summary, clips.size(), count, unavailable));
+            status.setText(getString(R.string.event_summary, shownClips.size(), count, unavailable));
         } else if (unavailable > 0) {
-            status.setText(getString(R.string.library_unavailable_summary, clips.size(), count, unavailable));
+            status.setText(getString(R.string.library_unavailable_summary, shownClips.size(), count, unavailable));
         } else if (clips.isEmpty() && !videoFilter.getText().toString().trim().isEmpty()) {
             status.setText(getString(R.string.library_no_matches, count));
         } else if (clips.isEmpty()) {
             status.setText(R.string.library_empty);
         } else {
-            status.setText(getString(R.string.library_ready_summary, clips.size(), count));
+            status.setText(getString(R.string.library_ready_summary, shownClips.size(), count));
         }
     }
     private boolean canEditVisibleSearchMatches() {
-        return !busy && hasAccess() && clips.size() >= 2
+        return !busy && hasAccess() && !markedOnly.isChecked() && clips.size() >= 2
                 && !videoFilter.getText().toString().trim().isEmpty();
     }
 
