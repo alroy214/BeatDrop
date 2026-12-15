@@ -23,3 +23,5 @@ Experimental provider hooks are limited to exact Photos/WhatsApp packages, only 
 
 
 Local QR identities are random UUIDs associated with MediaStore URI references. The direct link QR encodes only the explicitly saved Photos URL. Optional resolver requests use HTTPS only, with a separate owner capability. No resolver is deployed by default. Registered phone numbers are returned only to the owner app, and queued messages remain subject to explicit confirmation. Public QR access is by opaque token; revoke removes the redirect and registrations but cannot revoke a Photos URL already shared.
+
+Optional web-push opt-in stores the browser subscription endpoint and encryption keys for the same expiring QR, not a browser identity, media or Google credentials. It sends a notification with the public opaque video URL after publication. Revoke deletes subscriptions; delivery is best effort. No contact numbers are sent to the push service.

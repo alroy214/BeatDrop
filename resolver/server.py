@@ -9,6 +9,7 @@ import re
 import secrets
 import sqlite3
 import time
+import threading
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
@@ -19,6 +20,10 @@ TOKEN = re.compile(r"[A-Za-z0-9_-]{32,64}\Z")
 PHONE = re.compile(r"\+[1-9][0-9]{7,14}\Z")
 TTL = 7 * 24 * 3600
 MAX_RECIPIENTS = 50
+VAPID_PUBLIC = os.environ.get('BEATDROP_VAPID_PUBLIC','')
+VAPID_PRIVATE = os.environ.get('BEATDROP_VAPID_PRIVATE','')
+VAPID_SUBJECT = os.environ.get('BEATDROP_VAPID_SUBJECT','')
+PUSH_HOSTS = {'fcm.googleapis.com','updates.push.services.mozilla.com','web.push.apple.com','wns2-bl2p.notify.windows.com'}
 LINK = re.compile(r"https://(?:photos\.app\.goo\.gl/[A-Za-z0-9_-]+/?|photos\.google\.com/share/[A-Za-z0-9_-]+/?(?:\?key=[A-Za-z0-9_-]+)?)\Z")
 
 @contextmanager
@@ -35,6 +40,7 @@ def init():
     with db() as c:
         c.execute("CREATE TABLE IF NOT EXISTS videos(token TEXT PRIMARY KEY, owner_hash TEXT NOT NULL, expiry INTEGER NOT NULL, link TEXT, revoked INTEGER NOT NULL DEFAULT 0)")
         c.execute("CREATE TABLE IF NOT EXISTS recipients(token TEXT REFERENCES videos(token) ON DELETE CASCADE, phone TEXT NOT NULL, PRIMARY KEY(token,phone))")
+        c.execute("CREATE TABLE IF NOT EXISTS pushes(token TEXT REFERENCES videos(token) ON DELETE CASCADE, endpoint TEXT NOT NULL, subscription TEXT NOT NULL, sent INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0, next_attempt INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(token,endpoint))")
 
 def digest(value):
     return hashlib.sha256(value.encode()).hexdigest()
@@ -89,6 +95,71 @@ def register(token, phone, consent):
         c.execute("INSERT OR IGNORE INTO recipients VALUES(?,?)", (token,phone))
     return {"registered": True}
 
+def push_enabled():
+    return bool(VAPID_PUBLIC and VAPID_PRIVATE and VAPID_SUBJECT)
+
+def subscribe(token, sub):
+    check_token(token)
+    if not push_enabled(): raise ApiError(503,"Browser notifications are not configured")
+    if not isinstance(sub,dict): raise ApiError(400,"Invalid subscription")
+    endpoint=sub.get("endpoint","")
+    keys=sub.get("keys",{})
+    if not isinstance(endpoint,str) or len(endpoint)>2048 or not isinstance(keys,dict):
+        raise ApiError(400,"Invalid subscription")
+    try:
+        uri=urlsplit(endpoint)
+        if uri.scheme!="https" or uri.hostname not in PUSH_HOSTS or uri.username is not None or uri.port is not None or uri.fragment:
+            raise ValueError()
+    except ValueError:
+        raise ApiError(400,"Unsupported notification endpoint")
+    p256dh=keys.get("p256dh",""); auth=keys.get("auth","")
+    if not isinstance(p256dh,str) or not isinstance(auth,str) or not re.fullmatch(r"[A-Za-z0-9_-]{80,100}",p256dh) or not re.fullmatch(r"[A-Za-z0-9_-]{20,30}",auth):
+        raise ApiError(400,"Invalid subscription keys")
+    clean={"endpoint":endpoint,"keys":{"p256dh":p256dh,"auth":auth}}
+    with db() as c:
+        c.execute("BEGIN IMMEDIATE")
+        video(c,token)
+        exists=c.execute("SELECT 1 FROM pushes WHERE token=? AND endpoint=?",(token,endpoint)).fetchone()
+        if not exists and c.execute("SELECT COUNT(*) FROM pushes WHERE token=?",(token,)).fetchone()[0]>=MAX_RECIPIENTS:
+            raise ApiError(409,"Registration full")
+        c.execute("INSERT OR IGNORE INTO pushes(token,endpoint,subscription) VALUES(?,?,?)",(token,endpoint,json.dumps(clean)))
+    return {"registered":True}
+
+def push_send(subscription, token):
+    # Import only if configured. An approved browser push endpoint receives
+    # the opaque same-origin URL, not the private owner secret or phone.
+    from pywebpush import webpush
+    webpush(subscription_info=subscription,data=json.dumps({"url":"/v/"+token}),
+            vapid_private_key=VAPID_PRIVATE,vapid_claims={"sub":VAPID_SUBJECT},
+            ttl=3600,timeout=10)
+
+def deliver_pending(sender=push_send):
+    if not push_enabled(): return
+    now=int(time.time())
+    with db() as c:
+        rows=c.execute("SELECT p.token,p.endpoint,p.subscription,p.attempts FROM pushes p JOIN videos v ON v.token=p.token WHERE v.link IS NOT NULL AND v.revoked=0 AND v.expiry>? AND p.sent=0 AND p.next_attempt<=? LIMIT 30",(now,now)).fetchall()
+    for token, endpoint, subscription, attempts in rows:
+        try:
+            # Retry ambiguity can result in duplicate transport notifications;
+            # the browser uses a stable tag per video to replace duplicates.
+            sender(json.loads(subscription),token)
+            with db() as c: c.execute("UPDATE pushes SET sent=1 WHERE token=? AND endpoint=?",(token,endpoint))
+        except Exception as e:
+            response=getattr(e,"response",None)
+            status=getattr(response,"status_code",None)
+            with db() as c:
+                if status in (404,410): c.execute("DELETE FROM pushes WHERE token=? AND endpoint=?",(token,endpoint))
+                else: c.execute("UPDATE pushes SET attempts=attempts+1,next_attempt=? WHERE token=? AND endpoint=?",(now+min(3600,30*2**min(attempts,7)),token,endpoint))
+
+def push_loop():
+    while True:
+        try:
+            with db() as c: c.execute("DELETE FROM videos WHERE expiry<=?",(int(time.time()),))
+            deliver_pending()
+        except Exception:
+            pass
+        time.sleep(10)
+
 def publish(token,secret,link):
     check_token(token)
     if not isinstance(link,str) or len(link)>2048 or not LINK.fullmatch(link):
@@ -112,6 +183,7 @@ def revoke(token,secret):
         c.execute("BEGIN IMMEDIATE")
         owner(c,token,secret)
         c.execute("DELETE FROM recipients WHERE token=?",(token,))
+        c.execute("DELETE FROM pushes WHERE token=?",(token,))
         c.execute("UPDATE videos SET revoked=1,link=NULL WHERE token=?",(token,))
     return {"revoked":True}
 
@@ -126,16 +198,20 @@ PAGE = """<!doctype html><html lang="en"><meta charset="utf-8">
 <title>BeatDrop • Your video</title>
 <style>body{font:16px system-ui;background:#f8f6ff;color:#241c32;margin:0;padding:24px}main{max-width:420px;margin:8vh auto;background:white;border-radius:24px;padding:24px;box-shadow:0 8px 36px #251c3214}input,button{font:inherit;padding:12px;border-radius:12px}input[type=tel]{box-sizing:border-box;width:100%;border:1px solid #aaa}button{background:#6750a4;color:white;border:0;width:100%;margin:16px 0}label{display:block;margin-top:16px}a{color:#6750a4}</style>
 <main><h1>Your BeatDrop video</h1><p id="status">Checking video…</p><a id="watch" hidden>Open video</a>
-<form id="form" hidden><label for="phone">WhatsApp number (optional)</label><input id="phone" type="tel" autocomplete="tel" placeholder="+972…" required>
+<button id="notify" hidden>Notify me when ready</button><form id="form" hidden><label for="phone">WhatsApp number (optional)</label><input id="phone" type="tel" autocomplete="tel" placeholder="+972…" required>
 <label><input id="consent" type="checkbox" required> I agree to receive this video's link from the photographer by WhatsApp. My number is shared with them for this purpose only.</label>
-<button>Register for this video</button></form><p>You can keep this page open or bookmark it. It opens the video when its link becomes available. Registration expires after seven days. WhatsApp delivery depends on the photographer's app.</p></main>
+<button>Register for this video</button></form><p>You can keep this page open or bookmark it. It opens the video when its link becomes available. On supported browsers, enable notifications to receive the link even after leaving this page. Registration expires after seven days. WhatsApp delivery depends on the photographer's app.</p></main>
 <script src="/recipient.js" defer></script></html>"""
 JS = """'use strict';
 const token=location.pathname.split('/').pop(),status=document.getElementById('status'),form=document.getElementById('form'),watch=document.getElementById('watch');
-let registered=false;
+let registered=false;const notify=document.getElementById('notify');
+async function enablePush(){try{const config=await (await fetch('/api/push-config',{cache:'no-store'})).json();if(!config.key||!('serviceWorker' in navigator)||!('PushManager' in window))return;notify.hidden=false;notify.onclick=async()=>{try{const permission=await Notification.requestPermission();if(permission!=='granted')return;const registration=await navigator.serviceWorker.register('/sw.js');await navigator.serviceWorker.ready;const k=config.key.replace(/-/g,'+').replace(/_/g,'/');const padded=k+'='.repeat((4-k.length%4)%4);const bytes=Uint8Array.from(atob(padded),c=>c.charCodeAt(0));const sub=await registration.pushManager.getSubscription()||await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:bytes});const response=await fetch('/api/subscribe/'+token,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(sub.toJSON())});if(!response.ok)throw Error();notify.hidden=true;status.textContent='Notifications enabled. We will notify you when the video is ready.';}catch{status.textContent='Could not enable notifications. You can still return to this page.';}};}catch{}}
 async function check(){try{const r=await fetch('/api/public/'+token,{cache:'no-store'});if(!r.ok){status.textContent='This video is unavailable or expired.';form.hidden=true;return;}const data=await r.json();if(data.ready){form.hidden=true;watch.href=data.link;watch.hidden=false;status.textContent='Your video is ready.';location.replace(data.link);return;}status.textContent=registered?'Registered. Waiting for your video…':'Your video is being prepared. You can wait here or register your number.';form.hidden=registered;setTimeout(check,5000);}catch{status.textContent='Connection unavailable. Retrying…';setTimeout(check,10000);}}
 form.addEventListener('submit',async e=>{e.preventDefault();try{const r=await fetch('/api/register/'+token,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone:document.getElementById('phone').value.trim(),consent:document.getElementById('consent').checked})});const data=await r.json();if(!r.ok){status.textContent=data.error||'Registration failed.';return;}if(data.ready){location.replace(data.link);return;}registered=true;form.hidden=true;document.getElementById('phone').value='';status.textContent='Registered. Waiting for your video…';}catch{status.textContent='Registration failed. Try again.';}});
-check();"""
+check();enablePush();"""
+SW = """'use strict';
+self.addEventListener('push',e=>{try{const data=e.data.json();if(!/^\\/v\\/[A-Za-z0-9_-]{32,64}$/.test(data.url))return;e.waitUntil(self.registration.showNotification('Your BeatDrop video is ready',{body:'Tap to open your video.',tag:data.url,data:{url:data.url}}));}catch{}});
+self.addEventListener('notificationclick',e=>{e.notification.close();const url=e.notification.data?.url;if(url&&/^\\/v\\/[A-Za-z0-9_-]{32,64}$/.test(url))e.waitUntil(clients.openWindow(url));});"""
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args):
@@ -164,11 +240,15 @@ class Handler(BaseHTTPRequestHandler):
             raise ApiError(400,"Invalid request")
     def route(self,method):
         path=urlsplit(self.path).path
+        if method=="GET" and path=="/api/push-config":
+            return self.send(200,{"key":VAPID_PUBLIC if push_enabled() else ""})
+        if method=="GET" and path=="/sw.js":
+            return self.send(200,SW,"application/javascript")
         if method=="GET" and path=="/recipient.js":
             return self.send(200,JS,"application/javascript")
         if method=="GET" and re.fullmatch(r"/v/[A-Za-z0-9_-]{32,64}",path):
             return self.send(200,PAGE,"text/html")
-        m=re.fullmatch(r"/api/(reserve|public|register|owner|publish|revoke)/([A-Za-z0-9_-]{32,64})",path)
+        m=re.fullmatch(r"/api/(reserve|public|register|owner|publish|revoke|subscribe)/([A-Za-z0-9_-]{32,64})",path)
         if not m: raise ApiError(404,"Not found")
         action,token=m.groups()
         secret=self.headers.get("X-BeatDrop-Owner","")
@@ -177,6 +257,7 @@ class Handler(BaseHTTPRequestHandler):
         elif method=="POST" and action=="reserve": result=reserve(token,secret,self.headers.get("X-BeatDrop-Create",""))
         elif method=="POST" and action=="register":
             data=self.body();result=register(token,data.get("phone"),data.get("consent"))
+        elif method=="POST" and action=="subscribe": result=subscribe(token,self.body())
         elif method=="POST" and action=="publish": result=publish(token,secret,self.body().get("link"))
         elif method=="POST" and action=="revoke": result=revoke(token,secret)
         else: raise ApiError(405,"Method not allowed")
@@ -191,4 +272,5 @@ class Handler(BaseHTTPRequestHandler):
 if __name__=="__main__":
     if len(CREATE_KEY)<32: raise SystemExit("Set BEATDROP_CREATE_KEY (32+ random characters)")
     init()
+    threading.Thread(target=push_loop,daemon=True).start()
     ThreadingHTTPServer(("127.0.0.1",int(os.environ.get("PORT","8080"))),Handler).serve_forever()

@@ -30,6 +30,24 @@ class ResolverTest(unittest.TestCase):
         server.revoke(self.token,self.owner)
         with self.assertRaises(server.ApiError): server.public_state(self.token)
         with server.db() as c: self.assertEqual(c.execute("SELECT COUNT(*) FROM recipients").fetchone()[0],0)
+    def test_browser_push_after_publication(self):
+        old=(server.VAPID_PUBLIC,server.VAPID_PRIVATE,server.VAPID_SUBJECT)
+        server.VAPID_PUBLIC,server.VAPID_PRIVATE,server.VAPID_SUBJECT="public","private","mailto:owner@example.test"
+        try:
+            subscription={"endpoint":"https://fcm.googleapis.com/fcm/send/test","keys":{"p256dh":"a"*87,"auth":"b"*22}}
+            server.subscribe(self.token,subscription)
+            server.subscribe(self.token,subscription)
+            with self.assertRaises(server.ApiError): server.subscribe(self.token,{**subscription,"endpoint":"https://127.0.0.1/test"})
+            sent=[]
+            sender=lambda sub,token:sent.append((sub,token))
+            server.deliver_pending(sender)
+            self.assertEqual(sent,[])
+            server.publish(self.token,self.owner,"https://photos.app.goo.gl/Test")
+            server.deliver_pending(sender)
+            server.deliver_pending(sender)
+            self.assertEqual(sent,[(subscription,self.token)])
+        finally:
+            server.VAPID_PUBLIC,server.VAPID_PRIVATE,server.VAPID_SUBJECT=old
     def test_expiry(self):
         with server.db() as c: c.execute("UPDATE videos SET expiry=0")
         with self.assertRaises(server.ApiError): server.public_state(self.token)
