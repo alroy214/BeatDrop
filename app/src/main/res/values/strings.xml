@@ -229,4 +229,23 @@
     <string name="event_camera_help">Record with your normal camera.</string>
     <string name="event_notifications_section">Video notifications</string>
     <string name="event_notifications_help">During an active event, tap the notification for a new video to preview and share it.</string>
+
+    <string name="video_link_sources">Video link</string>
+    <string name="drive_delivery_title">Google Drive</string>
+    <string name="drive_private_explainer">Upload only this video to your Google Drive. It stays private until you choose to create a share link.</string>
+    <string name="drive_upload_private">Upload privately</string>
+    <string name="drive_resume_upload">Resume upload</string>
+    <string name="drive_create_link">Create share link</string>
+    <string name="drive_copy_link">Copy link</string>
+    <string name="drive_authorizing">Waiting for Google Drive authorization…</string>
+    <string name="drive_authorization_cancelled">Google Drive access was not granted. No upload started.</string>
+    <string name="drive_authorization_unavailable">Google Drive connection is unavailable for this build or account.</string>
+    <string name="drive_uploading">Uploading privately to Google Drive…</string>
+    <string name="drive_progress">Uploading privately: %1$d%%</string>
+    <string name="drive_uploaded_private">Uploaded to Google Drive. The video is still private.</string>
+    <string name="drive_upload_failed">Could not finish the upload. Try again from this screen.</string>
+    <string name="drive_anyone_confirmation">Anyone who receives this link can view this video. Only this video will be shared. Create the link?</string>
+    <string name="drive_creating_link">Creating a view-only link…</string>
+    <string name="drive_link_ready">Drive link ready</string>
+    <string name="drive_link_failed">Drive did not confirm the link. It was not sent.</string>
 </resources>

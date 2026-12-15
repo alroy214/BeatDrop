@@ -20,6 +20,7 @@
             <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
             <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="true" />
         </service>
+        <activity android:name=".DriveDeliveryActivity" android:exported="false" />
         <activity android:name=".QueueActivity" android:exported="false" />
         <activity android:name=".PhotosHandoffActivity" android:exported="true" android:label="@string/handoff_title">
             <intent-filter>

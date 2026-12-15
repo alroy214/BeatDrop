@@ -613,7 +613,7 @@ public class MainActivity extends AppCompatActivity {
         new MaterialAlertDialogBuilder(this)
                 .setTitle(clip.name() == null ? getString(R.string.unnamed_video) : clip.name())
                 .setItems(new CharSequence[]{getString(R.string.play_video), getString(R.string.assign_recipients),
-                        getString(R.string.photos_link_action), getString(R.string.qr_title), getString(R.string.send_video_link),
+                        getString(R.string.video_link_sources), getString(R.string.qr_title), getString(R.string.send_video_link),
                         getString(R.string.message_for_video)}, (dialog, which) -> {
                     if (which == 0) previewClip(clip);
                     else if (which == 1) editRecipients(clip.id());
@@ -634,15 +634,19 @@ public class MainActivity extends AppCompatActivity {
         List<String> actions = new ArrayList<>();
         actions.add(getString(R.string.open_photos));
         actions.add(getString(R.string.save_photos_link));
+        actions.add(getString(R.string.drive_delivery_title));
         if (!saved.isEmpty()) {
             actions.add(getString(R.string.share_photos_link));
             actions.add(getString(R.string.whatsapp_draft));
         }
-        new MaterialAlertDialogBuilder(this).setTitle(R.string.photos_link_action)
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.video_link_sources)
                 .setItems(actions.toArray(new String[0]), (dialog, which) -> {
                     if (which == 0) openPhotos(clip);
                     else if (which == 1) editPhotosLink(clip);
-                    else if (which == 2) confirmPhotosLink(clip.id(),saved);
+                    else if (which == 2) startActivity(new Intent(this, DriveDeliveryActivity.class)
+                            .putExtra(DriveDeliveryActivity.VIDEO, clip.id())
+                            .putExtra(DriveDeliveryActivity.LABEL, clip.name()));
+                    else if (which == 3) confirmPhotosLink(clip.id(),saved);
                     else whatsappDraft(clip, saved);
                 }).setNegativeButton(android.R.string.cancel, null).show();
     }
@@ -652,7 +656,7 @@ public class MainActivity extends AppCompatActivity {
             new MaterialAlertDialogBuilder(this).setTitle(R.string.photos_link_missing)
                     .setMessage(R.string.get_link_first)
                     .setNegativeButton(android.R.string.cancel,null)
-                    .setPositiveButton(R.string.photos_link_action,(d,w) -> photosMenu(clip)).show();
+                    .setPositiveButton(R.string.video_link_sources,(d,w) -> photosMenu(clip)).show();
             return;
         }
         final String message;
@@ -908,7 +912,7 @@ public class MainActivity extends AppCompatActivity {
             Button qr = new MaterialButton(this); qr.setText(R.string.qr_title);
             Button message = new MaterialButton(this); message.setText(R.string.message_for_video);
             content.addView(addNumber); content.addView(qr); content.addView(message);
-            builder.setNeutralButton(R.string.photos_link_action,(d,w) -> photosMenu(clip))
+            builder.setNeutralButton(R.string.video_link_sources,(d,w) -> photosMenu(clip))
                     .setPositiveButton(R.string.send_video_link,(d,w) -> sendVideoLink(clip));
         }
         var dialog = builder.create();

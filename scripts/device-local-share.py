@@ -322,6 +322,18 @@ def main():
     tap("Cancel", button=True)
     until("Cancel returns to BeatDrop with the mark intact", lambda: check_library(1, package))
     print("PASS: both synthetic videos were shown; exactly one was marked; Cancel retained it.", flush=True)
+    tap("Preview", button=True)
+    until("the library preview exposes its video-link action",
+          lambda: nodes(snapshot(), "Video link", attribute=("enabled", "true")))
+    tap("Video link", button=True)
+    tap("Google Drive")
+    until("Drive is a private opt-in and creates no link on entry",
+          lambda: nodes(snapshot(), "Upload privately", attribute=("enabled", "true"))
+          and nodes(snapshot(), "Create share link", attribute=("enabled", "false")))
+    tap("Cancel", button=True)
+    until("leaving Drive without opting in keeps the original mark",
+          lambda: check_library(1, package))
+
 
     tap(LIBRARY_SHARE, button=True)
     until("confirmation still says exactly one clip", lambda: nodes(snapshot(), CONFIRMATION, starts=True))
