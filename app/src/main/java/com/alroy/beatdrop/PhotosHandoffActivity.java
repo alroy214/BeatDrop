@@ -54,7 +54,8 @@ public final class PhotosHandoffActivity extends AppCompatActivity {
                 var selected = new HashSet<>(new MarkStore(this).load().snapshot());
                 var found = new ArrayList<LocalMedia.Clip>();
                 for (LocalMedia.Clip clip : LocalMedia.read(getContentResolver()))
-                    if (selected.contains(clip.id())) found.add(clip);
+                    found.add(clip);
+                found.sort(java.util.Comparator.comparing(clip -> !selected.contains(clip.id())));
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
                     clips = List.copyOf(found);
@@ -90,7 +91,7 @@ public final class PhotosHandoffActivity extends AppCompatActivity {
     }
     private void save(LocalMedia.Clip clip, List<String> numbers) {
         try {
-            if (!new MarkStore(this).load().contains(clip.id())) throw new IllegalStateException("Mark changed");
+            if (!VideoAttachment.isLocalVideo(clip.id())) throw new IllegalStateException("Invalid video");
             var store = new PhotosLinkStore(this);
             String prior = store.get(clip.id());
             if (!prior.isEmpty() && !prior.equals(link)) {
@@ -106,7 +107,7 @@ public final class PhotosHandoffActivity extends AppCompatActivity {
             var queue = new DeliveryStore(this);
             int added = 0;
             for (String number : numbers)
-                if (queue.add(new Delivery.Item(clip.id(),number,link,Delivery.State.READY))) added++;
+                if (queue.add(new Delivery.Item(clip.id(),number,link,new MessageStore(this).render(clip.id(),link),Delivery.State.READY))) added++;
             status.setText(getString(R.string.handoff_done, added));
             list.setEnabled(false);
             if (!numbers.isEmpty()) startActivity(new Intent(this, QueueActivity.class));

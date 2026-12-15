@@ -19,19 +19,25 @@ final class ProviderActionPolicy {
         catch (IllegalArgumentException e) { return false; }
     }
     static boolean draft(String caller, String url, String expectedNumber, String expectedLink) {
+        return draft(caller,url,expectedNumber,expectedLink,expectedLink);
+    }
+    static boolean draft(String caller, String url, String expectedNumber, String expectedLink, String expectedMessage) {
         if (!owner(caller) || url == null) return false;
         try {
             URI uri = URI.create(url);
             String number = WhatsAppRecipient.digits(expectedNumber);
-            String link = PhotosLink.validate(expectedLink);
+            String message = ShareMessage.validate(expectedMessage,expectedLink);
             return "https".equals(uri.getScheme()) && "wa.me".equals(uri.getHost())
                     && uri.getRawUserInfo() == null && uri.getPort() == -1 && uri.getFragment() == null
                     && ("/" + number).equals(uri.getRawPath())
-                    && ("text=" + link).equals(uri.getQuery());
+                    && ("text=" + message).equals(uri.getQuery());
         } catch (IllegalArgumentException e) { return false; }
     }
     static boolean sameMessage(String displayed, String expected) {
-        try { return PhotosLink.validate(expected).equals(displayed); }
+        return sameMessage(displayed,expected,expected);
+    }
+    static boolean sameMessage(String displayed, String link, String expected) {
+        try { return ShareMessage.validate(expected,link).equals(displayed); }
         catch (IllegalArgumentException e) { return false; }
     }
 }

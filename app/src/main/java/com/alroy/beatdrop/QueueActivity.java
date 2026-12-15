@@ -24,18 +24,14 @@ public final class QueueActivity extends AppCompatActivity {
         LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
         int pad = (int)(16 * getResources().getDisplayMetrics().density);
         root.setPadding(pad, pad, pad, pad);
-        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
-            androidx.core.graphics.Insets bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars());
-            v.setPadding(pad + bars.left, pad + bars.top, pad + bars.right, pad + bars.bottom);
-            return insets;
-        });
-        TextView title = new TextView(this); title.setText(R.string.queue_title); title.setTextSize(26); root.addView(title);
-        status = new TextView(this); root.addView(status);
+        TextView title = new TextView(this); title.setText(R.string.queue_title); MaterialUi.header(title); root.addView(title);
+        LinearLayout summary=MaterialUi.section(root,0);
+        status = new TextView(this); MaterialUi.secondary(status); summary.addView(status);
         MaterialButton done = new MaterialButton(this); done.setText(R.string.settings_done); root.addView(done);
         done.setOnClickListener(v -> finish());
-        list = new ListView(this); root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
+        list = new ListView(this); list.setDivider(null); list.setDividerHeight(MaterialUi.dp(this,8)); root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
         list.setOnItemClickListener((p, v, position, id) -> review(items.get(position)));
-        setContentView(root);
+        BeatDropNavigation.showSecondary(this,root,BeatDropNavigation.QUEUE);
         new Appearance(this).tint(root);
     }
     @Override protected void onResume() { super.onResume(); render(); }
@@ -44,7 +40,16 @@ public final class QueueActivity extends AppCompatActivity {
             items = store.read();
             List<String> labels = new ArrayList<>();
             for (Delivery.Item item : items) labels.add(item.number() + "\n" + getString(label(item.state())));
-            list.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, labels));
+            list.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_list_item_1,labels) {
+                @Override public android.view.View getView(int position,android.view.View convert,android.view.ViewGroup parent) {
+                    com.google.android.material.card.MaterialCardView card=MaterialUi.card(QueueActivity.this);
+                    TextView text=new TextView(QueueActivity.this); text.setText(getItem(position));
+                    text.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyLarge);
+                    int p=MaterialUi.dp(QueueActivity.this,16); text.setPadding(p,p,p,p);
+                    card.addView(text); card.setClickable(false); card.setFocusable(false);
+                    return card;
+                }
+            });
             status.setText(items.isEmpty() ? R.string.queue_empty : R.string.queue_hint);
         } catch (IllegalStateException e) {
             items = List.of(); list.setAdapter(null); status.setText(R.string.queue_error);
@@ -60,7 +65,7 @@ public final class QueueActivity extends AppCompatActivity {
     }
     private void review(Delivery.Item item) {
         MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(this)
-                .setTitle(item.number()).setMessage(item.link() + "\n\n" + getString(label(item.state())))
+                .setTitle(item.number()).setMessage(item.message() + "\n\n" + getString(label(item.state())))
                 .setNegativeButton(android.R.string.cancel, null);
         switch (item.state()) {
             case READY -> dialog.setPositiveButton(R.string.whatsapp_normal, (d,w) -> chooseLaunch(item, false))
@@ -75,7 +80,7 @@ public final class QueueActivity extends AppCompatActivity {
     private void chooseLaunch(Delivery.Item item, boolean business) {
         if (!XposedStatus.isModuleLoaded()) { launch(item,business,false); return; }
         new MaterialAlertDialogBuilder(this).setTitle(R.string.xposed_send)
-                .setMessage(getString(R.string.xposed_send_confirmation,item.number(),item.link()))
+                .setMessage(getString(R.string.xposed_send_confirmation,item.number(),item.message()))
                 .setNegativeButton(android.R.string.cancel,null)
                 .setNeutralButton(R.string.xposed_manual_draft,(d,w) -> launch(item,business,false))
                 .setPositiveButton(R.string.xposed_send,(d,w) -> launch(item,business,true)).show();
@@ -86,11 +91,12 @@ public final class QueueActivity extends AppCompatActivity {
             store.replace(item, pending);
         } catch (IllegalStateException e) { status.setText(R.string.queue_error); return; }
         try {
-            android.content.Intent i = WhatsAppAdapter.draft(item.number(),item.link(),business);
+            android.content.Intent i = WhatsAppAdapter.draft(item.number(),item.link(),item.message(),business);
             if (automatic) {
                 i.putExtra(XposedProviderActions.OP,XposedProviderActions.SEND)
                         .putExtra(XposedProviderActions.NUMBER,item.number())
-                        .putExtra(XposedProviderActions.LINK,item.link());
+                        .putExtra(XposedProviderActions.LINK,item.link())
+                        .putExtra(XposedProviderActions.MESSAGE,item.message());
                 startActivityForResult(i,XposedProviderActions.WHATSAPP_REQUEST);
             } else startActivity(i);
         }

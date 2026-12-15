@@ -200,7 +200,7 @@ def main():
         raise AssertionError("Never seed media on a physical phone")
     def initial_library_controls():
         tree = snapshot()
-        return all(nodes(tree, label) for label in ("Local videos", LIBRARY_SHARE, "Backlog"))
+        return all(nodes(tree, label) for label in ("Local videos", LIBRARY_SHARE))
 
     # UiAutomation sometimes has no root immediately after Android reports a
     # successful start. Retain all launch assertions, but wait for a real tree.
@@ -232,11 +232,27 @@ def main():
 
     until("case-insensitive search matches terms out of filename order; hidden mark stays shareable",
           search_preserves_hidden_mark)
-    tap("Settings", button=True)
+    # All five short destinations are visible in the bottom navigation.
+    until("all five bottom destinations",lambda:all(nodes(snapshot(),label) for label in ("Videos","Event","Queue","Backlog","Settings")))
+    tap("Settings")
     until("Settings opens from the filtered library", lambda: nodes(snapshot(), "Done"))
-    tap("Done", button=True)
-    until("returning from Settings restores search and the hidden mark", search_preserves_hidden_mark)
-    tap("UNSELECTED BeatDrop")
+    tap("Videos")
+    until("bottom navigation returns from Settings and preserves search and hidden mark", search_preserves_hidden_mark)
+    # Re-enter the restored search by its stable identity rather than the
+    # accessibility text of a possibly horizontally clipped EditText.
+    def restored_search_target():
+        for node in snapshot().iter("node"):
+            if (node.get("resource-id", "").endswith(":id/video_name_filter")
+                    and node.get("enabled") == "true"):
+                bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
+                if bounds:
+                    left, top, right, bottom = map(int, bounds.groups())
+                    if right > left and bottom > top:
+                        return (left + right) // 2, (top + bottom) // 2
+        return None
+    x, y = until("restored video search field", restored_search_target)
+    adb("shell", "input", "tap", str(x), str(y))
+    adb("shell", "input", "keyevent", "KEYCODE_MOVE_END")
     adb("shell", "input", "text", "ZZZZ")
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
 

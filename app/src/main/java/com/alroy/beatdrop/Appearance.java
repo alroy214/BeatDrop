@@ -31,6 +31,7 @@ final class Appearance {
     void tint(android.view.View view) {
         if (palette() != 6) return;
         if (view instanceof com.google.android.material.button.MaterialButton button) {
+            if(button.getStrokeWidth()>0)return;
             int[][] states = {{-android.R.attr.state_enabled}, {}};
             android.content.res.ColorStateList original = button.getBackgroundTintList();
             int disabled = original == null ? 0xff777777 : original.getColorForState(states[0], 0xff777777);
