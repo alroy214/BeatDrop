@@ -238,6 +238,12 @@ def main():
     until("Settings opens from the filtered library", lambda: nodes(snapshot(), "Done"))
     tap("Videos")
     until("bottom navigation returns from Settings and preserves search and hidden mark", search_preserves_hidden_mark)
+    tap("Settings")
+    until("Settings reopens from Videos", lambda: nodes(snapshot(), "Done"))
+    tap("Queue")
+    until("Queue opens from Settings", lambda: is_foreground(re.escape(package) + r"/(?:[^ ]*\.)?QueueActivity\b"))
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    until("one Back returns from Queue to the preserved library (not Settings)", search_preserves_hidden_mark)
     # Re-enter the restored search by its stable identity rather than the
     # accessibility text of a possibly horizontally clipped EditText.
     def restored_search_target():
