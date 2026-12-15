@@ -17,7 +17,8 @@ javac --release 17 -Xlint:all -Werror -d "$out" \
   app/src/main/java/com/alroy/beatdrop/QrIdentity.java \
   app/src/main/java/com/alroy/beatdrop/ProviderActionPolicy.java \
   app/src/main/java/com/alroy/beatdrop/PhotosSettingsAnchor.java \
-  tests/PhotosSettingsAnchorTest.java tests/QrIdentityTest.java tests/ProviderActionPolicyTest.java tests/PhotosHandoffTest.java tests/AccentColorTest.java tests/DeliveryTest.java tests/EventSessionTest.java tests/WhatsAppRecipientTest.java tests/PhotosLinkTest.java tests/BacklogTest.java tests/VideoAttachmentTest.java tests/VideoSelectionTest.java tests/RecipientsTest.java
+  app/src/main/java/com/alroy/beatdrop/CameraEventPolicy.java \
+  tests/CameraEventPolicyTest.java tests/PhotosSettingsAnchorTest.java tests/QrIdentityTest.java tests/ProviderActionPolicyTest.java tests/PhotosHandoffTest.java tests/AccentColorTest.java tests/DeliveryTest.java tests/EventSessionTest.java tests/WhatsAppRecipientTest.java tests/PhotosLinkTest.java tests/BacklogTest.java tests/VideoAttachmentTest.java tests/VideoSelectionTest.java tests/RecipientsTest.java
 java -cp "$out" com.alroy.beatdrop.BacklogTest
 java -cp "$out" com.alroy.beatdrop.VideoAttachmentTest
 java -cp "$out" com.alroy.beatdrop.VideoSelectionTest
@@ -31,4 +32,5 @@ java -cp "$out" com.alroy.beatdrop.PhotosHandoffTest
 java -cp "$out" com.alroy.beatdrop.ProviderActionPolicyTest
 java -cp "$out" com.alroy.beatdrop.QrIdentityTest
 java -cp "$out" com.alroy.beatdrop.PhotosSettingsAnchorTest
+java -cp "$out" com.alroy.beatdrop.CameraEventPolicyTest
 ! grep -q 'android.permission.INTERNET' app/src/main/AndroidManifest.xml
