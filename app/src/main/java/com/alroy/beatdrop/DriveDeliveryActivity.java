@@ -42,6 +42,7 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
     private String accessToken;
     private volatile DriveVideoUpload.Session session;
     private String fileId;
+    private String sharedLink;
     private boolean busy;
 
     @Override protected void onCreate(Bundle saved) {
@@ -207,6 +208,10 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
 
     private void confirmSharing() {
         if (busy || fileId == null || accessToken == null) return;
+        if (sharedLink != null) {
+            showLinkOptions(sharedLink);
+            return;
+        }
         new MaterialAlertDialogBuilder(this).setTitle(R.string.drive_create_link)
                 .setMessage(R.string.drive_anyone_confirmation)
                 .setNegativeButton(android.R.string.cancel, null)
@@ -224,19 +229,25 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
                     showIdle(R.string.drive_link_ready);
-                    new MaterialAlertDialogBuilder(this).setTitle(R.string.drive_link_ready)
-                            .setMessage(link)
-                            .setNeutralButton(R.string.drive_use_for_qr, (d, w) -> confirmQr(link))
-                            .setPositiveButton(R.string.drive_copy_link, (d, w) -> {
-                                ClipboardManager clipboard = getSystemService(ClipboardManager.class);
-                                if (clipboard != null) clipboard.setPrimaryClip(ClipData.newPlainText("Drive", link));
-                            })
-                            .setNegativeButton(android.R.string.cancel, null).show();
+                    sharedLink = link;
+                    share.setText(R.string.drive_link_ready);
+                    showLinkOptions(link);
                 });
             } catch (IOException | SecurityException error) {
                 runOnUiThread(() -> showIdle(R.string.drive_link_failed));
             }
         });
+    }
+
+    private void showLinkOptions(String link) {
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.drive_link_ready)
+                .setMessage(link)
+                .setNeutralButton(R.string.drive_use_for_qr, (d, w) -> confirmQr(link))
+                .setPositiveButton(R.string.drive_copy_link, (d, w) -> {
+                    ClipboardManager clipboard = getSystemService(ClipboardManager.class);
+                    if (clipboard != null) clipboard.setPrimaryClip(ClipData.newPlainText("Drive", link));
+                })
+                .setNegativeButton(android.R.string.cancel, null).show();
     }
 
     private void confirmQr(String link) {
