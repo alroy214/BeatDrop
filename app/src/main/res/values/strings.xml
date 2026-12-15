@@ -161,8 +161,9 @@
     <string name="color_value">Brightness</string>
     <string name="color_invalid">Enter a valid six-digit color.</string>
     <string name="color_rgb_invalid">Use values between 0 and 255.</string>
-    <string name="xposed_loaded">LSPosed module: loaded in BeatDrop. Provider actions are experimental; enable the exact provider scopes separately.</string>
-    <string name="xposed_inactive">LSPosed module: not detected. Optional: enable BeatDrop in a compatible LSPosed manager, select BeatDrop and only the providers you wish to use, then restart the apps.</string>
+    <string name="xposed_loaded">LSPosed module: loaded in BeatDrop. This only checks BeatDrop.</string>
+    <string name="xposed_inactive">LSPosed module: not detected in BeatDrop.</string>
+    <string name="pixel_camera_integration_help">The optional Pixel Camera button needs separate setup and is not checked here. Installing BeatDrop alone does not add it. The Quick Settings tile works separately.</string>
     <string name="xposed_description">Optional BeatDrop integration module with explicit, experimental provider actions.</string>
     <string name="handoff_title">Save Photos link to BeatDrop</string>
     <string name="handoff_invalid">Share one supported Google Photos link.</string>
