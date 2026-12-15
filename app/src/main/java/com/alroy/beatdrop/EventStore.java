@@ -15,9 +15,18 @@ final class EventStore {
     Set<String> baseline() {
         return new LinkedHashSet<>(preferences.getStringSet("baseline", Set.of()));
     }
+    Set<String> notified() {
+        return new LinkedHashSet<>(preferences.getStringSet("notified",Set.of()));
+    }
+    boolean markNotified(String id) {
+        if (!active() || !VideoAttachment.isLocalVideo(id)) return false;
+        Set<String> current = notified();
+        if (!current.add(id)) return true;
+        return preferences.edit().putStringSet("notified",current).commit();
+    }
     void start(Collection<String> ids) {
         preferences.edit().putStringSet("baseline", new LinkedHashSet<>(ids))
-                .putBoolean("active", true).apply();
+                .remove("notified").putBoolean("active", true).apply();
     }
     void stop() { preferences.edit().clear().apply(); }
 }

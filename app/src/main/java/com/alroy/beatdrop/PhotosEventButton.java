@@ -28,12 +28,18 @@ public final class PhotosEventButton {
     private PhotosEventButton() {}
 
     public static void attach(Window window, String owner) {
+        attach(window,owner,PHOTOS);
+    }
+    public static void attachCamera(Window window,String owner) {
+        attach(window,owner,"com.google.android.GoogleCamera");
+    }
+    private static void attach(Window window,String owner,String targetPackage) {
         if (window == null || !PhotosSettingsAnchor.owner(owner)) return;
         View root = window.getDecorView();
-        if (!PHOTOS.equals(root.getContext().getPackageName())) return;
+        if (!targetPackage.equals(root.getContext().getPackageName())) return;
         WeakReference<Binding> previous = BINDINGS.get(root);
         if (previous != null && previous.get() != null) return;
-        Binding binding = new Binding(root, owner);
+        Binding binding = new Binding(root, owner, targetPackage);
         BINDINGS.put(root, new WeakReference<>(binding));
         root.addOnAttachStateChangeListener(binding);
         root.getViewTreeObserver().addOnGlobalLayoutListener(binding);
@@ -61,10 +67,10 @@ public final class PhotosEventButton {
                 Log.i("BeatDropPhotosButton", state);
             }
         }
-        Binding(View root, String owner) {
+        Binding(View root, String owner, String targetPackage) {
             this.root = root; this.owner = owner;
-            localizedSettings = string(root, "settings");
-            localizedPhotosSettings = string(root, "photos_settings");
+            localizedSettings = string(root, "settings",targetPackage);
+            localizedPhotosSettings = string(root, "photos_settings",targetPackage);
         }
         @Override public void onViewAttachedToWindow(View view) {}
         @Override public void onViewDetachedFromWindow(View view) { close(); }
@@ -180,9 +186,9 @@ public final class PhotosEventButton {
     }
 
     @android.annotation.SuppressLint("DiscouragedApi")
-    private static CharSequence string(View v, String name) {
+    private static CharSequence string(View v, String name,String targetPackage) {
         Resources r = v.getResources();
-        int id = r.getIdentifier(name, "string", PHOTOS);
+        int id = r.getIdentifier(name, "string", targetPackage);
         try { return id == 0 ? "" : r.getText(id); }
         catch (Resources.NotFoundException ignored) { return ""; }
     }

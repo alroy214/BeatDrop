@@ -17,6 +17,10 @@ public final class BeatDropModule extends XposedModule {
     @Override public void onPackageReady(PackageReadyParam param) {
         String name = param.getPackageName();
         if (!param.isFirstPackage()) return;
+        if ("com.google.android.GoogleCamera".equals(name)) {
+            installCameraHooks();
+            return;
+        }
         if ("com.google.android.apps.photos".equals(name) || "com.whatsapp".equals(name)
                 || "com.whatsapp.w4b".equals(name)) {
             installProviderHooks("com.google.android.apps.photos".equals(name));
@@ -32,6 +36,31 @@ public final class BeatDropModule extends XposedModule {
         } catch (Throwable failure) {
             log(Log.WARN, null, "BeatDrop self-scope diagnostic unavailable");
         }
+    }
+    private void installCameraHooks() {
+        try {
+            hook(Activity.class.getDeclaredMethod("onResume")).intercept(chain -> {
+                Object result = chain.proceed();
+                try {
+                    Activity a = (Activity)chain.getThisObject();
+                    PhotosEventButton.attachCamera(a.getWindow(),getModuleApplicationInfo().packageName);
+                } catch (RuntimeException ignored) {}
+                return result;
+            });
+            hook(Activity.class.getDeclaredMethod("onPause")).intercept(chain -> {
+                try { PhotosEventButton.detach(((Activity)chain.getThisObject()).getWindow()); }
+                catch (RuntimeException ignored) {}
+                return chain.proceed();
+            });
+            hook(Dialog.class.getDeclaredMethod("show")).intercept(chain -> {
+                Object result=chain.proceed();
+                try { PhotosEventButton.attachCamera(((Dialog)chain.getThisObject()).getWindow(),
+                        getModuleApplicationInfo().packageName); }
+                catch (RuntimeException ignored) {}
+                return result;
+            });
+            Log.i("BeatDropCamera","Google Camera hooks installed");
+        } catch (Throwable failure) { log(Log.WARN,null,"BeatDrop camera hook unavailable"); }
     }
     private void installProviderHooks(boolean photos) {
         try {

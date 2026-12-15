@@ -58,11 +58,15 @@ public class MainActivity extends AppCompatActivity {
     private boolean showEventControls;
     private String photosOperationVideo;
     private String photosOperationName;
+    private String pendingVideo;
+    static final String OPEN_VIDEO = "com.alroy.beatdrop.OPEN_VIDEO";
 
     @Override public void onCreate(Bundle state) {
         new Appearance(this).apply(this);
         super.onCreate(state);
         showEventControls = EventTileService.OPEN_EVENT.equals(getIntent().getAction());
+        pendingVideo = requestedVideo(getIntent());
+        if (pendingVideo == null && state != null) pendingVideo = state.getString("pendingVideo");
         getIntent().setAction(null);
         marks = new MarkStore(this);
         recipients = new RecipientStore(this);
@@ -155,6 +159,7 @@ public class MainActivity extends AppCompatActivity {
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         state.putString(VIDEO_FILTER_STATE, videoFilter.getText().toString());
+        state.putString("pendingVideo", pendingVideo);
     }
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
@@ -177,10 +182,30 @@ public class MainActivity extends AppCompatActivity {
     }
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        String requested = requestedVideo(intent);
+        if (requested != null) {
+            pendingVideo = requested;
+            if (!busy) refreshLibrary();
+            return;
+        }
         if (EventTileService.OPEN_EVENT.equals(intent.getAction())) {
             showEventControls = true;
             if (!busy) showEventControlsIfRequested();
         }
+    }
+    private static String requestedVideo(Intent intent) {
+        if (intent == null || !OPEN_VIDEO.equals(intent.getAction())) return null;
+        String id = intent.getDataString();
+        return VideoAttachment.isLocalVideo(id) ? id : null;
+    }
+    private void showPendingVideo() {
+        if (pendingVideo == null || busy || isFinishing() || isDestroyed()) return;
+        String id = pendingVideo; pendingVideo = null;
+        for (LocalMedia.Clip clip : allClips) {
+            if (id.equals(clip.id())) { previewClip(clip); return; }
+        }
+        status.setText(R.string.video_unavailable);
+        android.widget.Toast.makeText(this,R.string.video_unavailable,android.widget.Toast.LENGTH_LONG).show();
     }
     private void showEventControlsIfRequested() {
         if (!showEventControls || busy || isFinishing() || isDestroyed()) return;
@@ -248,7 +273,7 @@ public class MainActivity extends AppCompatActivity {
                         }
                         marks.save(selection);
                     }
-                    busy = false; applyEventFilter(); showEventControlsIfRequested();
+                    busy = false; applyEventFilter(); showPendingVideo(); showEventControlsIfRequested();
                 });
             } catch (RuntimeException e) {
                 runOnUiThread(() -> {
@@ -548,8 +573,11 @@ public class MainActivity extends AppCompatActivity {
                     .setPositiveButton(R.string.photos_link_action,(d,w) -> photosMenu(clip)).show();
             return;
         }
+        final String message;
+        try { message = new MessageStore(this).render(clip.id(),link); }
+        catch (IllegalArgumentException failure) { status.setText(R.string.message_invalid); return; }
         new MaterialAlertDialogBuilder(this).setTitle(R.string.send_video_link)
-                .setMessage(new MessageStore(this).render(clip.id(),link))
+                .setMessage(message)
                 .setNegativeButton(android.R.string.cancel,null)
                 .setNeutralButton(R.string.share_photos_link,(d,w) -> confirmPhotosLink(clip.id(),link))
                 .setPositiveButton(R.string.whatsapp_normal,(d,w) -> whatsappDraft(clip,link)).show();
@@ -805,10 +833,20 @@ public class MainActivity extends AppCompatActivity {
             TextView linkStatus = new TextView(this);
             linkStatus.setText(photosLinks.get(id).isEmpty() ? R.string.photos_link_missing : R.string.photos_link_saved);
             content.addView(linkStatus);
+            Button addNumber = new MaterialButton(this); addNumber.setText(R.string.assign_recipients);
+            Button qr = new MaterialButton(this); qr.setText(R.string.qr_title);
+            Button message = new MaterialButton(this); message.setText(R.string.message_for_video);
+            content.addView(addNumber); content.addView(qr); content.addView(message);
             builder.setNeutralButton(R.string.photos_link_action,(d,w) -> photosMenu(clip))
                     .setPositiveButton(R.string.send_video_link,(d,w) -> sendVideoLink(clip));
         }
         var dialog = builder.create();
+        if (clip != null) {
+            int childCount = content.getChildCount();
+            content.getChildAt(childCount-3).setOnClickListener(v -> { dialog.dismiss(); editRecipients(id); });
+            content.getChildAt(childCount-2).setOnClickListener(v -> { dialog.dismiss(); qrMenu(clip); });
+            content.getChildAt(childCount-1).setOnClickListener(v -> { dialog.dismiss(); MessageEditor.show(this,id,this::renderRows); });
+        }
         dialog.setOnDismissListener(d -> {
             player.stopPlayback();
             if (!isFinishing() && !isDestroyed() && after != null) after.run();

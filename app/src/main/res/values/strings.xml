@@ -196,4 +196,8 @@
     <string name="send_video_link">Send link</string>
     <string name="video_details">Preview</string>
     <string name="video_details_description">Preview %1$s</string>
+    <string name="new_video_channel">New event videos</string>
+    <string name="new_video_channel_description">Tap a completed local event video to preview it, assign recipients or show its QR.</string>
+    <string name="new_video_title">New video ready</string>
+    <string name="new_video_text">Preview your video, assign a number, get the sharing link or show its QR.</string>
 </resources>
