@@ -46,6 +46,8 @@ public class SettingsActivity extends AppCompatActivity {
         LinearLayout sharingCard=MaterialUi.section(root,R.string.sharing_section);
         MaterialButton message = new MaterialButton(this); message.setText(R.string.message_template); sharingCard.addView(message);
         message.setOnClickListener(v -> MessageEditor.show(this,null,() -> setResult(RESULT_OK)));
+        MaterialButton resolver = new MaterialButton(this); resolver.setText(R.string.resolver_settings); sharingCard.addView(resolver);
+        resolver.setOnClickListener(v -> ResolverUi.settings(this));
         LinearLayout integrationCard=MaterialUi.section(root,R.string.integration_section);
         TextView mode = new TextView(this); mode.setText(R.string.mode_summary); integrationCard.addView(mode);
         TextView details = new TextView(this); details.setText(R.string.mode_details); integrationCard.addView(details);

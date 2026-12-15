@@ -260,6 +260,7 @@ public class MainActivity extends AppCompatActivity {
     }
     @Override protected void onResume() {
         super.onResume();
+        ResolverSync.schedule(this);
         selection = marks.load();
         if (!events.active()) eventOnly = false;
         if (!busy) refreshLibrary();
@@ -588,12 +589,15 @@ public class MainActivity extends AppCompatActivity {
             String id = new QrIdentityStore(this).getOrCreate(clip.id());
             String saved = photosLinks.get(clip.id());
             List<String> actions = new ArrayList<>();
-            actions.add(getString(R.string.qr_local));
+            actions.add(getString(R.string.qr_dynamic));
             if (!saved.isEmpty()) actions.add(getString(R.string.qr_direct));
+            actions.add(getString(R.string.qr_local));
             new MaterialAlertDialogBuilder(this).setTitle(R.string.qr_title)
                     .setItems(actions.toArray(new String[0]), (dialog, which) -> {
                         try {
-                            QrPreview.show(this, which == 0 ? QrIdentity.localPayload(id) : PhotosLink.validate(saved), which != 0);
+                            if (which == 0) ResolverUi.manage(this,clip.id());
+                            else if (!saved.isEmpty() && which == 1) QrPreview.show(this,PhotosLink.validate(saved),true);
+                            else QrPreview.show(this,QrIdentity.localPayload(id),false);
                         } catch (IllegalArgumentException | IllegalStateException e) { status.setText(R.string.qr_error); }
                     }).setNegativeButton(android.R.string.cancel, null).show();
         } catch (IllegalArgumentException | IllegalStateException e) { status.setText(R.string.qr_error); }

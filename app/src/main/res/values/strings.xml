@@ -207,4 +207,20 @@
     <string name="sharing_section">Sharing</string>
     <string name="integration_section">Integrations</string>
     <string name="backlog_input_section">Import and match</string>
+    <string name="qr_dynamic">Recipient registration QR</string>
+    <string name="qr_dynamic_note">Scan to wait for the video or opt in with a WhatsApp number. The page opens the Photos link automatically when published.</string>
+    <string name="resolver_settings">Registration service</string>
+    <string name="resolver_settings_help">Enter the HTTPS origin and private creation key of your BeatDrop resolver. The app manages each video and registration locally. No media or Google credentials are uploaded.</string>
+    <string name="resolver_key">Private creation key</string>
+    <string name="resolver_invalid">Enter a valid HTTPS origin and creation key.</string>
+    <string name="resolver_not_configured">A public HTTPS registration service must be configured before creating a recipient QR.</string>
+    <string name="resolver_create_help">Create an expiring public QR for this exact video? Anyone with the QR can register or open its future sharing link. Registered numbers are shared with you for this video only.</string>
+    <string name="resolver_create">Create QR</string>
+    <string name="resolver_status">Registrations: %1$d\n%2$s</string>
+    <string name="resolver_pending">Waiting for the Google Photos link</string>
+    <string name="resolver_ready">Link published; registered drafts are prepared in the sharing queue.</string>
+    <string name="resolver_sync">Sync registrations</string>
+    <string name="resolver_revoke">Revoke registration QR</string>
+    <string name="resolver_revoke_help">Remove the pending registrations and public redirect. This does not revoke any Photos URL already shared.</string>
+    <string name="resolver_failed">Could not contact the registration service. Check connection and configuration.</string>
 </resources>

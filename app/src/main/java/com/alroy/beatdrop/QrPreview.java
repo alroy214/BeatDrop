@@ -15,6 +15,11 @@ import com.google.zxing.common.BitMatrix;
 final class QrPreview {
     private QrPreview() {}
     static void show(Context context, String payload, boolean direct) {
+        show(context,payload,direct ? R.string.qr_direct : R.string.qr_local,
+                direct ? R.string.qr_direct_note : R.string.qr_local_note);
+    }
+    static void showDynamic(Context context,String url) { show(context,url,R.string.qr_dynamic,R.string.qr_dynamic_note); }
+    private static void show(Context context,String payload,int title,int description) {
         final Bitmap bitmap;
         try {
             BitMatrix matrix = new QRCodeWriter().encode(payload, BarcodeFormat.QR_CODE, 768, 768);
@@ -30,12 +35,12 @@ final class QrPreview {
         int pad = (int)(20 * context.getResources().getDisplayMetrics().density);
         root.setPadding(pad, pad, pad, pad);
         TextView note = new TextView(context);
-        note.setText(direct ? R.string.qr_direct_note : R.string.qr_local_note); root.addView(note);
+        note.setText(description); root.addView(note);
         ImageView image = new ImageView(context); image.setImageBitmap(bitmap);
         image.setScaleType(ImageView.ScaleType.FIT_CENTER); image.setAdjustViewBounds(true);
-        image.setContentDescription(context.getString(direct ? R.string.qr_direct : R.string.qr_local));
+        image.setContentDescription(context.getString(title));
         root.addView(image, new LinearLayout.LayoutParams(-1, -2));
-        new MaterialAlertDialogBuilder(context).setTitle(direct ? R.string.qr_direct : R.string.qr_local)
+        new MaterialAlertDialogBuilder(context).setTitle(title)
                 .setView(root).setPositiveButton(android.R.string.ok, null).show();
     }
 }

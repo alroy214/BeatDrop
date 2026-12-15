@@ -33,4 +33,5 @@ java -cp "$out" com.alroy.beatdrop.PhotosHandoffTest
 java -cp "$out" com.alroy.beatdrop.ProviderActionPolicyTest
 java -cp "$out" com.alroy.beatdrop.QrIdentityTest
 java -cp "$out" com.alroy.beatdrop.PhotosSettingsAnchorTest
-! grep -q 'android.permission.INTERNET' app/src/main/AndroidManifest.xml
+grep -q 'android:usesCleartextTraffic="false"' app/src/main/AndroidManifest.xml
+(cd resolver && python3 -m unittest -v)
