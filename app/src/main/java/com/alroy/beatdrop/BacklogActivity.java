@@ -42,14 +42,15 @@ public class BacklogActivity extends AppCompatActivity {
             }
             return insets;
         });
-        TextView title = new TextView(this); title.setText(R.string.backlog_title); title.setTextSize(26); root.addView(title);
+        TextView title = new TextView(this); title.setText(R.string.backlog_title); MaterialUi.header(title); root.addView(title);
         TextView description = new TextView(this); description.setText(R.string.description); root.addView(description); description.setPaddingRelative(0,pad/2,0,pad);
-        Button load = new MaterialButton(this); load.setText(R.string.import_chat); root.addView(load);
+        LinearLayout input=MaterialUi.section(root,R.string.backlog_input_section);
+        Button load = new MaterialButton(this); load.setText(R.string.import_chat); input.addView(load);
         load.setOnClickListener(v -> { Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("text/plain").addCategory(Intent.CATEGORY_OPENABLE); startActivityForResult(i,PICK); });
-        dayFirst = new CheckBox(this); dayFirst.setText(R.string.date_order); dayFirst.setChecked(true); root.addView(dayFirst);
-        zone = new EditText(this); zone.setSingleLine(true); zone.setText(ZoneId.systemDefault().getId()); zone.setHint(R.string.timezone_hint); root.addView(zone);
-        minutes = new EditText(this); minutes.setSingleLine(true); minutes.setInputType(android.text.InputType.TYPE_CLASS_NUMBER); minutes.setText("15"); minutes.setHint(R.string.window_hint); root.addView(minutes);
-        Button scan = new MaterialButton(this); scan.setText(R.string.find_matches); root.addView(scan); scan.setOnClickListener(v -> scan());
+        dayFirst = new CheckBox(this); dayFirst.setText(R.string.date_order); dayFirst.setChecked(true); input.addView(dayFirst);
+        zone = new EditText(this); zone.setSingleLine(true); zone.setText(ZoneId.systemDefault().getId()); zone.setHint(R.string.timezone_hint); input.addView(zone);
+        minutes = new EditText(this); minutes.setSingleLine(true); minutes.setInputType(android.text.InputType.TYPE_CLASS_NUMBER); minutes.setText("15"); minutes.setHint(R.string.window_hint); input.addView(minutes);
+        Button scan = new MaterialButton(this); scan.setText(R.string.find_matches); input.addView(scan); scan.setOnClickListener(v -> scan());
         status = new TextView(this); status.setText(R.string.no_chat); root.addView(status); status.setPaddingRelative(0,pad/2,0,pad/2);
         results = new LinearLayout(this); results.setOrientation(LinearLayout.VERTICAL); root.addView(results);
         new Appearance(this).tint(root);
@@ -104,10 +105,11 @@ public class BacklogActivity extends AppCompatActivity {
         results.removeAllViews(); long found = matches.stream().filter(m -> !m.candidates().isEmpty()).count();
         status.setText(getString(R.string.summary,parsed.entries().size(),count,found,parsed.skippedLines()));
         for (Backlog.Match match : matches) {
-            TextView label = new TextView(this); label.setText(getString(R.string.entry_label,match.entry().matchTime(),match.entry().phone(),getString(match.entry().explicitTime()?R.string.explicit:R.string.message_time))); label.setTextSize(16); results.addView(label);
-            if (match.candidates().isEmpty()) { TextView none = new TextView(this); none.setText(R.string.no_candidate); results.addView(none); }
+            LinearLayout card=MaterialUi.section(results,0);
+            TextView label = new TextView(this); label.setText(getString(R.string.entry_label,match.entry().matchTime(),match.entry().phone(),getString(match.entry().explicitTime()?R.string.explicit:R.string.message_time))); label.setTextSize(16); card.addView(label);
+            if (match.candidates().isEmpty()) { TextView none = new TextView(this); none.setText(R.string.no_candidate); card.addView(none); }
             for (Backlog.Candidate candidate : match.candidates()) {
-                Button b = new MaterialButton(this); b.setAllCaps(false); b.setText(getString(R.string.candidate,candidate.video().start().atZone(tz).format(DateTimeFormatter.ofPattern("HH:mm:ss")),candidate.video().name(),candidate.distanceSeconds())); results.addView(b);
+                Button b = new MaterialButton(this); b.setAllCaps(false); b.setText(getString(R.string.candidate,candidate.video().start().atZone(tz).format(DateTimeFormatter.ofPattern("HH:mm:ss")),candidate.video().name(),candidate.distanceSeconds())); card.addView(b);
                 b.setOnClickListener(v -> reviewVideo(candidate.video(), tz));
             }
         }

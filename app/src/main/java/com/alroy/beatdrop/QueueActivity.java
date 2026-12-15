@@ -29,11 +29,12 @@ public final class QueueActivity extends AppCompatActivity {
             v.setPadding(pad + bars.left, pad + bars.top, pad + bars.right, pad + bars.bottom);
             return insets;
         });
-        TextView title = new TextView(this); title.setText(R.string.queue_title); title.setTextSize(26); root.addView(title);
-        status = new TextView(this); root.addView(status);
+        TextView title = new TextView(this); title.setText(R.string.queue_title); MaterialUi.header(title); root.addView(title);
+        LinearLayout summary=MaterialUi.section(root,0);
+        status = new TextView(this); MaterialUi.secondary(status); summary.addView(status);
         MaterialButton done = new MaterialButton(this); done.setText(R.string.settings_done); root.addView(done);
         done.setOnClickListener(v -> finish());
-        list = new ListView(this); root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
+        list = new ListView(this); list.setDivider(null); list.setDividerHeight(MaterialUi.dp(this,8)); root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
         list.setOnItemClickListener((p, v, position, id) -> review(items.get(position)));
         setContentView(root);
         new Appearance(this).tint(root);
@@ -44,7 +45,16 @@ public final class QueueActivity extends AppCompatActivity {
             items = store.read();
             List<String> labels = new ArrayList<>();
             for (Delivery.Item item : items) labels.add(item.number() + "\n" + getString(label(item.state())));
-            list.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, labels));
+            list.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_list_item_1,labels) {
+                @Override public android.view.View getView(int position,android.view.View convert,android.view.ViewGroup parent) {
+                    com.google.android.material.card.MaterialCardView card=MaterialUi.card(QueueActivity.this);
+                    TextView text=new TextView(QueueActivity.this); text.setText(getItem(position));
+                    text.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyLarge);
+                    int p=MaterialUi.dp(QueueActivity.this,16); text.setPadding(p,p,p,p);
+                    card.addView(text); card.setClickable(false); card.setFocusable(false);
+                    return card;
+                }
+            });
             status.setText(items.isEmpty() ? R.string.queue_empty : R.string.queue_hint);
         } catch (IllegalStateException e) {
             items = List.of(); list.setAdapter(null); status.setText(R.string.queue_error);

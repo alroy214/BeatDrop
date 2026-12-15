@@ -27,8 +27,9 @@ public class SettingsActivity extends AppCompatActivity {
         });
         scroll.addView(root, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         setContentView(scroll);
-        TextView title = new TextView(this); title.setText(R.string.settings_title); title.setTextSize(26); root.addView(title);
-        MaterialButton color = new MaterialButton(this); color.setText(R.string.choose_color); root.addView(color);
+        TextView title = new TextView(this); title.setText(R.string.settings_title); MaterialUi.header(title); root.addView(title);
+        LinearLayout appearanceCard=MaterialUi.section(root,R.string.appearance_section);
+        MaterialButton color = new MaterialButton(this); color.setText(R.string.choose_color); appearanceCard.addView(color);
         color.setOnClickListener(v -> new MaterialAlertDialogBuilder(this).setTitle(R.string.choose_color)
                 .setSingleChoiceItems(R.array.color_choices, appearance.palette(), (d, i) -> {
                     d.dismiss();
@@ -37,16 +38,18 @@ public class SettingsActivity extends AppCompatActivity {
                     });
                     else { appearance.savePalette(i); setResult(RESULT_OK); recreate(); }
                 }).setNegativeButton(android.R.string.cancel, null).show());
-        MaterialButton night = new MaterialButton(this); night.setText(R.string.choose_theme); root.addView(night);
+        MaterialButton night = new MaterialButton(this); night.setText(R.string.choose_theme); appearanceCard.addView(night);
         night.setOnClickListener(v -> new MaterialAlertDialogBuilder(this).setTitle(R.string.choose_theme)
                 .setSingleChoiceItems(R.array.theme_choices, appearance.night(), (d, i) -> {
                     appearance.saveNight(i); setResult(RESULT_OK); d.dismiss(); recreate();
                 }).setNegativeButton(android.R.string.cancel, null).show());
-        MaterialButton message = new MaterialButton(this); message.setText(R.string.message_template); root.addView(message);
+        LinearLayout sharingCard=MaterialUi.section(root,R.string.sharing_section);
+        MaterialButton message = new MaterialButton(this); message.setText(R.string.message_template); sharingCard.addView(message);
         message.setOnClickListener(v -> MessageEditor.show(this,null,() -> setResult(RESULT_OK)));
-        TextView mode = new TextView(this); mode.setText(R.string.mode_summary); root.addView(mode);
-        TextView details = new TextView(this); details.setText(R.string.mode_details); root.addView(details);
-        TextView xposed = new TextView(this); root.addView(xposed);
+        LinearLayout integrationCard=MaterialUi.section(root,R.string.integration_section);
+        TextView mode = new TextView(this); mode.setText(R.string.mode_summary); integrationCard.addView(mode);
+        TextView details = new TextView(this); details.setText(R.string.mode_details); integrationCard.addView(details);
+        TextView xposed = new TextView(this); integrationCard.addView(xposed);
         xposed.setText(XposedStatus.isModuleLoaded() ? R.string.xposed_loaded : R.string.xposed_inactive);
         MaterialButton back = new MaterialButton(this); back.setText(R.string.settings_done); root.addView(back);
         back.setOnClickListener(v -> { setResult(RESULT_OK); finish(); });

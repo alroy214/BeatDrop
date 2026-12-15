@@ -200,4 +200,11 @@
     <string name="new_video_channel_description">Tap a completed local event video to preview it, assign recipients or show its QR.</string>
     <string name="new_video_title">New video ready</string>
     <string name="new_video_text">Preview your video, assign a number, get the sharing link or show its QR.</string>
+    <string name="event_tab">Event</string>
+    <string name="event_active_description">Monitoring new videos for this event. Tap a video notification to preview, assign recipients and get its link.</string>
+    <string name="event_inactive_description">Start an event to capture videos with your camera and organize their sharing links.</string>
+    <string name="appearance_section">Appearance</string>
+    <string name="sharing_section">Sharing</string>
+    <string name="integration_section">Integrations</string>
+    <string name="backlog_input_section">Import and match</string>
 </resources>
