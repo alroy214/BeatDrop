@@ -56,6 +56,7 @@ public class BacklogActivity extends AppCompatActivity {
         Uri uri = data.getData();
         int requestId = ++operation;
         reading = true;
+        imported = null;
         results.removeAllViews(); status.setText(R.string.reading);
         worker.execute(() -> {
             try (InputStream stream = getContentResolver().openInputStream(uri)) {
