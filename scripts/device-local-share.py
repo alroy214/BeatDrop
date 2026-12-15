@@ -343,6 +343,15 @@ def main():
     adb("shell", "am", "force-stop", package)
     start_library(package)
     until("mark persists after restarting BeatDrop", lambda: check_library(1, package))
+    tap("Marked only")
+    def marked_only_keeps_only_the_selected_video():
+        tree = snapshot()
+        return (nodes(tree, VIDEOS[0], starts=True) and not nodes(tree, VIDEOS[1], starts=True)
+                and nodes(tree, LIBRARY_SHARE, attribute=("enabled", "true")))
+    until("marked-only view shows just the selected clip", marked_only_keeps_only_the_selected_video)
+    tap("Marked only")
+    until("leaving marked-only restores both clips without changing the selection",
+          lambda: nodes(snapshot(), VIDEOS[1], starts=True) and check_library(1, package))
     assert not nodes(snapshot(), "Mark all 2 matches"), "Bulk mark should not appear without a search"
     tap("Search video names")
     adb("shell", "input", "text", "BeatDrop%sSynthetic")
