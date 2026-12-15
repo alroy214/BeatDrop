@@ -34,6 +34,8 @@
     <string name="library_title">Local videos</string>
     <string name="library_search">Search video names</string>
     <string name="library_clear_search">Clear search</string>
+    <string name="library_marked_only">Marked only</string>
+    <string name="library_no_marked_matches">No marked videos in this view</string>
     <string name="library_mark_search_matches">Mark all %1$d matches</string>
     <string name="library_unmark_search_matches">Unmark all %1$d matches</string>
     <plurals name="library_marked_hidden_by_search">
