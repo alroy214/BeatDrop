@@ -9,6 +9,7 @@ import android.os.Bundle;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.IntentSenderRequest;
@@ -103,7 +104,12 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         done.setText(android.R.string.cancel);
         done.setOnClickListener(v -> finish());
         panel.addView(done);
-        root.addView(panel);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.addView(panel, new ScrollView.LayoutParams(
+                ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
+        root.addView(scroll, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         setContentView(root);
         linkState = new ViewModelProvider(this).get(LinkState.class);
         if (linkState.review.forVideo(video) != null) showIdle(R.string.drive_link_ready);

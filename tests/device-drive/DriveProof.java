@@ -15,6 +15,8 @@ import android.provider.MediaStore;
 import android.util.Base64;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.Button;
+import android.widget.ScrollView;
+import android.view.ViewParent;
 import java.io.OutputStream;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -52,7 +54,11 @@ public final class DriveProof extends Instrumentation {
             Activity first = startActivitySync(intent);
             waitForIdleSync();
             onMain(() -> {
-                require(!button(first, "share").isEnabled(), "Link available before synthetic success");
+                Button share = button(first, "share");
+                require(!share.isEnabled(), "Link available before synthetic success");
+                ViewParent parent = share.getParent();
+                while (parent != null && !(parent instanceof ScrollView)) parent = parent.getParent();
+                require(parent instanceof ScrollView, "Drive controls are not in scrollable content");
                 Method success = first.getClass().getDeclaredMethod("onSharedLinkReady", String.class);
                 success.setAccessible(true);
                 Object dialog = success.invoke(first, LINK);
