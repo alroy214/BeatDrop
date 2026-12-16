@@ -197,6 +197,32 @@ public final class DriveProof extends Instrumentation {
             require(awaitText(label("queue_empty"), false), "Recovered empty state was not rendered");
             onMain(() -> require(!button(screen, "retry").isShown(), "Reload remained visible after recovery"));
             require(empty.equals(queue.getString("items", "")), "Reload changed recovered data");
+            org.json.JSONArray many = new org.json.JSONArray();
+            for (int index = 0; index < 24; index++) {
+                many.put(new org.json.JSONObject().put("video", video.toString())
+                        .put("number", "+" + (15550100200L + index)).put("link", LINK)
+                        .put("message", LINK).put("state", "READY"));
+            }
+            require(queue.edit().putString("items", many.toString()).commit(), "Could not seed synthetic list");
+            Field listField = screen.getClass().getDeclaredField("list");
+            listField.setAccessible(true);
+            java.lang.reflect.Method render = screen.getClass().getDeclaredMethod("render");
+            render.setAccessible(true);
+            ListView queueList = (ListView) listField.get(screen);
+            onMain(() -> render.invoke(screen));
+            waitForIdleSync();
+            onMain(() -> queueList.setSelectionFromTop(7, 0));
+            waitForIdleSync();
+            java.util.concurrent.atomic.AtomicInteger first = new java.util.concurrent.atomic.AtomicInteger();
+            onMain(() -> {
+                first.set(queueList.getFirstVisiblePosition());
+                require(first.get() > 0, "Synthetic list did not scroll");
+                render.invoke(screen);
+            });
+            waitForIdleSync();
+            onMain(() -> require(queueList.getFirstVisiblePosition() == first.get(),
+                    "Refresh lost the first visible draft"));
+            require(many.toString().equals(queue.getString("items", "")), "Refresh altered draft data");
             require(unexpected.get() == null, "Reload launched another activity");
         } finally {
             removeMonitor(outbound);

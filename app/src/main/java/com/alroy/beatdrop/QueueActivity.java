@@ -44,6 +44,10 @@ public final class QueueActivity extends AppCompatActivity {
     }
     @Override protected void onResume() { super.onResume(); render(); }
     private void render() {
+        int firstVisible = list.getFirstVisiblePosition();
+        View top = list.getChildAt(0);
+        String anchor = top != null && firstVisible >= 0 && firstVisible < items.size() ? items.get(firstVisible).key() : null;
+        int offset = top == null ? 0 : top.getTop();
         try {
             items = store.read();
             List<String> labels = new ArrayList<>();
@@ -58,6 +62,13 @@ public final class QueueActivity extends AppCompatActivity {
                     return card;
                 }
             });
+            if (anchor != null && !items.isEmpty()) {
+                int position = Math.min(firstVisible, items.size() - 1);
+                for (int i = 0; i < items.size(); i++) {
+                    if (items.get(i).key().equals(anchor)) { position = i; break; }
+                }
+                list.setSelectionFromTop(position, offset);
+            }
             status.setText(items.isEmpty() ? R.string.queue_empty : R.string.queue_hint);
             retry.setVisibility(View.GONE);
         } catch (IllegalStateException e) {
