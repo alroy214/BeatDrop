@@ -13,6 +13,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.provider.MediaStore;
 import android.util.Base64;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.Button;
 import java.io.OutputStream;
 import java.lang.reflect.Field;
@@ -79,6 +80,16 @@ public final class DriveProof extends Instrumentation {
                 onMain(() -> {
                     require(button(next.get(), "share").isEnabled(), "Retained link unavailable");
                     require(!button(next.get(), "upload").isEnabled(), "Recreated screen offered duplicate upload");
+                    button(next.get(), "share").performClick();
+                });
+                require(awaitText("Use for pending QR", true), "Retained link did not offer its QR action");
+                String prompt = getTargetContext().getString(getTargetContext().getResources().getIdentifier(
+                        "drive_qr_confirmation", "string", getTargetContext().getPackageName()));
+                require(awaitText(prompt, false), "Pending QR did not show its own consent prompt");
+                require(awaitText(getTargetContext().getString(android.R.string.cancel), true),
+                        "Pending QR confirmation could not be cancelled");
+                onMain(() -> {
+                    require(button(next.get(), "share").isEnabled(), "QR cancellation lost the chosen link");
                     next.get().finish();
                 });
             } finally {
@@ -92,6 +103,22 @@ public final class DriveProof extends Instrumentation {
         }
         finish(result.getString("stream", "").contains("BEATDROP_DRIVE_PROOF_PASS")
                 ? Activity.RESULT_OK : Activity.RESULT_CANCELED, result);
+    }
+
+    private boolean awaitText(String text, boolean click) throws InterruptedException {
+        for (int i = 0; i < 40; ++i) {
+            AccessibilityNodeInfo root = getUiAutomation().getRootInActiveWindow();
+            if (root != null) {
+                for (AccessibilityNodeInfo node : root.findAccessibilityNodeInfosByText(text)) {
+                    if (text.contentEquals(node.getText() == null ? "" : node.getText())
+                            && (!click || (node.isClickable() && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)))) {
+                        return true;
+                    }
+                }
+            }
+            Thread.sleep(100);
+        }
+        return false;
     }
 
     private static Button button(Activity activity, String name) throws ReflectiveOperationException {
