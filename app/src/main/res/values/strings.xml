@@ -255,4 +255,5 @@
     <string name="drive_qr_queued">The link is queued for the existing QR. Check the QR screen for its status.</string>
     <string name="drive_qr_unavailable">There is no unused pending QR for this video. No QR was changed.</string>
     <string name="drive_share_link_unavailable">No app is available to share this link. You can still copy it.</string>
+    <string name="drive_link_options">Link options</string>
 </resources>
