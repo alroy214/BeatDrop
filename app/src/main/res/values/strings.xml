@@ -256,4 +256,5 @@
     <string name="drive_qr_unavailable">There is no unused pending QR for this video. No QR was changed.</string>
     <string name="drive_share_link_unavailable">No app is available to share this link. You can still copy it.</string>
     <string name="drive_link_options">Link options</string>
+    <string name="queue_retry_read">Reload queue</string>
 </resources>
