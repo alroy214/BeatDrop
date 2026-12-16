@@ -55,6 +55,7 @@ public final class DriveProof extends Instrumentation {
             Intent intent = new Intent().setClassName(context.getPackageName(), ACTIVITY)
                     .putExtra("video", video.toString()).putExtra("label", "Synthetic Drive proof")
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            verifyCancelledAuthorizationAfterRecreation(intent);
             Activity first = startActivitySync(intent);
             waitForIdleSync();
             onMain(() -> {
@@ -141,6 +142,40 @@ public final class DriveProof extends Instrumentation {
         }
         finish(result.getString("stream", "").contains("BEATDROP_DRIVE_PROOF_PASS")
                 ? Activity.RESULT_OK : Activity.RESULT_CANCELED, result);
+    }
+
+    private void verifyCancelledAuthorizationAfterRecreation(Intent intent) throws Exception {
+        Activity original = startActivitySync(intent);
+        waitForIdleSync();
+        Application app = original.getApplication();
+        AtomicReference<Activity> next = new AtomicReference<>();
+        CountDownLatch resumed = new CountDownLatch(1);
+        Application.ActivityLifecycleCallbacks observer = new RecreationObserver(original, next, resumed);
+        try {
+            onMain(() -> {
+                Field awaiting = original.getClass().getDeclaredField("awaitingConsent");
+                awaiting.setAccessible(true);
+                awaiting.setBoolean(original, true);
+                app.registerActivityLifecycleCallbacks(observer);
+                original.recreate();
+            });
+            require(resumed.await(12, TimeUnit.SECONDS), "Pending consent screen did not recreate");
+            onMain(() -> {
+                Activity replacement = next.get();
+                require(!button(replacement, "upload").isEnabled(), "Duplicate authorization offered during result wait");
+                Method callback = replacement.getClass().getDeclaredMethod("onAuthorizationResult", int.class, Intent.class);
+                callback.setAccessible(true);
+                callback.invoke(replacement, Activity.RESULT_CANCELED, null);
+                require(button(replacement, "upload").isEnabled(), "Consent cancellation did not restore upload");
+                require(!button(replacement, "share").isEnabled(), "Cancelled application could share");
+                require(button(replacement, "shareReadyLink").getVisibility() != View.VISIBLE,
+                        "Cancelled application revealed share link");
+                replacement.finish();
+            });
+        } finally {
+            onMain(() -> app.unregisterActivityLifecycleCallbacks(observer));
+        }
+        waitForIdleSync();
     }
 
     private void verifyQueueReload(Context context, Uri video) throws Exception {
