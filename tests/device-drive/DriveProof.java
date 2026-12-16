@@ -1,0 +1,133 @@
+package com.alroy.beatdrop.driveproof;
+
+import android.app.Activity;
+import android.app.Application;
+import android.app.Instrumentation;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.ContentValues;
+import android.content.Context;
+import android.content.DialogInterface;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Bundle;
+import android.provider.MediaStore;
+import android.util.Base64;
+import android.widget.Button;
+import java.io.OutputStream;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+
+public final class DriveProof extends Instrumentation {
+    private static final String ACTIVITY = "com.alroy.beatdrop.DriveDeliveryActivity";
+    private static final String LINK = "https://drive.google.com/file/d/Synthetic/view";
+    private Bundle args;
+
+    @Override public void onCreate(Bundle arguments) { args = arguments; start(); }
+
+    @Override public void onStart() {
+        Bundle result = new Bundle();
+        Uri video = null;
+        try {
+            Context context = getTargetContext();
+            ContentValues row = new ContentValues();
+            row.put(MediaStore.Video.Media.DISPLAY_NAME, "BeatDrop-DriveProof-Synthetic.mp4");
+            row.put(MediaStore.Video.Media.MIME_TYPE, "video/mp4");
+            row.put(MediaStore.Video.Media.IS_PENDING, 1);
+            video = context.getContentResolver().insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, row);
+            require(video != null, "Synthetic MediaStore insert failed");
+            try (OutputStream out = context.getContentResolver().openOutputStream(video)) {
+                out.write(Base64.decode(args.getString("fixture"), Base64.DEFAULT));
+            }
+            ContentValues published = new ContentValues();
+            published.put(MediaStore.Video.Media.IS_PENDING, 0);
+            context.getContentResolver().update(video, published, null, null);
+            Intent intent = new Intent().setClassName(context.getPackageName(), ACTIVITY)
+                    .putExtra("video", video.toString()).putExtra("label", "Synthetic Drive proof")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            Activity first = startActivitySync(intent);
+            waitForIdleSync();
+            onMain(() -> {
+                require(!button(first, "share").isEnabled(), "Link available before synthetic success");
+                Method success = first.getClass().getDeclaredMethod("onSharedLinkReady", String.class);
+                success.setAccessible(true);
+                Object dialog = success.invoke(first, LINK);
+                Button copy = (Button) dialog.getClass().getMethod("getButton", int.class)
+                        .invoke(dialog, DialogInterface.BUTTON_POSITIVE);
+                require(copy != null && copy.isEnabled(), "Copy unavailable");
+                copy.performClick();
+            });
+            ClipboardManager clipboard = context.getSystemService(ClipboardManager.class);
+            boolean copied = false;
+            for (int i = 0; i < 40 && !copied; ++i) {
+                ClipData data = clipboard.getPrimaryClip();
+                copied = data != null && LINK.contentEquals(data.getItemAt(0).getText());
+                if (!copied) Thread.sleep(100);
+            }
+            require(copied, "Clipboard did not contain the exact synthetic link");
+            clipboard.clearPrimaryClip();
+            AtomicReference<Activity> next = new AtomicReference<>();
+            CountDownLatch resumed = new CountDownLatch(1);
+            Application app = first.getApplication();
+            Application.ActivityLifecycleCallbacks observer = new RecreationObserver(first, next, resumed);
+            onMain(() -> { app.registerActivityLifecycleCallbacks(observer); first.recreate(); });
+            try {
+                require(resumed.await(12, TimeUnit.SECONDS), "Delivery Activity did not recreate");
+                onMain(() -> {
+                    require(button(next.get(), "share").isEnabled(), "Retained link unavailable");
+                    require(!button(next.get(), "upload").isEnabled(), "Recreated screen offered duplicate upload");
+                    next.get().finish();
+                });
+            } finally {
+                onMain(() -> app.unregisterActivityLifecycleCallbacks(observer));
+            }
+            result.putString("stream", "\nBEATDROP_DRIVE_PROOF_PASS\n");
+        } catch (Throwable error) {
+            result.putString("stream", "\nBEATDROP_DRIVE_PROOF_FAILED: " + error + "\n");
+        } finally {
+            if (video != null) getTargetContext().getContentResolver().delete(video, null, null);
+        }
+        finish(result.getString("stream", "").contains("BEATDROP_DRIVE_PROOF_PASS")
+                ? Activity.RESULT_OK : Activity.RESULT_CANCELED, result);
+    }
+
+    private static Button button(Activity activity, String name) throws ReflectiveOperationException {
+        Field field = activity.getClass().getDeclaredField(name);
+        field.setAccessible(true);
+        return (Button) field.get(activity);
+    }
+
+    private interface Check { void run() throws Exception; }
+    private void onMain(Check check) {
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        runOnMainSync(() -> {
+            try { check.run(); } catch (Throwable error) { failure.set(error); }
+        });
+        if (failure.get() != null) throw new AssertionError(failure.get());
+    }
+
+    private static void require(boolean ok, String message) {
+        if (!ok) throw new AssertionError(message);
+    }
+
+    private static final class RecreationObserver implements Application.ActivityLifecycleCallbacks {
+        private final Activity before;
+        private final AtomicReference<Activity> after;
+        private final CountDownLatch resumed;
+        RecreationObserver(Activity before, AtomicReference<Activity> after, CountDownLatch resumed) {
+            this.before = before; this.after = after; this.resumed = resumed;
+        }
+        @Override public void onActivityResumed(Activity a) {
+            if (a != before && ACTIVITY.equals(a.getClass().getName())) { after.set(a); resumed.countDown(); }
+        }
+        @Override public void onActivityCreated(Activity a, Bundle b) {}
+        @Override public void onActivityStarted(Activity a) {}
+        @Override public void onActivityPaused(Activity a) {}
+        @Override public void onActivityStopped(Activity a) {}
+        @Override public void onActivitySaveInstanceState(Activity a, Bundle b) {}
+        @Override public void onActivityDestroyed(Activity a) {}
+    }
+}

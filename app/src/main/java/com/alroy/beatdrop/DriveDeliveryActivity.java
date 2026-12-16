@@ -238,20 +238,22 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         io.execute(() -> {
             try {
                 String link = DriveVideoUpload.allowAnyoneWithLink(transport, id).toString();
-                runOnUiThread(() -> {
-                    if (isFinishing() || isDestroyed()) return;
-                    linkState.review.remember(video, link);
-                    showIdle(R.string.drive_link_ready);
-                    showLinkOptions(link);
-                });
+                runOnUiThread(() -> onSharedLinkReady(link));
             } catch (IOException | SecurityException error) {
                 runOnUiThread(() -> showIdle(R.string.drive_link_failed));
             }
         });
     }
 
-    private void showLinkOptions(String link) {
-        new MaterialAlertDialogBuilder(this).setTitle(R.string.drive_link_ready)
+    private androidx.appcompat.app.AlertDialog onSharedLinkReady(String link) {
+        if (isFinishing() || isDestroyed()) return null;
+        linkState.review.remember(video, link);
+        showIdle(R.string.drive_link_ready);
+        return showLinkOptions(link);
+    }
+
+    private androidx.appcompat.app.AlertDialog showLinkOptions(String link) {
+        return new MaterialAlertDialogBuilder(this).setTitle(R.string.drive_link_ready)
                 .setMessage(link)
                 .setNeutralButton(R.string.drive_use_for_qr, (d, w) -> confirmQr(link))
                 .setPositiveButton(R.string.drive_copy_link, (d, w) -> {
