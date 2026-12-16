@@ -2,6 +2,7 @@ package com.alroy.beatdrop;
 
 import android.content.ActivityNotFoundException;
 import android.os.Bundle;
+import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.LinearLayout;
 import android.widget.ListView;
@@ -15,6 +16,7 @@ import java.util.List;
 public final class QueueActivity extends AppCompatActivity {
     private DeliveryStore store;
     private TextView status;
+    private MaterialButton retry;
     private ListView list;
     private List<Delivery.Item> items = List.of();
     @Override public void onCreate(Bundle state) {
@@ -27,6 +29,12 @@ public final class QueueActivity extends AppCompatActivity {
         TextView title = new TextView(this); title.setText(R.string.queue_title); MaterialUi.header(title); root.addView(title);
         LinearLayout summary=MaterialUi.section(root,0);
         status = new TextView(this); MaterialUi.secondary(status); summary.addView(status);
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        retry = new MaterialButton(this);
+        retry.setText(R.string.queue_retry_read);
+        retry.setVisibility(View.GONE);
+        retry.setOnClickListener(v -> render());
+        summary.addView(retry);
         MaterialButton done = new MaterialButton(this); done.setText(R.string.settings_done); root.addView(done);
         done.setOnClickListener(v -> finish());
         list = new ListView(this); list.setDivider(null); list.setDividerHeight(MaterialUi.dp(this,8)); root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -51,8 +59,10 @@ public final class QueueActivity extends AppCompatActivity {
                 }
             });
             status.setText(items.isEmpty() ? R.string.queue_empty : R.string.queue_hint);
+            retry.setVisibility(View.GONE);
         } catch (IllegalStateException e) {
             items = List.of(); list.setAdapter(null); status.setText(R.string.queue_error);
+            retry.setVisibility(View.VISIBLE);
         }
     }
     private int label(Delivery.State state) {

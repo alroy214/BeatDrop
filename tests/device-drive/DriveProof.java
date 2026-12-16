@@ -9,6 +9,7 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.MediaStore;
@@ -16,6 +17,7 @@ import android.util.Base64;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.Button;
 import android.widget.ScrollView;
+import android.widget.TextView;
 import android.view.View;
 import android.view.ViewParent;
 import java.io.OutputStream;
@@ -111,6 +113,8 @@ public final class DriveProof extends Instrumentation {
                 }
                 onMain(() -> {
                     require(button(next.get(), "share").isEnabled(), "Retained link unavailable");
+                    require(button(next.get(), "share").getText().toString().equals(label("drive_link_options")),
+                            "The retained link options are not labeled separately from sharing");
                     require(!button(next.get(), "upload").isEnabled(), "Recreated screen offered duplicate upload");
                     button(next.get(), "share").performClick();
                 });
@@ -127,6 +131,7 @@ public final class DriveProof extends Instrumentation {
             } finally {
                 onMain(() -> app.unregisterActivityLifecycleCallbacks(observer));
             }
+            verifyQueueReload(context);
             result.putString("stream", "\nBEATDROP_DRIVE_PROOF_PASS\n");
         } catch (Throwable error) {
             result.putString("stream", "\nBEATDROP_DRIVE_PROOF_FAILED: " + error + "\n");
@@ -135,6 +140,57 @@ public final class DriveProof extends Instrumentation {
         }
         finish(result.getString("stream", "").contains("BEATDROP_DRIVE_PROOF_PASS")
                 ? Activity.RESULT_OK : Activity.RESULT_CANCELED, result);
+    }
+
+    private void verifyQueueReload(Context context) throws Exception {
+        SharedPreferences queue = context.getSharedPreferences("delivery_queue", Context.MODE_PRIVATE);
+        require(!queue.contains("items"), "This proof requires a clean emulator queue");
+        String unreadable = "[synthetic invalid fixture";
+        require(queue.edit().putString("items", unreadable).commit(), "Could not seed synthetic queue");
+        Activity activity = null;
+        AtomicReference<Intent> unexpected = new AtomicReference<>();
+        ActivityMonitor outbound = new ActivityMonitor() {
+            @Override public ActivityResult onStartActivity(Intent intent) {
+                unexpected.set(intent);
+                return new ActivityResult(Activity.RESULT_CANCELED, null);
+            }
+        };
+        try {
+            activity = startActivitySync(new Intent().setClassName(context.getPackageName(),
+                    "com.alroy.beatdrop.QueueActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            waitForIdleSync();
+            Activity screen = activity;
+            addMonitor(outbound);
+            onMain(() -> {
+                Field statusField = screen.getClass().getDeclaredField("status");
+                statusField.setAccessible(true);
+                require(((TextView) statusField.get(screen)).getAccessibilityLiveRegion()
+                        == View.ACCESSIBILITY_LIVE_REGION_POLITE, "Queue result is not announced politely");
+            });
+            require(awaitText(label("queue_error"), false), "Unreadable queue error was not rendered");
+            require(awaitText(label("queue_retry_read"), true), "Reload button was not operable");
+            require(awaitText(label("queue_error"), false), "Reload misreported the still unreadable queue");
+            require(unreadable.equals(queue.getString("items", "")), "Reload changed the unreadable item data");
+            String empty = "[]";
+            require(queue.edit().putString("items", empty).commit(), "Could not restore synthetic empty queue");
+            require(awaitText(label("queue_retry_read"), true), "Queue could not be reloaded after recovery");
+            require(awaitText(label("queue_empty"), false), "Recovered empty state was not rendered");
+            onMain(() -> require(!button(screen, "retry").isShown(), "Reload remained visible after recovery"));
+            require(empty.equals(queue.getString("items", "")), "Reload changed recovered data");
+            require(unexpected.get() == null, "Reload launched another activity");
+        } finally {
+            removeMonitor(outbound);
+            if (activity != null) {
+                Activity screen = activity;
+                onMain(screen::finish);
+            }
+            require(queue.edit().remove("items").commit(), "Could not restore clean queue fixture");
+        }
+    }
+
+    private String label(String name) {
+        Context context = getTargetContext();
+        return context.getString(context.getResources().getIdentifier(name, "string", context.getPackageName()));
     }
 
     private boolean awaitText(String text, boolean click) throws InterruptedException {

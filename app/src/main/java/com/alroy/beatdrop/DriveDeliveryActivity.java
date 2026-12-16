@@ -322,7 +322,7 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         boolean alreadyShared = linkState.review.forVideo(video) != null;
         upload.setEnabled(fileId == null && !alreadyShared);
         upload.setText(session == null ? R.string.drive_upload_private : R.string.drive_resume_upload);
-        share.setText(alreadyShared ? R.string.drive_link_ready : R.string.drive_create_link);
+        share.setText(alreadyShared ? R.string.drive_link_options : R.string.drive_create_link);
         share.setEnabled(alreadyShared || (fileId != null && accessToken != null));
         shareReadyLink.setVisibility(alreadyShared ? View.VISIBLE : View.GONE);
         shareReadyLink.setEnabled(alreadyShared);
