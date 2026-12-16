@@ -24,6 +24,12 @@ final class DriveVideoUpload {
 
     record Response(int status, String location, String range, String id) {}
 
+    static final class ExpiredSession extends IOException {
+        private static final long serialVersionUID = 1L;
+
+        ExpiredSession() { super("Drive upload session expired"); }
+    }
+
     interface Transport {
         Response exchange(String method, URI url, Map<String, String> headers, byte[] body)
                 throws IOException;
@@ -79,6 +85,7 @@ final class DriveVideoUpload {
             }
             return new Progress(session.totalBytes(), r.id());
         }
+        if (r.status() == 404) throw new ExpiredSession();
         if (r.status() != 308) throw status(r);
         long accepted = acknowledged(r.range());
         if (accepted < minimum || accepted > maximum || accepted >= session.totalBytes()) {

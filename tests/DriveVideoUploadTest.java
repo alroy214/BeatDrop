@@ -50,6 +50,16 @@ public final class DriveVideoUploadTest {
                 throw new AssertionError("Unrecognized recipient link was accepted");
             } catch (IllegalArgumentException expected) { /* no recipient link */ }
         }
+        try {
+            DriveVideoUpload.query((m,u,h,b) -> new DriveVideoUpload.Response(404, null, null, null), session);
+            throw new AssertionError("Expired session was accepted");
+        } catch (DriveVideoUpload.ExpiredSession expected) { /* requires a new explicit upload */ }
+        try {
+            DriveVideoUpload.query((m,u,h,b) -> new DriveVideoUpload.Response(503, null, null, null), session);
+            throw new AssertionError("Failed server request was accepted");
+        } catch (DriveVideoUpload.ExpiredSession error) {
+            throw new AssertionError("Transient error discarded the resumable session");
+        } catch (IOException expected) { /* resume stays available */ }
         reject(() -> DriveVideoUpload.begin((m,u,h,b) ->
                 new DriveVideoUpload.Response(200, "https://www.googleapis.com.example/upload/drive/v3/files?upload_id=x", null, null),
                 "clip.mp4", "video/mp4", total));

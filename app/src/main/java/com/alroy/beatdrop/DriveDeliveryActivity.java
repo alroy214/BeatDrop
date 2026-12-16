@@ -83,6 +83,9 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
                 String id = null;
                 try {
                     id = transfer.run();
+                } catch (DriveVideoUpload.ExpiredSession expired) {
+                    // Start fresh only after another explicit user action.
+                    uploadSession = null;
                 } catch (IOException | IllegalArgumentException | SecurityException error) {
                     // A subsequent user-initiated retry can resume the same private upload.
                 }
