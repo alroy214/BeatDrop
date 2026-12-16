@@ -6,9 +6,11 @@ sdk="${ANDROID_HOME:?}/platforms/android-35/android.jar"
 tools="$ANDROID_HOME/build-tools/35.0.0"
 src="$root/tests/device-drive"
 [[ "$(adb get-serialno)" =~ ^emulator-[0-9]+$ ]]
-"$tools/aapt2" dump badging "$apk" | grep -F "package: name='com.alroy.beatdrop.preview'"
-"$tools/aapt2" dump badging "$apk" | grep -q application-debuggable
-! adb shell pm path com.alroy.beatdrop.preview | grep -q '^package:'
+badging=$("$tools/aapt2" dump badging "$apk")
+grep -F "package: name='com.alroy.beatdrop.preview'" <<< "$badging"
+grep -q application-debuggable <<< "$badging"
+installed_paths=$(adb shell pm path com.alroy.beatdrop.preview || true)
+! grep -q '^package:' <<< "$installed_paths"
 work=$(mktemp -d)
 trap 'adb uninstall com.alroy.beatdrop.driveproof >/dev/null 2>&1 || true; adb uninstall com.alroy.beatdrop.preview >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
 cd "$work"
