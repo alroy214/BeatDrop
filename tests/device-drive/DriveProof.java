@@ -1,0 +1,329 @@
+package com.alroy.beatdrop.driveproof;
+
+import android.app.Activity;
+import android.app.Application;
+import android.app.Instrumentation;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.ContentValues;
+import android.content.Context;
+import android.content.DialogInterface;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.net.Uri;
+import android.os.Bundle;
+import android.provider.MediaStore;
+import android.util.Base64;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.widget.Button;
+import android.widget.ScrollView;
+import android.widget.ListView;
+import android.widget.TextView;
+import android.view.View;
+import android.view.ViewParent;
+import java.io.OutputStream;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+
+public final class DriveProof extends Instrumentation {
+    private static final String ACTIVITY = "com.alroy.beatdrop.DriveDeliveryActivity";
+    private static final String LINK = "https://drive.google.com/file/d/Synthetic/view";
+    private Bundle args;
+
+    @Override public void onCreate(Bundle arguments) { args = arguments; start(); }
+
+    @Override public void onStart() {
+        Bundle result = new Bundle();
+        Uri video = null;
+        try {
+            Context context = getTargetContext();
+            ContentValues row = new ContentValues();
+            row.put(MediaStore.Video.Media.DISPLAY_NAME, "BeatDrop-DriveProof-Synthetic.mp4");
+            row.put(MediaStore.Video.Media.MIME_TYPE, "video/mp4");
+            row.put(MediaStore.Video.Media.IS_PENDING, 1);
+            video = context.getContentResolver().insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, row);
+            require(video != null, "Synthetic MediaStore insert failed");
+            try (OutputStream out = context.getContentResolver().openOutputStream(video)) {
+                out.write(Base64.decode(args.getString("fixture"), Base64.DEFAULT));
+            }
+            ContentValues published = new ContentValues();
+            published.put(MediaStore.Video.Media.IS_PENDING, 0);
+            context.getContentResolver().update(video, published, null, null);
+            Intent intent = new Intent().setClassName(context.getPackageName(), ACTIVITY)
+                    .putExtra("video", video.toString()).putExtra("label", "Synthetic Drive proof")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            verifyCancelledAuthorizationAfterRecreation(intent);
+            Activity first = startActivitySync(intent);
+            waitForIdleSync();
+            onMain(() -> {
+                Button share = button(first, "share");
+                require(!share.isEnabled(), "Link available before synthetic success");
+                require(button(first, "shareReadyLink").getVisibility() != View.VISIBLE,
+                        "Share link visible before success");
+                ViewParent parent = share.getParent();
+                while (parent != null && !(parent instanceof ScrollView)) parent = parent.getParent();
+                require(parent instanceof ScrollView, "Drive controls are not in scrollable content");
+                Method success = first.getClass().getDeclaredMethod("onSharedLinkReady", String.class);
+                success.setAccessible(true);
+                Object dialog = success.invoke(first, LINK);
+                Button copy = (Button) dialog.getClass().getMethod("getButton", int.class)
+                        .invoke(dialog, DialogInterface.BUTTON_POSITIVE);
+                require(copy != null && copy.isEnabled(), "Copy unavailable");
+                copy.performClick();
+                require(button(first, "shareReadyLink").isShown(), "Approved link share action missing");
+            });
+            ClipboardManager clipboard = context.getSystemService(ClipboardManager.class);
+            boolean copied = false;
+            for (int i = 0; i < 40 && !copied; ++i) {
+                ClipData data = clipboard.getPrimaryClip();
+                copied = data != null && LINK.contentEquals(data.getItemAt(0).getText());
+                if (!copied) Thread.sleep(100);
+            }
+            require(copied, "Clipboard did not contain the exact synthetic link");
+            clipboard.clearPrimaryClip();
+            AtomicReference<Activity> next = new AtomicReference<>();
+            CountDownLatch resumed = new CountDownLatch(1);
+            Application app = first.getApplication();
+            Application.ActivityLifecycleCallbacks observer = new RecreationObserver(first, next, resumed);
+            onMain(() -> { app.registerActivityLifecycleCallbacks(observer); first.recreate(); });
+            try {
+                require(resumed.await(12, TimeUnit.SECONDS), "Delivery Activity did not recreate");
+                AtomicReference<Intent> openedChooser = new AtomicReference<>();
+                ActivityMonitor interceptChooser = new ActivityMonitor() {
+                    @Override public ActivityResult onStartActivity(Intent outbound) {
+                        if (!Intent.ACTION_CHOOSER.equals(outbound.getAction())) return null;
+                        openedChooser.set(outbound);
+                        return new ActivityResult(Activity.RESULT_CANCELED, null);
+                    }
+                };
+                addMonitor(interceptChooser);
+                try {
+                    onMain(() -> button(next.get(), "shareReadyLink").performClick());
+                    Intent chooser = openedChooser.get();
+                    require(chooser != null, "Share button did not open Android chooser");
+                    Intent payload = chooser.getParcelableExtra(Intent.EXTRA_INTENT, Intent.class);
+                    require(payload != null && Intent.ACTION_SEND.equals(payload.getAction())
+                            && "text/plain".equals(payload.getType())
+                            && LINK.equals(payload.getStringExtra(Intent.EXTRA_TEXT))
+                            && payload.getClipData() == null
+                            && payload.getPackage() == null, "Chooser did not receive only the confirmed synthetic link");
+                } finally {
+                    removeMonitor(interceptChooser);
+                }
+                onMain(() -> {
+                    require(button(next.get(), "share").isEnabled(), "Retained link unavailable");
+                    require(button(next.get(), "share").getText().toString().equals(label("drive_link_options")),
+                            "The retained link options are not labeled separately from sharing");
+                    require(!button(next.get(), "upload").isEnabled(), "Recreated screen offered duplicate upload");
+                    button(next.get(), "share").performClick();
+                });
+                require(awaitText("Use for pending QR", true), "Retained link did not offer its QR action");
+                String prompt = getTargetContext().getString(getTargetContext().getResources().getIdentifier(
+                        "drive_qr_confirmation", "string", getTargetContext().getPackageName()));
+                require(awaitText(prompt, false), "Pending QR did not show its own consent prompt");
+                require(awaitText(getTargetContext().getString(android.R.string.cancel), true),
+                        "Pending QR confirmation could not be cancelled");
+                onMain(() -> {
+                    require(button(next.get(), "share").isEnabled(), "QR cancellation lost the chosen link");
+                    next.get().finish();
+                });
+            } finally {
+                onMain(() -> app.unregisterActivityLifecycleCallbacks(observer));
+            }
+            verifyQueueReload(context, video);
+            result.putString("stream", "\nBEATDROP_DRIVE_PROOF_PASS\n");
+        } catch (Throwable error) {
+            result.putString("stream", "\nBEATDROP_DRIVE_PROOF_FAILED: " + error + "\n");
+        } finally {
+            if (video != null) getTargetContext().getContentResolver().delete(video, null, null);
+        }
+        finish(result.getString("stream", "").contains("BEATDROP_DRIVE_PROOF_PASS")
+                ? Activity.RESULT_OK : Activity.RESULT_CANCELED, result);
+    }
+
+    private void verifyCancelledAuthorizationAfterRecreation(Intent intent) throws Exception {
+        Activity original = startActivitySync(intent);
+        waitForIdleSync();
+        Application app = original.getApplication();
+        AtomicReference<Activity> next = new AtomicReference<>();
+        CountDownLatch resumed = new CountDownLatch(1);
+        Application.ActivityLifecycleCallbacks observer = new RecreationObserver(original, next, resumed);
+        try {
+            onMain(() -> {
+                Field awaiting = original.getClass().getDeclaredField("awaitingConsent");
+                awaiting.setAccessible(true);
+                awaiting.setBoolean(original, true);
+                app.registerActivityLifecycleCallbacks(observer);
+                original.recreate();
+            });
+            require(resumed.await(12, TimeUnit.SECONDS), "Pending consent screen did not recreate");
+            onMain(() -> {
+                Activity replacement = next.get();
+                require(!button(replacement, "upload").isEnabled(), "Duplicate authorization offered during result wait");
+                Method callback = replacement.getClass().getDeclaredMethod("onAuthorizationResult", int.class, Intent.class);
+                callback.setAccessible(true);
+                callback.invoke(replacement, Activity.RESULT_CANCELED, null);
+                require(button(replacement, "upload").isEnabled(), "Consent cancellation did not restore upload");
+                require(!button(replacement, "share").isEnabled(), "Cancelled application could share");
+                require(button(replacement, "shareReadyLink").getVisibility() != View.VISIBLE,
+                        "Cancelled application revealed share link");
+                replacement.finish();
+            });
+        } finally {
+            onMain(() -> app.unregisterActivityLifecycleCallbacks(observer));
+        }
+        waitForIdleSync();
+    }
+
+    private void verifyQueueReload(Context context, Uri video) throws Exception {
+        SharedPreferences queue = context.getSharedPreferences("delivery_queue", Context.MODE_PRIVATE);
+        require(!queue.contains("items"), "This proof requires a clean emulator queue");
+        String unreadable = "[synthetic invalid fixture";
+        require(queue.edit().putString("items", unreadable).commit(), "Could not seed synthetic queue");
+        Activity activity = null;
+        AtomicReference<Intent> unexpected = new AtomicReference<>();
+        ActivityMonitor outbound = new ActivityMonitor() {
+            @Override public ActivityResult onStartActivity(Intent intent) {
+                unexpected.set(intent);
+                return new ActivityResult(Activity.RESULT_CANCELED, null);
+            }
+        };
+        try {
+            activity = startActivitySync(new Intent().setClassName(context.getPackageName(),
+                    "com.alroy.beatdrop.QueueActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            waitForIdleSync();
+            Activity screen = activity;
+            addMonitor(outbound);
+            onMain(() -> {
+                Field statusField = screen.getClass().getDeclaredField("status");
+                statusField.setAccessible(true);
+                require(((TextView) statusField.get(screen)).getAccessibilityLiveRegion()
+                        == View.ACCESSIBILITY_LIVE_REGION_POLITE, "Queue result is not announced politely");
+            });
+            require(awaitText(label("queue_error"), false), "Unreadable queue error was not rendered");
+            require(awaitText(label("queue_retry_read"), true), "Reload button was not operable");
+            require(awaitText(label("queue_error"), false), "Reload misreported the still unreadable queue");
+            require(unreadable.equals(queue.getString("items", "")), "Reload changed the unreadable item data");
+            String draft = new org.json.JSONArray().put(new org.json.JSONObject()
+                    .put("video", video.toString()).put("number", "+15550100100").put("link", LINK)
+                    .put("message", LINK).put("state", "READY")).toString();
+            require(queue.edit().putString("items", draft).commit(), "Could not seed the synthetic draft");
+            require(awaitText(label("queue_retry_read"), true), "Queue did not reload the saved draft");
+            require(awaitText(label("queue_hint"), false), "The restored draft list was not rendered");
+            onMain(() -> {
+                Field listField = screen.getClass().getDeclaredField("list");
+                listField.setAccessible(true);
+                ListView list = (ListView) listField.get(screen);
+                require(list.getCount() == 1 && list.getChildAt(0) != null, "Synthetic draft row missing");
+                require(list.performItemClick(list.getChildAt(0), 0, 0), "Could not open draft details");
+            });
+            String cancelDraft = label("queue_cancel_item");
+            require(awaitText(cancelDraft, true), "Cancel draft action did not open its confirmation");
+            require(queue.edit().putString("items", unreadable).commit(), "Could not make saved list unreadable");
+            require(awaitText(context.getString(android.R.string.ok), true), "Could not confirm synthetic cancellation");
+            require(awaitText(label("queue_error"), false), "Save failure was not visible in the queue");
+            require(unreadable.equals(queue.getString("items", "")), "Failed cancellation edited the stored queue");
+            String empty = "[]";
+            require(queue.edit().putString("items", empty).commit(), "Could not restore synthetic empty queue");
+            require(awaitText(label("queue_retry_read"), true), "Queue could not be reloaded after recovery");
+            require(awaitText(label("queue_empty"), false), "Recovered empty state was not rendered");
+            onMain(() -> require(!button(screen, "retry").isShown(), "Reload remained visible after recovery"));
+            require(empty.equals(queue.getString("items", "")), "Reload changed recovered data");
+            org.json.JSONArray many = new org.json.JSONArray();
+            for (int index = 0; index < 24; index++) {
+                many.put(new org.json.JSONObject().put("video", video.toString())
+                        .put("number", "+" + (15550100200L + index)).put("link", LINK)
+                        .put("message", LINK).put("state", "READY"));
+            }
+            require(queue.edit().putString("items", many.toString()).commit(), "Could not seed synthetic list");
+            Field listField = screen.getClass().getDeclaredField("list");
+            listField.setAccessible(true);
+            java.lang.reflect.Method render = screen.getClass().getDeclaredMethod("render");
+            render.setAccessible(true);
+            ListView queueList = (ListView) listField.get(screen);
+            onMain(() -> render.invoke(screen));
+            waitForIdleSync();
+            onMain(() -> queueList.setSelectionFromTop(7, 0));
+            waitForIdleSync();
+            java.util.concurrent.atomic.AtomicInteger first = new java.util.concurrent.atomic.AtomicInteger();
+            onMain(() -> {
+                first.set(queueList.getFirstVisiblePosition());
+                require(first.get() > 0, "Synthetic list did not scroll");
+                render.invoke(screen);
+            });
+            waitForIdleSync();
+            onMain(() -> require(queueList.getFirstVisiblePosition() == first.get(),
+                    "Refresh lost the first visible draft"));
+            require(many.toString().equals(queue.getString("items", "")), "Refresh altered draft data");
+            require(unexpected.get() == null, "Reload launched another activity");
+        } finally {
+            removeMonitor(outbound);
+            if (activity != null) {
+                Activity screen = activity;
+                onMain(screen::finish);
+            }
+            require(queue.edit().remove("items").commit(), "Could not restore clean queue fixture");
+        }
+    }
+
+    private String label(String name) {
+        Context context = getTargetContext();
+        return context.getString(context.getResources().getIdentifier(name, "string", context.getPackageName()));
+    }
+
+    private boolean awaitText(String text, boolean click) throws InterruptedException {
+        for (int i = 0; i < 40; ++i) {
+            AccessibilityNodeInfo root = getUiAutomation().getRootInActiveWindow();
+            if (root != null) {
+                for (AccessibilityNodeInfo node : root.findAccessibilityNodeInfosByText(text)) {
+                    if (text.contentEquals(node.getText() == null ? "" : node.getText())
+                            && (!click || (node.isClickable() && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)))) {
+                        return true;
+                    }
+                }
+            }
+            Thread.sleep(100);
+        }
+        return false;
+    }
+
+    private static Button button(Activity activity, String name) throws ReflectiveOperationException {
+        Field field = activity.getClass().getDeclaredField(name);
+        field.setAccessible(true);
+        return (Button) field.get(activity);
+    }
+
+    private interface Check { void run() throws Exception; }
+    private void onMain(Check check) {
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        runOnMainSync(() -> {
+            try { check.run(); } catch (Throwable error) { failure.set(error); }
+        });
+        if (failure.get() != null) throw new AssertionError(failure.get());
+    }
+
+    private static void require(boolean ok, String message) {
+        if (!ok) throw new AssertionError(message);
+    }
+
+    private static final class RecreationObserver implements Application.ActivityLifecycleCallbacks {
+        private final Activity before;
+        private final AtomicReference<Activity> after;
+        private final CountDownLatch resumed;
+        RecreationObserver(Activity before, AtomicReference<Activity> after, CountDownLatch resumed) {
+            this.before = before; this.after = after; this.resumed = resumed;
+        }
+        @Override public void onActivityResumed(Activity a) {
+            if (a != before && ACTIVITY.equals(a.getClass().getName())) { after.set(a); resumed.countDown(); }
+        }
+        @Override public void onActivityCreated(Activity a, Bundle b) {}
+        @Override public void onActivityStarted(Activity a) {}
+        @Override public void onActivityPaused(Activity a) {}
+        @Override public void onActivityStopped(Activity a) {}
+        @Override public void onActivitySaveInstanceState(Activity a, Bundle b) {}
+        @Override public void onActivityDestroyed(Activity a) {}
+    }
+}

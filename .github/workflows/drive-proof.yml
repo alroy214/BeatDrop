@@ -1,0 +1,51 @@
+name: Drive synthetic installed proof
+on:
+  pull_request:
+    branches: [feature/drive-pending-qr]
+permissions:
+  contents: read
+jobs:
+  drive-test:
+    if: github.head_ref == 'test/drive-installed-proof' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '8.9'
+      - uses: android-actions/setup-android@v4
+        with:
+          cmdline-tools-version: '15859902'
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - name: Build disposable debug target with the fixture key
+        run: |
+          set -euo pipefail
+          BEATDROP_DEBUG_KEYSTORE="$RUNNER_TEMP/beatdrop-drive-proof.jks"
+          printf 'BEATDROP_DEBUG_KEYSTORE=%s\n' "$BEATDROP_DEBUG_KEYSTORE" >> "$GITHUB_ENV"
+          keytool -genkeypair -keystore "$BEATDROP_DEBUG_KEYSTORE" -storepass android -keypass android \
+            -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 1 -dname 'CN=BeatDrop Drive CI fixture'
+          gradle --no-daemon :app:assembleDebug -PbeatDropPreview=true \
+            -Pandroid.injected.signing.store.file="$BEATDROP_DEBUG_KEYSTORE" \
+            -Pandroid.injected.signing.store.password=android \
+            -Pandroid.injected.signing.key.alias=androiddebugkey \
+            -Pandroid.injected.signing.key.password=android
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: '37.0'
+          target: google_apis_ps16k
+          profile: pixel_9_pro
+          arch: x86_64
+          disable-animations: true
+          script: bash scripts/device-drive-proof.sh app/build/outputs/apk/debug/app-debug.apk
