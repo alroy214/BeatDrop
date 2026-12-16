@@ -17,6 +17,7 @@ import android.util.Base64;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.Button;
 import android.widget.ScrollView;
+import android.widget.ListView;
 import android.widget.TextView;
 import android.view.View;
 import android.view.ViewParent;
@@ -171,6 +172,25 @@ public final class DriveProof extends Instrumentation {
             require(awaitText(label("queue_retry_read"), true), "Reload button was not operable");
             require(awaitText(label("queue_error"), false), "Reload misreported the still unreadable queue");
             require(unreadable.equals(queue.getString("items", "")), "Reload changed the unreadable item data");
+            String draft = new org.json.JSONArray().put(new org.json.JSONObject()
+                    .put("video", "synthetic-video").put("number", "+15550100100").put("link", LINK)
+                    .put("message", LINK).put("state", "READY")).toString();
+            require(queue.edit().putString("items", draft).commit(), "Could not seed the synthetic draft");
+            require(awaitText(label("queue_retry_read"), true), "Queue did not reload the saved draft");
+            require(awaitText(label("queue_hint"), false), "The restored draft list was not rendered");
+            onMain(() -> {
+                Field listField = screen.getClass().getDeclaredField("list");
+                listField.setAccessible(true);
+                ListView list = (ListView) listField.get(screen);
+                require(list.getCount() == 1 && list.getChildAt(0) != null, "Synthetic draft row missing");
+                require(list.performItemClick(list.getChildAt(0), 0, 0), "Could not open draft details");
+            });
+            String cancelDraft = label("queue_cancel_item");
+            require(awaitText(cancelDraft, true), "Cancel draft action did not open its confirmation");
+            require(queue.edit().putString("items", unreadable).commit(), "Could not make saved list unreadable");
+            require(awaitText(context.getString(android.R.string.ok), true), "Could not confirm synthetic cancellation");
+            require(awaitText(label("queue_error"), false), "Save failure was not visible in the queue");
+            require(unreadable.equals(queue.getString("items", "")), "Failed cancellation edited the stored queue");
             String empty = "[]";
             require(queue.edit().putString("items", empty).commit(), "Could not restore synthetic empty queue");
             require(awaitText(label("queue_retry_read"), true), "Queue could not be reloaded after recovery");
