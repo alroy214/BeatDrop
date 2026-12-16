@@ -58,6 +58,7 @@ public final class DriveProof extends Instrumentation {
             verifyCancelledAuthorizationAfterRecreation(intent);
             verifyPrivateUploadAfterRecreation(intent);
             verifyInFlightUploadAfterRecreation(intent);
+            verifyExpiredPrivateUpload(intent);
             Activity first = startActivitySync(intent);
             waitForIdleSync();
             onMain(() -> {
@@ -156,6 +157,114 @@ public final class DriveProof extends Instrumentation {
             }
         }
         return false;
+    }
+
+    private void verifyExpiredPrivateUpload(Intent intent) throws Exception {
+        Activity screen = startActivitySync(intent);
+        waitForIdleSync();
+        String video = intent.getStringExtra("video");
+        var begins = new java.util.concurrent.atomic.AtomicInteger();
+        var expired = new java.util.concurrent.atomic.AtomicInteger();
+        var chunks = new java.util.concurrent.atomic.AtomicInteger();
+        var fixtureFailure = new AtomicReference<Throwable>();
+        try {
+            onMain(() -> {
+                ClassLoader loader = screen.getClass().getClassLoader();
+                Class<?> protocol = Class.forName("com.alroy.beatdrop.DriveVideoUpload", true, loader);
+                Class<?> transportType = Class.forName(protocol.getName() + "$Transport", true, loader);
+                Class<?> responseType = Class.forName(protocol.getName() + "$Response", true, loader);
+                var response = responseType.getDeclaredConstructor(
+                        int.class, String.class, String.class, String.class);
+                response.setAccessible(true);
+                String sessionUrl = "https://www.googleapis.com/upload/drive/v3/files?upload_id=";
+                Object transport = java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[]{transportType},
+                        (proxy, method, inputs) -> {
+                            String url = inputs[1].toString();
+                            byte[] payload = (byte[]) inputs[3];
+                            if ("POST".equals(inputs[0])) {
+                                require(url.endsWith("uploadType=resumable&fields=id"),
+                                        "Explicit retry did not start a private upload");
+                                begins.incrementAndGet();
+                                return response.newInstance(200, sessionUrl + "fresh", null, null);
+                            }
+                            if (url.equals(sessionUrl + "expired")) {
+                                require(payload.length == 0, "Expired session got new bytes");
+                                expired.incrementAndGet();
+                                return response.newInstance(404, null, null, null);
+                            }
+                            require(url.equals(sessionUrl + "fresh"), "Unexpected synthetic session");
+                            if (payload.length == 0) return response.newInstance(308, null, null, null);
+                            chunks.incrementAndGet();
+                            return response.newInstance(201, null, null, "Synthetic");
+                        });
+                Field holderField = screen.getClass().getDeclaredField("linkState");
+                holderField.setAccessible(true);
+                Object holder = holderField.get(screen);
+                Field activeVideo = holder.getClass().getDeclaredField("uploadVideo");
+                activeVideo.setAccessible(true);
+                activeVideo.set(holder, video);
+                Field sessionField = holder.getClass().getDeclaredField("uploadSession");
+                sessionField.setAccessible(true);
+                var session = sessionField.getType().getDeclaredConstructor(java.net.URI.class, String.class, long.class);
+                session.setAccessible(true);
+                long size;
+                try (var media = screen.getContentResolver().openAssetFileDescriptor(Uri.parse(video), "r")) {
+                    require(media != null && media.getLength() > 0, "Synthetic video has unknown size");
+                    size = media.getLength();
+                }
+                sessionField.set(holder, session.newInstance(java.net.URI.create(sessionUrl + "expired"),
+                        "video/mp4", size));
+                Class<?> transferType = Class.forName(ACTIVITY + "$PrivateTransfer", true, loader);
+                Method uploadOne = screen.getClass().getDeclaredMethod("uploadOne",
+                        android.content.ContentResolver.class, String.class, String.class, transportType, holder.getClass());
+                uploadOne.setAccessible(true);
+                Object transfer = java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[]{transferType},
+                        (proxy, method, inputs) -> {
+                            try {
+                                return uploadOne.invoke(null, screen.getContentResolver(), video, "Synthetic", transport, holder);
+                            } catch (java.lang.reflect.InvocationTargetException failure) {
+                                Throwable cause = failure.getCause();
+                                if (!(cause instanceof java.io.IOException)) fixtureFailure.set(cause);
+                                if (cause instanceof java.io.IOException) throw cause;
+                                throw new java.io.IOException("Fixture transfer failed");
+                            }
+                        });
+                Method begin = holder.getClass().getDeclaredMethod("upload", String.class, String.class, transferType);
+                begin.setAccessible(true);
+                // Replace only the Google authorization entry in this fixture; retain the real worker and rendering.
+                button(screen, "upload").setOnClickListener(ignored -> {
+                    try { begin.invoke(holder, video, "noncredential-fixture", transfer); }
+                    catch (ReflectiveOperationException failure) { fixtureFailure.set(failure); }
+                });
+                button(screen, "upload").performClick();
+            });
+            require(awaitText(label("drive_upload_failed"), false), "Expired upload did not render a failure");
+            waitForIdleSync();
+            onMain(() -> {
+                require(fixtureFailure.get() == null, "Synthetic worker failed before returning HTTP 404");
+                require(expired.get() == 1 && begins.get() == 0 && chunks.get() == 0,
+                        "Expired response started a replacement upload without a second tap");
+                Button upload = button(screen, "upload");
+                require(upload.isEnabled() && label("drive_upload_private").contentEquals(upload.getText()),
+                        "Expired session was still offered as Resume");
+                require(!button(screen, "share").isEnabled(), "Expired session enabled link creation");
+                upload.performClick();
+            });
+            long deadline = android.os.SystemClock.uptimeMillis() + 12_000;
+            var complete = new java.util.concurrent.atomic.AtomicBoolean();
+            while (!complete.get() && android.os.SystemClock.uptimeMillis() < deadline) {
+                onMain(() -> complete.set(button(screen, "share").isEnabled()));
+                if (!complete.get()) android.os.SystemClock.sleep(50);
+            }
+            onMain(() -> {
+                require(fixtureFailure.get() == null && complete.get() && begins.get() == 1 && chunks.get() == 1,
+                        "Explicit retry did not finish one fresh private upload");
+                require(button(screen, "shareReadyLink").getVisibility() != View.VISIBLE,
+                        "Explicit private retry exposed a public link");
+            });
+        } finally {
+            onMain(screen::finish);
+        }
     }
 
     private void verifyInFlightUploadAfterRecreation(Intent intent) throws Exception {
