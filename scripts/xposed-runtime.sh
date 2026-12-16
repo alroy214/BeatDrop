@@ -84,7 +84,7 @@ ui_status() {
         echo "XPOSED_PHASE_PASS=$phase"
         return 0
       fi
-      if [[ "$phase" == disabled && "$launcher_recovered" == false ]] &&
+      if [[ ( "$phase" == disabled || "$phase" == framework_disabled ) && "$launcher_recovered" == false ]] &&
          point="$(launcher_anr_close_point "xposed-evidence/$phase.xml")" &&
          read -r close_x close_y <<< "$point"; then
         launcher_recovered=true
