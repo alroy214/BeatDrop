@@ -16,6 +16,7 @@ import android.util.Base64;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.Button;
 import android.widget.ScrollView;
+import android.view.View;
 import android.view.ViewParent;
 import java.io.OutputStream;
 import java.lang.reflect.Field;
@@ -56,6 +57,8 @@ public final class DriveProof extends Instrumentation {
             onMain(() -> {
                 Button share = button(first, "share");
                 require(!share.isEnabled(), "Link available before synthetic success");
+                require(button(first, "shareReadyLink").getVisibility() != View.VISIBLE,
+                        "Share link visible before success");
                 ViewParent parent = share.getParent();
                 while (parent != null && !(parent instanceof ScrollView)) parent = parent.getParent();
                 require(parent instanceof ScrollView, "Drive controls are not in scrollable content");
@@ -66,6 +69,7 @@ public final class DriveProof extends Instrumentation {
                         .invoke(dialog, DialogInterface.BUTTON_POSITIVE);
                 require(copy != null && copy.isEnabled(), "Copy unavailable");
                 copy.performClick();
+                require(button(first, "shareReadyLink").isShown(), "Approved link share action missing");
             });
             ClipboardManager clipboard = context.getSystemService(ClipboardManager.class);
             boolean copied = false;
@@ -83,6 +87,28 @@ public final class DriveProof extends Instrumentation {
             onMain(() -> { app.registerActivityLifecycleCallbacks(observer); first.recreate(); });
             try {
                 require(resumed.await(12, TimeUnit.SECONDS), "Delivery Activity did not recreate");
+                AtomicReference<Intent> openedChooser = new AtomicReference<>();
+                ActivityMonitor interceptChooser = new ActivityMonitor() {
+                    @Override public ActivityResult onStartActivity(Intent outbound) {
+                        if (!Intent.ACTION_CHOOSER.equals(outbound.getAction())) return null;
+                        openedChooser.set(outbound);
+                        return new ActivityResult(Activity.RESULT_CANCELED, null);
+                    }
+                };
+                addMonitor(interceptChooser);
+                try {
+                    onMain(() -> button(next.get(), "shareReadyLink").performClick());
+                    Intent chooser = openedChooser.get();
+                    require(chooser != null, "Share button did not open Android chooser");
+                    Intent payload = chooser.getParcelableExtra(Intent.EXTRA_INTENT, Intent.class);
+                    require(payload != null && Intent.ACTION_SEND.equals(payload.getAction())
+                            && "text/plain".equals(payload.getType())
+                            && LINK.equals(payload.getStringExtra(Intent.EXTRA_TEXT))
+                            && payload.getClipData() == null
+                            && payload.getPackage() == null, "Chooser did not receive only the confirmed synthetic link");
+                } finally {
+                    removeMonitor(interceptChooser);
+                }
                 onMain(() -> {
                     require(button(next.get(), "share").isEnabled(), "Retained link unavailable");
                     require(!button(next.get(), "upload").isEnabled(), "Recreated screen offered duplicate upload");

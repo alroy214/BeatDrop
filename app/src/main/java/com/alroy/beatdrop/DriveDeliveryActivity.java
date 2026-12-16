@@ -1,8 +1,10 @@
 package com.alroy.beatdrop;
 
 import android.app.PendingIntent;
+import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.Intent;
 import android.content.res.AssetFileDescriptor;
 import android.net.Uri;
 import android.os.Bundle;
@@ -40,6 +42,7 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
     private TextView status;
     private Button upload;
     private Button share;
+    private Button shareReadyLink;
     private String video;
     private String label;
     private String accessToken;
@@ -100,6 +103,11 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         share.setEnabled(false);
         share.setOnClickListener(v -> confirmSharing());
         panel.addView(share);
+        shareReadyLink = new MaterialButton(this);
+        shareReadyLink.setText(R.string.share_photos_link);
+        shareReadyLink.setVisibility(View.GONE);
+        shareReadyLink.setOnClickListener(v -> shareReadyLink());
+        panel.addView(shareReadyLink);
         Button done = new MaterialButton(this);
         done.setText(android.R.string.cancel);
         done.setOnClickListener(v -> finish());
@@ -269,6 +277,20 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
                 .setNegativeButton(android.R.string.cancel, null).show();
     }
 
+    private void shareReadyLink() {
+        if (busy) return;
+        String link = linkState.review.forVideo(video);
+        if (link == null) return;
+        Intent send = new Intent(Intent.ACTION_SEND)
+                .setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, link);
+        try {
+            startActivity(Intent.createChooser(send, getText(R.string.share_photos_link)));
+        } catch (ActivityNotFoundException unavailable) {
+            showIdle(R.string.drive_share_link_unavailable);
+        }
+    }
+
     private void confirmQr(String link) {
         new MaterialAlertDialogBuilder(this).setTitle(R.string.drive_use_for_qr)
                 .setMessage(R.string.drive_qr_confirmation)
@@ -290,6 +312,7 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         status.setText(message);
         upload.setEnabled(false);
         share.setEnabled(false);
+        shareReadyLink.setEnabled(false);
     }
 
     private void showIdle(int message) {
@@ -301,6 +324,8 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         upload.setText(session == null ? R.string.drive_upload_private : R.string.drive_resume_upload);
         share.setText(alreadyShared ? R.string.drive_link_ready : R.string.drive_create_link);
         share.setEnabled(alreadyShared || (fileId != null && accessToken != null));
+        shareReadyLink.setVisibility(alreadyShared ? View.VISIBLE : View.GONE);
+        shareReadyLink.setEnabled(alreadyShared);
     }
 
     @Override protected void onDestroy() {
