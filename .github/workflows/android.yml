@@ -122,6 +122,13 @@ jobs:
           disable-animations: true
           script: bash -e -c 'bash scripts/device-smoke.sh && bash scripts/xposed-runtime.sh'
       - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: device-smoke-evidence-${{ github.run_attempt }}
+          path: device-smoke-evidence/
+          if-no-files-found: ignore
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: xposed-runtime-evidence
