@@ -52,6 +52,11 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
 
     public static final class LinkState extends ViewModel {
         final DriveLinkReview review = new DriveLinkReview();
+        final PrivateDriveReceipt privateReceipt = new PrivateDriveReceipt();
+
+        @Override protected void onCleared() {
+            privateReceipt.clear();
+        }
     }
     private boolean busy;
     private boolean awaitingConsent;
@@ -111,8 +116,13 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         setContentView(root);
         linkState = new ViewModelProvider(this).get(LinkState.class);
+        PrivateDriveReceipt.Completed previous = linkState.privateReceipt.forVideo(video);
         if (linkState.review.forVideo(video) != null) {
             showIdle(R.string.drive_link_ready);
+        } else if (previous != null) {
+            fileId = previous.fileId();
+            accessToken = previous.token();
+            showIdle(R.string.drive_uploaded_private);
         } else if (saved != null && saved.getBoolean(AWAITING_CONSENT)) {
             awaitingConsent = true;
             setBusy(R.string.drive_authorizing);
@@ -184,12 +194,7 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         io.execute(() -> {
             try {
                 String id = uploadOne(transport);
-                runOnUiThread(() -> {
-                    if (isFinishing() || isDestroyed()) return;
-                    fileId = id;
-                    session = null;
-                    showIdle(R.string.drive_uploaded_private);
-                });
+                runOnUiThread(() -> onPrivateUploadReady(id, token));
             } catch (IOException | IllegalArgumentException | SecurityException error) {
                 runOnUiThread(() -> showIdle(R.string.drive_upload_failed));
             }
@@ -250,6 +255,15 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
             offset += count;
         }
         return result;
+    }
+
+    private void onPrivateUploadReady(String id, String token) {
+        if (isFinishing() || isDestroyed()) return;
+        fileId = id;
+        accessToken = token;
+        linkState.privateReceipt.remember(video, id, token);
+        session = null;
+        showIdle(R.string.drive_uploaded_private);
     }
 
     private void confirmSharing() {

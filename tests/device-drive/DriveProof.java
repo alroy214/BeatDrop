@@ -56,6 +56,7 @@ public final class DriveProof extends Instrumentation {
                     .putExtra("video", video.toString()).putExtra("label", "Synthetic Drive proof")
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             verifyCancelledAuthorizationAfterRecreation(intent);
+            verifyPrivateUploadAfterRecreation(intent);
             Activity first = startActivitySync(intent);
             waitForIdleSync();
             onMain(() -> {
@@ -142,6 +143,38 @@ public final class DriveProof extends Instrumentation {
         }
         finish(result.getString("stream", "").contains("BEATDROP_DRIVE_PROOF_PASS")
                 ? Activity.RESULT_OK : Activity.RESULT_CANCELED, result);
+    }
+
+    private void verifyPrivateUploadAfterRecreation(Intent intent) throws Exception {
+        Activity original = startActivitySync(intent);
+        waitForIdleSync();
+        Application app = original.getApplication();
+        AtomicReference<Activity> next = new AtomicReference<>();
+        CountDownLatch resumed = new CountDownLatch(1);
+        Application.ActivityLifecycleCallbacks observer = new RecreationObserver(original, next, resumed);
+        try {
+            onMain(() -> {
+                Method complete = original.getClass().getDeclaredMethod(
+                        "onPrivateUploadReady", String.class, String.class);
+                complete.setAccessible(true);
+                complete.invoke(original, "Synthetic", "noncredential-fixture");
+                app.registerActivityLifecycleCallbacks(observer);
+                original.recreate();
+            });
+            require(resumed.await(12, TimeUnit.SECONDS), "Private upload screen did not recreate");
+            onMain(() -> {
+                Activity replacement = next.get();
+                require(!button(replacement, "upload").isEnabled(), "Private upload was offered twice");
+                Button share = button(replacement, "share");
+                require(share.isEnabled() && share.getText().toString().equals(label("drive_create_link")),
+                        "Private upload no longer permits explicit link creation");
+                require(button(replacement, "shareReadyLink").getVisibility() != View.VISIBLE,
+                        "Private upload unexpectedly exposed a share link");
+                replacement.finish();
+            });
+        } finally {
+            onMain(() -> app.unregisterActivityLifecycleCallbacks(observer));
+        }
     }
 
     private void verifyCancelledAuthorizationAfterRecreation(Intent intent) throws Exception {
