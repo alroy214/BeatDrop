@@ -54,6 +54,8 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         final DriveLinkReview review = new DriveLinkReview();
     }
     private boolean busy;
+    private boolean awaitingConsent;
+    private static final String AWAITING_CONSENT = "awaiting_drive_consent";
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -65,19 +67,8 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         }
         if (label == null || label.isBlank()) label = getString(R.string.unnamed_video);
 
-        authorization = registerForActivityResult(new ActivityResultContracts.StartIntentSenderForResult(), result -> {
-            if (!busy || isFinishing() || isDestroyed()) return;
-            if (result.getResultCode() != RESULT_OK || result.getData() == null) {
-                showIdle(R.string.drive_authorization_cancelled);
-                return;
-            }
-            try {
-                onAuthorized(Identity.getAuthorizationClient(this)
-                        .getAuthorizationResultFromIntent(result.getData()));
-            } catch (ApiException error) {
-                showIdle(R.string.drive_authorization_unavailable);
-            }
-        });
+        authorization = registerForActivityResult(new ActivityResultContracts.StartIntentSenderForResult(),
+                result -> onAuthorizationResult(result.getResultCode(), result.getData()));
 
         LinearLayout root = MaterialUi.column(this);
         BeatDropNavigation.insets(root);
@@ -120,7 +111,33 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         setContentView(root);
         linkState = new ViewModelProvider(this).get(LinkState.class);
-        if (linkState.review.forVideo(video) != null) showIdle(R.string.drive_link_ready);
+        if (linkState.review.forVideo(video) != null) {
+            showIdle(R.string.drive_link_ready);
+        } else if (saved != null && saved.getBoolean(AWAITING_CONSENT)) {
+            awaitingConsent = true;
+            setBusy(R.string.drive_authorizing);
+        }
+    }
+
+    @Override protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        // Save only the pending user interaction, not tokens or file/link details.
+        outState.putBoolean(AWAITING_CONSENT, awaitingConsent);
+    }
+
+    private void onAuthorizationResult(int resultCode, Intent data) {
+        if (!awaitingConsent || isFinishing() || isDestroyed()) return;
+        awaitingConsent = false;
+        if (resultCode != RESULT_OK || data == null) {
+            showIdle(R.string.drive_authorization_cancelled);
+            return;
+        }
+        try {
+            onAuthorized(Identity.getAuthorizationClient(this)
+                    .getAuthorizationResultFromIntent(data));
+        } catch (ApiException error) {
+            showIdle(R.string.drive_authorization_unavailable);
+        }
     }
 
     private void authorizeUpload() {
@@ -139,7 +156,14 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
                     if (result.hasResolution()) {
                         PendingIntent resolution = result.getPendingIntent();
                         if (resolution == null) showIdle(R.string.drive_authorization_unavailable);
-                        else authorization.launch(new IntentSenderRequest.Builder(resolution).build());
+                        else {
+                            awaitingConsent = true;
+                            try {
+                                authorization.launch(new IntentSenderRequest.Builder(resolution).build());
+                            } catch (ActivityNotFoundException | IllegalStateException unavailable) {
+                                showIdle(R.string.drive_authorization_unavailable);
+                            }
+                        }
                     } else onAuthorized(result);
                 })
                 .addOnFailureListener(this, error -> showIdle(R.string.drive_authorization_unavailable));
@@ -315,6 +339,7 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
 
     private void showIdle(int message) {
         if (isFinishing() || isDestroyed()) return;
+        awaitingConsent = false;
         busy = false;
         status.setText(message);
         boolean alreadyShared = linkState.review.forVideo(video) != null;
