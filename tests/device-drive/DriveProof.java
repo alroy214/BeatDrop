@@ -146,7 +146,25 @@ public final class DriveProof extends Instrumentation {
                 ? Activity.RESULT_OK : Activity.RESULT_CANCELED, result);
     }
 
+    private static boolean containsVisibleStatus(View view, CharSequence expected) {
+        if (view instanceof TextView text && text.isShown() && expected.toString().contentEquals(text.getText())) {
+            return true;
+        }
+        if (view instanceof android.view.ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) {
+                if (containsVisibleStatus(group.getChildAt(i), expected)) return true;
+            }
+        }
+        return false;
+    }
+
     private void verifyInFlightUploadAfterRecreation(Intent intent) throws Exception {
+        verifyInFlightUploadAfterRecreation(intent, false);
+        waitForIdleSync();
+        verifyInFlightUploadAfterRecreation(intent, true);
+    }
+
+    private void verifyInFlightUploadAfterRecreation(Intent intent, boolean fails) throws Exception {
         Activity original = startActivitySync(intent);
         waitForIdleSync();
         Application app = original.getApplication();
@@ -166,6 +184,7 @@ public final class DriveProof extends Instrumentation {
                         (proxy, method, inputs) -> {
                             started.countDown();
                             if (!release.await(15, TimeUnit.SECONDS)) throw new java.io.IOException("Fixture timed out");
+                            if (fails) throw new java.io.IOException("Synthetic interrupted transfer");
                             return "Synthetic";
                         });
                 Method begin = holder.getClass().getDeclaredMethod("upload", String.class, String.class, transferType);
@@ -185,12 +204,20 @@ public final class DriveProof extends Instrumentation {
             long deadline = android.os.SystemClock.uptimeMillis() + 12_000;
             AtomicReference<Boolean> complete = new AtomicReference<>(false);
             while (!complete.get() && android.os.SystemClock.uptimeMillis() < deadline) {
-                onMain(() -> complete.set(button(next.get(), "share").isEnabled()));
+                onMain(() -> complete.set(button(next.get(), fails ? "upload" : "share").isEnabled()));
                 if (!complete.get()) android.os.SystemClock.sleep(50);
             }
             require(complete.get(), "Private result was not rendered by the replacement Activity");
             onMain(() -> {
                 Activity replacement = next.get();
+                if (fails) {
+                    require(button(replacement, "upload").isEnabled(), "Interrupted upload could not be retried");
+                    require(!button(replacement, "share").isEnabled(), "A failed upload offered link creation");
+                    require(containsVisibleStatus(replacement.getWindow().getDecorView(), label("drive_upload_failed")),
+                            "Replacement Activity did not show the upload failure");
+                    replacement.finish();
+                    return;
+                }
                 require(!button(replacement, "upload").isEnabled(), "Finished upload was offered again");
                 require(label("drive_create_link").contentEquals(button(replacement, "share").getText()),
                         "The only next action should be explicit link creation");
