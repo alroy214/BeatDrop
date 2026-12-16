@@ -132,7 +132,7 @@ public final class DriveProof extends Instrumentation {
             } finally {
                 onMain(() -> app.unregisterActivityLifecycleCallbacks(observer));
             }
-            verifyQueueReload(context);
+            verifyQueueReload(context, video);
             result.putString("stream", "\nBEATDROP_DRIVE_PROOF_PASS\n");
         } catch (Throwable error) {
             result.putString("stream", "\nBEATDROP_DRIVE_PROOF_FAILED: " + error + "\n");
@@ -143,7 +143,7 @@ public final class DriveProof extends Instrumentation {
                 ? Activity.RESULT_OK : Activity.RESULT_CANCELED, result);
     }
 
-    private void verifyQueueReload(Context context) throws Exception {
+    private void verifyQueueReload(Context context, Uri video) throws Exception {
         SharedPreferences queue = context.getSharedPreferences("delivery_queue", Context.MODE_PRIVATE);
         require(!queue.contains("items"), "This proof requires a clean emulator queue");
         String unreadable = "[synthetic invalid fixture";
@@ -173,7 +173,7 @@ public final class DriveProof extends Instrumentation {
             require(awaitText(label("queue_error"), false), "Reload misreported the still unreadable queue");
             require(unreadable.equals(queue.getString("items", "")), "Reload changed the unreadable item data");
             String draft = new org.json.JSONArray().put(new org.json.JSONObject()
-                    .put("video", "synthetic-video").put("number", "+15550100100").put("link", LINK)
+                    .put("video", video.toString()).put("number", "+15550100100").put("link", LINK)
                     .put("message", LINK).put("state", "READY")).toString();
             require(queue.edit().putString("items", draft).commit(), "Could not seed the synthetic draft");
             require(awaitText(label("queue_retry_read"), true), "Queue did not reload the saved draft");
