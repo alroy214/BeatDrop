@@ -61,9 +61,14 @@ public final class QueueActivity extends AppCompatActivity {
             status.setText(items.isEmpty() ? R.string.queue_empty : R.string.queue_hint);
             retry.setVisibility(View.GONE);
         } catch (IllegalStateException e) {
-            items = List.of(); list.setAdapter(null); status.setText(R.string.queue_error);
-            retry.setVisibility(View.VISIBLE);
+            showQueueError();
         }
+    }
+    private void showQueueError() {
+        items = List.of();
+        list.setAdapter(null);
+        status.setText(R.string.queue_error);
+        retry.setVisibility(View.VISIBLE);
     }
     private int label(Delivery.State state) {
         return switch (state) {
@@ -99,7 +104,7 @@ public final class QueueActivity extends AppCompatActivity {
         Delivery.Item pending = Delivery.begin(item);
         try {
             store.replace(item, pending);
-        } catch (IllegalStateException e) { status.setText(R.string.queue_error); return; }
+        } catch (IllegalStateException e) { showQueueError(); return; }
         try {
             android.content.Intent i = WhatsAppAdapter.draft(item.number(),item.link(),item.message(),business);
             if (automatic) {
@@ -112,8 +117,9 @@ public final class QueueActivity extends AppCompatActivity {
         }
         catch (ActivityNotFoundException | SecurityException e) {
             try { store.replace(pending, Delivery.reconcile(pending, false)); }
-            catch (IllegalStateException ignored) { /* Keep review-required if persistence fails. */ }
-            render(); status.setText(R.string.whatsapp_unavailable);
+            catch (IllegalStateException ignored) { showQueueError(); return; }
+            render();
+            if (retry.getVisibility() != View.VISIBLE) status.setText(R.string.whatsapp_unavailable);
         }
     }
     @Override protected void onActivityResult(int request,int result,android.content.Intent data) {
@@ -129,7 +135,7 @@ public final class QueueActivity extends AppCompatActivity {
     }
     private void change(Delivery.Item item, Delivery.Item next) {
         try { store.replace(item, next); render(); }
-        catch (IllegalStateException e) { status.setText(R.string.queue_error); }
+        catch (IllegalStateException e) { showQueueError(); }
     }
     private void confirmCancel(Delivery.Item item) {
         new MaterialAlertDialogBuilder(this).setTitle(R.string.queue_cancel_item)
@@ -141,7 +147,7 @@ public final class QueueActivity extends AppCompatActivity {
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok, (d,w) -> {
                     try { store.remove(item); render(); }
-                    catch (IllegalStateException e) { status.setText(R.string.queue_error); }
+                    catch (IllegalStateException e) { showQueueError(); }
                 }).show();
     }
 }
