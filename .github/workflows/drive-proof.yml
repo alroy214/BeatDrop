@@ -9,8 +9,6 @@ jobs:
     if: github.head_ref == 'test/drive-installed-proof' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 35
-    env:
-      BEATDROP_DEBUG_KEYSTORE: ${{ runner.temp }}/beatdrop-drive-proof.jks
     steps:
       - uses: actions/checkout@v6
         with:
@@ -29,6 +27,8 @@ jobs:
       - name: Build disposable debug target with the fixture key
         run: |
           set -euo pipefail
+          BEATDROP_DEBUG_KEYSTORE="$RUNNER_TEMP/beatdrop-drive-proof.jks"
+          printf 'BEATDROP_DEBUG_KEYSTORE=%s\n' "$BEATDROP_DEBUG_KEYSTORE" >> "$GITHUB_ENV"
           keytool -genkeypair -keystore "$BEATDROP_DEBUG_KEYSTORE" -storepass android -keypass android \
             -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 1 -dname 'CN=BeatDrop Drive CI fixture'
           gradle --no-daemon :app:assembleDebug -PbeatDropPreview=true \
