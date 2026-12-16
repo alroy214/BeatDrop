@@ -9,6 +9,8 @@ jobs:
     if: github.head_ref == 'test/drive-installed-proof' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 35
+    env:
+      BEATDROP_DEBUG_KEYSTORE: ${{ runner.temp }}/beatdrop-drive-proof.jks
     steps:
       - uses: actions/checkout@v6
         with:
@@ -24,7 +26,16 @@ jobs:
         with:
           cmdline-tools-version: '15859902'
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
-      - run: gradle --no-daemon :app:assembleDebug -PbeatDropPreview=true
+      - name: Build disposable debug target with the fixture key
+        run: |
+          set -euo pipefail
+          keytool -genkeypair -keystore "$BEATDROP_DEBUG_KEYSTORE" -storepass android -keypass android \
+            -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 1 -dname 'CN=BeatDrop Drive CI fixture'
+          gradle --no-daemon :app:assembleDebug -PbeatDropPreview=true \
+            -Pandroid.injected.signing.store.file="$BEATDROP_DEBUG_KEYSTORE" \
+            -Pandroid.injected.signing.store.password=android \
+            -Pandroid.injected.signing.key.alias=androiddebugkey \
+            -Pandroid.injected.signing.key.password=android
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
