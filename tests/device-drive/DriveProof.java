@@ -57,6 +57,7 @@ public final class DriveProof extends Instrumentation {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             verifyCancelledAuthorizationAfterRecreation(intent);
             verifyPrivateUploadAfterRecreation(intent);
+            verifyInFlightUploadAfterRecreation(intent);
             Activity first = startActivitySync(intent);
             waitForIdleSync();
             onMain(() -> {
@@ -143,6 +144,64 @@ public final class DriveProof extends Instrumentation {
         }
         finish(result.getString("stream", "").contains("BEATDROP_DRIVE_PROOF_PASS")
                 ? Activity.RESULT_OK : Activity.RESULT_CANCELED, result);
+    }
+
+    private void verifyInFlightUploadAfterRecreation(Intent intent) throws Exception {
+        Activity original = startActivitySync(intent);
+        waitForIdleSync();
+        Application app = original.getApplication();
+        AtomicReference<Activity> next = new AtomicReference<>();
+        CountDownLatch resumed = new CountDownLatch(1);
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        Application.ActivityLifecycleCallbacks observer = new RecreationObserver(original, next, resumed);
+        try {
+            onMain(() -> {
+                Field holderField = original.getClass().getDeclaredField("linkState");
+                holderField.setAccessible(true);
+                Object holder = holderField.get(original);
+                ClassLoader loader = original.getClass().getClassLoader();
+                Class<?> transferType = Class.forName(ACTIVITY + "$PrivateTransfer", true, loader);
+                Object transfer = java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[]{transferType},
+                        (proxy, method, inputs) -> {
+                            started.countDown();
+                            if (!release.await(15, TimeUnit.SECONDS)) throw new java.io.IOException("Fixture timed out");
+                            return "Synthetic";
+                        });
+                Method begin = holder.getClass().getDeclaredMethod("upload", String.class, String.class, transferType);
+                begin.setAccessible(true);
+                begin.invoke(holder, intent.getStringExtra("video"), "noncredential-fixture", transfer);
+                app.registerActivityLifecycleCallbacks(observer);
+                original.recreate();
+            });
+            require(started.await(12, TimeUnit.SECONDS), "Private upload worker did not start");
+            require(resumed.await(12, TimeUnit.SECONDS), "In-flight upload Activity did not recreate");
+            onMain(() -> {
+                Activity replacement = next.get();
+                require(!button(replacement, "upload").isEnabled(), "Recreation reoffered an active upload");
+                require(!button(replacement, "share").isEnabled(), "Link action began before private upload finished");
+            });
+            release.countDown();
+            long deadline = android.os.SystemClock.uptimeMillis() + 12_000;
+            AtomicReference<Boolean> complete = new AtomicReference<>(false);
+            while (!complete.get() && android.os.SystemClock.uptimeMillis() < deadline) {
+                onMain(() -> complete.set(button(next.get(), "share").isEnabled()));
+                if (!complete.get()) android.os.SystemClock.sleep(50);
+            }
+            require(complete.get(), "Private result was not rendered by the replacement Activity");
+            onMain(() -> {
+                Activity replacement = next.get();
+                require(!button(replacement, "upload").isEnabled(), "Finished upload was offered again");
+                require(label("drive_create_link").contentEquals(button(replacement, "share").getText()),
+                        "The only next action should be explicit link creation");
+                require(button(replacement, "shareReadyLink").getVisibility() != View.VISIBLE,
+                        "A private transfer unexpectedly exposed a link");
+                replacement.finish();
+            });
+        } finally {
+            release.countDown();
+            onMain(() -> app.unregisterActivityLifecycleCallbacks(observer));
+        }
     }
 
     private void verifyPrivateUploadAfterRecreation(Intent intent) throws Exception {
