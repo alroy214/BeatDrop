@@ -42,18 +42,59 @@ for attempt in $(seq 1 6); do
   sleep 3
 done
 [[ "$root_ready" == true ]]
+launcher_anr_close_point() {
+  python3 - "$1" <<'PY'
+import re
+import sys
+import xml.etree.ElementTree as ET
+
+try:
+    nodes = list(ET.parse(sys.argv[1]).iter("node"))
+except (ET.ParseError, OSError):
+    sys.exit(1)
+
+def system_nodes(resource_id, label):
+    return [node for node in nodes if node.get("package") == "android"
+            and node.get("resource-id") == resource_id and node.get("text") == label]
+
+title = system_nodes("android:id/alertTitle", "Pixel Launcher isn't responding")
+close = system_nodes("android:id/aerr_close", "Close app")
+if len(title) != 1 or len(close) != 1 or close[0].get("clickable") != "true":
+    sys.exit(1)
+bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", close[0].get("bounds", ""))
+if not bounds:
+    sys.exit(1)
+x1, y1, x2, y2 = map(int, bounds.groups())
+if not (0 <= x1 < x2 <= 10000 and 0 <= y1 < y2 <= 10000):
+    sys.exit(1)
+print((x1 + x2) // 2, (y1 + y2) // 2)
+PY
+}
 ui_status() {
   local phase="$1" expected="$2"
   a shell am force-stop "$PACKAGE"
   a shell am start -W -n "$PACKAGE/com.alroy.beatdrop.SettingsActivity" | tee "xposed-evidence/start-$phase.txt"
   grep -Fq 'Status: ok' "xposed-evidence/start-$phase.txt"
+  local launcher_recovered=false close_x close_y point
   for attempt in $(seq 1 20); do
     if a shell uiautomator dump /data/local/tmp/beatdrop-xposed.xml >/dev/null &&
-       a pull /data/local/tmp/beatdrop-xposed.xml "xposed-evidence/$phase.xml" >/dev/null &&
-       grep -Fq "$expected" "xposed-evidence/$phase.xml"; then
-      a exec-out screencap -p > "xposed-evidence/$phase.png"
-      echo "XPOSED_PHASE_PASS=$phase"
-      return 0
+       a pull /data/local/tmp/beatdrop-xposed.xml "xposed-evidence/$phase.xml" >/dev/null; then
+      if grep -Fq "$expected" "xposed-evidence/$phase.xml"; then
+        a exec-out screencap -p > "xposed-evidence/$phase.png"
+        echo "XPOSED_PHASE_PASS=$phase"
+        return 0
+      fi
+      if [[ "$phase" == disabled && "$launcher_recovered" == false ]] &&
+         point="$(launcher_anr_close_point "xposed-evidence/$phase.xml")" &&
+         read -r close_x close_y <<< "$point"; then
+        launcher_recovered=true
+        cp "xposed-evidence/$phase.xml" "xposed-evidence/$phase-launcher-anr.xml"
+        echo "XPOSED_EMULATOR_RECOVERY=$phase: Pixel Launcher ANR"
+        a shell input tap "$close_x" "$close_y"
+        a shell am start -W -n "$PACKAGE/com.alroy.beatdrop.SettingsActivity" |
+          tee "xposed-evidence/start-$phase-recovery.txt"
+        grep -Fq 'Status: ok' "xposed-evidence/start-$phase-recovery.txt" || return 1
+      fi
     fi
     sleep 2
   done
