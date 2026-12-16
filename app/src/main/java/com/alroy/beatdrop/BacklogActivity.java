@@ -27,6 +27,8 @@ public class BacklogActivity extends AppCompatActivity {
     private CheckBox dayFirst;
     private EditText minutes, zone;
     private String imported;
+    private final Backlog.LatestOperation operation = new Backlog.LatestOperation();
+    private boolean reading;
     @Override public void onCreate(Bundle state) {
         new Appearance(this).apply(this);
         super.onCreate(state);
@@ -51,18 +53,23 @@ public class BacklogActivity extends AppCompatActivity {
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request,result,data);
         if (request != PICK || result != RESULT_OK || data == null || data.getData() == null) return;
-        Uri uri = data.getData(); imported = null; results.removeAllViews(); status.setText(R.string.reading);
+        Uri uri = data.getData();
+        Object requestId = operation.begin();
+        reading = true;
+        imported = null;
+        results.removeAllViews(); status.setText(R.string.reading);
         worker.execute(() -> {
             try (InputStream stream = getContentResolver().openInputStream(uri)) {
                 if (stream == null) throw new IOException("Cannot open export");
                 ByteArrayOutputStream buffer = new ByteArrayOutputStream(); byte[] chunk = new byte[8192]; int n;
                 while ((n = stream.read(chunk)) != -1) { if (buffer.size() + n > 20 * 1024 * 1024) throw new IOException("Export exceeds 20 MB"); buffer.write(chunk,0,n); }
                 String value = buffer.toString(StandardCharsets.UTF_8.name());
-                runOnUiThread(() -> { imported = value; status.setText(R.string.imported); });
-            } catch (Exception e) { runOnUiThread(() -> status.setText(getString(R.string.import_failed,e.getMessage()))); }
+                postIfCurrent(requestId, () -> { reading = false; imported = value; status.setText(R.string.imported); });
+            } catch (Exception e) { postIfCurrent(requestId, () -> { reading = false; status.setText(getString(R.string.import_failed,e.getMessage())); }); }
         });
     }
     private void scan() {
+        if (reading) return;
         if (imported == null) { status.setText(R.string.import_first); return; }
         String permission = Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_VIDEO : Manifest.permission.READ_EXTERNAL_STORAGE;
         if (checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED && !(Build.VERSION.SDK_INT >= 34 && checkSelfPermission(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED)) {
@@ -71,14 +78,15 @@ public class BacklogActivity extends AppCompatActivity {
         final String text = imported; final boolean dmy = dayFirst.isChecked(); final ZoneId tz; final int window;
         try { tz = ZoneId.of(zone.getText().toString().trim()); window = Integer.parseInt(minutes.getText().toString()); if (window < 1 || window > 120) throw new IllegalArgumentException(); }
         catch (RuntimeException e) { status.setText(R.string.invalid_options); return; }
+        Object requestId = operation.begin();
         results.removeAllViews(); status.setText(R.string.matching);
         worker.execute(() -> {
             try {
                 Backlog.ParseResult parsed = Backlog.parse(text,dmy);
                 List<Backlog.Video> videos = readVideos();
                 List<Backlog.Match> matches = Backlog.match(parsed.entries(),videos,tz,Duration.ofMinutes(window));
-                runOnUiThread(() -> render(parsed,matches,videos.size(),tz));
-            } catch (Exception e) { runOnUiThread(() -> status.setText(getString(R.string.scan_failed,e.getMessage()))); }
+                postIfCurrent(requestId, () -> render(parsed,matches,videos.size(),tz));
+            } catch (Exception e) { postIfCurrent(requestId, () -> status.setText(getString(R.string.scan_failed,e.getMessage()))); }
         });
     }
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] grants) {
@@ -156,5 +164,11 @@ public class BacklogActivity extends AppCompatActivity {
         }
     }
 
-    @Override protected void onDestroy() { worker.shutdownNow(); super.onDestroy(); }
+    private void postIfCurrent(Object requestId, Runnable update) {
+        runOnUiThread(() -> {
+            if (!isFinishing() && !isDestroyed()) operation.completeIfCurrent(requestId, update);
+        });
+    }
+
+    @Override protected void onDestroy() { operation.invalidate(); worker.shutdownNow(); super.onDestroy(); }
 }

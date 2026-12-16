@@ -161,8 +161,9 @@
     <string name="color_value">Brightness</string>
     <string name="color_invalid">Enter a valid six-digit color.</string>
     <string name="color_rgb_invalid">Use values between 0 and 255.</string>
-    <string name="xposed_loaded">LSPosed module: loaded in BeatDrop. Provider actions are experimental; enable the exact provider scopes separately.</string>
-    <string name="xposed_inactive">LSPosed module: not detected. Optional: enable BeatDrop in a compatible LSPosed manager, select BeatDrop and only the providers you wish to use, then restart the apps.</string>
+    <string name="xposed_loaded">LSPosed module: loaded in BeatDrop. This only checks BeatDrop.</string>
+    <string name="xposed_inactive">LSPosed module: not detected. This only checks BeatDrop.</string>
+    <string name="pixel_camera_integration_help">The optional Pixel Camera button needs separate setup and is not checked here. Installing BeatDrop alone does not add it. The Quick Settings tile works separately.</string>
     <string name="xposed_description">Optional BeatDrop integration module with explicit, experimental provider actions.</string>
     <string name="handoff_title">Save Photos link to BeatDrop</string>
     <string name="handoff_invalid">Share one supported Google Photos link.</string>
@@ -229,4 +230,31 @@
     <string name="event_camera_help">Record with your normal camera.</string>
     <string name="event_notifications_section">Video notifications</string>
     <string name="event_notifications_help">During an active event, tap the notification for a new video to preview and share it.</string>
+
+    <string name="video_link_sources">Video link</string>
+    <string name="drive_delivery_title">Google Drive</string>
+    <string name="drive_private_explainer">Upload only this video to your Google Drive. It stays private until you choose to create a share link.</string>
+    <string name="drive_upload_private">Upload privately</string>
+    <string name="drive_resume_upload">Resume upload</string>
+    <string name="drive_create_link">Create share link</string>
+    <string name="drive_copy_link">Copy link</string>
+    <string name="drive_authorizing">Waiting for Google Drive authorization…</string>
+    <string name="drive_authorization_cancelled">Google Drive access was not granted. No upload started.</string>
+    <string name="drive_authorization_unavailable">Google Drive connection is unavailable for this build or account.</string>
+    <string name="drive_uploading">Uploading privately to Google Drive…</string>
+    <string name="drive_progress">Uploading privately: %1$d%%</string>
+    <string name="drive_uploaded_private">Uploaded to Google Drive. The video is still private.</string>
+    <string name="drive_upload_failed">Could not finish the upload. Try again from this screen.</string>
+    <string name="drive_anyone_confirmation">Anyone who receives this link can view this video. Only this video will be shared. Create the link?</string>
+    <string name="drive_creating_link">Creating a view-only link…</string>
+    <string name="drive_link_ready">Drive link ready</string>
+    <string name="drive_link_failed">Drive did not confirm the link. It was not sent.</string>
+    <string name="drive_use_for_qr">Use for pending QR</string>
+    <string name="drive_qr_confirmation">When this pending QR opens, viewers will be able to watch this video. People who opted in may be notified. This does not send a WhatsApp message.</string>
+    <string name="drive_qr_preparing">Preparing the existing QR…</string>
+    <string name="drive_qr_queued">The link is queued for the existing QR. Check the QR screen for its status.</string>
+    <string name="drive_qr_unavailable">There is no unused pending QR for this video. No QR was changed.</string>
+    <string name="drive_share_link_unavailable">No app is available to share this link. You can still copy it.</string>
+    <string name="drive_link_options">Link options</string>
+    <string name="queue_retry_read">Reload queue</string>
 </resources>

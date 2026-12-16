@@ -1,3 +1,5 @@
+import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -21,6 +23,85 @@ class ResolverTest(unittest.TestCase):
         self.assertEqual(server.publish(self.token,self.owner,link)["recipients"],["+12025550100"])
         self.assertEqual(server.public_state(self.token),{"ready":True,"link":link})
         self.assertEqual(server.register(self.token,"+12025550101",True),{"ready":True,"link":link})
+    @unittest.skipUnless(shutil.which("node"), "Node is required for the recipient browser script fixture")
+    def test_recipient_retries_temporary_failure_without_changing_the_link(self):
+        self.assertIn('id="status" role="status" aria-atomic="true"', server.PAGE)
+        browser_fixture = r"""
+const vm = require('node:vm');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const code = fs.readFileSync(0, 'utf8');
+const ids = Object.fromEntries(['status', 'form', 'watch', 'notify'].map(id =>
+    [id, {hidden: true, addEventListener() {}}]));
+const calls = [], timers = [], redirects = [];
+const token = 'a'.repeat(43);
+const replies = [503, 200, 200, 404];
+let text = '';
+const announcements = [];
+Object.defineProperty(ids.status, 'textContent', {
+    get: () => text,
+    set: value => { text = value; announcements.push(value); },
+});
+vm.runInNewContext(code, {
+    document: {getElementById: id => ids[id]},
+    location: {pathname: '/v/' + token, replace: url => redirects.push(url)},
+    setTimeout: (run, ms) => timers.push({run, ms}),
+    fetch: async (path, options) => {
+        calls.push([path, options.method || 'GET']);
+        const status = path === '/api/push-config' ? 200 : replies.shift();
+        return {status, ok: status === 200, json: async () => ({ready: false})};
+    },
+});
+const tick = () => new Promise(resolve => setImmediate(resolve));
+(async () => {
+    await tick();
+    assert.match(ids.status.textContent, /Retrying/);
+    assert.equal(ids.form.hidden, true);
+    assert.equal(timers[0].ms, 10000);
+    timers.shift().run();
+    await tick();
+    assert.match(ids.status.textContent, /being prepared/);
+    assert.equal(ids.form.hidden, false);
+    assert.equal(timers[0].ms, 5000);
+    timers.shift().run();
+    await tick();
+    assert.equal(announcements.filter(message => /being prepared/.test(message)).length, 1);
+    assert.equal(timers[0].ms, 5000);
+    timers.shift().run();
+    await tick();
+    assert.match(ids.status.textContent, /unavailable or expired/);
+    assert.equal(ids.form.hidden, true);
+    assert.equal(ids.notify.hidden, true);
+    assert.equal(timers.length, 0);
+    assert.deepEqual(redirects, []);
+    assert.deepEqual(calls.filter(([path]) => path !== '/api/push-config'),
+        Array(4).fill(['/api/public/' + token, 'GET']));
+})().catch(error => { console.error(error); process.exitCode = 1; });
+"""
+        result = subprocess.run(
+            ["node", "-e", browser_fixture], input=server.JS, capture_output=True, text=True, timeout=10
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_only_a_pending_qr_can_receive_a_drive_video(self):
+        link="https://drive.google.com/file/d/Video_123/view"
+        for bogus in (link+"?next=evil", link+"#example",
+                      "https://drive.google.com.evil.test/file/d/Video_123/view",
+                      "https://www.googleapis.com/upload/drive/v3/files?upload_id=opaque"):
+            with self.assertRaises(server.ApiError): server.publish(self.token,self.owner,bogus)
+        self.assertFalse(server.public_state(self.token)["ready"])
+        self.assertEqual(server.publish(self.token,self.owner,link)["ready"],True)
+        self.assertEqual(server.publish(self.token,self.owner,link)["ready"],True)
+        self.assertEqual(server.public_state(self.token),{"ready":True,"link":link})
+        with self.assertRaises(server.ApiError) as err:
+            server.publish(self.token,self.owner,"https://photos.app.goo.gl/Replace")
+        self.assertEqual(err.exception.status,409)
+        other="z"*43
+        server.reserve(other,self.owner,server.CREATE_KEY)
+        server.publish(other,self.owner,"https://photos.app.goo.gl/Original")
+        with self.assertRaises(server.ApiError) as old_video:
+            server.publish(other,self.owner,link)
+        self.assertEqual(old_video.exception.status,409)
     def test_unauthorized_and_revoke(self):
         with self.assertRaises(server.ApiError): server.register(self.token,"+12025550100",False)
         with self.assertRaises(server.ApiError): server.publish(self.token,"x"*43,"https://photos.app.goo.gl/Test")

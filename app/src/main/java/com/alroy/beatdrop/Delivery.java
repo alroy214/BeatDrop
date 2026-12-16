@@ -10,7 +10,7 @@ final class Delivery {
         Item {
             if (!VideoAttachment.isLocalVideo(video)) throw new IllegalArgumentException("Invalid video");
             number = "+" + WhatsAppRecipient.digits(number);
-            link = PhotosLink.validate(link);
+            link = VideoDeliveryLink.validate(link);
             message = ShareMessage.validate(message, link);
             Objects.requireNonNull(state);
         }

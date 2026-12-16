@@ -7,6 +7,22 @@ import java.util.regex.*;
 /** Offline-only matching. Never treats a candidate as permission to share. */
 public final class Backlog {
     private Backlog() {}
+
+    /** Main-thread gate for asynchronous import/scan results. */
+    static final class LatestOperation {
+        private Object current;
+
+        Object begin() {
+            current = new Object();
+            return current;
+        }
+
+        void invalidate() { current = null; }
+
+        void completeIfCurrent(Object token, Runnable update) {
+            if (token != null && token == current) update.run();
+        }
+    }
     private static final Pattern HEADER = Pattern.compile("^\\[?(\\d{1,2})[./-](\\d{1,2})[./-](\\d{2,4}),?\\s+(\\d{1,2}):(\\d{2})(?::(\\d{2}))?(?:\\s*(AM|PM))?\\]?\\s*(?:[-–]\\s*)?(.*)$", Pattern.CASE_INSENSITIVE);
     private static final Pattern PHONE = Pattern.compile("(?<![\\p{L}\\d])(?:\\+\\d[\\d ()-]{6,22}\\d|0\\d[\\d ()-]{6,16}\\d)(?!\\d)");
     private static final Pattern EXPLICIT = Pattern.compile("(?<!\\d)([01]?\\d|2[0-3]):([0-5]\\d)(?!\\d)");

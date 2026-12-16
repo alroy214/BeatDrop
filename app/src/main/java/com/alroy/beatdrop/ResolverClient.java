@@ -23,7 +23,7 @@ final class ResolverClient {
                 conn.setRequestProperty("Content-Type","application/json");
                 if("reserve".equals(action))conn.setRequestProperty("X-BeatDrop-Create",createKey);
                 JSONObject data=new JSONObject();
-                if("publish".equals(action))data.put("link",PhotosLink.validate(link));
+                if("publish".equals(action))data.put("link",VideoDeliveryLink.validate(link));
                 byte[] payload=data.toString().getBytes(StandardCharsets.UTF_8);
                 conn.setFixedLengthStreamingMode(payload.length);
                 try(var out=conn.getOutputStream()){out.write(payload);}

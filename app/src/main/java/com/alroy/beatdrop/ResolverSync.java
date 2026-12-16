@@ -1,6 +1,7 @@
 package com.alroy.beatdrop;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import androidx.work.Constraints;
 import androidx.work.ExistingPeriodicWorkPolicy;
 import androidx.work.ExistingWorkPolicy;
@@ -50,11 +51,29 @@ public final class ResolverSync extends Worker {
             return e;
         }
     }
+    private static SharedPreferences driveLinks(Context context) {
+        return context.getSharedPreferences("drive_qr_links", Context.MODE_PRIVATE);
+    }
+    static boolean attachDriveToPendingQr(Context context,String video,String link) {
+        String accepted=VideoDeliveryLink.requireDrive(link);
+        synchronized(LOCK){
+            ResolverStore.Entry e=new ResolverStore(context).get(video);
+            if(e==null||e.revoked()||!e.reserved()||e.published())return false;
+            if(!new PhotosLinkStore(context).get(video).isEmpty())return false;
+            SharedPreferences links=driveLinks(context);
+            String previous=links.getString(e.token(),null);
+            if(previous!=null&&!previous.equals(accepted))return false;
+            if(!links.edit().putString(e.token(),accepted).commit())return false;
+        }
+        schedule(context);
+        return true;
+    }
     static ResolverStore.Entry sync(Context context,String video)throws Exception{
         synchronized(LOCK){
             ResolverStore store=new ResolverStore(context);ResolverStore.Entry e=store.get(video);
             if(e==null||e.revoked()||!e.reserved())return e;
-            String link=new PhotosLinkStore(context).get(video);
+            String link=driveLinks(context).getString(e.token(),"");
+            if(link.isEmpty())link=new PhotosLinkStore(context).get(video);
             JSONObject state=link.isEmpty()
                     ?ResolverClient.call(e,"owner","",null):ResolverClient.call(e,"publish","",link);
             JSONArray numbers=state.optJSONArray("recipients");
@@ -81,6 +100,7 @@ public final class ResolverSync extends Worker {
             if(e==null||e.revoked())return;
             if(e.reserved())ResolverClient.call(e,"revoke","",null);
             store.save(e.state(e.reserved(),true,false,0,e.processed()));
+            driveLinks(context).edit().remove(e.token()).apply();
         }
     }
 }

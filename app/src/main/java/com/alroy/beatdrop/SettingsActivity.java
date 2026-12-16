@@ -48,6 +48,9 @@ public class SettingsActivity extends AppCompatActivity {
         TextView details = new TextView(this); details.setText(R.string.mode_details); integrationCard.addView(details);
         TextView xposed = new TextView(this); integrationCard.addView(xposed);
         xposed.setText(XposedStatus.isModuleLoaded() ? R.string.xposed_loaded : R.string.xposed_inactive);
+        TextView cameraHelp = new TextView(this);
+        cameraHelp.setText(R.string.pixel_camera_integration_help);
+        integrationCard.addView(cameraHelp);
         MaterialButton back = new MaterialButton(this); back.setText(R.string.settings_done); root.addView(back);
         back.setOnClickListener(v -> { setResult(RESULT_OK); finish(); });
         appearance.tint(root);

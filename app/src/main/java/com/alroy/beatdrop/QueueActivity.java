@@ -2,6 +2,7 @@ package com.alroy.beatdrop;
 
 import android.content.ActivityNotFoundException;
 import android.os.Bundle;
+import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.LinearLayout;
 import android.widget.ListView;
@@ -15,6 +16,7 @@ import java.util.List;
 public final class QueueActivity extends AppCompatActivity {
     private DeliveryStore store;
     private TextView status;
+    private MaterialButton retry;
     private ListView list;
     private List<Delivery.Item> items = List.of();
     @Override public void onCreate(Bundle state) {
@@ -27,6 +29,12 @@ public final class QueueActivity extends AppCompatActivity {
         TextView title = new TextView(this); title.setText(R.string.queue_title); MaterialUi.header(title); root.addView(title);
         LinearLayout summary=MaterialUi.section(root,0);
         status = new TextView(this); MaterialUi.secondary(status); summary.addView(status);
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        retry = new MaterialButton(this);
+        retry.setText(R.string.queue_retry_read);
+        retry.setVisibility(View.GONE);
+        retry.setOnClickListener(v -> render());
+        summary.addView(retry);
         MaterialButton done = new MaterialButton(this); done.setText(R.string.settings_done); root.addView(done);
         done.setOnClickListener(v -> finish());
         list = new ListView(this); list.setDivider(null); list.setDividerHeight(MaterialUi.dp(this,8)); root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -36,6 +44,10 @@ public final class QueueActivity extends AppCompatActivity {
     }
     @Override protected void onResume() { super.onResume(); render(); }
     private void render() {
+        int firstVisible = list.getFirstVisiblePosition();
+        View top = list.getChildAt(0);
+        String anchor = top != null && firstVisible >= 0 && firstVisible < items.size() ? items.get(firstVisible).key() : null;
+        int offset = top == null ? 0 : top.getTop();
         try {
             items = store.read();
             List<String> labels = new ArrayList<>();
@@ -50,10 +62,24 @@ public final class QueueActivity extends AppCompatActivity {
                     return card;
                 }
             });
+            if (anchor != null && !items.isEmpty()) {
+                int position = Math.min(firstVisible, items.size() - 1);
+                for (int i = 0; i < items.size(); i++) {
+                    if (items.get(i).key().equals(anchor)) { position = i; break; }
+                }
+                list.setSelectionFromTop(position, offset);
+            }
             status.setText(items.isEmpty() ? R.string.queue_empty : R.string.queue_hint);
+            retry.setVisibility(View.GONE);
         } catch (IllegalStateException e) {
-            items = List.of(); list.setAdapter(null); status.setText(R.string.queue_error);
+            showQueueError();
         }
+    }
+    private void showQueueError() {
+        items = List.of();
+        list.setAdapter(null);
+        status.setText(R.string.queue_error);
+        retry.setVisibility(View.VISIBLE);
     }
     private int label(Delivery.State state) {
         return switch (state) {
@@ -89,7 +115,7 @@ public final class QueueActivity extends AppCompatActivity {
         Delivery.Item pending = Delivery.begin(item);
         try {
             store.replace(item, pending);
-        } catch (IllegalStateException e) { status.setText(R.string.queue_error); return; }
+        } catch (IllegalStateException e) { showQueueError(); return; }
         try {
             android.content.Intent i = WhatsAppAdapter.draft(item.number(),item.link(),item.message(),business);
             if (automatic) {
@@ -102,8 +128,9 @@ public final class QueueActivity extends AppCompatActivity {
         }
         catch (ActivityNotFoundException | SecurityException e) {
             try { store.replace(pending, Delivery.reconcile(pending, false)); }
-            catch (IllegalStateException ignored) { /* Keep review-required if persistence fails. */ }
-            render(); status.setText(R.string.whatsapp_unavailable);
+            catch (IllegalStateException ignored) { showQueueError(); return; }
+            render();
+            if (retry.getVisibility() != View.VISIBLE) status.setText(R.string.whatsapp_unavailable);
         }
     }
     @Override protected void onActivityResult(int request,int result,android.content.Intent data) {
@@ -119,7 +146,7 @@ public final class QueueActivity extends AppCompatActivity {
     }
     private void change(Delivery.Item item, Delivery.Item next) {
         try { store.replace(item, next); render(); }
-        catch (IllegalStateException e) { status.setText(R.string.queue_error); }
+        catch (IllegalStateException e) { showQueueError(); }
     }
     private void confirmCancel(Delivery.Item item) {
         new MaterialAlertDialogBuilder(this).setTitle(R.string.queue_cancel_item)
@@ -131,7 +158,7 @@ public final class QueueActivity extends AppCompatActivity {
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok, (d,w) -> {
                     try { store.remove(item); render(); }
-                    catch (IllegalStateException e) { status.setText(R.string.queue_error); }
+                    catch (IllegalStateException e) { showQueueError(); }
                 }).show();
     }
 }

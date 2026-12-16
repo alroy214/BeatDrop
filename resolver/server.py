@@ -25,6 +25,7 @@ VAPID_PRIVATE = os.environ.get('BEATDROP_VAPID_PRIVATE','')
 VAPID_SUBJECT = os.environ.get('BEATDROP_VAPID_SUBJECT','')
 PUSH_HOSTS = {'fcm.googleapis.com','updates.push.services.mozilla.com','web.push.apple.com','wns2-bl2p.notify.windows.com'}
 LINK = re.compile(r"https://(?:photos\.app\.goo\.gl/[A-Za-z0-9_-]+/?|photos\.google\.com/share/[A-Za-z0-9_-]+/?(?:\?key=[A-Za-z0-9_-]+)?)\Z")
+DRIVE_LINK = re.compile(r"https://drive\.google\.com/file/d/[A-Za-z0-9_-]{1,200}/view\Z")
 
 @contextmanager
 def db():
@@ -162,11 +163,13 @@ def push_loop():
 
 def publish(token,secret,link):
     check_token(token)
-    if not isinstance(link,str) or len(link)>2048 or not LINK.fullmatch(link):
-        raise ApiError(400,"Invalid Photos link")
+    if not isinstance(link,str) or len(link)>2048 or not (LINK.fullmatch(link) or DRIVE_LINK.fullmatch(link)):
+        raise ApiError(400,"Invalid video link")
     with db() as c:
         c.execute("BEGIN IMMEDIATE")
-        owner(c,token,secret)
+        existing=owner(c,token,secret)[1]
+        if existing and existing!=link and (DRIVE_LINK.fullmatch(existing) or DRIVE_LINK.fullmatch(link)):
+            raise ApiError(409,"This QR already points to a video")
         c.execute("UPDATE videos SET link=? WHERE token=?",(link,token))
         phones=[r[0] for r in c.execute("SELECT phone FROM recipients WHERE token=? ORDER BY phone",(token,))]
     return {"ready": True,"recipients":phones}
@@ -197,18 +200,44 @@ PAGE = """<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BeatDrop • Your video</title>
 <style>body{font:16px system-ui;background:#f8f6ff;color:#241c32;margin:0;padding:24px}main{max-width:420px;margin:8vh auto;background:white;border-radius:24px;padding:24px;box-shadow:0 8px 36px #251c3214}input,button{font:inherit;padding:12px;border-radius:12px}input[type=tel]{box-sizing:border-box;width:100%;border:1px solid #aaa}button{background:#6750a4;color:white;border:0;width:100%;margin:16px 0}label{display:block;margin-top:16px}a{color:#6750a4}</style>
-<main><h1>Your BeatDrop video</h1><p id="status">Checking video…</p><a id="watch" hidden>Open video</a>
+<main><h1>Your BeatDrop video</h1><p id="status" role="status" aria-atomic="true">Checking video…</p><a id="watch" hidden>Open video</a>
 <button id="notify" hidden>Notify me when ready</button><form id="form" hidden><label for="phone">WhatsApp number (optional)</label><input id="phone" type="tel" autocomplete="tel" placeholder="+972…" required>
 <label><input id="consent" type="checkbox" required> I agree to receive this video's link from the photographer by WhatsApp. My number is shared with them for this purpose only.</label>
 <button>Register for this video</button></form><p>You can keep this page open or bookmark it. It opens the video when its link becomes available. On supported browsers, enable notifications to receive the link even after leaving this page. Registration expires after seven days. WhatsApp delivery depends on the photographer's app.</p></main>
 <script src="/recipient.js" defer></script></html>"""
 JS = """'use strict';
 const token=location.pathname.split('/').pop(),status=document.getElementById('status'),form=document.getElementById('form'),watch=document.getElementById('watch');
-let registered=false;const notify=document.getElementById('notify');
-async function enablePush(){try{const config=await (await fetch('/api/push-config',{cache:'no-store'})).json();if(!config.key||!('serviceWorker' in navigator)||!('PushManager' in window))return;notify.hidden=false;notify.onclick=async()=>{try{const permission=await Notification.requestPermission();if(permission!=='granted')return;const registration=await navigator.serviceWorker.register('/sw.js');await navigator.serviceWorker.ready;const k=config.key.replace(/-/g,'+').replace(/_/g,'/');const padded=k+'='.repeat((4-k.length%4)%4);const bytes=Uint8Array.from(atob(padded),c=>c.charCodeAt(0));const sub=await registration.pushManager.getSubscription()||await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:bytes});const response=await fetch('/api/subscribe/'+token,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(sub.toJSON())});if(!response.ok)throw Error();notify.hidden=true;status.textContent='Notifications enabled. We will notify you when the video is ready.';}catch{status.textContent='Could not enable notifications. You can still return to this page.';}};}catch{}}
-async function check(){try{const r=await fetch('/api/public/'+token,{cache:'no-store'});if(!r.ok){status.textContent='This video is unavailable or expired.';form.hidden=true;return;}const data=await r.json();if(data.ready){form.hidden=true;watch.href=data.link;watch.hidden=false;status.textContent='Your video is ready.';location.replace(data.link);return;}status.textContent=registered?'Registered. Waiting for your video…':'Your video is being prepared. You can wait here or register your number.';form.hidden=registered;setTimeout(check,5000);}catch{status.textContent='Connection unavailable. Retrying…';setTimeout(check,10000);}}
-form.addEventListener('submit',async e=>{e.preventDefault();try{const r=await fetch('/api/register/'+token,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone:document.getElementById('phone').value.trim(),consent:document.getElementById('consent').checked})});const data=await r.json();if(!r.ok){status.textContent=data.error||'Registration failed.';return;}if(data.ready){location.replace(data.link);return;}registered=true;form.hidden=true;document.getElementById('phone').value='';status.textContent='Registered. Waiting for your video…';}catch{status.textContent='Registration failed. Try again.';}});
-check();enablePush();"""
+function setStatus(message){
+    if(status.textContent!==message)status.textContent=message;
+}
+let registered=false,pushOffered=false,terminal=false;const notify=document.getElementById('notify');
+async function enablePush(){try{const config=await (await fetch('/api/push-config',{cache:'no-store'})).json();if(terminal||!config.key||!('serviceWorker' in navigator)||!('PushManager' in window))return;notify.hidden=false;notify.onclick=async()=>{try{const permission=await Notification.requestPermission();if(permission!=='granted')return;const registration=await navigator.serviceWorker.register('/sw.js');await navigator.serviceWorker.ready;const k=config.key.replace(/-/g,'+').replace(/_/g,'/');const padded=k+'='.repeat((4-k.length%4)%4);const bytes=Uint8Array.from(atob(padded),c=>c.charCodeAt(0));const sub=await registration.pushManager.getSubscription()||await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:bytes});const response=await fetch('/api/subscribe/'+token,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(sub.toJSON())});if(!response.ok)throw Error();notify.hidden=true;setStatus('Notifications enabled. We will notify you when the video is ready.');}catch{setStatus('Could not enable notifications. You can still return to this page.');}};}catch{}}
+async function check(){
+    try {
+        const response=await fetch('/api/public/'+token,{cache:'no-store'});
+        if(response.status===404||response.status===410){
+            terminal=true;
+            setStatus('This video is unavailable or expired. Ask the photographer for a new link.');
+            form.hidden=true;notify.hidden=true;return;
+        }
+        if(!response.ok)throw Error();
+        const data=await response.json();
+        if(data.ready){
+            terminal=true;
+            form.hidden=true;notify.hidden=true;watch.href=data.link;watch.hidden=false;
+            setStatus('Your video is ready.');location.replace(data.link);return;
+        }
+        setStatus(registered?'Registered. Waiting for your video…':'Your video is being prepared. You can wait here or register your number.');
+        form.hidden=registered;
+        if(!pushOffered){pushOffered=true;enablePush();}
+        setTimeout(check,5000);
+    }catch{
+        setStatus('Connection unavailable. Retrying…');
+        setTimeout(check,10000);
+    }
+}
+form.addEventListener('submit',async e=>{e.preventDefault();try{const r=await fetch('/api/register/'+token,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone:document.getElementById('phone').value.trim(),consent:document.getElementById('consent').checked})});const data=await r.json();if(!r.ok){setStatus(data.error||'Registration failed.');return;}if(data.ready){location.replace(data.link);return;}registered=true;form.hidden=true;document.getElementById('phone').value='';setStatus('Registered. Waiting for your video…');}catch{setStatus('Registration failed. Try again.');}});
+check();"""
 SW = """'use strict';
 self.addEventListener('push',e=>{try{const data=e.data.json();if(!/^\\/v\\/[A-Za-z0-9_-]{32,64}$/.test(data.url))return;e.waitUntil(self.registration.showNotification('Your BeatDrop video is ready',{body:'Tap to open your video.',tag:data.url,data:{url:data.url}}));}catch{}});
 self.addEventListener('notificationclick',e=>{e.notification.close();const url=e.notification.data?.url;if(url&&/^\\/v\\/[A-Za-z0-9_-]{32,64}$/.test(url))e.waitUntil(clients.openWindow(url));});"""
