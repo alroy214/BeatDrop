@@ -55,6 +55,7 @@ public final class DriveProof extends Instrumentation {
             Intent intent = new Intent().setClassName(context.getPackageName(), ACTIVITY)
                     .putExtra("video", video.toString()).putExtra("label", "Synthetic Drive proof")
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            verifyBacklogFileShareReview(video);
             verifyCancelledAuthorizationAfterRecreation(intent);
             verifyPrivateUploadAfterRecreation(intent);
             verifyInFlightUploadAfterRecreation(intent);
@@ -158,6 +159,59 @@ public final class DriveProof extends Instrumentation {
             }
         }
         return false;
+    }
+
+    private void verifyBacklogFileShareReview(Uri video) throws Exception {
+        Context context = getTargetContext();
+        Activity screen = startActivitySync(new Intent().setClassName(context.getPackageName(),
+                "com.alroy.beatdrop.BacklogActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        waitForIdleSync();
+        AtomicReference<Intent> outbound = new AtomicReference<>();
+        ActivityMonitor chooser = new ActivityMonitor() {
+            @Override public ActivityResult onStartActivity(Intent intent) {
+                if (!Intent.ACTION_CHOOSER.equals(intent.getAction())) return null;
+                outbound.set(intent);
+                return new ActivityResult(Activity.RESULT_CANCELED, null);
+            }
+        };
+        addMonitor(chooser);
+        try {
+            for (boolean accept : new boolean[]{false, true}) {
+                onMain(() -> {
+                    Class<?> row = Class.forName("com.alroy.beatdrop.Backlog$Video", true,
+                            screen.getClass().getClassLoader());
+                    var constructor = row.getDeclaredConstructor(
+                            String.class, String.class, java.time.Instant.class, long.class);
+                    constructor.setAccessible(true);
+                    Object clip = constructor.newInstance(video.toString(), "Confirmed synthetic clip",
+                            java.time.Instant.parse("2026-01-01T12:34:56Z"), 1000L);
+                    Method review = screen.getClass().getDeclaredMethod("reviewVideo", row, java.time.ZoneId.class);
+                    review.setAccessible(true);
+                    review.invoke(screen, clip, java.time.ZoneId.of("UTC"));
+                });
+                require(awaitText(label("share_video"), true), "Backlog review has no Share action");
+                require(awaitText(label("backlog_share_file_confirmation"), false), "Local file confirmation missing");
+                String title = context.getString(context.getResources().getIdentifier(
+                        "library_review_title", "string", context.getPackageName()), "Confirmed synthetic clip", "12:34:56");
+                require(awaitText(title, false), "Confirmation did not identify the reviewed video");
+                require(outbound.get() == null, "Backlog opened a chooser before confirmation");
+                String choice = accept ? label("backlog_open_share_menu") : context.getString(android.R.string.cancel);
+                require(awaitText(choice, true), "Could not act on Backlog confirmation");
+                waitForIdleSync();
+                if (!accept) require(outbound.get() == null, "Cancel opened the Android chooser");
+            }
+            Intent launched = outbound.get();
+            require(launched != null, "Explicit confirmation did not open the chooser");
+            Intent payload = launched.getParcelableExtra(Intent.EXTRA_INTENT, Intent.class);
+            require(payload != null && Intent.ACTION_SEND.equals(payload.getAction())
+                    && "video/*".equals(payload.getType()) && payload.getPackage() == null
+                    && video.equals(payload.getParcelableExtra(Intent.EXTRA_STREAM, Uri.class))
+                    && payload.getClipData() != null && payload.getClipData().getItemCount() == 1,
+                    "Chooser did not receive only the reviewed synthetic video");
+        } finally {
+            removeMonitor(chooser);
+            onMain(screen::finish);
+        }
     }
 
     private void verifyPrivateUploadRetry(Intent intent, int initialStatus) throws Exception {

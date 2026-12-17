@@ -132,7 +132,7 @@ public class BacklogActivity extends AppCompatActivity {
                     else if (which == 1) {
                         new MarkStore(this).mark(video.id());
                         status.setText(R.string.mark_added);
-                    } else shareVideo(uri);
+                    } else confirmShareVideo(uri, name, time);
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
@@ -148,6 +148,15 @@ public class BacklogActivity extends AppCompatActivity {
         } catch (SecurityException e) {
             status.setText(R.string.video_unavailable);
         }
+    }
+
+    private void confirmShareVideo(Uri uri, String name, String time) {
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(getString(R.string.library_review_title, name, time))
+                .setMessage(R.string.backlog_share_file_confirmation)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.backlog_open_share_menu, (dialog, which) -> shareVideo(uri))
+                .show();
     }
 
     private void shareVideo(Uri uri) {
