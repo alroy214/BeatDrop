@@ -169,7 +169,7 @@ public class BacklogActivity extends AppCompatActivity {
         for (Backlog.Match match : matches) {
             LinearLayout card=MaterialUi.section(results,0);
             TextView label = new TextView(this); label.setText(getString(R.string.entry_label,match.entry().matchTime(),match.entry().phone(),getString(match.entry().explicitTime()?R.string.explicit:R.string.message_time))); label.setTextSize(16); card.addView(label);
-            if (match.candidates().isEmpty()) { TextView none = new TextView(this); none.setText(R.string.no_candidate); card.addView(none); }
+            if (match.candidates().isEmpty()) { TextView none = new TextView(this); none.setText(match.timeNotUnique() ? R.string.backlog_clock_change : R.string.no_candidate); card.addView(none); }
             int candidates = match.candidates().size();
             if (candidates > 0) {
                 TextView confidence = new TextView(this);
