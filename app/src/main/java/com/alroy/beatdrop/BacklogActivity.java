@@ -103,8 +103,8 @@ public class BacklogActivity extends AppCompatActivity {
         if (request != PICK || result != RESULT_OK || data == null || data.getData() == null) return;
         Uri uri = data.getData();
         Object requestId = operation.begin();
+        if (thumbnailRequest != null) thumbnailRequest.cancel();
         reading = true;
-        imported = null;
         results.removeAllViews(); status.setText(R.string.reading);
         worker.execute(() -> {
             try (InputStream stream = getContentResolver().openInputStream(uri)) {

@@ -243,7 +243,7 @@ public final class DriveProof extends Instrumentation {
         return null;
     }
 
-    private void verifyManualBacklogPaste(Activity screen) {
+    private void verifyManualBacklogPaste(Activity screen) throws Exception {
         String accepted = "13/12/2026, 22:18 - Me: 050-000-0001";
         onMain(() -> {
             Field imported = screen.getClass().getDeclaredField("imported");
@@ -277,6 +277,25 @@ public final class DriveProof extends Instrumentation {
             abandoned.setText("Another chat");
             ((Button) buttonMethod.invoke(cancel, DialogInterface.BUTTON_NEGATIVE)).performClick();
             require(accepted.equals(imported.get(screen)), "Cancel replaced the accepted paste");
+            Field pick = screen.getClass().getDeclaredField("PICK");
+            pick.setAccessible(true);
+            Method result = screen.getClass().getDeclaredMethod("onActivityResult", int.class, int.class, Intent.class);
+            result.setAccessible(true);
+            java.io.File missing = new java.io.File(screen.getCacheDir(), "missing-" + java.util.UUID.randomUUID());
+            result.invoke(screen, pick.getInt(null), Activity.RESULT_OK, new Intent().setData(Uri.fromFile(missing)));
+        });
+        Field worker = screen.getClass().getDeclaredField("worker");
+        worker.setAccessible(true);
+        ((java.util.concurrent.ExecutorService) worker.get(screen)).submit(() -> {})
+                .get(5, java.util.concurrent.TimeUnit.SECONDS);
+        waitForIdleSync();
+        onMain(() -> {
+            Field imported = screen.getClass().getDeclaredField("imported");
+            imported.setAccessible(true);
+            Field reading = screen.getClass().getDeclaredField("reading");
+            reading.setAccessible(true);
+            require(!reading.getBoolean(screen) && accepted.equals(imported.get(screen)),
+                    "A failed TXT replacement lost the previously accepted chat");
         });
     }
 
