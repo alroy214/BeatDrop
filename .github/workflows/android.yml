@@ -22,6 +22,7 @@ jobs:
           distribution: temurin
           java-version: '17'
       - run: bash scripts/check.sh
+      - run: python3 -m unittest discover -s resolver -q
   candidate:
     needs: quality
     runs-on: ubuntu-latest
@@ -55,6 +56,8 @@ jobs:
       - run: |
           gradle --no-daemon :app:lintDebug :app:lintRelease :app:testDebugUnitTest :app:assembleRelease \
             -PbeatDropPreview="$PREVIEW" -PbeatDropRun="$GITHUB_RUN_NUMBER" -PbeatDropCandidate=true
+      - name: Compile managed QR debug variant (not distributed)
+        run: gradle --no-daemon -PbeatDropManagedQr=true :app:compileDebugJavaWithJavac
       - env:
           PACKAGE: ${{ steps.config.outputs.package }}
         run: |

@@ -1,7 +1,9 @@
 plugins { id 'com.android.application' }
 def preview = providers.gradleProperty('beatDropPreview').orNull == 'true'
+def managedQr = providers.gradleProperty('beatDropManagedQr').orNull == 'true'
 def runNumber = providers.gradleProperty('beatDropRun').orElse('1').get().toInteger()
 android {
+    if (managedQr) sourceSets.debug.manifest.srcFile 'src/managedQr/AndroidManifest.xml'
     namespace 'com.alroy.beatdrop'
     compileSdk 35
     defaultConfig {
