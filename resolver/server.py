@@ -40,6 +40,7 @@ def db():
 def init():
     with db() as c:
         c.execute("CREATE TABLE IF NOT EXISTS videos(token TEXT PRIMARY KEY, owner_hash TEXT NOT NULL, expiry INTEGER NOT NULL, link TEXT, revoked INTEGER NOT NULL DEFAULT 0)")
+        c.execute("CREATE TABLE IF NOT EXISTS qr_only(token TEXT PRIMARY KEY REFERENCES videos(token) ON DELETE CASCADE)")
         c.execute("CREATE TABLE IF NOT EXISTS recipients(token TEXT REFERENCES videos(token) ON DELETE CASCADE, phone TEXT NOT NULL, PRIMARY KEY(token,phone))")
         c.execute("CREATE TABLE IF NOT EXISTS pushes(token TEXT REFERENCES videos(token) ON DELETE CASCADE, endpoint TEXT NOT NULL, subscription TEXT NOT NULL, sent INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0, next_attempt INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(token,endpoint))")
 
@@ -61,13 +62,22 @@ def check_token(token):
     if not TOKEN.fullmatch(token):
         raise ApiError(404, "Not found")
 
-def owner(c, token, secret):
-    row = video(c, token)
+def owner(c, token, secret, include_revoked=False):
+    if include_revoked:
+        row = c.execute("SELECT owner_hash,link,revoked FROM videos WHERE token=? AND expiry>?",
+                        (token, int(time.time()))).fetchone()
+        if row is None:
+            raise ApiError(404, "Not found")
+    else:
+        row = video(c, token)
     if not TOKEN.fullmatch(secret) or not hmac.compare_digest(row[0], digest(secret)):
         raise ApiError(404, "Not found")
     return row
 
-def reserve(token, secret, key):
+def is_qr_only(c, token):
+    return c.execute("SELECT 1 FROM qr_only WHERE token=?", (token,)).fetchone() is not None
+
+def reserve(token, secret, key, qr_only=False):
     check_token(token)
     if not TOKEN.fullmatch(secret):
         raise ApiError(400, "Invalid owner key")
@@ -76,10 +86,14 @@ def reserve(token, secret, key):
     with db() as c:
         c.execute("BEGIN IMMEDIATE")
         c.execute("DELETE FROM videos WHERE expiry <= ?", (int(time.time()),))
-        c.execute("INSERT OR IGNORE INTO videos(token,owner_hash,expiry) VALUES(?,?,?)",
+        inserted = c.execute("INSERT OR IGNORE INTO videos(token,owner_hash,expiry) VALUES(?,?,?)",
                   (token,digest(secret),int(time.time())+TTL))
         owner(c,token,secret)
-    return {"reserved": True}
+        if inserted.rowcount and qr_only:
+            c.execute("INSERT INTO qr_only VALUES(?)", (token,))
+        if qr_only != is_qr_only(c, token):
+            raise ApiError(409, "QR mode cannot change")
+    return {"reserved": True, "qrOnly": True} if qr_only else {"reserved": True}
 
 def register(token, phone, consent):
     check_token(token)
@@ -88,6 +102,8 @@ def register(token, phone, consent):
     with db() as c:
         c.execute("BEGIN IMMEDIATE")
         row = video(c,token)
+        if is_qr_only(c, token):
+            raise ApiError(404, "Registration unavailable")
         if row[1]:
             return {"ready": True, "link": row[1]}
         exists = c.execute("SELECT 1 FROM recipients WHERE token=? AND phone=?", (token,phone)).fetchone()
@@ -120,6 +136,8 @@ def subscribe(token, sub):
     with db() as c:
         c.execute("BEGIN IMMEDIATE")
         video(c,token)
+        if is_qr_only(c, token):
+            raise ApiError(404, "Registration unavailable")
         exists=c.execute("SELECT 1 FROM pushes WHERE token=? AND endpoint=?",(token,endpoint)).fetchone()
         if not exists and c.execute("SELECT COUNT(*) FROM pushes WHERE token=?",(token,)).fetchone()[0]>=MAX_RECIPIENTS:
             raise ApiError(409,"Registration full")
@@ -168,23 +186,30 @@ def publish(token,secret,link):
     with db() as c:
         c.execute("BEGIN IMMEDIATE")
         existing=owner(c,token,secret)[1]
-        if existing and existing!=link and (DRIVE_LINK.fullmatch(existing) or DRIVE_LINK.fullmatch(link)):
+        qr_only = is_qr_only(c, token)
+        if existing and existing!=link and (qr_only or DRIVE_LINK.fullmatch(existing) or DRIVE_LINK.fullmatch(link)):
             raise ApiError(409,"This QR already points to a video")
         c.execute("UPDATE videos SET link=? WHERE token=?",(link,token))
         phones=[r[0] for r in c.execute("SELECT phone FROM recipients WHERE token=? ORDER BY phone",(token,))]
-    return {"ready": True,"recipients":phones}
+    return {"ready": True, "recipients": phones, **({"qrOnly": True} if qr_only else {})}
 
 def read_owner(token,secret):
     check_token(token)
     with db() as c:
-        row=owner(c,token,secret)
+        row=owner(c,token,secret,include_revoked=True)
+        if is_qr_only(c, token):
+            return {"ready": bool(row[1]), "revoked": bool(row[2]), "qrOnly": True, "recipients": []}
+        if row[2]:
+            raise ApiError(404, "Not found")
         return {"ready":bool(row[1]),"recipients":[r[0] for r in c.execute("SELECT phone FROM recipients WHERE token=? ORDER BY phone",(token,))]}
 
 def revoke(token,secret):
     check_token(token)
     with db() as c:
         c.execute("BEGIN IMMEDIATE")
-        owner(c,token,secret)
+        row = owner(c,token,secret,include_revoked=True)
+        if row[2] and not is_qr_only(c, token):
+            raise ApiError(404,"Not found")
         c.execute("DELETE FROM recipients WHERE token=?",(token,))
         c.execute("DELETE FROM pushes WHERE token=?",(token,))
         c.execute("UPDATE videos SET revoked=1,link=NULL WHERE token=?",(token,))
@@ -194,7 +219,7 @@ def public_state(token):
     check_token(token)
     with db() as c:
         row=video(c,token)
-        return {"ready":bool(row[1]),"link":row[1]}
+        return {"ready":bool(row[1]),"link":row[1], **({"qrOnly": True} if is_qr_only(c, token) else {})}
 
 PAGE = """<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -203,7 +228,7 @@ PAGE = """<!doctype html><html lang="en"><meta charset="utf-8">
 <main><h1>Your BeatDrop video</h1><p id="status" role="status" aria-atomic="true">Checking video…</p><a id="watch" hidden>Open video</a>
 <button id="notify" hidden>Notify me when ready</button><form id="form" hidden><label for="phone">WhatsApp number (optional)</label><input id="phone" type="tel" autocomplete="tel" placeholder="+972…" required>
 <label><input id="consent" type="checkbox" required> I agree to receive this video's link from the photographer by WhatsApp. My number is shared with them for this purpose only.</label>
-<button>Register for this video</button></form><p>You can keep this page open or bookmark it. It opens the video when its link becomes available. On supported browsers, enable notifications to receive the link even after leaving this page. Registration expires after seven days. WhatsApp delivery depends on the photographer's app.</p></main>
+<button>Register for this video</button></form><p id="delivery-notes" hidden>You can keep this page open or bookmark it. It opens the video when its link becomes available. On supported browsers, enable notifications to receive the link even after leaving this page. Registration expires after seven days. WhatsApp delivery depends on the photographer's app.</p></main>
 <script src="/recipient.js" defer></script></html>"""
 JS = """'use strict';
 const token=location.pathname.split('/').pop(),status=document.getElementById('status'),form=document.getElementById('form'),watch=document.getElementById('watch');
@@ -232,7 +257,13 @@ async function check(){
         const data=await response.json();
         if(terminal)return;
         if(data.ready){openReady(data.link);return;}
+        if(data.qrOnly===true){
+            document.getElementById('delivery-notes').hidden=true;
+            setStatus('Your video is being prepared. You can wait here or bookmark this page.');
+            setTimeout(check,5000);return;
+        }
         setStatus(registered?'Registered. Waiting for your video…':'Your video is being prepared. You can wait here or register your number.');
+        document.getElementById('delivery-notes').hidden=false;
         form.hidden=registered;
         if(!pushOffered){pushOffered=true;enablePush();}
         setTimeout(check,5000);
@@ -295,13 +326,16 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200,JS,"application/javascript")
         if method=="GET" and re.fullmatch(r"/v/[A-Za-z0-9_-]{32,64}",path):
             return self.send(200,PAGE,"text/html")
-        m=re.fullmatch(r"/api/(reserve|public|register|owner|publish|revoke|subscribe)/([A-Za-z0-9_-]{32,64})",path)
+        m=re.fullmatch(r"/api/(reserve|reserve-qr|public|register|owner|publish|revoke|subscribe)/([A-Za-z0-9_-]{32,64})",path)
         if not m: raise ApiError(404,"Not found")
         action,token=m.groups()
         secret=self.headers.get("X-BeatDrop-Owner","")
         if method=="GET" and action=="public": result=public_state(token)
         elif method=="GET" and action=="owner": result=read_owner(token,secret)
         elif method=="POST" and action=="reserve": result=reserve(token,secret,self.headers.get("X-BeatDrop-Create",""))
+        elif method=="POST" and action=="reserve-qr":
+            if self.body(): raise ApiError(400, "QR reservation accepts no metadata")
+            result=reserve(token,secret,self.headers.get("X-BeatDrop-Create",""),qr_only=True)
         elif method=="POST" and action=="register":
             data=self.body();result=register(token,data.get("phone"),data.get("consent"))
         elif method=="POST" and action=="subscribe": result=subscribe(token,self.body())
