@@ -32,7 +32,7 @@ public final class Backlog {
         public Instant end() { return start.plusMillis(Math.max(0, durationMillis)); }
     }
     public record Candidate(Video video, long distanceSeconds) {}
-    public record Match(Entry entry, List<Candidate> candidates) {}
+    public record Match(Entry entry, List<Candidate> candidates, boolean timeNotUnique) {}
     public record ParseResult(List<Entry> entries, int skippedLines) {}
 
     public static ParseResult parse(String input, boolean dayFirst) {
@@ -94,7 +94,7 @@ public final class Backlog {
             if (offsets.size() != 1) {
                 // A chat export has no offset. A clock change can make its local time
                 // ambiguous or nonexistent. Keep the entry but do not suggest a clip.
-                out.add(new Match(e, List.of()));
+                out.add(new Match(e, List.of(), true));
                 continue;
             }
             Instant event = e.matchTime.toInstant(offsets.get(0));
@@ -105,7 +105,7 @@ public final class Backlog {
                 if (distance <= window.toSeconds()) candidates.add(new Candidate(v, distance));
             }
             candidates.sort(Comparator.comparingLong(Candidate::distanceSeconds).thenComparing(c -> c.video.id));
-            out.add(new Match(e, List.copyOf(candidates)));
+            out.add(new Match(e, List.copyOf(candidates), false));
         }
         return List.copyOf(out);
     }
