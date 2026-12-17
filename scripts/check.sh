@@ -18,13 +18,14 @@ javac --release 17 -Xlint:all -Werror -d "$out" \
   app/src/main/java/com/alroy/beatdrop/DeliveryLink.java \
   app/src/main/java/com/alroy/beatdrop/DeliveryHandoff.java \
   app/src/main/java/com/alroy/beatdrop/QrDelivery.java \
+  app/src/main/java/com/alroy/beatdrop/OwnerWhatsApp.java \
   app/src/main/java/com/alroy/beatdrop/AccentColor.java \
   app/src/main/java/com/alroy/beatdrop/PhotosHandoff.java \
   app/src/main/java/com/alroy/beatdrop/QrIdentity.java \
   app/src/main/java/com/alroy/beatdrop/ProviderActionPolicy.java \
   app/src/main/java/com/alroy/beatdrop/PhotosSettingsAnchor.java \
   app/src/main/java/com/alroy/beatdrop/CameraEventPolicy.java \
-  tests/CameraEventPolicyTest.java tests/PhotosSettingsAnchorTest.java tests/QrIdentityTest.java tests/ProviderActionPolicyTest.java tests/PhotosHandoffTest.java tests/AccentColorTest.java tests/DeliveryQueueCodecTest.java tests/EventSessionTest.java tests/WhatsAppRecipientTest.java tests/PhotosLinkTest.java tests/BacklogTest.java tests/VideoAttachmentTest.java tests/VideoSelectionTest.java tests/RecipientsTest.java tests/DeliveryChannelTest.java tests/DeliveryLinkTest.java tests/DeliveryHandoffTest.java tests/QrDeliveryTest.java
+  tests/CameraEventPolicyTest.java tests/PhotosSettingsAnchorTest.java tests/QrIdentityTest.java tests/ProviderActionPolicyTest.java tests/PhotosHandoffTest.java tests/AccentColorTest.java tests/DeliveryQueueCodecTest.java tests/EventSessionTest.java tests/WhatsAppRecipientTest.java tests/PhotosLinkTest.java tests/BacklogTest.java tests/VideoAttachmentTest.java tests/VideoSelectionTest.java tests/RecipientsTest.java tests/DeliveryChannelTest.java tests/DeliveryLinkTest.java tests/DeliveryHandoffTest.java tests/QrDeliveryTest.java tests/OwnerWhatsAppTest.java
 java -cp "$out" com.alroy.beatdrop.BacklogTest
 java -cp "$out" com.alroy.beatdrop.VideoAttachmentTest
 java -cp "$out" com.alroy.beatdrop.VideoSelectionTest
@@ -37,6 +38,7 @@ java -cp "$out" com.alroy.beatdrop.DeliveryChannelTest
 java -cp "$out" com.alroy.beatdrop.DeliveryLinkTest
 java -cp "$out" com.alroy.beatdrop.DeliveryHandoffTest
 java -cp "$out" com.alroy.beatdrop.QrDeliveryTest
+java -cp "$out" com.alroy.beatdrop.OwnerWhatsAppTest
 java -cp "$out" com.alroy.beatdrop.AccentColorTest
 java -cp "$out" com.alroy.beatdrop.PhotosHandoffTest
 java -cp "$out" com.alroy.beatdrop.ProviderActionPolicyTest

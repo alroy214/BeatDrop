@@ -15,6 +15,8 @@ import java.util.List;
 public final class QueueActivity extends AppCompatActivity {
     private static final int IMPORT_STATUS = 41;
     private DeliveryStore store;
+    private OwnerWhatsAppStore ownerStore;
+    private String notice;
     private TextView status;
     private ListView list;
     private List<DeliveryRequest.Item> items = List.of();
@@ -22,6 +24,7 @@ public final class QueueActivity extends AppCompatActivity {
         new Appearance(this).apply(this);
         super.onCreate(state);
         store = new DeliveryStore(this);
+        ownerStore = new OwnerWhatsAppStore(this);
         LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
         int pad = (int)(16 * getResources().getDisplayMetrics().density);
         root.setPadding(pad, pad, pad, pad);
@@ -53,7 +56,8 @@ public final class QueueActivity extends AppCompatActivity {
             for (DeliveryRequest.Item item : items) labels.add(getString(R.string.queue_row, getString(channelLabel(item.channel())),
                         item.channel().masked(item.identifier()), getString(label(item.state()))));
             list.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, labels));
-            status.setText(items.isEmpty() ? R.string.queue_empty : R.string.queue_hint);
+            if (notice != null) status.setText(notice);
+            else status.setText(items.isEmpty() ? R.string.queue_empty : R.string.queue_hint);
         } catch (IllegalStateException e) {
             items = List.of(); list.setAdapter(null); status.setText(R.string.queue_error);
         }
@@ -135,24 +139,40 @@ public final class QueueActivity extends AppCompatActivity {
         }
     }
     private void review(DeliveryRequest.Item item) {
+        notice = null;
         MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(this)
                 .setTitle(getString(channelLabel(item.channel())) + " " + item.channel().masked(item.identifier()))
                 .setMessage((item.link() == null ? "" : item.link() + "\n\n") + getString(label(item.state())))
                 .setNegativeButton(android.R.string.cancel, null);
         switch (item.state()) {
             case READY -> {
-                if (item.channel() == DeliveryChannel.WHATSAPP_DRAFT)
-                    dialog.setPositiveButton(R.string.whatsapp_normal, (d,w) -> chooseLaunch(item, false))
-                            .setNeutralButton(R.string.whatsapp_business, (d,w) -> chooseLaunch(item, true));
-                else if (item.channel() == DeliveryChannel.EMAIL)
-                    dialog.setPositiveButton(R.string.email_draft, (d,w) -> launchEmail(item));
-                else if (item.channel() == DeliveryChannel.QR)
-                    dialog.setPositiveButton(R.string.queue_qr_show, (d,w) -> showQr(item))
-                            .setNeutralButton(R.string.queue_qr_revoke,
-                                    (d,w) -> change(item, QrDelivery.revoke(item)));
-                else dialog.setMessage((item.link() == null ? "" : item.link() + "\n\n")
-                        + getString(R.string.queue_instagram_note));
-                dialog.setNegativeButton(R.string.queue_cancel_item, (d,w) -> confirmCancel(item));
+                if (item.channel() == DeliveryChannel.INSTAGRAM)
+                    dialog.setMessage((item.link() == null ? "" : item.link() + "\n\n")
+                            + getString(R.string.queue_instagram_note));
+                List<String> labels = new ArrayList<>();
+                List<Runnable> actions = new ArrayList<>();
+                if (item.channel() == DeliveryChannel.WHATSAPP_DRAFT) {
+                    labels.add(getString(R.string.whatsapp_normal));
+                    actions.add(() -> chooseLaunch(item, false));
+                    labels.add(getString(R.string.whatsapp_business));
+                    actions.add(() -> chooseLaunch(item, true));
+                } else if (item.channel() == DeliveryChannel.EMAIL) {
+                    labels.add(getString(R.string.email_draft));
+                    actions.add(() -> launchEmail(item));
+                } else if (item.channel() == DeliveryChannel.QR) {
+                    labels.add(getString(R.string.queue_qr_show));
+                    actions.add(() -> showQr(item));
+                    labels.add(getString(R.string.queue_qr_revoke));
+                    actions.add(() -> change(item, QrDelivery.revoke(item)));
+                }
+                if (OwnerWhatsApp.eligible(item)) {
+                    labels.add(getString(R.string.queue_self_forward));
+                    actions.add(() -> selfForward(item));
+                }
+                labels.add(getString(R.string.queue_cancel_item));
+                actions.add(() -> confirmCancel(item));
+                dialog.setItems(labels.toArray(new String[0]),
+                        (d, which) -> actions.get(which).run());
             }
             case PENDING_LINK -> {
                 dialog.setPositiveButton(R.string.queue_associate_link, (d,w) -> associateLink(item));
@@ -235,6 +255,74 @@ public final class QueueActivity extends AppCompatActivity {
             try { store.replace(pending, DeliveryRequest.abortApproval(pending)); }
             catch (IllegalStateException ignored) { /* Keep review state if persistence fails. */ }
             render(); status.setText(R.string.email_unavailable);
+        }
+    }
+    private void selfForward(DeliveryRequest.Item item) {
+        String owner;
+        try {
+            owner = ownerStore.get();
+        } catch (IllegalStateException e) {
+            owner = null;
+        }
+        if (owner == null) { promptOwnerNumber(item); return; }
+        String saved = owner;
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.queue_self_forward)
+                .setMessage(getString(R.string.self_forward_confirm, OwnerWhatsApp.masked(saved)))
+                .setNegativeButton(android.R.string.cancel, null)
+                .setNeutralButton(R.string.self_forward_change_number,
+                        (d, w) -> promptOwnerNumber(item))
+                .setPositiveButton(R.string.self_forward_open,
+                        (d, w) -> launchSelfForward(item, saved)).show();
+    }
+    private void promptOwnerNumber(DeliveryRequest.Item item) {
+        android.widget.EditText field = new android.widget.EditText(this);
+        field.setSingleLine(true);
+        field.setInputType(android.text.InputType.TYPE_CLASS_PHONE);
+        field.setHint(R.string.whatsapp_number_hint);
+        field.setContentDescription(getString(R.string.queue_self_forward));
+        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.queue_self_forward)
+                .setMessage(R.string.self_forward_explain)
+                .setView(field).setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.self_forward_save_open, null).create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(
+                androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String owner;
+            try {
+                owner = OwnerWhatsApp.normalize(field.getText().toString());
+            } catch (IllegalArgumentException e) {
+                field.setError(getString(R.string.whatsapp_number_invalid));
+                return;
+            }
+            try {
+                ownerStore.save(owner);
+            } catch (IllegalStateException e) {
+                dialog.dismiss();
+                notice = getString(R.string.self_forward_save_error);
+                render();
+                return;
+            }
+            dialog.dismiss();
+            launchSelfForward(item, owner);
+        }));
+        dialog.show();
+    }
+    private void launchSelfForward(DeliveryRequest.Item item, String owner) {
+        DeliveryRequest.Item pending = DeliveryRequest.beginApproval(item);
+        try {
+            store.replace(item, pending);
+        } catch (IllegalStateException e) { status.setText(R.string.queue_error); return; }
+        try {
+            startActivity(WhatsAppAdapter.draft(owner, OwnerWhatsApp.message(item.link()), false));
+            store.replace(pending, DeliveryRequest.outcomeUnknown(pending));
+            notice = getString(R.string.self_forward_launched);
+            render();
+        } catch (ActivityNotFoundException | SecurityException
+                | IllegalArgumentException e) {
+            try { store.replace(pending, DeliveryRequest.abortApproval(pending)); }
+            catch (IllegalStateException ignored) { /* Keep review state if persistence fails. */ }
+            notice = getString(R.string.whatsapp_unavailable);
+            render();
         }
     }
     private void chooseLaunch(DeliveryRequest.Item item, boolean business) {

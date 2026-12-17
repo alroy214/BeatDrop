@@ -39,6 +39,16 @@ successful send.
    phone prepares an email draft as fallback. The queued/approved route is
    preferred so status is tracked.
 
+WhatsApp self-forward fallback: any ready item can instead open a prefilled
+WhatsApp draft to the owner's own number containing only the link; the owner
+sends it to themselves and forwards it inside WhatsApp (including to several
+chats at once). The owner's number is validated like a WhatsApp identifier,
+stored only on the device in its own private preferences, shown masked, and
+never included in the queue export. Launch follows the same contract as
+other drafts: approval is persisted before launch, the outcome is unknown
+afterwards (`REVIEW_REQUIRED`) until the owner confirms, and a launch
+failure returns the item to `READY`. BeatDrop cannot verify the forward.
+
 The capture UI shows exactly what identifier was captured and requires
 explicit consent to use it for this delivery. Collect the minimum identifier
 needed. Identifier retention after delivery is an owner decision; until it

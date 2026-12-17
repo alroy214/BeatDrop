@@ -226,4 +226,12 @@
     <string name="queue_instagram_note">Instagram deliveries are sent by your agent after queue export and your approval.</string>
     <string name="queue_qr_show">Show QR</string>
     <string name="queue_qr_revoke">Revoke QR</string>
+    <string name="queue_self_forward">WhatsApp to myself to forward</string>
+    <string name="self_forward_explain">BeatDrop will open a WhatsApp draft to your own number containing only the video link. Send it to yourself, forward it in WhatsApp to the recipient, then come back here and confirm whether you sent it. BeatDrop cannot verify sending or delivery. Your number is stored only on this device and is not included in the queue export.</string>
+    <string name="self_forward_confirm">Open a WhatsApp draft to your number %1$s containing only the link? Send it to yourself, forward it in WhatsApp to the recipient, then return here and confirm whether you sent it. BeatDrop cannot verify sending or delivery.</string>
+    <string name="self_forward_change_number">Change number</string>
+    <string name="self_forward_save_open">Save and open WhatsApp</string>
+    <string name="self_forward_open">Open WhatsApp</string>
+    <string name="self_forward_launched">WhatsApp opened with the link addressed to you. Send it to yourself, forward it to the recipient, then tap this item and confirm whether you sent it. Delivery is not confirmed.</string>
+    <string name="self_forward_save_error">Your number could not be saved on this device. Nothing was opened.</string>
 </resources>
