@@ -1,0 +1,151 @@
+package com.alroy.beatdrop;
+
+import java.io.IOException;
+import java.net.URI;
+import java.util.Map;
+import java.util.Objects;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * One explicitly selected video through Drive API v3, using drive.file.
+ * No OAuth token handling, UI, background files scan, or publication is implicit here.
+ */
+final class DriveVideoUpload {
+    static final String SCOPE = "https://www.googleapis.com/auth/drive.file";
+    static final int CHUNK_BYTES = 1024 * 1024;
+    private static final String API = "https://www.googleapis.com";
+    private static final String UPLOAD_PATH = "/upload/drive/v3/files";
+    private static final URI CREATE = URI.create(API + UPLOAD_PATH + "?uploadType=resumable&fields=id");
+    private static final Pattern RANGE = Pattern.compile("bytes=0-([0-9]{1,19})");
+    private static final Pattern ID = Pattern.compile("[A-Za-z0-9_-]{1,200}");
+
+    private DriveVideoUpload() {}
+
+    record Response(int status, String location, String range, String id) {}
+
+    static final class ExpiredSession extends IOException {
+        private static final long serialVersionUID = 1L;
+
+        ExpiredSession() { super("Drive upload session expired"); }
+    }
+
+    static final class AuthorizationExpired extends IOException {
+        private static final long serialVersionUID = 1L;
+
+        AuthorizationExpired() { super("Drive authorization expired"); }
+    }
+
+    interface Transport {
+        Response exchange(String method, URI url, Map<String, String> headers, byte[] body)
+                throws IOException;
+    }
+
+    // The session URI is a private capability, not a share link; don't log or serialize it to the QR.
+    record Session(URI url, String mimeType, long totalBytes) {
+        @Override public String toString() { return "Drive upload session"; }
+    }
+    record Progress(long acknowledgedBytes, String fileId) {
+        boolean completed() { return fileId != null; }
+    }
+
+    static Session begin(Transport transport, String name, String mimeType, long totalBytes)
+            throws IOException {
+        if (name == null || name.isBlank() || name.length() > 255 || !mime(mimeType) || totalBytes < 1) {
+            throw new IllegalArgumentException("Expected a named video with a known size");
+        }
+        byte[] metadata = ("{\"name\":" + quote(name) + "}").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        Response r = transport.exchange("POST", CREATE, Map.of(
+                "Content-Type", "application/json; charset=UTF-8",
+                "X-Upload-Content-Type", mimeType,
+                "X-Upload-Content-Length", Long.toString(totalBytes)), metadata);
+        if (r.status() != 200 || r.location() == null) throw status(r);
+        return new Session(validateLocation(r.location()), mimeType, totalBytes);
+    }
+
+    static Progress query(Transport transport, Session session) throws IOException {
+        return send(transport, session, "bytes */" + session.totalBytes(), new byte[0], 0, session.totalBytes());
+    }
+
+    static Progress append(Transport transport, Session session, long offset, byte[] bytes)
+            throws IOException {
+        Objects.requireNonNull(bytes);
+        long remaining = session.totalBytes() - offset;
+        if (offset < 0 || offset >= session.totalBytes() || bytes.length < 1
+                || bytes.length > CHUNK_BYTES || bytes.length > remaining
+                || (bytes.length != remaining && bytes.length % (256 * 1024) != 0)) {
+            throw new IllegalArgumentException("Invalid resumable video segment");
+        }
+        long sentThrough = offset + bytes.length;
+        return send(transport, session, "bytes " + offset + "-" + (sentThrough - 1)
+                + "/" + session.totalBytes(), bytes, offset, sentThrough);
+    }
+
+    private static Progress send(Transport transport, Session session, String contentRange,
+            byte[] body, long minimum, long maximum) throws IOException {
+        Response r = transport.exchange("PUT", validateLocation(session.url().toString()), Map.of(
+                "Content-Type", session.mimeType(), "Content-Range", contentRange), body);
+        if (r.status() == 200 || r.status() == 201) {
+            if (maximum != session.totalBytes() || r.id() == null || !ID.matcher(r.id()).matches()) {
+                throw new IOException("Drive did not return a valid completed video ID");
+            }
+            return new Progress(session.totalBytes(), r.id());
+        }
+        if (r.status() == 404) throw new ExpiredSession();
+        if (r.status() != 308) throw status(r);
+        long accepted = acknowledged(r.range());
+        if (accepted < minimum || accepted > maximum || accepted >= session.totalBytes()) {
+            throw new IOException("Drive upload progress was inconsistent");
+        }
+        return new Progress(accepted, null);
+    }
+
+    /** Only after separate affirmative consent. Upload success alone never calls this method. */
+    static URI allowAnyoneWithLink(Transport transport, String fileId) throws IOException {
+        if (fileId == null || !ID.matcher(fileId).matches()) throw new IllegalArgumentException("Invalid Drive file ID");
+        URI endpoint = URI.create(API + "/drive/v3/files/" + fileId + "/permissions");
+        byte[] policy = "{\"type\":\"anyone\",\"role\":\"reader\",\"allowFileDiscovery\":false}"
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        Response r = transport.exchange("POST", endpoint, Map.of("Content-Type", "application/json"), policy);
+        if ((r.status() != 200 && r.status() != 201) || r.id() == null || r.id().isBlank()) throw status(r);
+        return URI.create("https://drive.google.com/file/d/" + fileId + "/view");
+    }
+
+    private static long acknowledged(String range) throws IOException {
+        if (range == null || range.isBlank()) return 0;
+        Matcher m = RANGE.matcher(range);
+        if (!m.matches()) throw new IOException("Invalid Drive byte range");
+        try { return Math.addExact(Long.parseLong(m.group(1)), 1); }
+        catch (ArithmeticException | NumberFormatException e) { throw new IOException("Invalid Drive byte range"); }
+    }
+
+    private static URI validateLocation(String raw) throws IOException {
+        try {
+            URI u = URI.create(raw);
+            if (!"https".equals(u.getScheme()) || !"www.googleapis.com".equals(u.getHost())
+                    || u.getPort() != -1 || u.getRawUserInfo() != null || u.getRawFragment() != null
+                    || !UPLOAD_PATH.equals(u.getRawPath()) || u.getRawQuery() == null
+                    || !u.getRawQuery().matches("(?:[^&]+&)*upload_id=[A-Za-z0-9_.%~-]+(?:&[^&]+)*")) {
+                throw new IOException("Unexpected Drive upload endpoint");
+            }
+            return u;
+        } catch (IllegalArgumentException e) { throw new IOException("Unexpected Drive upload endpoint"); }
+    }
+
+    private static IOException status(Response r) {
+        if (r.status() == 401) return new AuthorizationExpired();
+        return new IOException("Drive request failed (" + r.status() + ")");
+    }
+    private static boolean mime(String type) { return type != null && type.matches("video/[A-Za-z0-9.+-]{1,64}"); }
+
+    private static String quote(String value) {
+        StringBuilder out = new StringBuilder("\"");
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c == '"' || c == '\\') out.append('\\').append(c);
+            else if (c < 32) out.append(String.format(java.util.Locale.ROOT, "\\u%04x", (int)c));
+            else out.append(c);
+        }
+        return out.append('"').toString();
+    }
+}

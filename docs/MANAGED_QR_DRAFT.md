@@ -23,7 +23,16 @@ revoke Drive sharing or a copied provider link. Existing local URNs and direct
 provider QRs are unchanged, and existing older server reservations remain in
 their original mode. There is no fallback to the old registration service.
 
-The tested #50 upload flow is not merged onto this branch. The draft accepts
-its canonical Drive link through #56's existing explicit link association;
-transferring that link from the Drive UI automatically and background
-scheduling are not included. No code sends media, recipients or drafts.
+The enabled debug variant can also transfer the already-confirmed #50 Drive
+receipt directly. From a reserved QR, choose **Associate link → Use Drive
+video link**. This carries forward the #50 flow: private upload, separate
+confirmation for Drive link permission, then a separate confirmation to use
+the existing link on the QR. The last step sends only that existing URL to the
+resolver; it never starts another upload or issues another Drive permission
+request. The Android activity is private to the app and the result is checked
+against the precise QR delivery and local clip. Canceling that last step
+returns no receipt. Paste-and-confirm remains available as before.
+
+Validation uses synthetic Drive protocol responses, without Google calls. An
+end-to-end Android run against a disposable TLS resolver and scheduling
+background retries are still pending.

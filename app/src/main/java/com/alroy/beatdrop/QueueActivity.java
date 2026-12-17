@@ -18,6 +18,7 @@ public final class QueueActivity extends AppCompatActivity {
             java.util.concurrent.Executors.newSingleThreadExecutor();
     private DeliveryStore store;
     private ManagedQrSync managedQr;
+    private androidx.activity.result.ActivityResultLauncher<android.content.Intent> driveHandoff;
     private TextView status;
     private ListView list;
     private List<DeliveryRequest.Item> items = List.of();
@@ -26,6 +27,12 @@ public final class QueueActivity extends AppCompatActivity {
         super.onCreate(state);
         store = new DeliveryStore(this);
         managedQr = new ManagedQrSync(getApplicationContext());
+        driveHandoff = registerForActivityResult(
+                new androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+                result -> {
+                    if (result.getResultCode() == RESULT_OK && result.getData() != null)
+                        receiveDriveHandoff(result.getData());
+                });
         LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
         int pad = (int)(16 * getResources().getDisplayMetrics().density);
         root.setPadding(pad, pad, pad, pad);
@@ -245,7 +252,7 @@ public final class QueueActivity extends AppCompatActivity {
                 if (entry.state() != ManagedQr.State.READY) dialog.setNeutralButton(item.link() == null
                                 ? R.string.queue_associate_link : R.string.qr_managed_publish,
                         (d,w) -> {
-                            if (item.link() == null) associateLink(item);
+                            if (item.link() == null) chooseLinkSource(item);
                             else confirmRemotePublish(item);
                         });
                 dialog.setNegativeButton(R.string.queue_qr_revoke, (d,w) -> confirmRemoteRevoke(item));
@@ -255,6 +262,43 @@ public final class QueueActivity extends AppCompatActivity {
             case REVOKED -> dialog.setPositiveButton(R.string.queue_remove, (d,w) -> confirmRemove(item));
         }
         dialog.show();
+    }
+
+    private void chooseLinkSource(DeliveryRequest.Item item) {
+        if (!canUseManagedQr()) { associateLink(item); return; }
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.queue_associate_link)
+                .setItems(new String[]{getString(R.string.qr_link_drive), getString(R.string.qr_link_paste)},
+                        (d,w) -> {
+                            if (w == 1) { associateLink(item); return; }
+                            try {
+                                driveHandoff.launch(new android.content.Intent()
+                                        .setClassName(this, "com.alroy.beatdrop.DriveDeliveryActivity")
+                                        .putExtra("video", item.video()).putExtra("qrItem", item.id()));
+                            } catch (ActivityNotFoundException e) {
+                                status.setText(R.string.qr_drive_handoff_rejected);
+                            }
+                        }).show();
+    }
+
+    private void receiveDriveHandoff(android.content.Intent result) {
+        if (!canUseManagedQr()) return;
+        try {
+            String id = result.getStringExtra("qrItem");
+            String video = result.getStringExtra("video");
+            String link = result.getStringExtra("confirmedDriveLink");
+            DeliveryRequest.Item item = store.read().stream()
+                    .filter(row -> row.id().equals(id)).findFirst().orElseThrow();
+            ManagedQr.Entry entry = managedQr.get(id);
+            if (entry == null) throw new IllegalStateException("Unreserved QR");
+            ManagedDriveHandoff.Plan plan = ManagedDriveHandoff.forward(item, entry.state(), video, link);
+            if (!plan.publish()) return; // Duplicate acknowledgment: no writes.
+            if (plan.item() != item) store.replace(item, plan.item());
+            managedQr.markPublish(id);
+            render();
+            runQr(id, ManagedQr.Action.PUBLISH, plan.item().link());
+        } catch (RuntimeException e) {
+            status.setText(R.string.qr_drive_handoff_rejected);
+        }
     }
 
     private void configureQr(DeliveryRequest.Item item, ManagedQr.Entry entry) {
