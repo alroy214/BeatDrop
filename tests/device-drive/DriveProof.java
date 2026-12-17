@@ -57,7 +57,8 @@ public final class DriveProof extends Instrumentation {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             verifyCancelledAuthorizationAfterRecreation(intent);
             verifyPrivateUploadAfterRecreation(intent);
-            verifyCreatingLinkAfterRecreation(intent);
+            verifyCreatingLinkAfterRecreation(intent, false);
+            verifyCreatingLinkAfterRecreation(intent, true);
             verifyInFlightUploadAfterRecreation(intent);
             verifyPrivateUploadRetry(intent, 404);
             verifyPrivateUploadRetry(intent, 503);
@@ -433,7 +434,7 @@ public final class DriveProof extends Instrumentation {
         }
     }
 
-    private void verifyCreatingLinkAfterRecreation(Intent intent) throws Exception {
+    private void verifyCreatingLinkAfterRecreation(Intent intent, boolean fails) throws Exception {
         Activity original = startActivitySync(intent);
         waitForIdleSync();
         Application app = original.getApplication();
@@ -458,6 +459,7 @@ public final class DriveProof extends Instrumentation {
                             calls.incrementAndGet();
                             started.countDown();
                             if (!release.await(15, TimeUnit.SECONDS)) throw new java.io.IOException("Fixture timed out");
+                            if (fails) throw new java.io.IOException("Synthetic link permission failure");
                             return LINK;
                         });
                 Method begin = holder.getClass().getDeclaredMethod("createLink", String.class, transferType);
@@ -477,11 +479,23 @@ public final class DriveProof extends Instrumentation {
                         "Share became available before link creation completed");
             });
             release.countDown();
-            require(awaitText(label("drive_copy_link"), false), "Completed link was not available on the new screen");
+            require(awaitText(label(fails ? "drive_link_failed" : "drive_copy_link"), false),
+                    "Link outcome was not available on the new screen");
             onMain(() -> {
+                Activity replacement = next.get();
                 require(calls.get() == 1, "More than one share permission attempt was made");
-                require(button(next.get(), "shareReadyLink").isShown(), "Completed link did not enable sharing");
-                next.get().finish();
+                require(!button(replacement, "upload").isEnabled(), "Private upload was not retained");
+                if (fails) {
+                    require(button(replacement, "shareReadyLink").getVisibility() != View.VISIBLE,
+                            "Failed link creation nevertheless exposed a link");
+                    require(button(replacement, "share").isEnabled()
+                                    && label("drive_create_link").contentEquals(button(replacement, "share").getText()),
+                            "Failed link creation did not offer the explicit link retry");
+                } else {
+                    require(button(replacement, "shareReadyLink").isShown(),
+                            "Completed link did not enable sharing");
+                }
+                replacement.finish();
             });
         } finally {
             release.countDown();
