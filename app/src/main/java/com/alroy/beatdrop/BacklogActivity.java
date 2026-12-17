@@ -1,6 +1,7 @@
 package com.alroy.beatdrop;
 
 import android.Manifest;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.button.MaterialButton;
@@ -115,16 +116,16 @@ public class BacklogActivity extends AppCompatActivity {
             }
         }
     }
-    private void reviewVideo(Backlog.Video video, ZoneId tz) {
+    private AlertDialog reviewVideo(Backlog.Video video, ZoneId tz) {
         if (!VideoAttachment.isLocalVideo(video.id())) {
             status.setText(R.string.video_unavailable);
-            return;
+            return null;
         }
         Uri uri = Uri.parse(video.id());
         String time = video.start().atZone(tz).format(DateTimeFormatter.ofPattern("HH:mm:ss"));
         String name = video.name() != null && !video.name().trim().isEmpty()
                 ? video.name() : getString(R.string.unnamed_video);
-        new MaterialAlertDialogBuilder(this)
+        return new MaterialAlertDialogBuilder(this)
                 .setTitle(getString(R.string.library_review_title, name, time))
                 .setItems(new CharSequence[]{getString(R.string.play_video), getString(R.string.mark_video),
                         getString(R.string.share_video)}, (dialog, which) -> {

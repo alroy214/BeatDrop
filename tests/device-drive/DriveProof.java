@@ -177,6 +177,7 @@ public final class DriveProof extends Instrumentation {
         addMonitor(chooser);
         try {
             for (boolean accept : new boolean[]{false, true}) {
+                AtomicReference<ListView> actions = new AtomicReference<>();
                 onMain(() -> {
                     Class<?> row = Class.forName("com.alroy.beatdrop.Backlog$Video", true,
                             screen.getClass().getClassLoader());
@@ -187,9 +188,24 @@ public final class DriveProof extends Instrumentation {
                             java.time.Instant.parse("2026-01-01T12:34:56Z"), 1000L);
                     Method review = screen.getClass().getDeclaredMethod("reviewVideo", row, java.time.ZoneId.class);
                     review.setAccessible(true);
-                    review.invoke(screen, clip, java.time.ZoneId.of("UTC"));
+                    Object dialog = review.invoke(screen, clip, java.time.ZoneId.of("UTC"));
+                    require(dialog != null, "Backlog rejected the synthetic MediaStore video URI");
+                    actions.set((ListView) dialog.getClass().getMethod("getListView").invoke(dialog));
                 });
-                require(awaitText(label("share_video"), true), "Backlog review has no Share action");
+                waitForIdleSync();
+                onMain(() -> {
+                    ListView list = actions.get();
+                    require(list != null && list.isShown(), "Backlog review list was not shown");
+                    for (int index = 0; index < list.getCount(); index++) {
+                        if (!label("share_video").contentEquals(String.valueOf(list.getItemAtPosition(index)))) continue;
+                        View row = list.getChildAt(index - list.getFirstVisiblePosition());
+                        require(row != null && row.isShown(), "Backlog Share row is not visible");
+                        require(list.performItemClick(row, index, list.getItemIdAtPosition(index)),
+                                "Backlog Share row did not invoke its action");
+                        return;
+                    }
+                    throw new AssertionError("Visible Backlog review list has no Share action");
+                });
                 require(awaitText(label("backlog_share_file_confirmation"), false), "Local file confirmation missing");
                 String title = context.getString(context.getResources().getIdentifier(
                         "library_review_title", "string", context.getPackageName()), "Confirmed synthetic clip", "12:34:56");
