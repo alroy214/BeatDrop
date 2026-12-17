@@ -20,6 +20,10 @@
     <string name="explicit">Explicit time</string>
     <string name="message_time">Message time</string>
     <string name="entry_label">%1$s | %2$s · %3$s</string>
+    <plurals name="backlog_time_matches_hint">
+        <item quantity="one">One time match. Review the clip before sharing.</item>
+        <item quantity="other">%1$d time matches. Choose the right clip before sharing.</item>
+    </plurals>
     <string name="no_candidate">No local candidate</string>
     <string name="candidate">%1$s · %2$s · %3$d s away</string>
     <string name="no_player">No video player available</string>

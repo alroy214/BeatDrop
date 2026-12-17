@@ -188,8 +188,17 @@ public final class DriveProof extends Instrumentation {
             Object candidate = candidateType.getConstructor(videoType, long.class).newInstance(clip, 0L);
             Object match = matchType.getConstructor(entryType, java.util.List.class)
                     .newInstance(entry, java.util.List.of(candidate));
+            Object secondEntry = entryType.getConstructor(java.time.LocalDateTime.class,
+                    java.time.LocalDateTime.class, String.class, boolean.class)
+                    .newInstance(time.plusMinutes(1), time.plusMinutes(1), "", true);
+            Object otherClip = videoType.getConstructor(String.class, String.class, java.time.Instant.class, long.class)
+                    .newInstance("content://media/external/video/media/9223372036854775807",
+                            "Other time match", time.toInstant(java.time.ZoneOffset.UTC).plusSeconds(60), 1000L);
+            Object otherCandidate = candidateType.getConstructor(videoType, long.class).newInstance(otherClip, 60L);
+            Object ambiguous = matchType.getConstructor(entryType, java.util.List.class)
+                    .newInstance(secondEntry, java.util.List.of(candidate, otherCandidate));
             Object parsed = resultType.getConstructor(java.util.List.class, int.class)
-                    .newInstance(java.util.List.of(entry), 0);
+                    .newInstance(java.util.List.of(entry, secondEntry), 0);
             Field field = screen.getClass().getDeclaredField("operation");
             field.setAccessible(true);
             Object operation = field.get(screen);
@@ -198,7 +207,13 @@ public final class DriveProof extends Instrumentation {
             Method render = screen.getClass().getDeclaredMethod("render", Object.class, resultType,
                     java.util.List.class, int.class, java.time.ZoneId.class);
             render.setAccessible(true);
-            render.invoke(screen, begin.invoke(operation), parsed, java.util.List.of(match), 1, java.time.ZoneId.of("UTC"));
+            render.invoke(screen, begin.invoke(operation), parsed, java.util.List.of(match, ambiguous),
+                    2, java.time.ZoneId.of("UTC"));
+            View decor = screen.getWindow().getDecorView();
+            require(containsVisibleStatus(decor, "One time match. Review the clip before sharing."),
+                    "Single Backlog candidate was presented without a review hint");
+            require(containsVisibleStatus(decor, "2 time matches. Choose the right clip before sharing."),
+                    "Ambiguous Backlog matches were not distinguished");
             Button row = findBacklogPreview(screen.getWindow().getDecorView());
             require(row != null && row.getClass().getMethod("getIcon").invoke(row) != null,
                     "Candidate row did not render its thumbnail placeholder");

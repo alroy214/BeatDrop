@@ -119,6 +119,13 @@ public class BacklogActivity extends AppCompatActivity {
             LinearLayout card=MaterialUi.section(results,0);
             TextView label = new TextView(this); label.setText(getString(R.string.entry_label,match.entry().matchTime(),match.entry().phone(),getString(match.entry().explicitTime()?R.string.explicit:R.string.message_time))); label.setTextSize(16); card.addView(label);
             if (match.candidates().isEmpty()) { TextView none = new TextView(this); none.setText(R.string.no_candidate); card.addView(none); }
+            int candidates = match.candidates().size();
+            if (candidates > 0) {
+                TextView confidence = new TextView(this);
+                confidence.setText(getResources().getQuantityString(
+                        R.plurals.backlog_time_matches_hint, candidates, candidates));
+                card.addView(confidence);
+            }
             for (Backlog.Candidate candidate : match.candidates()) {
                 String id = candidate.video().id();
                 MaterialButton b = new MaterialButton(this);
