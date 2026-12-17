@@ -26,7 +26,7 @@ import java.util.concurrent.ExecutorService;
 public class BacklogActivity extends AppCompatActivity {
     private static final int PICK = 10, PERMISSION = 11;
     private static final int MAX_CHAT_BYTES = 20 * 1024 * 1024;
-    private static final int THUMBNAIL_LIMIT = 12;
+    private static final int THUMBNAIL_LIMIT = 12, BATCH_LIMIT = 12;
     private static final DateTimeFormatter CLIP_TIMESTAMP =
             DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss", Locale.ROOT);
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
@@ -34,6 +34,8 @@ public class BacklogActivity extends AppCompatActivity {
     private CancellationSignal thumbnailRequest;
     private TextView status;
     private LinearLayout results;
+    private Button batchReview;
+    private final Map<String, String> batch = new LinkedHashMap<>();
     private CheckBox dayFirst;
     private EditText minutes, zone;
     private String imported;
@@ -61,6 +63,10 @@ public class BacklogActivity extends AppCompatActivity {
         minutes = new EditText(this); minutes.setSingleLine(true); minutes.setInputType(android.text.InputType.TYPE_CLASS_NUMBER); minutes.setText("15"); minutes.setHint(R.string.window_hint); input.addView(minutes);
         Button scan = new MaterialButton(this); scan.setText(R.string.find_matches); input.addView(scan); scan.setOnClickListener(v -> scan());
         status = new TextView(this); status.setText(R.string.no_chat); root.addView(status); status.setPaddingRelative(0,pad/2,0,pad/2);
+        batchReview = new MaterialButton(this);
+        batchReview.setOnClickListener(v -> reviewBatch());
+        root.addView(batchReview);
+        updateBatchButton();
         results = new LinearLayout(this); results.setOrientation(LinearLayout.VERTICAL); root.addView(results);
         new Appearance(this).tint(root);
     }
@@ -93,6 +99,7 @@ public class BacklogActivity extends AppCompatActivity {
             if (thumbnailRequest != null) thumbnailRequest.cancel();
             reading = false;
             imported = value;
+            clearBatch();
             results.removeAllViews();
             status.setText(R.string.imported);
             dialog.dismiss();
@@ -114,7 +121,7 @@ public class BacklogActivity extends AppCompatActivity {
                 ByteArrayOutputStream buffer = new ByteArrayOutputStream(); byte[] chunk = new byte[8192]; int n;
                 while ((n = stream.read(chunk)) != -1) { if (buffer.size() + n > MAX_CHAT_BYTES) throw new IOException("Export exceeds 20 MB"); buffer.write(chunk,0,n); }
                 String value = buffer.toString(StandardCharsets.UTF_8.name());
-                postIfCurrent(requestId, () -> { reading = false; imported = value; status.setText(R.string.imported); });
+                postIfCurrent(requestId, () -> { reading = false; imported = value; clearBatch(); status.setText(R.string.imported); });
             } catch (Exception e) { postIfCurrent(requestId, () -> { reading = false; status.setText(getString(R.string.import_failed,e.getMessage())); }); }
         });
     }
@@ -130,6 +137,7 @@ public class BacklogActivity extends AppCompatActivity {
         catch (RuntimeException e) { status.setText(R.string.invalid_options); return; }
         Object requestId = operation.begin();
         if (thumbnailRequest != null) thumbnailRequest.cancel();
+        clearBatch();
         results.removeAllViews(); status.setText(R.string.matching);
         worker.execute(() -> {
             try {
@@ -225,14 +233,54 @@ public class BacklogActivity extends AppCompatActivity {
         return new MaterialAlertDialogBuilder(this)
                 .setTitle(getString(R.string.library_review_title, name, time))
                 .setItems(new CharSequence[]{getString(R.string.play_video), getString(R.string.mark_video),
-                        getString(R.string.share_video)}, (dialog, which) -> {
+                        getString(R.string.share_video), getString(R.string.backlog_add_to_batch)}, (dialog, which) -> {
                     if (which == 0) playVideo(uri);
                     else if (which == 1) {
                         new MarkStore(this).mark(video.id());
                         status.setText(R.string.mark_added);
-                    } else confirmShareVideo(uri, name, time);
+                    } else if (which == 2) confirmShareVideo(uri, name, time);
+                    else addToBatch(video.id(), getString(R.string.library_review_title, name, time));
                 })
                 .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void addToBatch(String id, String label) {
+        if (!VideoAttachment.isLocalVideo(id)) return;
+        if (!batch.containsKey(id) && batch.size() >= BATCH_LIMIT) {
+            status.setText(getString(R.string.backlog_batch_limit, BATCH_LIMIT));
+            return;
+        }
+        batch.putIfAbsent(id, label);
+        updateBatchButton();
+    }
+
+    private void updateBatchButton() {
+        batchReview.setText(getString(R.string.backlog_review_batch, batch.size()));
+        batchReview.setVisibility(batch.isEmpty() ? android.view.View.GONE : android.view.View.VISIBLE);
+    }
+
+    private void clearBatch() {
+        batch.clear();
+        updateBatchButton();
+    }
+
+    private void reviewBatch() {
+        if (batch.isEmpty()) return;
+        List<String> ids = List.copyOf(batch.keySet());
+        CharSequence[] labels = ids.stream().map(batch::get).toArray(CharSequence[]::new);
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.backlog_batch_title)
+                .setItems(labels, null)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.backlog_mark_batch, (dialog, which) -> {
+                    MarkStore store = new MarkStore(this);
+                    VideoSelection selection = store.load();
+                    for (String id : ids) selection.setMarked(id, true);
+                    store.save(selection);
+                    clearBatch();
+                    status.setText(R.string.backlog_batch_marked);
+                })
                 .show();
     }
 

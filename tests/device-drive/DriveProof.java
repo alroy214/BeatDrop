@@ -318,6 +318,7 @@ public final class DriveProof extends Instrumentation {
         try {
             verifyManualBacklogPaste(screen);
             verifyBacklogThumbnail(screen, video);
+            verifyBacklogBatchMarking(screen, video, outbound);
             for (boolean accept : new boolean[]{false, true}) {
                 AtomicReference<ListView> actions = new AtomicReference<>();
                 onMain(() -> {
@@ -369,6 +370,39 @@ public final class DriveProof extends Instrumentation {
         } finally {
             removeMonitor(chooser);
             onMain(screen::finish);
+        }
+    }
+
+    private void verifyBacklogBatchMarking(Activity screen, Uri video,
+            AtomicReference<Intent> outbound) throws Exception {
+        var prefs = screen.getSharedPreferences("local_video_marks", Context.MODE_PRIVATE);
+        String key = "marked_video_uris";
+        var before = new java.util.LinkedHashSet<>(prefs.getStringSet(key, java.util.Set.of()));
+        require(!before.contains(video.toString()), "Synthetic video was already marked");
+        try {
+            onMain(() -> {
+                Method add = screen.getClass().getDeclaredMethod("addToBatch", String.class, String.class);
+                add.setAccessible(true);
+                add.invoke(screen, video.toString(), "One reviewed clip");
+                add.invoke(screen, video.toString(), "Duplicate chat match");
+                add.invoke(screen, "https://example.invalid/cloud.mp4", "Cloud-only match");
+            });
+            int reviewId = screen.getResources().getIdentifier("backlog_review_batch", "string", screen.getPackageName());
+            String review = screen.getString(reviewId, 1);
+            require(awaitText(review, true), "Review did not count one distinct local video");
+            require(awaitText("One reviewed clip", false), "Reviewed clip missing from confirmation");
+            require(awaitText(screen.getString(android.R.string.cancel), true), "Could not cancel batch review");
+            require(!prefs.getStringSet(key, java.util.Set.of()).contains(video.toString()) && outbound.get() == null,
+                    "Cancel marked a video or opened a destination");
+            require(awaitText(review, true), "Could not reopen batch review");
+            require(awaitText(label("backlog_mark_batch"), true), "Could not approve batch review");
+            waitForIdleSync();
+            var expected = new java.util.LinkedHashSet<>(before);
+            expected.add(video.toString());
+            require(prefs.getStringSet(key, java.util.Set.of()).equals(expected) && outbound.get() == null,
+                    "Approval failed to mark only the reviewed clip or opened a destination");
+        } finally {
+            prefs.edit().putStringSet(key, before).commit();
         }
     }
 

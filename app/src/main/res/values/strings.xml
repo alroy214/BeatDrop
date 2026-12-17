@@ -268,4 +268,10 @@
     <string name="drive_share_link_unavailable">No app is available to share this link. You can still copy it.</string>
     <string name="drive_link_options">Link options</string>
     <string name="queue_retry_read">Reload queue</string>
+    <string name="backlog_add_to_batch">Add to batch review</string>
+    <string name="backlog_review_batch">Review selected videos (%1$d)</string>
+    <string name="backlog_batch_title">Confirm videos to mark</string>
+    <string name="backlog_mark_batch">Mark these videos</string>
+    <string name="backlog_batch_marked">Videos marked in your library. Nothing was sent.</string>
+    <string name="backlog_batch_limit">Review up to %1$d videos at a time.</string>
 </resources>
