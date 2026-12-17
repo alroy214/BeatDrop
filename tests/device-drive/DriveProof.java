@@ -232,6 +232,54 @@ public final class DriveProof extends Instrumentation {
         require(ready.get(), "Synthetic Backlog clip did not render a local thumbnail");
     }
 
+    private android.widget.EditText findPasteInput(View view, String hint) {
+        if (view instanceof android.widget.EditText edit && edit.getHint() != null && hint.contentEquals(edit.getHint())) return edit;
+        if (view instanceof android.view.ViewGroup parent) {
+            for (int i = 0; i < parent.getChildCount(); i++) {
+                android.widget.EditText match = findPasteInput(parent.getChildAt(i), hint);
+                if (match != null) return match;
+            }
+        }
+        return null;
+    }
+
+    private void verifyManualBacklogPaste(Activity screen) {
+        String accepted = "13/12/2026, 22:18 - Me: 050-000-0001";
+        onMain(() -> {
+            Field imported = screen.getClass().getDeclaredField("imported");
+            imported.setAccessible(true);
+            Method open = screen.getClass().getDeclaredMethod("openPasteDialog");
+            open.setAccessible(true);
+            Object dialog = open.invoke(screen);
+            View decor = ((android.view.Window) dialog.getClass().getMethod("getWindow").invoke(dialog)).getDecorView();
+            android.widget.EditText editor = findPasteInput(decor, label("backlog_paste_hint"));
+            require(editor != null && editor.getText().length() == 0 && imported.get(screen) == null,
+                    "Paste opened with unexpected imported text");
+            Method buttonMethod = dialog.getClass().getMethod("getButton", int.class);
+            Button use = (Button) buttonMethod.invoke(dialog, DialogInterface.BUTTON_POSITIVE);
+            use.performClick();
+            require(editor.getError() != null && imported.get(screen) == null,
+                    "Blank paste replaced the current input");
+            editor.setText(accepted);
+            use.performClick();
+            require(accepted.equals(imported.get(screen)), "Explicit paste did not load the text for matching");
+            Class<?> backlog = Class.forName("com.alroy.beatdrop.Backlog", true, screen.getClass().getClassLoader());
+            Method parse = backlog.getDeclaredMethod("parse", String.class, boolean.class);
+            parse.setAccessible(true);
+            Object parsed = parse.invoke(null, imported.get(screen), true);
+            var entries = (java.util.List<?>) parsed.getClass().getMethod("entries").invoke(parsed);
+            require(entries.size() == 1, "Accepted synthetic paste did not parse one entry");
+
+            Object cancel = open.invoke(screen);
+            View cancelDecor = ((android.view.Window) cancel.getClass().getMethod("getWindow").invoke(cancel)).getDecorView();
+            android.widget.EditText abandoned = findPasteInput(cancelDecor, label("backlog_paste_hint"));
+            require(abandoned != null && abandoned.getText().length() == 0, "Reopened paste prefilled previous text");
+            abandoned.setText("Another chat");
+            ((Button) buttonMethod.invoke(cancel, DialogInterface.BUTTON_NEGATIVE)).performClick();
+            require(accepted.equals(imported.get(screen)), "Cancel replaced the accepted paste");
+        });
+    }
+
     private void verifyBacklogFileShareReview(Uri video) throws Exception {
         Context context = getTargetContext();
         Activity screen = startActivitySync(new Intent().setClassName(context.getPackageName(),
@@ -247,6 +295,7 @@ public final class DriveProof extends Instrumentation {
         };
         addMonitor(chooser);
         try {
+            verifyManualBacklogPaste(screen);
             verifyBacklogThumbnail(screen, video);
             for (boolean accept : new boolean[]{false, true}) {
                 AtomicReference<ListView> actions = new AtomicReference<>();

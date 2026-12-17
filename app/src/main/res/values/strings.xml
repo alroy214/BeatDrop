@@ -209,6 +209,11 @@
     <string name="integration_section">Integrations</string>
     <string name="backlog_share_file_confirmation">Share this video file? Choose where it goes on the next screen. BeatDrop does not send it automatically.</string>
     <string name="backlog_open_share_menu">Open share menu</string>
+    <string name="backlog_paste_chat">Paste chat text</string>
+    <string name="backlog_paste_hint">Paste text from your chat export</string>
+    <string name="backlog_use_chat_text">Use text</string>
+    <string name="backlog_paste_empty">Paste some chat text first.</string>
+    <string name="backlog_paste_too_large">Chat text must be smaller than 20 MB.</string>
     <string name="backlog_input_section">Import and match</string>
     <string name="qr_dynamic">Recipient registration QR</string>
     <string name="qr_dynamic_note">Scan to wait for the video or opt in with a WhatsApp number. The page opens the Photos link automatically when published.</string>

@@ -25,6 +25,7 @@ import java.util.concurrent.ExecutorService;
 
 public class BacklogActivity extends AppCompatActivity {
     private static final int PICK = 10, PERMISSION = 11;
+    private static final int MAX_CHAT_BYTES = 20 * 1024 * 1024;
     private static final int THUMBNAIL_LIMIT = 12;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final ExecutorService thumbnailWorker = Executors.newSingleThreadExecutor();
@@ -49,6 +50,10 @@ public class BacklogActivity extends AppCompatActivity {
         LinearLayout input=MaterialUi.section(root,R.string.backlog_input_section);
         Button load = new MaterialButton(this); load.setText(R.string.import_chat); input.addView(load);
         load.setOnClickListener(v -> { Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("text/plain").addCategory(Intent.CATEGORY_OPENABLE); startActivityForResult(i,PICK); });
+        Button paste = new MaterialButton(this);
+        paste.setText(R.string.backlog_paste_chat);
+        input.addView(paste);
+        paste.setOnClickListener(v -> openPasteDialog());
         dayFirst = new CheckBox(this); dayFirst.setText(R.string.date_order); dayFirst.setChecked(true); input.addView(dayFirst);
         zone = new EditText(this); zone.setSingleLine(true); zone.setText(ZoneId.systemDefault().getId()); zone.setHint(R.string.timezone_hint); input.addView(zone);
         minutes = new EditText(this); minutes.setSingleLine(true); minutes.setInputType(android.text.InputType.TYPE_CLASS_NUMBER); minutes.setText("15"); minutes.setHint(R.string.window_hint); input.addView(minutes);
@@ -57,6 +62,42 @@ public class BacklogActivity extends AppCompatActivity {
         results = new LinearLayout(this); results.setOrientation(LinearLayout.VERTICAL); root.addView(results);
         new Appearance(this).tint(root);
     }
+    private AlertDialog openPasteDialog() {
+        EditText input = new EditText(this);
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        input.setGravity(android.view.Gravity.TOP | android.view.Gravity.START);
+        input.setMinLines(4);
+        input.setMaxLines(8);
+        input.setHint(R.string.backlog_paste_hint);
+        AlertDialog dialog = new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.backlog_paste_chat)
+                .setView(input)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.backlog_use_chat_text, null)
+                .show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String value = input.getText().toString();
+            if (value.isBlank()) {
+                input.setError(getString(R.string.backlog_paste_empty));
+                return;
+            }
+            if (value.length() > MAX_CHAT_BYTES || value.getBytes(StandardCharsets.UTF_8).length > MAX_CHAT_BYTES) {
+                input.setError(getString(R.string.backlog_paste_too_large));
+                return;
+            }
+            operation.begin();
+            if (thumbnailRequest != null) thumbnailRequest.cancel();
+            reading = false;
+            imported = value;
+            results.removeAllViews();
+            status.setText(R.string.imported);
+            dialog.dismiss();
+        });
+        return dialog;
+    }
+
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request,result,data);
         if (request != PICK || result != RESULT_OK || data == null || data.getData() == null) return;
@@ -69,7 +110,7 @@ public class BacklogActivity extends AppCompatActivity {
             try (InputStream stream = getContentResolver().openInputStream(uri)) {
                 if (stream == null) throw new IOException("Cannot open export");
                 ByteArrayOutputStream buffer = new ByteArrayOutputStream(); byte[] chunk = new byte[8192]; int n;
-                while ((n = stream.read(chunk)) != -1) { if (buffer.size() + n > 20 * 1024 * 1024) throw new IOException("Export exceeds 20 MB"); buffer.write(chunk,0,n); }
+                while ((n = stream.read(chunk)) != -1) { if (buffer.size() + n > MAX_CHAT_BYTES) throw new IOException("Export exceeds 20 MB"); buffer.write(chunk,0,n); }
                 String value = buffer.toString(StandardCharsets.UTF_8.name());
                 postIfCurrent(requestId, () -> { reading = false; imported = value; status.setText(R.string.imported); });
             } catch (Exception e) { postIfCurrent(requestId, () -> { reading = false; status.setText(getString(R.string.import_failed,e.getMessage())); }); }
