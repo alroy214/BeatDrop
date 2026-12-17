@@ -1,12 +1,14 @@
 # Delivery channels
 
-Status: local implementation in progress (core model, persistence,
+Status: app-side implementation in PR #56 (core model, persistence,
 capture, link association, handoff export/import, phone drafts, local QR
-state); owner decisions pending where noted. Related:
+state); mode plan below is the owner's direction (2026-12-17), with owner
+decisions pending where noted. Related:
 [PRODUCT.md](PRODUCT.md), [ROADMAP.md](ROADMAP.md),
 [INTEGRATION_MODES.md](INTEGRATION_MODES.md), issues #3 (live event mode),
-#5 (Google Photos / WhatsApp provider feasibility) and #6 (QR resolver and
-durable delivery queue).
+#5 (Google Photos / WhatsApp provider feasibility), #6 (QR resolver and
+durable delivery queue), #55 (delivery channel plan) and #57 (personal
+agent delivery operations).
 
 ## Goal
 
@@ -17,6 +19,65 @@ video is ready. Explicit recipient choice, explicit approval before sending,
 no automatic send from inferred matches, provider adapters kept separate,
 and honest delivery status: no launch, timeout or export can attest a
 successful send.
+
+## Modes and distribution
+
+BeatDrop has one capture/registration core and two delivery builds. The
+Xposed capabilities are an enhancement layer, never a dependency of the
+core flow.
+
+### 1. Regular event mode (capture and registration)
+
+The owner starts an event service before filming. When a video ends during
+the event, a notification opens the registration window while the
+clip-to-recipient match is still fresh. The recipient registers by phone
+number (WhatsApp), email, Instagram handle, or QR. QR registration is the
+preferred, lowest-friction path: the recipient scans at the event and
+chooses the delivery channel (WhatsApp, Instagram or email) on the resolver
+page, so no identifier is collected face-to-face. Manual identifier entry
+is the fallback when scanning is not possible.
+
+### 2. No-Xposed mode (store build)
+
+The store-distributable build. The owner uploads the finished video to
+Google Drive; when the upload completes, delivery proceeds per the
+registered choice:
+
+- **WhatsApp:** a prefilled message is prepared and shared through a
+  dedicated share/deep link to the recipient's number; the owner taps send.
+  A self-forward variant (send the link to the owner's own chat, then
+  forward inside WhatsApp, including to several chats at once) is tracked
+  in issue #61 / PR #62.
+- **Instagram:** the same user-mediated share, with an optional automation
+  route through the owner's personal agent for the owner's own account.
+  Agent automation is a personal workflow, not a store feature.
+- **Email:** sent when the upload completes. Automatic sending needs a
+  sender identity: Gmail API with the user's authorization, an owner-run
+  backend, or the personal agent. Without one of those, the phone can only
+  prepare a draft. This choice is an open owner decision.
+- **QR:** the ready link is published to the QR resolver page. If the
+  recipient registered there with a channel and identifier, that registered
+  choice is executed (WhatsApp, Instagram or email as above); otherwise the
+  page itself becomes ready. How registration data returns to the app or
+  agent without exposing it is part of issue #6.
+
+### 3. Xposed mode (GitHub-only build)
+
+Everything in the no-Xposed mode, plus: an event button inside Google
+Camera, tracking of video completion in Google Photos, the same
+notification registration window, and optional automatic WhatsApp sending.
+This build is distributed through GitHub only and is not submitted to app
+stores. Xposed provider actions stay behind the feasibility gates in
+[INTEGRATION_MODES.md](INTEGRATION_MODES.md); they can break with provider
+app updates and automatic WhatsApp sending carries account-restriction
+risk, so the core flow must remain fully usable without them.
+
+### Sequencing
+
+Build in this order, each step useful on its own: regular mode with
+registration, queue and user-mediated shares; a small real-event test; the
+QR resolver with registration; Drive-upload and email automation; Xposed
+enhancements last.
 
 ## Channel choice, in order
 
@@ -98,7 +159,13 @@ applies to in-app QR resolver sync.
 - Resolver link expiry default and which link types are accepted first
   (Drive, Photos, resolver).
 - Queue export format and Drive folder layout for the handoff.
-- Whether email ever uses a backend sender for general users.
+- Email sender identity for automatic sending (Gmail API authorization,
+  owner backend, or personal agent only), and whether email ever uses a
+  backend sender for general users.
+- How QR registration data (chosen channel and identifier) returns from the
+  resolver to the app or agent, and its retention/deletion on the resolver.
+- Build-flavor split for store vs GitHub/Xposed distribution, and which
+  capabilities each flavor may advertise.
 
 ## QR local state vs resolver
 
