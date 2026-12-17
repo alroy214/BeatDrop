@@ -389,7 +389,19 @@ public final class DriveProof extends Instrumentation {
             });
             int reviewId = screen.getResources().getIdentifier("backlog_review_batch", "string", screen.getPackageName());
             String review = screen.getString(reviewId, 1);
-            require(awaitText(review, true), "Review did not count one distinct local video");
+            require(awaitText(review, false), "Review did not count one distinct local video");
+            AtomicReference<Button> approve = new AtomicReference<>();
+            onMain(() -> {
+                Method show = screen.getClass().getDeclaredMethod("reviewBatch");
+                show.setAccessible(true);
+                Object dialog = show.invoke(screen);
+                ListView list = (ListView) dialog.getClass().getMethod("getListView").invoke(dialog);
+                approve.set((Button) dialog.getClass().getMethod("getButton", int.class)
+                        .invoke(dialog, DialogInterface.BUTTON_POSITIVE));
+                list.post(() -> list.performItemClick(list.getChildAt(0), 0, list.getItemIdAtPosition(0)));
+            });
+            waitForIdleSync();
+            onMain(() -> require(!approve.get().isEnabled(), "Approval enabled for an empty selection"));
             require(awaitText("One reviewed clip", false), "Reviewed clip missing from confirmation");
             require(awaitText(screen.getString(android.R.string.cancel), true), "Could not cancel batch review");
             require(!prefs.getStringSet(key, java.util.Set.of()).contains(video.toString()) && outbound.get() == null,

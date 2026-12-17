@@ -265,18 +265,27 @@ public class BacklogActivity extends AppCompatActivity {
         updateBatchButton();
     }
 
-    private void reviewBatch() {
-        if (batch.isEmpty()) return;
+    private AlertDialog reviewBatch() {
+        if (batch.isEmpty()) return null;
         List<String> ids = List.copyOf(batch.keySet());
         CharSequence[] labels = ids.stream().map(batch::get).toArray(CharSequence[]::new);
-        new MaterialAlertDialogBuilder(this)
+        boolean[] included = new boolean[ids.size()];
+        Arrays.fill(included, true);
+        return new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.backlog_batch_title)
-                .setItems(labels, null)
+                .setMultiChoiceItems(labels, included, (dialog, index, checked) -> {
+                    included[index] = checked;
+                    boolean hasSelection = false;
+                    for (boolean selected : included) hasSelection |= selected;
+                    ((AlertDialog) dialog).getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(hasSelection);
+                })
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.backlog_mark_batch, (dialog, which) -> {
                     MarkStore store = new MarkStore(this);
                     VideoSelection selection = store.load();
-                    for (String id : ids) selection.setMarked(id, true);
+                    for (int index = 0; index < ids.size(); index++) {
+                        if (included[index]) selection.setMarked(ids.get(index), true);
+                    }
                     store.save(selection);
                     clearBatch();
                     status.setText(R.string.backlog_batch_marked);
