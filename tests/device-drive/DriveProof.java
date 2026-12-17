@@ -139,6 +139,7 @@ public final class DriveProof extends Instrumentation {
                 onMain(() -> app.unregisterActivityLifecycleCallbacks(observer));
             }
             verifyQueueReload(context, video);
+            verifyDisableQrExplainsDirectLinks(intent);
             result.putString("stream", "\nBEATDROP_DRIVE_PROOF_PASS\n");
         } catch (Throwable error) {
             result.putString("stream", "\nBEATDROP_DRIVE_PROOF_FAILED: " + error + "\n");
@@ -147,6 +148,39 @@ public final class DriveProof extends Instrumentation {
         }
         finish(result.getString("stream", "").contains("BEATDROP_DRIVE_PROOF_PASS")
                 ? Activity.RESULT_OK : Activity.RESULT_CANCELED, result);
+    }
+
+    private void verifyDisableQrExplainsDirectLinks(Intent intent) throws Exception {
+        Activity screen = startActivitySync(intent);
+        waitForIdleSync();
+        String video = intent.getStringExtra("video");
+        SharedPreferences prefs = getTargetContext().getSharedPreferences("qr_resolver", Context.MODE_PRIVATE);
+        String key = "entry:" + video;
+        require(!prefs.contains(key), "Synthetic QR state already exists");
+        String fixture = new org.json.JSONObject()
+                .put("origin", "https://fixture.invalid").put("token", "a".repeat(43))
+                .put("secret", "b".repeat(43)).put("reserved", true).put("published", true)
+                .put("registrations", 1).toString();
+        require(prefs.edit().putString(key, fixture).commit(), "Could not seed synthetic QR");
+        try {
+            onMain(() -> {
+                Class<?> ui = screen.getClass().getClassLoader().loadClass("com.alroy.beatdrop.ResolverUi");
+                Class<?> compat = screen.getClass().getClassLoader().loadClass("androidx.appcompat.app.AppCompatActivity");
+                Method manage = ui.getDeclaredMethod("manage", compat, String.class);
+                manage.setAccessible(true);
+                manage.invoke(null, screen, video);
+            });
+            require(awaitText("Disable QR", true), "Expected the QR-specific action");
+            require(awaitText("The QR stops working and pending registrations are removed. "
+                            + "Direct Google Drive or Google Photos links already shared are not disabled.", false),
+                    "The QR dialog did not explain which direct links remain valid");
+            require(awaitText(getTargetContext().getString(android.R.string.cancel), true),
+                    "Disable QR confirmation could not be canceled");
+            require(fixture.equals(prefs.getString(key, null)), "Cancel changed the synthetic QR");
+        } finally {
+            prefs.edit().remove(key).commit();
+            onMain(screen::finish);
+        }
     }
 
     private static boolean containsVisibleStatus(View view, CharSequence expected) {

@@ -217,8 +217,8 @@
     <string name="resolver_pending">Waiting for the Google Photos link</string>
     <string name="resolver_ready">Link published; registered drafts are prepared in the sharing queue.</string>
     <string name="resolver_sync">Sync registrations</string>
-    <string name="resolver_revoke">Revoke registration QR</string>
-    <string name="resolver_revoke_help">Remove the pending registrations and public redirect. This does not revoke any Photos URL already shared.</string>
+    <string name="resolver_revoke">Disable QR</string>
+    <string name="resolver_revoke_help">The QR stops working and pending registrations are removed. Direct Google Drive or Google Photos links already shared are not disabled.</string>
     <string name="resolver_failed">Could not contact the registration service. Check connection and configuration.</string>
     <string name="nav_videos">Videos</string>
     <string name="nav_event">Event</string>
