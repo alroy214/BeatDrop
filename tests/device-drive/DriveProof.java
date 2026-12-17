@@ -379,34 +379,39 @@ public final class DriveProof extends Instrumentation {
         String key = "marked_video_uris";
         var before = new java.util.LinkedHashSet<>(prefs.getStringSet(key, java.util.Set.of()));
         require(!before.contains(video.toString()), "Synthetic video was already marked");
+        ContentValues row = new ContentValues();
+        row.put(MediaStore.Video.Media.DISPLAY_NAME, "BeatDrop-Excluded-Synthetic.mp4");
+        row.put(MediaStore.Video.Media.MIME_TYPE, "video/mp4");
+        row.put(MediaStore.Video.Media.IS_PENDING, 1);
+        var resolver = screen.getContentResolver();
+        Uri excluded = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, row);
+        require(excluded != null && !excluded.equals(video), "Could not create second synthetic clip");
         try {
+            try (OutputStream output = resolver.openOutputStream(excluded)) {
+                require(output != null, "Could not write second synthetic clip");
+                output.write(Base64.decode(args.getString("fixture"), Base64.DEFAULT));
+            }
+            ContentValues published = new ContentValues();
+            published.put(MediaStore.Video.Media.IS_PENDING, 0);
+            resolver.update(excluded, published, null, null);
             onMain(() -> {
                 Method add = screen.getClass().getDeclaredMethod("addToBatch", String.class, String.class);
                 add.setAccessible(true);
                 add.invoke(screen, video.toString(), "One reviewed clip");
                 add.invoke(screen, video.toString(), "Duplicate chat match");
                 add.invoke(screen, "https://example.invalid/cloud.mp4", "Cloud-only match");
+                add.invoke(screen, excluded.toString(), "Clip to exclude");
             });
             int reviewId = screen.getResources().getIdentifier("backlog_review_batch", "string", screen.getPackageName());
-            String review = screen.getString(reviewId, 1);
-            require(awaitText(review, false), "Review did not count one distinct local video");
-            AtomicReference<Button> approve = new AtomicReference<>();
-            onMain(() -> {
-                Method show = screen.getClass().getDeclaredMethod("reviewBatch");
-                show.setAccessible(true);
-                Object dialog = show.invoke(screen);
-                ListView list = (ListView) dialog.getClass().getMethod("getListView").invoke(dialog);
-                approve.set((Button) dialog.getClass().getMethod("getButton", int.class)
-                        .invoke(dialog, DialogInterface.BUTTON_POSITIVE));
-                list.post(() -> list.performItemClick(list.getChildAt(0), 0, list.getItemIdAtPosition(0)));
-            });
-            waitForIdleSync();
-            onMain(() -> require(!approve.get().isEnabled(), "Approval enabled for an empty selection"));
+            String review = screen.getString(reviewId, 2);
+            require(awaitText(review, false), "Review did not count exactly two distinct local videos");
+            openBacklogBatchAndUncheck(screen, 0, 1);
             require(awaitText("One reviewed clip", false), "Reviewed clip missing from confirmation");
             require(awaitText(screen.getString(android.R.string.cancel), true), "Could not cancel batch review");
             require(!prefs.getStringSet(key, java.util.Set.of()).contains(video.toString()) && outbound.get() == null,
                     "Cancel marked a video or opened a destination");
-            require(awaitText(review, true), "Could not reopen batch review");
+            openBacklogBatchAndUncheck(screen, 1);
+            require(awaitText("Clip to exclude", false), "Second reviewed clip missing");
             require(awaitText(label("backlog_mark_batch"), true), "Could not approve batch review");
             waitForIdleSync();
             var expected = new java.util.LinkedHashSet<>(before);
@@ -415,7 +420,26 @@ public final class DriveProof extends Instrumentation {
                     "Approval failed to mark only the reviewed clip or opened a destination");
         } finally {
             prefs.edit().putStringSet(key, before).commit();
+            resolver.delete(excluded, null, null);
         }
+    }
+
+    private void openBacklogBatchAndUncheck(Activity screen, int... rows) throws Exception {
+        AtomicReference<Button> approve = new AtomicReference<>();
+        onMain(() -> {
+            Method show = screen.getClass().getDeclaredMethod("reviewBatch");
+            show.setAccessible(true);
+            Object dialog = show.invoke(screen);
+            ListView list = (ListView) dialog.getClass().getMethod("getListView").invoke(dialog);
+            approve.set((Button) dialog.getClass().getMethod("getButton", int.class)
+                    .invoke(dialog, DialogInterface.BUTTON_POSITIVE));
+            list.post(() -> {
+                for (int row : rows) list.performItemClick(list.getChildAt(row), row, list.getItemIdAtPosition(row));
+            });
+        });
+        waitForIdleSync();
+        onMain(() -> require(approve.get().isEnabled() == (rows.length == 1),
+                "Approval state did not match the remaining selection"));
     }
 
     private void verifyPrivateUploadRetry(Intent intent, int initialStatus) throws Exception {
