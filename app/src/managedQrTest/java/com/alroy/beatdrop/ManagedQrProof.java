@@ -31,8 +31,21 @@ public final class ManagedQrProof extends Instrumentation {
     @Override public void onStart() {
         try {
             trustFixtureCertificate();
-            exercise();
-            result(Activity.RESULT_OK, "MANAGED_QR_TLS_PROOF_OK");
+            switch (args.getString("fixturePhase", "")) {
+                case "reserve_publish" -> {
+                    exercise();
+                    result(Activity.RESULT_OK, "MANAGED_QR_RESTART_PUBLISH_PENDING");
+                }
+                case "resume_publish" -> {
+                    resumePublish();
+                    result(Activity.RESULT_OK, "MANAGED_QR_RESTART_REVOKE_PENDING");
+                }
+                case "resume_revoke" -> {
+                    resumeRevoke();
+                    result(Activity.RESULT_OK, "MANAGED_QR_TLS_PROOF_OK");
+                }
+                default -> throw new IllegalArgumentException("Unknown fixture phase");
+            }
         } catch (Throwable failure) {
             Bundle output = new Bundle();
             output.putString("stream", "\nMANAGED_QR_TLS_PROOF_FAILED: "
@@ -75,6 +88,7 @@ public final class ManagedQrProof extends Instrumentation {
         var pending = manager.perform(id, ManagedQr.Action.RESERVE, key);
         require(pending.state() == ManagedQr.State.PENDING, "Reservation not pending");
         String publicUrl = pending.recipientUrl();
+        require(publicUrl.equals(ORIGIN + "/v/" + pending.token()), "Wrong reserved URL");
         require(!publicUrl.contains(pending.owner()), "Owner capability in recipient URL");
         require(!guest(pending.token(), 200).getBoolean("ready"), "Recipient sees ready before publication");
 
@@ -86,17 +100,49 @@ public final class ManagedQrProof extends Instrumentation {
         require(unconfirmed.state() == ManagedQr.State.PUBLICATION_PENDING, "Lost acknowledgment shown as published");
         hidden(unconfirmed);
         require(LINK.equals(guest(pending.token(), 200).getString("link")), "Server did not commit before lost reply");
-        var ready = manager.perform(id, ManagedQr.Action.PUBLISH, handoff.item().link());
-        require(ready.state() == ManagedQr.State.READY && ready.recipientUrl().equals(publicUrl),
-                "Retry changed the URL or did not acknowledge publication");
+        require(fixtureState().edit().putString("delivery", id).putString("publicUrl", publicUrl).commit(),
+                "Could not persist the synthetic fixture handle");
+    }
 
+    private android.content.SharedPreferences fixtureState() {
+        // Test harness only: persist the fixture selector, never the owner capability.
+        return getTargetContext().getSharedPreferences("managed_qr_proof", 0);
+    }
+
+    private String persistedId() {
+        String id = fixtureState().getString("delivery", "");
+        require(!id.isEmpty(), "Missing fixture handle after process restart");
+        return id;
+    }
+
+    private void resumePublish() throws Exception {
+        String id = persistedId();
+        var manager = new ManagedQrSync(getTargetContext());
+        var before = manager.get(id);
+        require(before != null && before.state() == ManagedQr.State.PUBLICATION_PENDING,
+                "Publication state did not survive process restart");
+        hidden(before);
+        var ready = manager.perform(id, ManagedQr.Action.PUBLISH, LINK);
+        require(ready.state() == ManagedQr.State.READY
+                && ready.recipientUrl().equals(fixtureState().getString("publicUrl", "")),
+                "Retry changed the URL or did not acknowledge publication");
         manager.markRevoke(id);
         expectIo(() -> manager.perform(id, ManagedQr.Action.REVOKE, ""));
         var revoking = new ManagedQrSync(getTargetContext()).get(id);
         require(revoking.state() == ManagedQr.State.REVOCATION_PENDING, "Failed readback shown as revoked");
         hidden(revoking);
-        require(!guest(pending.token(), 404).has("link"), "Revoked guest still sees provider link");
+        require(!guest(ready.token(), 404).has("link"), "Revoked guest still sees provider link");
+    }
+
+    private void resumeRevoke() throws Exception {
+        String id = persistedId();
+        var manager = new ManagedQrSync(getTargetContext());
+        var before = manager.get(id);
+        require(before != null && before.state() == ManagedQr.State.REVOCATION_PENDING,
+                "Revocation state did not survive process restart");
+        hidden(before);
         var revoked = manager.perform(id, ManagedQr.Action.REVOKE, "");
+        require(!guest(revoked.token(), 404).has("link"), "Retry exposed the revoked provider link");
         require(revoked.state() == ManagedQr.State.REVOKED, "Revocation readback did not complete");
         hidden(revoked);
     }

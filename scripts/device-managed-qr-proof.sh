@@ -35,10 +35,21 @@ fi
 a install -t app/build/outputs/apk/debug/app-debug.apk
 a install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 cert="$(openssl x509 -in "$tmp/cert.pem" -outform DER | base64 -w0)"
-timeout 100 adb -s "$serial" shell am instrument -w \
-  -e fixtureCert "$cert" -e fixtureKey "$(cat "$tmp/key.txt")" \
-  com.alroy.beatdrop.managedqr.test/com.alroy.beatdrop.ManagedQrProof | tee "$tmp/report.txt"
-grep -q '^MANAGED_QR_TLS_PROOF_OK' "$tmp/report.txt"
+phase() {
+  timeout 100 adb -s "$serial" shell am instrument -w \
+    -e fixtureCert "$cert" -e fixtureKey "$(cat "$tmp/key.txt")" -e fixturePhase "$1" \
+    com.alroy.beatdrop.managedqr.test/com.alroy.beatdrop.ManagedQrProof | tee "$tmp/$1.txt"
+  grep -q "^$2" "$tmp/$1.txt"
+}
+restart_app() {
+  a shell am force-stop com.alroy.beatdrop.managedqr
+  [[ -z "$(a shell pidof com.alroy.beatdrop.managedqr | tr -d '\r')" ]]
+}
+phase reserve_publish MANAGED_QR_RESTART_PUBLISH_PENDING
+restart_app
+phase resume_publish MANAGED_QR_RESTART_REVOKE_PENDING
+restart_app
+phase resume_revoke MANAGED_QR_TLS_PROOF_OK
 python3 - "$tmp/proof.sqlite" <<'PY'
 import sqlite3, sys
 with sqlite3.connect(sys.argv[1]) as db:
