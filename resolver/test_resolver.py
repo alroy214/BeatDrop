@@ -1,3 +1,6 @@
+import http.client
+import json
+import threading
 import shutil
 import subprocess
 import tempfile
@@ -102,6 +105,44 @@ const tick = () => new Promise(resolve => setImmediate(resolve));
         with self.assertRaises(server.ApiError) as old_video:
             server.publish(other,self.owner,link)
         self.assertEqual(old_video.exception.status,409)
+    def test_http_pending_drive_publish_and_revoke(self):
+        class QuietHandler(server.Handler):
+            def log_message(self, *args):
+                pass
+
+        with server.ThreadingHTTPServer(("127.0.0.1", 0), QuietHandler) as httpd:
+            worker = threading.Thread(target=httpd.serve_forever, daemon=True)
+            worker.start()
+
+            def call(method, action, payload=None, owner=False):
+                connection = http.client.HTTPConnection("127.0.0.1", httpd.server_port, timeout=3)
+                try:
+                    headers = {"Content-Type": "application/json"}
+                    if owner:
+                        headers["X-BeatDrop-Owner"] = self.owner
+                    connection.request(method, "/api/" + action + "/" + self.token,
+                                       None if payload is None else json.dumps(payload), headers)
+                    response = connection.getresponse()
+                    self.assertEqual(response.getheader("Cache-Control"), "no-store")
+                    return response.status, json.loads(response.read())
+                finally:
+                    connection.close()
+
+            try:
+                self.assertEqual(call("GET", "public"), (200, {"ready": False, "link": None}))
+                link = "https://drive.google.com/file/d/SyntheticVideo_123/view"
+                self.assertNotEqual(call("POST", "publish", {"link": link})[0], 200)
+                self.assertEqual(call("GET", "public"), (200, {"ready": False, "link": None}))
+                self.assertEqual(call("POST", "publish", {"link": link}, owner=True)[0], 200)
+                self.assertEqual(call("GET", "public"), (200, {"ready": True, "link": link}))
+                self.assertEqual(call("POST", "revoke", owner=True)[0], 200)
+                status, response = call("GET", "public")
+                self.assertEqual(status, 404)
+                self.assertNotIn(link, json.dumps(response))
+            finally:
+                httpd.shutdown()
+                worker.join(timeout=3)
+
     def test_unauthorized_and_revoke(self):
         with self.assertRaises(server.ApiError): server.register(self.token,"+12025550100",False)
         with self.assertRaises(server.ApiError): server.publish(self.token,"x"*43,"https://photos.app.goo.gl/Test")
