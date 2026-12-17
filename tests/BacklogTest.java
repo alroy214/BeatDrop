@@ -36,9 +36,9 @@ public class BacklogTest {
                 new Backlog.Video("unique", "unique", Instant.parse("2026-11-01T08:30:00Z"), 30_000));
         var matches = Backlog.match(input.entries(), clips, zone, Duration.ofMinutes(15));
         check(matches.size() == 3, "ambiguous and nonexistent chat entries remain selectable");
-        check(matches.get(0).candidates().isEmpty(), "do not advance a nonexistent local time");
-        check(matches.get(1).candidates().isEmpty(), "do not choose a repeated local time");
-        check(matches.get(2).candidates().get(0).video().id().equals("unique"), "ordinary time still matches");
+        check(matches.get(0).timeNotUnique() && matches.get(0).candidates().isEmpty(), "do not advance a nonexistent local time");
+        check(matches.get(1).timeNotUnique() && matches.get(1).candidates().isEmpty(), "do not choose a repeated local time");
+        check(!matches.get(2).timeNotUnique() && matches.get(2).candidates().get(0).video().id().equals("unique"), "ordinary time still matches");
     }
     private static void staleCompletionsCannotReplaceTheCurrentBacklog() {
         var gate = new Backlog.LatestOperation();
