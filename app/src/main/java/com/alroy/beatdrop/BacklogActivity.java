@@ -8,6 +8,9 @@ import com.google.android.material.button.MaterialButton;
 import android.content.*;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.drawable.BitmapDrawable;
+import android.util.Size;
 import android.net.Uri;
 import android.os.*;
 import android.provider.MediaStore;
@@ -22,7 +25,10 @@ import java.util.concurrent.ExecutorService;
 
 public class BacklogActivity extends AppCompatActivity {
     private static final int PICK = 10, PERMISSION = 11;
+    private static final int THUMBNAIL_LIMIT = 12;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final ExecutorService thumbnailWorker = Executors.newSingleThreadExecutor();
+    private CancellationSignal thumbnailRequest;
     private TextView status;
     private LinearLayout results;
     private CheckBox dayFirst;
@@ -80,13 +86,14 @@ public class BacklogActivity extends AppCompatActivity {
         try { tz = ZoneId.of(zone.getText().toString().trim()); window = Integer.parseInt(minutes.getText().toString()); if (window < 1 || window > 120) throw new IllegalArgumentException(); }
         catch (RuntimeException e) { status.setText(R.string.invalid_options); return; }
         Object requestId = operation.begin();
+        if (thumbnailRequest != null) thumbnailRequest.cancel();
         results.removeAllViews(); status.setText(R.string.matching);
         worker.execute(() -> {
             try {
                 Backlog.ParseResult parsed = Backlog.parse(text,dmy);
                 List<Backlog.Video> videos = readVideos();
                 List<Backlog.Match> matches = Backlog.match(parsed.entries(),videos,tz,Duration.ofMinutes(window));
-                postIfCurrent(requestId, () -> render(parsed,matches,videos.size(),tz));
+                postIfCurrent(requestId, () -> render(requestId,parsed,matches,videos.size(),tz));
             } catch (Exception e) { postIfCurrent(requestId, () -> status.setText(getString(R.string.scan_failed,e.getMessage()))); }
         });
     }
@@ -103,7 +110,9 @@ public class BacklogActivity extends AppCompatActivity {
         }
         return videos;
     }
-    private void render(Backlog.ParseResult parsed,List<Backlog.Match> matches,int count,ZoneId tz) {
+    private void render(Object requestId, Backlog.ParseResult parsed, List<Backlog.Match> matches,
+            int count, ZoneId tz) {
+        Map<String, List<MaterialButton>> thumbnailTargets = new LinkedHashMap<>();
         results.removeAllViews(); long found = matches.stream().filter(m -> !m.candidates().isEmpty()).count();
         status.setText(getString(R.string.summary,parsed.entries().size(),count,found,parsed.skippedLines()));
         for (Backlog.Match match : matches) {
@@ -111,11 +120,50 @@ public class BacklogActivity extends AppCompatActivity {
             TextView label = new TextView(this); label.setText(getString(R.string.entry_label,match.entry().matchTime(),match.entry().phone(),getString(match.entry().explicitTime()?R.string.explicit:R.string.message_time))); label.setTextSize(16); card.addView(label);
             if (match.candidates().isEmpty()) { TextView none = new TextView(this); none.setText(R.string.no_candidate); card.addView(none); }
             for (Backlog.Candidate candidate : match.candidates()) {
-                Button b = new MaterialButton(this); b.setAllCaps(false); b.setText(getString(R.string.candidate,candidate.video().start().atZone(tz).format(DateTimeFormatter.ofPattern("HH:mm:ss")),candidate.video().name(),candidate.distanceSeconds())); card.addView(b);
+                String id = candidate.video().id();
+                MaterialButton b = new MaterialButton(this);
+                b.setAllCaps(false);
+                b.setIconResource(R.drawable.ic_nav_videos);
+                b.setIconSize(Math.round(44 * getResources().getDisplayMetrics().density));
+                b.setText(getString(R.string.candidate, candidate.video().start().atZone(tz)
+                        .format(DateTimeFormatter.ofPattern("HH:mm:ss")), candidate.video().name(), candidate.distanceSeconds()));
+                card.addView(b);
                 b.setOnClickListener(v -> reviewVideo(candidate.video(), tz));
+                if (VideoAttachment.isLocalVideo(id) && (thumbnailTargets.containsKey(id)
+                        || thumbnailTargets.size() < THUMBNAIL_LIMIT)) {
+                    thumbnailTargets.computeIfAbsent(id, ignored -> new ArrayList<>()).add(b);
+                }
             }
         }
+        populateThumbnails(requestId, thumbnailTargets);
     }
+
+    private void populateThumbnails(Object requestId, Map<String, List<MaterialButton>> targets) {
+        if (Build.VERSION.SDK_INT < 29 || targets.isEmpty()) return;
+        if (thumbnailRequest != null) thumbnailRequest.cancel();
+        CancellationSignal request = new CancellationSignal();
+        thumbnailRequest = request;
+        thumbnailWorker.execute(() -> {
+            for (Map.Entry<String, List<MaterialButton>> target : targets.entrySet()) {
+                if (request.isCanceled() || Thread.currentThread().isInterrupted()) return;
+                Bitmap thumbnail;
+                try {
+                    thumbnail = getContentResolver().loadThumbnail(Uri.parse(target.getKey()), new Size(144, 144), request);
+                } catch (IOException | RuntimeException unavailable) {
+                    // This candidate still remains reviewable if the provider cannot supply a preview.
+                    continue;
+                }
+                if (thumbnail == null) continue;
+                postIfCurrent(requestId, () -> {
+                    for (MaterialButton b : target.getValue()) {
+                        b.setIconTint(null);
+                        b.setIcon(new BitmapDrawable(getResources(), thumbnail));
+                    }
+                });
+            }
+        });
+    }
+
     private AlertDialog reviewVideo(Backlog.Video video, ZoneId tz) {
         if (!VideoAttachment.isLocalVideo(video.id())) {
             status.setText(R.string.video_unavailable);
@@ -180,5 +228,8 @@ public class BacklogActivity extends AppCompatActivity {
         });
     }
 
-    @Override protected void onDestroy() { operation.invalidate(); worker.shutdownNow(); super.onDestroy(); }
+    @Override protected void onDestroy() { operation.invalidate(); worker.shutdownNow();
+        if (thumbnailRequest != null) thumbnailRequest.cancel();
+        thumbnailWorker.shutdownNow();
+        super.onDestroy(); }
 }

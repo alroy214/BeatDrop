@@ -161,6 +161,62 @@ public final class DriveProof extends Instrumentation {
         return false;
     }
 
+    private Button findBacklogPreview(View view) {
+        if (view instanceof Button b && b.getText().toString().contains("Thumbnail proof clip")) return b;
+        if (view instanceof android.view.ViewGroup parent) {
+            for (int i = 0; i < parent.getChildCount(); i++) {
+                Button match = findBacklogPreview(parent.getChildAt(i));
+                if (match != null) return match;
+            }
+        }
+        return null;
+    }
+
+    private void verifyBacklogThumbnail(Activity screen, Uri video) throws Exception {
+        onMain(() -> {
+            ClassLoader loader = screen.getClass().getClassLoader();
+            Class<?> videoType = Class.forName("com.alroy.beatdrop.Backlog$Video", true, loader);
+            Class<?> candidateType = Class.forName("com.alroy.beatdrop.Backlog$Candidate", true, loader);
+            Class<?> entryType = Class.forName("com.alroy.beatdrop.Backlog$Entry", true, loader);
+            Class<?> matchType = Class.forName("com.alroy.beatdrop.Backlog$Match", true, loader);
+            Class<?> resultType = Class.forName("com.alroy.beatdrop.Backlog$ParseResult", true, loader);
+            java.time.LocalDateTime time = java.time.LocalDateTime.parse("2026-01-01T12:34:56");
+            Object entry = entryType.getConstructor(java.time.LocalDateTime.class,
+                    java.time.LocalDateTime.class, String.class, boolean.class).newInstance(time, time, "", true);
+            Object clip = videoType.getConstructor(String.class, String.class, java.time.Instant.class, long.class)
+                    .newInstance(video.toString(), "Thumbnail proof clip", time.toInstant(java.time.ZoneOffset.UTC), 1000L);
+            Object candidate = candidateType.getConstructor(videoType, long.class).newInstance(clip, 0L);
+            Object match = matchType.getConstructor(entryType, java.util.List.class)
+                    .newInstance(entry, java.util.List.of(candidate));
+            Object parsed = resultType.getConstructor(java.util.List.class, int.class)
+                    .newInstance(java.util.List.of(entry), 0);
+            Field field = screen.getClass().getDeclaredField("operation");
+            field.setAccessible(true);
+            Object operation = field.get(screen);
+            Method begin = operation.getClass().getDeclaredMethod("begin");
+            begin.setAccessible(true);
+            Method render = screen.getClass().getDeclaredMethod("render", Object.class, resultType,
+                    java.util.List.class, int.class, java.time.ZoneId.class);
+            render.setAccessible(true);
+            render.invoke(screen, begin.invoke(operation), parsed, java.util.List.of(match), 1, java.time.ZoneId.of("UTC"));
+            Button row = findBacklogPreview(screen.getWindow().getDecorView());
+            require(row != null && row.getClass().getMethod("getIcon").invoke(row) != null,
+                    "Candidate row did not render its thumbnail placeholder");
+        });
+        long deadline = android.os.SystemClock.uptimeMillis() + 10_000;
+        var ready = new java.util.concurrent.atomic.AtomicBoolean();
+        while (!ready.get() && android.os.SystemClock.uptimeMillis() < deadline) {
+            onMain(() -> {
+                Button row = findBacklogPreview(screen.getWindow().getDecorView());
+                require(row != null && row.isEnabled(), "Thumbnail loading blocked the reviewed choice");
+                ready.set(row.getClass().getMethod("getIcon").invoke(row)
+                        instanceof android.graphics.drawable.BitmapDrawable);
+            });
+            if (!ready.get()) android.os.SystemClock.sleep(50);
+        }
+        require(ready.get(), "Synthetic Backlog clip did not render a local thumbnail");
+    }
+
     private void verifyBacklogFileShareReview(Uri video) throws Exception {
         Context context = getTargetContext();
         Activity screen = startActivitySync(new Intent().setClassName(context.getPackageName(),
@@ -176,6 +232,7 @@ public final class DriveProof extends Instrumentation {
         };
         addMonitor(chooser);
         try {
+            verifyBacklogThumbnail(screen, video);
             for (boolean accept : new boolean[]{false, true}) {
                 AtomicReference<ListView> actions = new AtomicReference<>();
                 onMain(() -> {
