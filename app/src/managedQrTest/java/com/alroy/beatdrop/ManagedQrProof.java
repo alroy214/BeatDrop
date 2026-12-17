@@ -1,0 +1,134 @@
+package com.alroy.beatdrop;
+
+import android.app.Activity;
+import android.app.Instrumentation;
+import android.os.Bundle;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.security.KeyStore;
+import java.security.cert.CertificateFactory;
+import java.util.Base64;
+import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.TrustManagerFactory;
+import org.json.JSONObject;
+
+/** Installed, production-client TLS proof. The only test trust is scoped to this process. */
+public final class ManagedQrProof extends Instrumentation {
+    private Bundle args;
+    private static final String ORIGIN = "https://localhost";
+    private static final String CLIP = "content://media/external/video/media/999";
+    private static final String LINK = "https://drive.google.com/file/d/ManagedQrSynthetic_1/view";
+
+    @Override public void onCreate(Bundle input) {
+        super.onCreate(input);
+        args = input;
+        start();
+    }
+
+    @Override public void onStart() {
+        try {
+            trustFixtureCertificate();
+            exercise();
+            result(Activity.RESULT_OK, "MANAGED_QR_TLS_PROOF_OK");
+        } catch (Throwable failure) {
+            Bundle output = new Bundle();
+            output.putString("stream", "\nMANAGED_QR_TLS_PROOF_FAILED: "
+                    + android.util.Log.getStackTraceString(failure) + "\n");
+            finish(Activity.RESULT_CANCELED, output);
+        }
+    }
+
+    private void result(int result, String marker) {
+        Bundle output = new Bundle();
+        output.putString("stream", "\n" + marker + "\n");
+        finish(result, output);
+    }
+
+    private void trustFixtureCertificate() throws Exception {
+        byte[] der = Base64.getDecoder().decode(args.getString("fixtureCert"));
+        var certificate = CertificateFactory.getInstance("X.509")
+                .generateCertificate(new ByteArrayInputStream(der));
+        KeyStore anchors = KeyStore.getInstance(KeyStore.getDefaultType());
+        anchors.load(null, null);
+        anchors.setCertificateEntry("fixture", certificate);
+        TrustManagerFactory managers = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+        managers.init(anchors);
+        SSLContext context = SSLContext.getInstance("TLS");
+        context.init(null, managers.getTrustManagers(), null);
+        HttpsURLConnection.setDefaultSSLSocketFactory(context.getSocketFactory());
+        // The standard HTTPS hostname verifier remains enabled.
+    }
+
+    private void exercise() throws Exception {
+        ManagedQrSync manager = new ManagedQrSync(getTargetContext());
+        DeliveryRequest.Item item = DeliveryRequest.capture(CLIP, DeliveryChannel.QR, null, 1L);
+        String id = item.id();
+        String key = args.getString("fixtureKey");
+        var local = manager.create(id, ORIGIN, key);
+        require(local.state() == ManagedQr.State.UNCONFIRMED, "Before reserve acknowledgment");
+        hidden(local);
+        expectIo(() -> manager.perform(id, ManagedQr.Action.RESERVE, "w".repeat(43)));
+        require(manager.get(id).equals(local), "Unauthorized reservation changed state");
+        var pending = manager.perform(id, ManagedQr.Action.RESERVE, key);
+        require(pending.state() == ManagedQr.State.PENDING, "Reservation not pending");
+        String publicUrl = pending.recipientUrl();
+        require(!publicUrl.contains(pending.owner()), "Owner capability in recipient URL");
+        require(!guest(pending.token(), 200).getBoolean("ready"), "Recipient sees ready before publication");
+
+        var handoff = ManagedDriveHandoff.forward(item, pending.state(), CLIP, LINK);
+        require(handoff.publish() && handoff.item().link().equals(LINK), "Drive fixture is not approved for this QR");
+        manager.markPublish(id);
+        expectIo(() -> manager.perform(id, ManagedQr.Action.PUBLISH, handoff.item().link()));
+        var unconfirmed = new ManagedQrSync(getTargetContext()).get(id);
+        require(unconfirmed.state() == ManagedQr.State.PUBLICATION_PENDING, "Lost acknowledgment shown as published");
+        hidden(unconfirmed);
+        require(LINK.equals(guest(pending.token(), 200).getString("link")), "Server did not commit before lost reply");
+        var ready = manager.perform(id, ManagedQr.Action.PUBLISH, handoff.item().link());
+        require(ready.state() == ManagedQr.State.READY && ready.recipientUrl().equals(publicUrl),
+                "Retry changed the URL or did not acknowledge publication");
+
+        manager.markRevoke(id);
+        expectIo(() -> manager.perform(id, ManagedQr.Action.REVOKE, ""));
+        var revoking = new ManagedQrSync(getTargetContext()).get(id);
+        require(revoking.state() == ManagedQr.State.REVOCATION_PENDING, "Failed readback shown as revoked");
+        hidden(revoking);
+        require(!guest(pending.token(), 404).has("link"), "Revoked guest still sees provider link");
+        var revoked = manager.perform(id, ManagedQr.Action.REVOKE, "");
+        require(revoked.state() == ManagedQr.State.REVOKED, "Revocation readback did not complete");
+        hidden(revoked);
+    }
+
+    private static JSONObject guest(String token, int expectedStatus) throws Exception {
+        HttpsURLConnection connection = (HttpsURLConnection) new URL(ORIGIN + "/api/public/" + token)
+                .openConnection();
+        connection.setInstanceFollowRedirects(false);
+        connection.setConnectTimeout(8000);
+        connection.setReadTimeout(8000);
+        try {
+            require(connection.getResponseCode() == expectedStatus, "Unexpected guest status");
+            require("no-store".equals(connection.getHeaderField("Cache-Control")), "Cacheable guest status");
+            try (var body = expectedStatus >= 400 ? connection.getErrorStream() : connection.getInputStream()) {
+                return new JSONObject(new String(body.readAllBytes(), StandardCharsets.UTF_8));
+            }
+        } finally { connection.disconnect(); }
+    }
+
+    private static void hidden(ManagedQr.Entry entry) {
+        try { entry.recipientUrl(); throw new AssertionError("Unconfirmed URL exposed"); }
+        catch (IllegalStateException expected) { }
+    }
+
+    private static void expectIo(IoAction action) throws Exception {
+        try { action.run(); throw new AssertionError("Expected unconfirmed server call"); }
+        catch (IOException expected) { }
+    }
+
+    private static void require(boolean ok, String message) {
+        if (!ok) throw new AssertionError(message);
+    }
+
+    private interface IoAction { void run() throws Exception; }
+}

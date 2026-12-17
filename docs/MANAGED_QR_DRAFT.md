@@ -36,3 +36,24 @@ returns no receipt. Paste-and-confirm remains available as before.
 Validation uses synthetic Drive protocol responses, without Google calls. An
 end-to-end Android run against a disposable TLS resolver and scheduling
 background retries are still pending.
+
+### Installed proof (disposable emulator only)
+
+CI builds the opt-in package `com.alroy.beatdrop.managedqr` and its test APK
+inside the device job, without uploading them. The test starts the real
+resolver on runner loopback, creates a disposable TLS certificate, and
+routes `localhost:443` through ADB reverse. Only the test process trusts
+that certificate. It runs the installed production Android client from
+reservation through acknowledged publication and revocation. It forces
+one lost publish acknowledgment and one failed revocation readback and
+checks both are kept unconfirmed until retry. It uses a fake Drive URL
+and never opens that URL or calls Google. The release/default APK and
+normal default-device checks still run separately.
+
+To reproduce on a disposable userdebug Android emulator with ADB reverse,
+Gradle 8.9, Android SDK 35, OpenSSL and Python 3:
+
+```sh
+gradle -PbeatDropManagedQr=true :app:assembleDebug :app:assembleDebugAndroidTest
+ANDROID_SERIAL=emulator-5554 bash scripts/device-managed-qr-proof.sh
+```

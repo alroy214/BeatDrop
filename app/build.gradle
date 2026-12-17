@@ -7,6 +7,7 @@ android {
         sourceSets.debug.manifest.srcFile 'src/managedQr/AndroidManifest.xml'
         sourceSets.debug.java.srcDir 'src/managedQr/java'
         sourceSets.debug.res.srcDir 'src/managedQr/res'
+        sourceSets.androidTest.java.srcDir 'src/managedQrTest/java'
     }
     namespace 'com.alroy.beatdrop'
     compileSdk 35
@@ -14,6 +15,7 @@ android {
         applicationId 'com.alroy.beatdrop'
         minSdk 26
         targetSdk 35
+        if (managedQr) testInstrumentationRunner 'com.alroy.beatdrop.ManagedQrProof'
         versionCode (preview ? 100000 + runNumber : 1)
         versionName '0.1.0'
         manifestPlaceholders = [appLabel: preview ? 'BeatDrop Preview' : '@string/app_name']
@@ -30,6 +32,7 @@ android {
             release { applicationIdSuffix '.preview'; versionNameSuffix "-preview-${runNumber}" }
         }
     }
+    if (managedQr) buildTypes.debug.applicationIdSuffix = '.managedqr'
     packaging { resources { merges += 'META-INF/xposed/*' } }
     compileOptions {
         coreLibraryDesugaringEnabled true
