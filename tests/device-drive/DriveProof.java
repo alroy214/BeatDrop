@@ -57,6 +57,7 @@ public final class DriveProof extends Instrumentation {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             verifyCancelledAuthorizationAfterRecreation(intent);
             verifyPrivateUploadAfterRecreation(intent);
+            verifyCreatingLinkAfterRecreation(intent);
             verifyInFlightUploadAfterRecreation(intent);
             verifyPrivateUploadRetry(intent, 404);
             verifyPrivateUploadRetry(intent, 503);
@@ -430,6 +431,63 @@ public final class DriveProof extends Instrumentation {
         } finally {
             onMain(() -> app.unregisterActivityLifecycleCallbacks(observer));
         }
+    }
+
+    private void verifyCreatingLinkAfterRecreation(Intent intent) throws Exception {
+        Activity original = startActivitySync(intent);
+        waitForIdleSync();
+        Application app = original.getApplication();
+        AtomicReference<Activity> next = new AtomicReference<>();
+        CountDownLatch resumed = new CountDownLatch(1);
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+        Application.ActivityLifecycleCallbacks observer = new RecreationObserver(original, next, resumed);
+        try {
+            onMain(() -> {
+                Method ready = original.getClass().getDeclaredMethod("onPrivateUploadReady", String.class, String.class);
+                ready.setAccessible(true);
+                ready.invoke(original, "Synthetic", "noncredential-fixture");
+                Field holderField = original.getClass().getDeclaredField("linkState");
+                holderField.setAccessible(true);
+                Object holder = holderField.get(original);
+                ClassLoader loader = original.getClass().getClassLoader();
+                Class<?> transferType = Class.forName(ACTIVITY + "$LinkTransfer", true, loader);
+                Object transfer = java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[]{transferType},
+                        (proxy, method, inputs) -> {
+                            calls.incrementAndGet();
+                            started.countDown();
+                            if (!release.await(15, TimeUnit.SECONDS)) throw new java.io.IOException("Fixture timed out");
+                            return LINK;
+                        });
+                Method begin = holder.getClass().getDeclaredMethod("createLink", String.class, transferType);
+                begin.setAccessible(true);
+                begin.invoke(holder, intent.getStringExtra("video"), transfer);
+                begin.invoke(holder, intent.getStringExtra("video"), transfer);
+                app.registerActivityLifecycleCallbacks(observer);
+                original.recreate();
+            });
+            require(started.await(12, TimeUnit.SECONDS), "Link creation worker did not start");
+            require(resumed.await(12, TimeUnit.SECONDS), "Link creation screen did not recreate");
+            onMain(() -> {
+                Activity replacement = next.get();
+                require(!button(replacement, "share").isEnabled(), "Rotation offered duplicate link creation");
+                require(!button(replacement, "upload").isEnabled(), "Rotation offered duplicate private upload");
+                require(button(replacement, "shareReadyLink").getVisibility() != View.VISIBLE,
+                        "Share became available before link creation completed");
+            });
+            release.countDown();
+            require(awaitText(label("drive_copy_link"), false), "Completed link was not available on the new screen");
+            onMain(() -> {
+                require(calls.get() == 1, "More than one share permission attempt was made");
+                require(button(next.get(), "shareReadyLink").isShown(), "Completed link did not enable sharing");
+                next.get().finish();
+            });
+        } finally {
+            release.countDown();
+            onMain(() -> app.unregisterActivityLifecycleCallbacks(observer));
+        }
+        waitForIdleSync();
     }
 
     private void verifyCancelledAuthorizationAfterRecreation(Intent intent) throws Exception {
