@@ -1,6 +1,7 @@
 package com.alroy.beatdrop;
 
 import android.app.PendingIntent;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.res.AssetFileDescriptor;
 import android.net.Uri;
