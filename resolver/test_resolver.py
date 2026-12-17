@@ -1,3 +1,6 @@
+import http.client
+import json
+import threading
 import shutil
 import subprocess
 import tempfile
@@ -83,6 +86,84 @@ const tick = () => new Promise(resolve => setImmediate(resolve));
         )
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    @unittest.skipUnless(shutil.which("node"), "Node is required for the recipient browser script fixture")
+    def test_recipient_finishes_once_when_registration_and_poll_overlap(self):
+        browser_fixture = r"""
+const vm = require('node:vm');
+const assert = require('node:assert/strict');
+const code = require('node:fs').readFileSync(0, 'utf8');
+const token = 'a'.repeat(43);
+const link = 'https://drive.google.com/file/d/Fixture_123/view';
+const tick = () => new Promise(resolve => setImmediate(resolve));
+const reply = (status, body) => ({status, ok: status === 200, json: async () => body});
+async function exercise(winner) {
+    const ids = Object.fromEntries(['status', 'form', 'watch', 'notify', 'phone', 'consent']
+        .map(id => [id, {hidden: true, addEventListener(event, handler) { this[event] = handler; }}]));
+    ids.phone.value = '+12025550100';
+    ids.consent.checked = true;
+    const timers = [], redirects = [], calls = [];
+    let initial = true, resolvePoll, resolveRegistration;
+    vm.runInNewContext(code, {
+        document: {getElementById: id => ids[id]},
+        location: {pathname: '/v/' + token, replace: url => redirects.push(url)},
+        setTimeout: fn => timers.push(fn),
+        fetch: (path, options) => {
+            calls.push([path, options.method || 'GET']);
+            if (path === '/api/push-config') return Promise.resolve(reply(200, {}));
+            if (path === '/api/register/' + token) return new Promise(resolve => {resolveRegistration = resolve;});
+            assert.equal(path, '/api/public/' + token);
+            if (initial) {initial = false; return Promise.resolve(reply(200, {ready: false}));}
+            return new Promise(resolve => {resolvePoll = resolve;});
+        },
+    });
+    await tick();
+    assert.match(ids.status.textContent, /being prepared/);
+    const ready = reply(200, {ready: true, link});
+    const submit = ids.form.submit({preventDefault() {}});
+    if (winner === 'registration-before-poll') {
+        resolveRegistration(ready);
+        await submit;
+        timers.shift()();
+    } else {
+        timers.shift()();
+        if (winner === 'registration') {
+            resolveRegistration(ready);
+            await submit;
+            resolvePoll(reply(503));
+        } else {
+            resolvePoll(winner === 'revoked' ? reply(404) : ready);
+            await tick();
+            resolveRegistration(ready);
+            await submit;
+        }
+    }
+    await tick();
+    assert.equal(timers.length, 0);
+    assert.equal(calls.filter(([path]) => path.startsWith('/api/public/')).length,
+        winner === 'registration-before-poll' ? 1 : 2);
+    assert.equal(ids.form.hidden, true);
+    assert.equal(ids.notify.hidden, true);
+    assert.deepEqual(redirects, winner === 'revoked' ? [] : [link]);
+    if (winner === 'revoked') {
+        assert.match(ids.status.textContent, /unavailable or expired/);
+        assert.equal(ids.watch.hidden, true);
+    } else {
+        assert.match(ids.status.textContent, /video is ready/);
+        assert.equal(ids.watch.href, link);
+        assert.equal(ids.watch.hidden, false);
+    }
+}
+(async () => {
+    for (const winner of ['registration-before-poll', 'registration', 'poll', 'revoked']) {
+        await exercise(winner);
+    }
+})().catch(error => { console.error(error); process.exitCode = 1; });
+"""
+        result = subprocess.run(
+            ["node", "-e", browser_fixture], input=server.JS, capture_output=True, text=True, timeout=10
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_only_a_pending_qr_can_receive_a_drive_video(self):
         link="https://drive.google.com/file/d/Video_123/view"
         for bogus in (link+"?next=evil", link+"#example",
@@ -102,6 +183,44 @@ const tick = () => new Promise(resolve => setImmediate(resolve));
         with self.assertRaises(server.ApiError) as old_video:
             server.publish(other,self.owner,link)
         self.assertEqual(old_video.exception.status,409)
+    def test_http_pending_drive_publish_and_revoke(self):
+        class QuietHandler(server.Handler):
+            def log_message(self, *args):
+                pass
+
+        with server.ThreadingHTTPServer(("127.0.0.1", 0), QuietHandler) as httpd:
+            worker = threading.Thread(target=httpd.serve_forever, daemon=True)
+            worker.start()
+
+            def call(method, action, payload=None, owner=False):
+                connection = http.client.HTTPConnection("127.0.0.1", httpd.server_port, timeout=3)
+                try:
+                    headers = {"Content-Type": "application/json"}
+                    if owner:
+                        headers["X-BeatDrop-Owner"] = self.owner
+                    connection.request(method, "/api/" + action + "/" + self.token,
+                                       None if payload is None else json.dumps(payload), headers)
+                    response = connection.getresponse()
+                    self.assertEqual(response.getheader("Cache-Control"), "no-store")
+                    return response.status, json.loads(response.read())
+                finally:
+                    connection.close()
+
+            try:
+                self.assertEqual(call("GET", "public"), (200, {"ready": False, "link": None}))
+                link = "https://drive.google.com/file/d/SyntheticVideo_123/view"
+                self.assertNotEqual(call("POST", "publish", {"link": link})[0], 200)
+                self.assertEqual(call("GET", "public"), (200, {"ready": False, "link": None}))
+                self.assertEqual(call("POST", "publish", {"link": link}, owner=True)[0], 200)
+                self.assertEqual(call("GET", "public"), (200, {"ready": True, "link": link}))
+                self.assertEqual(call("POST", "revoke", owner=True)[0], 200)
+                status, response = call("GET", "public")
+                self.assertEqual(status, 404)
+                self.assertNotIn(link, json.dumps(response))
+            finally:
+                httpd.shutdown()
+                worker.join(timeout=3)
+
     def test_unauthorized_and_revoke(self):
         with self.assertRaises(server.ApiError): server.register(self.token,"+12025550100",False)
         with self.assertRaises(server.ApiError): server.publish(self.token,"x"*43,"https://photos.app.goo.gl/Test")

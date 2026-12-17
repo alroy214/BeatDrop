@@ -51,7 +51,7 @@ final class ResolverUi {
                 .setNegativeButton(R.string.resolver_revoke,(d,w)->new MaterialAlertDialogBuilder(a)
                         .setTitle(R.string.resolver_revoke).setMessage(R.string.resolver_revoke_help)
                         .setNegativeButton(android.R.string.cancel,null)
-                        .setPositiveButton(android.R.string.ok,(dd,ww)->run(a,()->ResolverSync.revoke(a.getApplicationContext(),video),()->{})).show())
+                        .setPositiveButton(R.string.resolver_revoke,(dd,ww)->run(a,()->ResolverSync.revoke(a.getApplicationContext(),video),()->{})).show())
                 .setNeutralButton(R.string.resolver_sync,(d,w)->run(a,()->ResolverSync.sync(a.getApplicationContext(),video),()->manage(a,video)))
                 .setPositiveButton(R.string.qr_dynamic,(d,w)->run(a,()->ResolverSync.sync(a.getApplicationContext(),video),()->{
                     ResolverStore.Entry fresh=new ResolverStore(a).get(video);

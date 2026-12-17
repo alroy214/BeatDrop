@@ -8,6 +8,8 @@ import android.content.Intent;
 import android.content.res.AssetFileDescriptor;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -17,6 +19,7 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.IntentSenderRequest;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.ViewModel;
 import androidx.lifecycle.ViewModelProvider;
 import com.google.android.gms.auth.api.identity.AuthorizationRequest;
@@ -46,13 +49,106 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
     private String video;
     private String label;
     private String accessToken;
-    private volatile DriveVideoUpload.Session session;
     private String fileId;
     private LinkState linkState;
 
     public static final class LinkState extends ViewModel {
         final DriveLinkReview review = new DriveLinkReview();
+        final PrivateDriveReceipt privateReceipt = new PrivateDriveReceipt();
+        final MutableLiveData<UploadUi> uploadUi = new MutableLiveData<>();
+        final MutableLiveData<LinkUi> linkUi = new MutableLiveData<>();
+        final Handler main = new Handler(Looper.getMainLooper());
+        final ExecutorService privateUploadIo = Executors.newSingleThreadExecutor();
+        volatile DriveVideoUpload.Session uploadSession;
+        volatile boolean closed;
+        String uploadVideo;
+        String uploadToken;
+
+        boolean uploadInProgress() {
+            UploadUi state = uploadUi.getValue();
+            return state != null && state.running();
+        }
+
+        void upload(android.content.ContentResolver resolver, String video, String label, String token) {
+            upload(video, token, () ->
+                    uploadOne(resolver, video, label, new DriveHttpTransport(token), this));
+        }
+
+        void upload(String video, String token, PrivateTransfer transfer) {
+            if (closed || uploadInProgress()) return;
+            if (!video.equals(uploadVideo)) uploadSession = null;
+            uploadVideo = video;
+            uploadToken = token;
+            uploadUi.setValue(new UploadUi(true, -1, false));
+            privateUploadIo.execute(() -> {
+                String id = null;
+                boolean authorizationExpired = false;
+                try {
+                    id = transfer.run();
+                } catch (DriveVideoUpload.AuthorizationExpired expired) {
+                    uploadSession = null;
+                    authorizationExpired = true;
+                } catch (DriveVideoUpload.ExpiredSession expired) {
+                    // Start fresh only after another explicit user action.
+                    uploadSession = null;
+                } catch (IOException | IllegalArgumentException | SecurityException error) {
+                    // A subsequent user-initiated retry can resume the same private upload.
+                }
+                String result = id;
+                boolean reconnect = authorizationExpired;
+                main.post(() -> {
+                    if (closed) return;
+                    if (result != null) {
+                        privateReceipt.remember(video, result, token);
+                        uploadSession = null;
+                    }
+                    if (reconnect) uploadToken = null;
+                    uploadUi.setValue(new UploadUi(false, -1, reconnect));
+                });
+            });
+        }
+
+        void createLink(String video, LinkTransfer transfer) {
+            LinkUi current = linkUi.getValue();
+            if (closed || (current != null && current.running()) || review.forVideo(video) != null) return;
+            linkUi.setValue(new LinkUi(video, true, false));
+            privateUploadIo.execute(() -> {
+                String link = null;
+                try {
+                    link = transfer.run();
+                } catch (IOException | SecurityException | IllegalArgumentException ignored) {
+                    // Keep the completed private upload available for an explicit retry.
+                }
+                String result = link;
+                main.post(() -> {
+                    if (closed) return;
+                    if (result != null) review.remember(video, result);
+                    linkUi.setValue(new LinkUi(video, false, result != null));
+                });
+            });
+        }
+
+        @Override protected void onCleared() {
+            closed = true;
+            privateUploadIo.shutdownNow();
+            privateReceipt.clear();
+            uploadToken = null;
+            uploadSession = null;
+        }
     }
+    @FunctionalInterface
+    interface PrivateTransfer {
+        String run() throws IOException;
+    }
+
+    @FunctionalInterface
+    interface LinkTransfer {
+        String run() throws IOException;
+    }
+
+    private record UploadUi(boolean running, int percent, boolean reconnect) {}
+    private record LinkUi(String video, boolean running, boolean openOptions) {}
+
     private boolean busy;
     private boolean awaitingConsent;
     private static final String AWAITING_CONSENT = "awaiting_drive_consent";
@@ -111,12 +207,19 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         setContentView(root);
         linkState = new ViewModelProvider(this).get(LinkState.class);
+        PrivateDriveReceipt.Completed previous = linkState.privateReceipt.forVideo(video);
         if (linkState.review.forVideo(video) != null) {
             showIdle(R.string.drive_link_ready);
+        } else if (previous != null) {
+            fileId = previous.fileId();
+            accessToken = previous.token();
+            showIdle(R.string.drive_uploaded_private);
         } else if (saved != null && saved.getBoolean(AWAITING_CONSENT)) {
             awaitingConsent = true;
             setBusy(R.string.drive_authorizing);
         }
+        linkState.uploadUi.observe(this, this::renderPrivateUpload);
+        linkState.linkUi.observe(this, this::renderLinkCreation);
     }
 
     @Override protected void onSaveInstanceState(Bundle outState) {
@@ -143,8 +246,9 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
     private void authorizeUpload() {
         if (busy || fileId != null || linkState.review.forVideo(video) != null) return;
         // A resumable session remains bound to the authorization that started it.
-        if (session != null && accessToken != null) {
-            startUpload(accessToken);
+        if (video.equals(linkState.uploadVideo) && linkState.uploadSession != null
+                && linkState.uploadToken != null) {
+            startUpload(linkState.uploadToken);
             return;
         }
         setBusy(R.string.drive_authorizing);
@@ -179,33 +283,34 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
     }
 
     private void startUpload(String token) {
-        DriveHttpTransport transport = new DriveHttpTransport(token);
-        setBusy(R.string.drive_uploading);
-        io.execute(() -> {
-            try {
-                String id = uploadOne(transport);
-                runOnUiThread(() -> {
-                    if (isFinishing() || isDestroyed()) return;
-                    fileId = id;
-                    session = null;
-                    showIdle(R.string.drive_uploaded_private);
-                });
-            } catch (IOException | IllegalArgumentException | SecurityException error) {
-                runOnUiThread(() -> showIdle(R.string.drive_upload_failed));
-            }
-        });
+        linkState.upload(getApplicationContext().getContentResolver(), video, label, token);
     }
 
-    private String uploadOne(DriveVideoUpload.Transport transport) throws IOException {
+    private void renderPrivateUpload(UploadUi state) {
+        if (isFinishing() || isDestroyed() || !video.equals(linkState.uploadVideo)
+                || linkState.review.forVideo(video) != null) return;
+        if (state.running()) {
+            setBusy(R.string.drive_uploading);
+            if (state.percent() >= 0) status.setText(getString(R.string.drive_progress, state.percent()));
+            return;
+        }
+        PrivateDriveReceipt.Completed receipt = linkState.privateReceipt.forVideo(video);
+        if (receipt == null) showIdle(state.reconnect()
+                ? R.string.drive_upload_reconnect : R.string.drive_upload_failed);
+        else onPrivateUploadReady(receipt.fileId(), receipt.token());
+    }
+
+    private static String uploadOne(android.content.ContentResolver resolver, String video, String label,
+            DriveVideoUpload.Transport transport, LinkState state) throws IOException {
         Uri uri = Uri.parse(video);
-        try (AssetFileDescriptor source = getContentResolver().openAssetFileDescriptor(uri, "r")) {
+        try (AssetFileDescriptor source = resolver.openAssetFileDescriptor(uri, "r")) {
             if (source == null || source.getLength() < 1) throw new IOException("Unavailable video");
             long size = source.getLength();
-            String mime = getContentResolver().getType(uri);
-            DriveVideoUpload.Session current = session;
+            String mime = resolver.getType(uri);
+            DriveVideoUpload.Session current = state.uploadSession;
             if (current == null) {
                 current = DriveVideoUpload.begin(transport, label, mime, size);
-                session = current;
+                state.uploadSession = current;
             } else if (current.totalBytes() != size || !current.mimeType().equals(mime)) {
                 throw new IOException("Selected video changed");
             }
@@ -224,8 +329,8 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
                     if (progress.acknowledgedBytes() != offset + count) throw new IOException("Interrupted transfer");
                     offset = progress.acknowledgedBytes();
                     final int percent = (int)(offset * 100.0 / size);
-                    runOnUiThread(() -> {
-                        if (!isFinishing() && !isDestroyed()) status.setText(getString(R.string.drive_progress, percent));
+                    state.main.post(() -> {
+                        if (!state.closed) state.uploadUi.setValue(new UploadUi(true, percent, false));
                     });
                 }
             }
@@ -252,6 +357,15 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         return result;
     }
 
+    private void onPrivateUploadReady(String id, String token) {
+        if (isFinishing() || isDestroyed()) return;
+        fileId = id;
+        accessToken = token;
+        linkState.privateReceipt.remember(video, id, token);
+        linkState.uploadSession = null;
+        showIdle(R.string.drive_uploaded_private);
+    }
+
     private void confirmSharing() {
         if (busy) return;
         String sharedLink = linkState.review.forVideo(video);
@@ -272,15 +386,21 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
     private void makeLink() {
         String id = fileId;
         DriveHttpTransport transport = new DriveHttpTransport(accessToken);
-        setBusy(R.string.drive_creating_link);
-        io.execute(() -> {
-            try {
-                String link = DriveVideoUpload.allowAnyoneWithLink(transport, id).toString();
-                runOnUiThread(() -> onSharedLinkReady(link));
-            } catch (IOException | SecurityException error) {
-                runOnUiThread(() -> showIdle(R.string.drive_link_failed));
-            }
-        });
+        linkState.createLink(video, () -> DriveVideoUpload.allowAnyoneWithLink(transport, id).toString());
+    }
+
+    private void renderLinkCreation(LinkUi state) {
+        if (state == null || isFinishing() || isDestroyed() || !video.equals(state.video())) return;
+        if (state.running()) {
+            setBusy(R.string.drive_creating_link);
+            return;
+        }
+        String link = linkState.review.forVideo(video);
+        showIdle(link == null ? R.string.drive_link_failed : R.string.drive_link_ready);
+        if (link != null && state.openOptions()) {
+            linkState.linkUi.setValue(new LinkUi(video, false, false));
+            onSharedLinkReady(link);
+        }
     }
 
     private androidx.appcompat.app.AlertDialog onSharedLinkReady(String link) {
@@ -346,7 +466,7 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         status.setText(message);
         boolean alreadyShared = linkState.review.forVideo(video) != null;
         upload.setEnabled(fileId == null && !alreadyShared);
-        upload.setText(session == null ? R.string.drive_upload_private : R.string.drive_resume_upload);
+        upload.setText(linkState.uploadSession == null ? R.string.drive_upload_private : R.string.drive_resume_upload);
         share.setText(alreadyShared ? R.string.drive_link_options : R.string.drive_create_link);
         share.setEnabled(alreadyShared || (fileId != null && accessToken != null));
         shareReadyLink.setVisibility(alreadyShared ? View.VISIBLE : View.GONE);

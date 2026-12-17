@@ -56,6 +56,13 @@ public final class DriveProof extends Instrumentation {
                     .putExtra("video", video.toString()).putExtra("label", "Synthetic Drive proof")
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             verifyCancelledAuthorizationAfterRecreation(intent);
+            verifyPrivateUploadAfterRecreation(intent);
+            verifyCreatingLinkAfterRecreation(intent, false);
+            verifyCreatingLinkAfterRecreation(intent, true);
+            verifyInFlightUploadAfterRecreation(intent);
+            verifyPrivateUploadRetry(intent, 404);
+            verifyPrivateUploadRetry(intent, 503);
+            verifyPrivateUploadRetry(intent, 401);
             Activity first = startActivitySync(intent);
             waitForIdleSync();
             onMain(() -> {
@@ -134,6 +141,7 @@ public final class DriveProof extends Instrumentation {
                 onMain(() -> app.unregisterActivityLifecycleCallbacks(observer));
             }
             verifyQueueReload(context, video);
+            verifyDisableQrExplainsDirectLinks(intent);
             result.putString("stream", "\nBEATDROP_DRIVE_PROOF_PASS\n");
         } catch (Throwable error) {
             result.putString("stream", "\nBEATDROP_DRIVE_PROOF_FAILED: " + error + "\n");
@@ -142,6 +150,358 @@ public final class DriveProof extends Instrumentation {
         }
         finish(result.getString("stream", "").contains("BEATDROP_DRIVE_PROOF_PASS")
                 ? Activity.RESULT_OK : Activity.RESULT_CANCELED, result);
+    }
+
+    private void verifyDisableQrExplainsDirectLinks(Intent intent) throws Exception {
+        Activity screen = startActivitySync(intent);
+        waitForIdleSync();
+        String video = intent.getStringExtra("video");
+        SharedPreferences prefs = getTargetContext().getSharedPreferences("qr_resolver", Context.MODE_PRIVATE);
+        String key = "entry:" + video;
+        require(!prefs.contains(key), "Synthetic QR state already exists");
+        String fixture = new org.json.JSONObject()
+                .put("origin", "https://fixture.invalid").put("token", "a".repeat(43))
+                .put("secret", "b".repeat(43)).put("reserved", true).put("published", true)
+                .put("registrations", 1).toString();
+        require(prefs.edit().putString(key, fixture).commit(), "Could not seed synthetic QR");
+        try {
+            onMain(() -> {
+                Class<?> ui = screen.getClass().getClassLoader().loadClass("com.alroy.beatdrop.ResolverUi");
+                Class<?> compat = screen.getClass().getClassLoader().loadClass("androidx.appcompat.app.AppCompatActivity");
+                Method manage = ui.getDeclaredMethod("manage", compat, String.class);
+                manage.setAccessible(true);
+                manage.invoke(null, screen, video);
+            });
+            require(awaitText("Disable QR", true), "Expected the QR-specific action");
+            require(awaitText("The QR stops working and pending registrations are removed. "
+                            + "Direct Google Drive or Google Photos links already shared are not disabled.", false),
+                    "The QR dialog did not explain which direct links remain valid");
+            require(awaitText(getTargetContext().getString(android.R.string.cancel), true),
+                    "Disable QR confirmation could not be canceled");
+            require(fixture.equals(prefs.getString(key, null)), "Cancel changed the synthetic QR");
+        } finally {
+            prefs.edit().remove(key).commit();
+            onMain(screen::finish);
+        }
+    }
+
+    private static boolean containsVisibleStatus(View view, CharSequence expected) {
+        if (view instanceof TextView text && text.isShown() && expected.toString().contentEquals(text.getText())) {
+            return true;
+        }
+        if (view instanceof android.view.ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) {
+                if (containsVisibleStatus(group.getChildAt(i), expected)) return true;
+            }
+        }
+        return false;
+    }
+
+    private void verifyPrivateUploadRetry(Intent intent, int initialStatus) throws Exception {
+        Activity screen = startActivitySync(intent);
+        waitForIdleSync();
+        String video = intent.getStringExtra("video");
+        var begins = new java.util.concurrent.atomic.AtomicInteger();
+        var interruptions = new java.util.concurrent.atomic.AtomicInteger();
+        boolean expires = initialStatus == 404 || initialStatus == 401;
+        var chunks = new java.util.concurrent.atomic.AtomicInteger();
+        var fixtureFailure = new AtomicReference<Throwable>();
+        try {
+            onMain(() -> {
+                ClassLoader loader = screen.getClass().getClassLoader();
+                Class<?> protocol = Class.forName("com.alroy.beatdrop.DriveVideoUpload", true, loader);
+                Class<?> transportType = Class.forName(protocol.getName() + "$Transport", true, loader);
+                Class<?> responseType = Class.forName(protocol.getName() + "$Response", true, loader);
+                var response = responseType.getDeclaredConstructor(
+                        int.class, String.class, String.class, String.class);
+                response.setAccessible(true);
+                String sessionUrl = "https://www.googleapis.com/upload/drive/v3/files?upload_id=";
+                Object transport = java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[]{transportType},
+                        (proxy, method, inputs) -> {
+                            String url = inputs[1].toString();
+                            byte[] payload = (byte[]) inputs[3];
+                            if ("POST".equals(inputs[0])) {
+                                require(url.endsWith("uploadType=resumable&fields=id"),
+                                        "Explicit retry did not start a private upload");
+                                begins.incrementAndGet();
+                                return response.newInstance(200, sessionUrl + "fresh", null, null);
+                            }
+                            if (url.equals(sessionUrl + "expired")) {
+                                if (interruptions.getAndIncrement() == 0) {
+                                    require(payload.length == 0, "Initial recovery attempt skipped the status query");
+                                    return response.newInstance(initialStatus, null, null, null);
+                                }
+                                require(!expires, "Expired session was reused");
+                                if (payload.length == 0) {
+                                    return response.newInstance(308, null, "bytes=0-7", null);
+                                }
+                                String range = ((java.util.Map<?, ?>) inputs[2]).get("Content-Range").toString();
+                                require(range.startsWith("bytes 8-"), "Resume resent acknowledged bytes");
+                                chunks.incrementAndGet();
+                                return response.newInstance(201, null, null, "Synthetic");
+                            }
+                            require(url.equals(sessionUrl + "fresh"), "Unexpected synthetic session");
+                            if (payload.length == 0) return response.newInstance(308, null, null, null);
+                            chunks.incrementAndGet();
+                            return response.newInstance(201, null, null, "Synthetic");
+                        });
+                Field holderField = screen.getClass().getDeclaredField("linkState");
+                holderField.setAccessible(true);
+                Object holder = holderField.get(screen);
+                Field activeVideo = holder.getClass().getDeclaredField("uploadVideo");
+                activeVideo.setAccessible(true);
+                activeVideo.set(holder, video);
+                Field sessionField = holder.getClass().getDeclaredField("uploadSession");
+                sessionField.setAccessible(true);
+                var session = sessionField.getType().getDeclaredConstructor(java.net.URI.class, String.class, long.class);
+                session.setAccessible(true);
+                long size;
+                try (var media = screen.getContentResolver().openAssetFileDescriptor(Uri.parse(video), "r")) {
+                    require(media != null && media.getLength() > 0, "Synthetic video has unknown size");
+                    size = media.getLength();
+                }
+                sessionField.set(holder, session.newInstance(java.net.URI.create(sessionUrl + "expired"),
+                        "video/mp4", size));
+                Class<?> transferType = Class.forName(ACTIVITY + "$PrivateTransfer", true, loader);
+                Method uploadOne = screen.getClass().getDeclaredMethod("uploadOne",
+                        android.content.ContentResolver.class, String.class, String.class, transportType, holder.getClass());
+                uploadOne.setAccessible(true);
+                Object transfer = java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[]{transferType},
+                        (proxy, method, inputs) -> {
+                            try {
+                                return uploadOne.invoke(null, screen.getContentResolver(), video, "Synthetic", transport, holder);
+                            } catch (java.lang.reflect.InvocationTargetException failure) {
+                                Throwable cause = failure.getCause();
+                                if (!(cause instanceof java.io.IOException)) fixtureFailure.set(cause);
+                                if (cause instanceof java.io.IOException) throw cause;
+                                throw new java.io.IOException("Fixture transfer failed");
+                            }
+                        });
+                Method begin = holder.getClass().getDeclaredMethod("upload", String.class, String.class, transferType);
+                begin.setAccessible(true);
+                // Replace only the Google authorization entry in this fixture; retain the real worker and rendering.
+                button(screen, "upload").setOnClickListener(ignored -> {
+                    try { begin.invoke(holder, video, "noncredential-fixture", transfer); }
+                    catch (ReflectiveOperationException failure) { fixtureFailure.set(failure); }
+                });
+                button(screen, "upload").performClick();
+            });
+            require(awaitText(label(initialStatus == 401 ? "drive_upload_reconnect" : "drive_upload_failed"), false),
+                    "Interrupted upload did not render the expected recovery state");
+            waitForIdleSync();
+            onMain(() -> {
+                require(fixtureFailure.get() == null, "Synthetic worker failed before the expected HTTP response");
+                require(interruptions.get() == 1 && begins.get() == 0 && chunks.get() == 0,
+                        "Error response retried without a second tap");
+                Button upload = button(screen, "upload");
+                require(upload.isEnabled() && label(expires ? "drive_upload_private" : "drive_resume_upload").contentEquals(upload.getText()),
+                        "Wrong recovery action was shown");
+                require(!button(screen, "share").isEnabled(), "Interrupted session enabled link creation");
+                if (initialStatus == 401) {
+                    try {
+                        Field state = screen.getClass().getDeclaredField("linkState");
+                        state.setAccessible(true);
+                        Object holder = state.get(screen);
+                        Field token = holder.getClass().getDeclaredField("uploadToken");
+                        token.setAccessible(true);
+                        require(token.get(holder) == null, "Expired authorization was kept for retry");
+                    } catch (ReflectiveOperationException error) {
+                        throw new AssertionError("Could not verify stale token removal", error);
+                    }
+                }
+                upload.performClick();
+            });
+            long deadline = android.os.SystemClock.uptimeMillis() + 12_000;
+            var complete = new java.util.concurrent.atomic.AtomicBoolean();
+            while (!complete.get() && android.os.SystemClock.uptimeMillis() < deadline) {
+                onMain(() -> complete.set(button(screen, "share").isEnabled()));
+                if (!complete.get()) android.os.SystemClock.sleep(50);
+            }
+            onMain(() -> {
+                require(fixtureFailure.get() == null && complete.get() && begins.get() == (expires ? 1 : 0) && chunks.get() == 1
+                                && interruptions.get() == (expires ? 1 : 3),
+                        "Explicit retry did not finish the expected private session");
+                require(button(screen, "shareReadyLink").getVisibility() != View.VISIBLE,
+                        "Explicit private retry exposed a public link");
+            });
+        } finally {
+            onMain(screen::finish);
+        }
+    }
+
+    private void verifyInFlightUploadAfterRecreation(Intent intent) throws Exception {
+        verifyInFlightUploadAfterRecreation(intent, false);
+        waitForIdleSync();
+        verifyInFlightUploadAfterRecreation(intent, true);
+    }
+
+    private void verifyInFlightUploadAfterRecreation(Intent intent, boolean fails) throws Exception {
+        Activity original = startActivitySync(intent);
+        waitForIdleSync();
+        Application app = original.getApplication();
+        AtomicReference<Activity> next = new AtomicReference<>();
+        CountDownLatch resumed = new CountDownLatch(1);
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        Application.ActivityLifecycleCallbacks observer = new RecreationObserver(original, next, resumed);
+        try {
+            onMain(() -> {
+                Field holderField = original.getClass().getDeclaredField("linkState");
+                holderField.setAccessible(true);
+                Object holder = holderField.get(original);
+                ClassLoader loader = original.getClass().getClassLoader();
+                Class<?> transferType = Class.forName(ACTIVITY + "$PrivateTransfer", true, loader);
+                Object transfer = java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[]{transferType},
+                        (proxy, method, inputs) -> {
+                            started.countDown();
+                            if (!release.await(15, TimeUnit.SECONDS)) throw new java.io.IOException("Fixture timed out");
+                            if (fails) throw new java.io.IOException("Synthetic interrupted transfer");
+                            return "Synthetic";
+                        });
+                Method begin = holder.getClass().getDeclaredMethod("upload", String.class, String.class, transferType);
+                begin.setAccessible(true);
+                begin.invoke(holder, intent.getStringExtra("video"), "noncredential-fixture", transfer);
+                app.registerActivityLifecycleCallbacks(observer);
+                original.recreate();
+            });
+            require(started.await(12, TimeUnit.SECONDS), "Private upload worker did not start");
+            require(resumed.await(12, TimeUnit.SECONDS), "In-flight upload Activity did not recreate");
+            onMain(() -> {
+                Activity replacement = next.get();
+                require(!button(replacement, "upload").isEnabled(), "Recreation reoffered an active upload");
+                require(!button(replacement, "share").isEnabled(), "Link action began before private upload finished");
+            });
+            release.countDown();
+            long deadline = android.os.SystemClock.uptimeMillis() + 12_000;
+            AtomicReference<Boolean> complete = new AtomicReference<>(false);
+            while (!complete.get() && android.os.SystemClock.uptimeMillis() < deadline) {
+                onMain(() -> complete.set(button(next.get(), fails ? "upload" : "share").isEnabled()));
+                if (!complete.get()) android.os.SystemClock.sleep(50);
+            }
+            require(complete.get(), "Private result was not rendered by the replacement Activity");
+            onMain(() -> {
+                Activity replacement = next.get();
+                if (fails) {
+                    require(button(replacement, "upload").isEnabled(), "Interrupted upload could not be retried");
+                    require(!button(replacement, "share").isEnabled(), "A failed upload offered link creation");
+                    require(containsVisibleStatus(replacement.getWindow().getDecorView(), label("drive_upload_failed")),
+                            "Replacement Activity did not show the upload failure");
+                    replacement.finish();
+                    return;
+                }
+                require(!button(replacement, "upload").isEnabled(), "Finished upload was offered again");
+                require(label("drive_create_link").contentEquals(button(replacement, "share").getText()),
+                        "The only next action should be explicit link creation");
+                require(button(replacement, "shareReadyLink").getVisibility() != View.VISIBLE,
+                        "A private transfer unexpectedly exposed a link");
+                replacement.finish();
+            });
+        } finally {
+            release.countDown();
+            onMain(() -> app.unregisterActivityLifecycleCallbacks(observer));
+        }
+    }
+
+    private void verifyPrivateUploadAfterRecreation(Intent intent) throws Exception {
+        Activity original = startActivitySync(intent);
+        waitForIdleSync();
+        Application app = original.getApplication();
+        AtomicReference<Activity> next = new AtomicReference<>();
+        CountDownLatch resumed = new CountDownLatch(1);
+        Application.ActivityLifecycleCallbacks observer = new RecreationObserver(original, next, resumed);
+        try {
+            onMain(() -> {
+                Method complete = original.getClass().getDeclaredMethod(
+                        "onPrivateUploadReady", String.class, String.class);
+                complete.setAccessible(true);
+                complete.invoke(original, "Synthetic", "noncredential-fixture");
+                app.registerActivityLifecycleCallbacks(observer);
+                original.recreate();
+            });
+            require(resumed.await(12, TimeUnit.SECONDS), "Private upload screen did not recreate");
+            onMain(() -> {
+                Activity replacement = next.get();
+                require(!button(replacement, "upload").isEnabled(), "Private upload was offered twice");
+                Button share = button(replacement, "share");
+                require(share.isEnabled() && share.getText().toString().equals(label("drive_create_link")),
+                        "Private upload no longer permits explicit link creation");
+                require(button(replacement, "shareReadyLink").getVisibility() != View.VISIBLE,
+                        "Private upload unexpectedly exposed a share link");
+                replacement.finish();
+            });
+        } finally {
+            onMain(() -> app.unregisterActivityLifecycleCallbacks(observer));
+        }
+    }
+
+    private void verifyCreatingLinkAfterRecreation(Intent intent, boolean fails) throws Exception {
+        Activity original = startActivitySync(intent);
+        waitForIdleSync();
+        Application app = original.getApplication();
+        AtomicReference<Activity> next = new AtomicReference<>();
+        CountDownLatch resumed = new CountDownLatch(1);
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+        Application.ActivityLifecycleCallbacks observer = new RecreationObserver(original, next, resumed);
+        try {
+            onMain(() -> {
+                Method ready = original.getClass().getDeclaredMethod("onPrivateUploadReady", String.class, String.class);
+                ready.setAccessible(true);
+                ready.invoke(original, "Synthetic", "noncredential-fixture");
+                Field holderField = original.getClass().getDeclaredField("linkState");
+                holderField.setAccessible(true);
+                Object holder = holderField.get(original);
+                ClassLoader loader = original.getClass().getClassLoader();
+                Class<?> transferType = Class.forName(ACTIVITY + "$LinkTransfer", true, loader);
+                Object transfer = java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[]{transferType},
+                        (proxy, method, inputs) -> {
+                            calls.incrementAndGet();
+                            started.countDown();
+                            if (!release.await(15, TimeUnit.SECONDS)) throw new java.io.IOException("Fixture timed out");
+                            if (fails) throw new java.io.IOException("Synthetic link permission failure");
+                            return LINK;
+                        });
+                Method begin = holder.getClass().getDeclaredMethod("createLink", String.class, transferType);
+                begin.setAccessible(true);
+                begin.invoke(holder, intent.getStringExtra("video"), transfer);
+                begin.invoke(holder, intent.getStringExtra("video"), transfer);
+                app.registerActivityLifecycleCallbacks(observer);
+                original.recreate();
+            });
+            require(started.await(12, TimeUnit.SECONDS), "Link creation worker did not start");
+            require(resumed.await(12, TimeUnit.SECONDS), "Link creation screen did not recreate");
+            onMain(() -> {
+                Activity replacement = next.get();
+                require(!button(replacement, "share").isEnabled(), "Rotation offered duplicate link creation");
+                require(!button(replacement, "upload").isEnabled(), "Rotation offered duplicate private upload");
+                require(button(replacement, "shareReadyLink").getVisibility() != View.VISIBLE,
+                        "Share became available before link creation completed");
+            });
+            release.countDown();
+            require(awaitText(label(fails ? "drive_link_failed" : "drive_copy_link"), false),
+                    "Link outcome was not available on the new screen");
+            onMain(() -> {
+                Activity replacement = next.get();
+                require(calls.get() == 1, "More than one share permission attempt was made");
+                require(!button(replacement, "upload").isEnabled(), "Private upload was not retained");
+                if (fails) {
+                    require(button(replacement, "shareReadyLink").getVisibility() != View.VISIBLE,
+                            "Failed link creation nevertheless exposed a link");
+                    require(button(replacement, "share").isEnabled()
+                                    && label("drive_create_link").contentEquals(button(replacement, "share").getText()),
+                            "Failed link creation did not offer the explicit link retry");
+                } else {
+                    require(button(replacement, "shareReadyLink").isShown(),
+                            "Completed link did not enable sharing");
+                }
+                replacement.finish();
+            });
+        } finally {
+            release.countDown();
+            onMain(() -> app.unregisterActivityLifecycleCallbacks(observer));
+        }
+        waitForIdleSync();
     }
 
     private void verifyCancelledAuthorizationAfterRecreation(Intent intent) throws Exception {
