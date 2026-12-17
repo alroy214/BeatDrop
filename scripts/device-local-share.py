@@ -72,6 +72,51 @@ def tap(label, *, starts=False, button=False, resource_id=None):
     adb("shell", "input", "tap", str(x), str(y))
 
 
+def launcher_anr_close_point(root):
+    def system_nodes(label, resource_id):
+        return [node for node in nodes(root, label, attribute=("package", "android"))
+                if node.get("resource-id") == resource_id and node.get("text") == label]
+
+    title = system_nodes("Pixel Launcher isn't responding", "android:id/alertTitle")
+    close = system_nodes("Close app", "android:id/aerr_close")
+    if len(title) != 1 or len(close) != 1 or close[0].get("clickable") != "true":
+        return None
+    bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", close[0].get("bounds", ""))
+    if not bounds:
+        return None
+    left, top, right, bottom = map(int, bounds.groups())
+    if not (0 <= left < right <= 10000 and 0 <= top < bottom <= 10000):
+        return None
+    return (left + right) // 2, (top + bottom) // 2
+
+
+def initial_library_probe(package):
+    launcher_recovered = False
+
+    def controls():
+        nonlocal launcher_recovered
+        tree = snapshot()
+        if all(nodes(tree, label) for label in ("Local videos", LIBRARY_SHARE)):
+            return True
+        if launcher_recovered or os.environ.get("GITHUB_ACTIONS") != "true":
+            return False
+        point = launcher_anr_close_point(tree)
+        if point is None or not input_focus_matches(
+            r"Application Not Responding: com\.google\.android\.apps\.nexuslauncher(?:\s|\})"
+        ):
+            return False
+        launcher_recovered = True
+        evidence = ROOT / "device-smoke-evidence"
+        evidence.mkdir(exist_ok=True)
+        ET.ElementTree(tree).write(evidence / "initial-launcher-anr.xml", encoding="utf-8")
+        print("DEVICE_SMOKE_EMULATOR_RECOVERY=initial_library: Pixel Launcher ANR", flush=True)
+        adb("shell", "input", "tap", *map(str, point))
+        start_library(package)
+        return False
+
+    return controls
+
+
 def is_foreground(component_pattern):
     activities = adb("shell", "dumpsys", "activity", "activities")
     return any(
@@ -198,13 +243,9 @@ def main():
         raise AssertionError("Unexpected BeatDrop test package")
     if not re.fullmatch(r"emulator-\d+", adb("get-serialno").strip()):
         raise AssertionError("Never seed media on a physical phone")
-    def initial_library_controls():
-        tree = snapshot()
-        return all(nodes(tree, label) for label in ("Local videos", LIBRARY_SHARE))
-
     # UiAutomation sometimes has no root immediately after Android reports a
     # successful start. Retain all launch assertions, but wait for a real tree.
-    until("initial Local videos, Share marked videos, and Backlog controls", initial_library_controls)
+    until("initial Local videos, Share marked videos, and Backlog controls", initial_library_probe(package))
     expected_digests = seed_media()
     adb("shell", "pm", "grant", package, "android.permission.READ_MEDIA_VIDEO")
     adb("shell", "am", "force-stop", package)

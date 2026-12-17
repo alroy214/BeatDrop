@@ -20,6 +20,11 @@
     <string name="explicit">Explicit time</string>
     <string name="message_time">Message time</string>
     <string name="entry_label">%1$s | %2$s · %3$s</string>
+    <plurals name="backlog_time_matches_hint">
+        <item quantity="one">One time match. Review the clip before sharing.</item>
+        <item quantity="other">%1$d time matches. Choose the right clip before sharing.</item>
+    </plurals>
+    <string name="backlog_clock_change">No video suggested: this time is repeated or skipped by a clock change in the selected time zone.</string>
     <string name="no_candidate">No local candidate</string>
     <string name="candidate">%1$s · %2$s · %3$d s away</string>
     <string name="no_player">No video player available</string>
@@ -203,6 +208,13 @@
     <string name="appearance_section">Appearance</string>
     <string name="sharing_section">Sharing</string>
     <string name="integration_section">Integrations</string>
+    <string name="backlog_share_file_confirmation">Share this video file? Choose where it goes on the next screen. BeatDrop does not send it automatically.</string>
+    <string name="backlog_open_share_menu">Open share menu</string>
+    <string name="backlog_paste_chat">Paste chat text</string>
+    <string name="backlog_paste_hint">Paste text from your chat export</string>
+    <string name="backlog_use_chat_text">Use text</string>
+    <string name="backlog_paste_empty">Paste some chat text first.</string>
+    <string name="backlog_paste_too_large">Chat text must be smaller than 20 MB.</string>
     <string name="backlog_input_section">Import and match</string>
     <string name="qr_dynamic">Recipient registration QR</string>
     <string name="qr_dynamic_note">Scan to wait for the video or opt in with a WhatsApp number. The page opens the Photos link automatically when published.</string>
@@ -258,4 +270,10 @@
     <string name="drive_share_link_unavailable">No app is available to share this link. You can still copy it.</string>
     <string name="drive_link_options">Link options</string>
     <string name="queue_retry_read">Reload queue</string>
+    <string name="backlog_add_to_batch">Add to batch review</string>
+    <string name="backlog_review_batch">Review selected videos (%1$d)</string>
+    <string name="backlog_batch_title">Confirm videos to mark</string>
+    <string name="backlog_mark_batch">Mark these videos</string>
+    <string name="backlog_batch_marked">Videos marked in your library. Nothing was sent.</string>
+    <string name="backlog_batch_limit">Review up to %1$d videos at a time.</string>
 </resources>

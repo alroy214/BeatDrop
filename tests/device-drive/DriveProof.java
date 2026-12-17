@@ -55,6 +55,7 @@ public final class DriveProof extends Instrumentation {
             Intent intent = new Intent().setClassName(context.getPackageName(), ACTIVITY)
                     .putExtra("video", video.toString()).putExtra("label", "Synthetic Drive proof")
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            verifyBacklogFileShareReview(video);
             verifyCancelledAuthorizationAfterRecreation(intent);
             verifyPrivateUploadAfterRecreation(intent);
             verifyCreatingLinkAfterRecreation(intent, false);
@@ -195,6 +196,294 @@ public final class DriveProof extends Instrumentation {
             }
         }
         return false;
+    }
+
+    private Button findBacklogPreview(View view) {
+        if (view instanceof Button b && b.getText().toString().contains("Thumbnail proof clip")) return b;
+        if (view instanceof android.view.ViewGroup parent) {
+            for (int i = 0; i < parent.getChildCount(); i++) {
+                Button match = findBacklogPreview(parent.getChildAt(i));
+                if (match != null) return match;
+            }
+        }
+        return null;
+    }
+
+    private void verifyBacklogThumbnail(Activity screen, Uri video) throws Exception {
+        onMain(() -> {
+            ClassLoader loader = screen.getClass().getClassLoader();
+            Class<?> videoType = Class.forName("com.alroy.beatdrop.Backlog$Video", true, loader);
+            Class<?> candidateType = Class.forName("com.alroy.beatdrop.Backlog$Candidate", true, loader);
+            Class<?> entryType = Class.forName("com.alroy.beatdrop.Backlog$Entry", true, loader);
+            Class<?> matchType = Class.forName("com.alroy.beatdrop.Backlog$Match", true, loader);
+            Class<?> resultType = Class.forName("com.alroy.beatdrop.Backlog$ParseResult", true, loader);
+            java.time.LocalDateTime time = java.time.LocalDateTime.parse("2026-01-01T12:34:56");
+            Object entry = entryType.getConstructor(java.time.LocalDateTime.class,
+                    java.time.LocalDateTime.class, String.class, boolean.class).newInstance(time, time, "", true);
+            Object clip = videoType.getConstructor(String.class, String.class, java.time.Instant.class, long.class)
+                    .newInstance(video.toString(), "Thumbnail proof clip", time.toInstant(java.time.ZoneOffset.UTC), 1000L);
+            Object candidate = candidateType.getConstructor(videoType, long.class).newInstance(clip, 0L);
+            Object match = matchType.getConstructor(entryType, java.util.List.class, boolean.class)
+                    .newInstance(entry, java.util.List.of(candidate), false);
+            Object secondEntry = entryType.getConstructor(java.time.LocalDateTime.class,
+                    java.time.LocalDateTime.class, String.class, boolean.class)
+                    .newInstance(time.plusMinutes(1), time.plusMinutes(1), "", true);
+            Object otherClip = videoType.getConstructor(String.class, String.class, java.time.Instant.class, long.class)
+                    .newInstance("content://media/external/video/media/9223372036854775807",
+                            "Other time match", time.toInstant(java.time.ZoneOffset.UTC).plusSeconds(60), 1000L);
+            Object otherCandidate = candidateType.getConstructor(videoType, long.class).newInstance(otherClip, 60L);
+            Object ambiguous = matchType.getConstructor(entryType, java.util.List.class, boolean.class)
+                    .newInstance(secondEntry, java.util.List.of(candidate, otherCandidate), false);
+            Object clockEntry = entryType.getConstructor(java.time.LocalDateTime.class,
+                    java.time.LocalDateTime.class, String.class, boolean.class)
+                    .newInstance(time.plusMinutes(2), time.plusMinutes(2), "", true);
+            Object clockGap = matchType.getConstructor(entryType, java.util.List.class, boolean.class)
+                    .newInstance(clockEntry, java.util.List.of(), true);
+            Object parsed = resultType.getConstructor(java.util.List.class, int.class)
+                    .newInstance(java.util.List.of(entry, secondEntry, clockEntry), 0);
+            Field field = screen.getClass().getDeclaredField("operation");
+            field.setAccessible(true);
+            Object operation = field.get(screen);
+            Method begin = operation.getClass().getDeclaredMethod("begin");
+            begin.setAccessible(true);
+            Method render = screen.getClass().getDeclaredMethod("render", Object.class, resultType,
+                    java.util.List.class, int.class, java.time.ZoneId.class);
+            render.setAccessible(true);
+            render.invoke(screen, begin.invoke(operation), parsed, java.util.List.of(match, ambiguous, clockGap),
+                    2, java.time.ZoneId.of("UTC"));
+            View decor = screen.getWindow().getDecorView();
+            require(containsVisibleStatus(decor, "One time match. Review the clip before sharing."),
+                    "Single Backlog candidate was presented without a review hint");
+            require(containsVisibleStatus(decor, "2 time matches. Choose the right clip before sharing."),
+                    "Ambiguous Backlog matches were not distinguished");
+            require(containsVisibleStatus(decor, label("backlog_clock_change")),
+                    "Backlog did not explain why the clock-change entry had no candidate");
+            Button row = findBacklogPreview(screen.getWindow().getDecorView());
+            require(row != null && row.getText().toString().contains("2026-01-01 12:34:56"),
+                    "Candidate row did not show its date and time");
+            require(row != null && row.getClass().getMethod("getIcon").invoke(row) != null,
+                    "Candidate row did not render its thumbnail placeholder");
+        });
+        long deadline = android.os.SystemClock.uptimeMillis() + 10_000;
+        var ready = new java.util.concurrent.atomic.AtomicBoolean();
+        while (!ready.get() && android.os.SystemClock.uptimeMillis() < deadline) {
+            onMain(() -> {
+                Button row = findBacklogPreview(screen.getWindow().getDecorView());
+                require(row != null && row.isEnabled(), "Thumbnail loading blocked the reviewed choice");
+                ready.set(row.getClass().getMethod("getIcon").invoke(row)
+                        instanceof android.graphics.drawable.BitmapDrawable);
+            });
+            if (!ready.get()) android.os.SystemClock.sleep(50);
+        }
+        require(ready.get(), "Synthetic Backlog clip did not render a local thumbnail");
+    }
+
+    private android.widget.EditText findPasteInput(View view, String hint) {
+        if (view instanceof android.widget.EditText edit && edit.getHint() != null && hint.contentEquals(edit.getHint())) return edit;
+        if (view instanceof android.view.ViewGroup parent) {
+            for (int i = 0; i < parent.getChildCount(); i++) {
+                android.widget.EditText match = findPasteInput(parent.getChildAt(i), hint);
+                if (match != null) return match;
+            }
+        }
+        return null;
+    }
+
+    private void verifyManualBacklogPaste(Activity screen) throws Exception {
+        String accepted = "13/12/2026, 22:18 - Me: 050-000-0001";
+        onMain(() -> {
+            Field imported = screen.getClass().getDeclaredField("imported");
+            imported.setAccessible(true);
+            Method open = screen.getClass().getDeclaredMethod("openPasteDialog");
+            open.setAccessible(true);
+            Object dialog = open.invoke(screen);
+            View decor = ((android.view.Window) dialog.getClass().getMethod("getWindow").invoke(dialog)).getDecorView();
+            android.widget.EditText editor = findPasteInput(decor, label("backlog_paste_hint"));
+            require(editor != null && editor.getText().length() == 0 && imported.get(screen) == null,
+                    "Paste opened with unexpected imported text");
+            Method buttonMethod = dialog.getClass().getMethod("getButton", int.class);
+            Button use = (Button) buttonMethod.invoke(dialog, DialogInterface.BUTTON_POSITIVE);
+            use.performClick();
+            require(editor.getError() != null && imported.get(screen) == null,
+                    "Blank paste replaced the current input");
+            editor.setText(accepted);
+            use.performClick();
+            require(accepted.equals(imported.get(screen)), "Explicit paste did not load the text for matching");
+            Class<?> backlog = Class.forName("com.alroy.beatdrop.Backlog", true, screen.getClass().getClassLoader());
+            Method parse = backlog.getDeclaredMethod("parse", String.class, boolean.class);
+            parse.setAccessible(true);
+            Object parsed = parse.invoke(null, imported.get(screen), true);
+            var entries = (java.util.List<?>) parsed.getClass().getMethod("entries").invoke(parsed);
+            require(entries.size() == 1, "Accepted synthetic paste did not parse one entry");
+
+            Object cancel = open.invoke(screen);
+            View cancelDecor = ((android.view.Window) cancel.getClass().getMethod("getWindow").invoke(cancel)).getDecorView();
+            android.widget.EditText abandoned = findPasteInput(cancelDecor, label("backlog_paste_hint"));
+            require(abandoned != null && abandoned.getText().length() == 0, "Reopened paste prefilled previous text");
+            abandoned.setText("Another chat");
+            ((Button) buttonMethod.invoke(cancel, DialogInterface.BUTTON_NEGATIVE)).performClick();
+            require(accepted.equals(imported.get(screen)), "Cancel replaced the accepted paste");
+            Field pick = screen.getClass().getDeclaredField("PICK");
+            pick.setAccessible(true);
+            Method result = screen.getClass().getDeclaredMethod("onActivityResult", int.class, int.class, Intent.class);
+            result.setAccessible(true);
+            java.io.File missing = new java.io.File(screen.getCacheDir(), "missing-" + java.util.UUID.randomUUID());
+            result.invoke(screen, pick.getInt(null), Activity.RESULT_OK, new Intent().setData(Uri.fromFile(missing)));
+        });
+        Field worker = screen.getClass().getDeclaredField("worker");
+        worker.setAccessible(true);
+        ((java.util.concurrent.ExecutorService) worker.get(screen)).submit(() -> {})
+                .get(5, java.util.concurrent.TimeUnit.SECONDS);
+        waitForIdleSync();
+        onMain(() -> {
+            Field imported = screen.getClass().getDeclaredField("imported");
+            imported.setAccessible(true);
+            Field reading = screen.getClass().getDeclaredField("reading");
+            reading.setAccessible(true);
+            require(!reading.getBoolean(screen) && accepted.equals(imported.get(screen)),
+                    "A failed TXT replacement lost the previously accepted chat");
+        });
+    }
+
+    private void verifyBacklogFileShareReview(Uri video) throws Exception {
+        Context context = getTargetContext();
+        Activity screen = startActivitySync(new Intent().setClassName(context.getPackageName(),
+                "com.alroy.beatdrop.BacklogActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        waitForIdleSync();
+        AtomicReference<Intent> outbound = new AtomicReference<>();
+        ActivityMonitor chooser = new ActivityMonitor() {
+            @Override public ActivityResult onStartActivity(Intent intent) {
+                if (!Intent.ACTION_CHOOSER.equals(intent.getAction())) return null;
+                outbound.set(intent);
+                return new ActivityResult(Activity.RESULT_CANCELED, null);
+            }
+        };
+        addMonitor(chooser);
+        try {
+            verifyManualBacklogPaste(screen);
+            verifyBacklogThumbnail(screen, video);
+            verifyBacklogBatchMarking(screen, video, outbound);
+            for (boolean accept : new boolean[]{false, true}) {
+                AtomicReference<ListView> actions = new AtomicReference<>();
+                onMain(() -> {
+                    Class<?> row = Class.forName("com.alroy.beatdrop.Backlog$Video", true,
+                            screen.getClass().getClassLoader());
+                    var constructor = row.getDeclaredConstructor(
+                            String.class, String.class, java.time.Instant.class, long.class);
+                    constructor.setAccessible(true);
+                    Object clip = constructor.newInstance(video.toString(), "Confirmed synthetic clip",
+                            java.time.Instant.parse("2026-01-01T23:34:56Z"), 1000L);
+                    Method review = screen.getClass().getDeclaredMethod("reviewVideo", row, java.time.ZoneId.class);
+                    review.setAccessible(true);
+                    Object dialog = review.invoke(screen, clip, java.time.ZoneId.of("Asia/Tokyo"));
+                    require(dialog != null, "Backlog rejected the synthetic MediaStore video URI");
+                    actions.set((ListView) dialog.getClass().getMethod("getListView").invoke(dialog));
+                });
+                waitForIdleSync();
+                onMain(() -> {
+                    ListView list = actions.get();
+                    require(list != null && list.isShown(), "Backlog review list was not shown");
+                    for (int index = 0; index < list.getCount(); index++) {
+                        if (!label("share_video").contentEquals(String.valueOf(list.getItemAtPosition(index)))) continue;
+                        View row = list.getChildAt(index - list.getFirstVisiblePosition());
+                        require(row != null && row.isShown(), "Backlog Share row is not visible");
+                        require(list.performItemClick(row, index, list.getItemIdAtPosition(index)),
+                                "Backlog Share row did not invoke its action");
+                        return;
+                    }
+                    throw new AssertionError("Visible Backlog review list has no Share action");
+                });
+                require(awaitText(label("backlog_share_file_confirmation"), false), "Local file confirmation missing");
+                String title = context.getString(context.getResources().getIdentifier(
+                        "library_review_title", "string", context.getPackageName()), "Confirmed synthetic clip", "2026-01-02 08:34:56");
+                require(awaitText(title, false), "Confirmation did not identify the reviewed video");
+                require(outbound.get() == null, "Backlog opened a chooser before confirmation");
+                String choice = accept ? label("backlog_open_share_menu") : context.getString(android.R.string.cancel);
+                require(awaitText(choice, true), "Could not act on Backlog confirmation");
+                waitForIdleSync();
+                if (!accept) require(outbound.get() == null, "Cancel opened the Android chooser");
+            }
+            Intent launched = outbound.get();
+            require(launched != null, "Explicit confirmation did not open the chooser");
+            Intent payload = launched.getParcelableExtra(Intent.EXTRA_INTENT, Intent.class);
+            require(payload != null && Intent.ACTION_SEND.equals(payload.getAction())
+                    && "video/*".equals(payload.getType()) && payload.getPackage() == null
+                    && video.equals(payload.getParcelableExtra(Intent.EXTRA_STREAM, Uri.class))
+                    && payload.getClipData() != null && payload.getClipData().getItemCount() == 1,
+                    "Chooser did not receive only the reviewed synthetic video");
+        } finally {
+            removeMonitor(chooser);
+            onMain(screen::finish);
+        }
+    }
+
+    private void verifyBacklogBatchMarking(Activity screen, Uri video,
+            AtomicReference<Intent> outbound) throws Exception {
+        var prefs = screen.getSharedPreferences("local_video_marks", Context.MODE_PRIVATE);
+        String key = "marked_video_uris";
+        var before = new java.util.LinkedHashSet<>(prefs.getStringSet(key, java.util.Set.of()));
+        require(!before.contains(video.toString()), "Synthetic video was already marked");
+        ContentValues row = new ContentValues();
+        row.put(MediaStore.Video.Media.DISPLAY_NAME, "BeatDrop-Excluded-Synthetic.mp4");
+        row.put(MediaStore.Video.Media.MIME_TYPE, "video/mp4");
+        row.put(MediaStore.Video.Media.IS_PENDING, 1);
+        var resolver = screen.getContentResolver();
+        Uri excluded = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, row);
+        require(excluded != null && !excluded.equals(video), "Could not create second synthetic clip");
+        try {
+            try (OutputStream output = resolver.openOutputStream(excluded)) {
+                require(output != null, "Could not write second synthetic clip");
+                output.write(Base64.decode(args.getString("fixture"), Base64.DEFAULT));
+            }
+            ContentValues published = new ContentValues();
+            published.put(MediaStore.Video.Media.IS_PENDING, 0);
+            resolver.update(excluded, published, null, null);
+            onMain(() -> {
+                Method add = screen.getClass().getDeclaredMethod("addToBatch", String.class, String.class);
+                add.setAccessible(true);
+                add.invoke(screen, video.toString(), "One reviewed clip");
+                add.invoke(screen, video.toString(), "Duplicate chat match");
+                add.invoke(screen, "https://example.invalid/cloud.mp4", "Cloud-only match");
+                add.invoke(screen, excluded.toString(), "Clip to exclude");
+            });
+            int reviewId = screen.getResources().getIdentifier("backlog_review_batch", "string", screen.getPackageName());
+            String review = screen.getString(reviewId, 2);
+            require(awaitText(review, false), "Review did not count exactly two distinct local videos");
+            openBacklogBatchAndUncheck(screen, 0, 1);
+            require(awaitText("One reviewed clip", false), "Reviewed clip missing from confirmation");
+            require(awaitText(screen.getString(android.R.string.cancel), true), "Could not cancel batch review");
+            require(!prefs.getStringSet(key, java.util.Set.of()).contains(video.toString()) && outbound.get() == null,
+                    "Cancel marked a video or opened a destination");
+            openBacklogBatchAndUncheck(screen, 1);
+            require(awaitText("Clip to exclude", false), "Second reviewed clip missing");
+            require(awaitText(label("backlog_mark_batch"), true), "Could not approve batch review");
+            waitForIdleSync();
+            var expected = new java.util.LinkedHashSet<>(before);
+            expected.add(video.toString());
+            require(prefs.getStringSet(key, java.util.Set.of()).equals(expected) && outbound.get() == null,
+                    "Approval failed to mark only the reviewed clip or opened a destination");
+        } finally {
+            prefs.edit().putStringSet(key, before).commit();
+            resolver.delete(excluded, null, null);
+        }
+    }
+
+    private void openBacklogBatchAndUncheck(Activity screen, int... rows) throws Exception {
+        AtomicReference<Button> approve = new AtomicReference<>();
+        onMain(() -> {
+            Method show = screen.getClass().getDeclaredMethod("reviewBatch");
+            show.setAccessible(true);
+            Object dialog = show.invoke(screen);
+            ListView list = (ListView) dialog.getClass().getMethod("getListView").invoke(dialog);
+            approve.set((Button) dialog.getClass().getMethod("getButton", int.class)
+                    .invoke(dialog, DialogInterface.BUTTON_POSITIVE));
+            list.post(() -> {
+                for (int row : rows) list.performItemClick(list.getChildAt(row), row, list.getItemIdAtPosition(row));
+            });
+        });
+        waitForIdleSync();
+        onMain(() -> require(approve.get().isEnabled() == (rows.length == 1),
+                "Approval state did not match the remaining selection"));
     }
 
     private void verifyPrivateUploadRetry(Intent intent, int initialStatus) throws Exception {

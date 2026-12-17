@@ -1,7 +1,7 @@
 name: Drive synthetic installed proof
 on:
   pull_request:
-    branches: [feature/drive-pending-qr, qa/47-device-smoke-evidence]
+    branches: [feature/drive-pending-qr, qa/47-device-smoke-evidence, fix/49-retain-private-drive-upload]
 permissions:
   contents: read
 jobs:
@@ -9,7 +9,8 @@ jobs:
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository &&
       ((github.base_ref == 'feature/drive-pending-qr' && github.head_ref == 'test/drive-installed-proof') ||
-       (github.base_ref == 'qa/47-device-smoke-evidence' && github.head_ref == 'fix/49-retain-private-drive-upload'))
+       (github.base_ref == 'qa/47-device-smoke-evidence' && github.head_ref == 'fix/49-retain-private-drive-upload') ||
+       (github.base_ref == 'fix/49-retain-private-drive-upload' && github.head_ref == 'fix/4-backlog-share-file-confirmation'))
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
