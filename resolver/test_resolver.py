@@ -34,7 +34,7 @@ const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const code = fs.readFileSync(0, 'utf8');
-const ids = Object.fromEntries(['status', 'form', 'watch', 'notify'].map(id =>
+const ids = Object.fromEntries(['status', 'form', 'watch', 'notify', 'delivery-notes'].map(id =>
     [id, {hidden: true, addEventListener() {}}]));
 const calls = [], timers = [], redirects = [];
 const token = 'a'.repeat(43);
@@ -97,7 +97,7 @@ const link = 'https://drive.google.com/file/d/Fixture_123/view';
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const reply = (status, body) => ({status, ok: status === 200, json: async () => body});
 async function exercise(winner) {
-    const ids = Object.fromEntries(['status', 'form', 'watch', 'notify', 'phone', 'consent']
+    const ids = Object.fromEntries(['status', 'form', 'watch', 'notify', 'delivery-notes', 'phone', 'consent']
         .map(id => [id, {hidden: true, addEventListener(event, handler) { this[event] = handler; }}]));
     ids.phone.value = '+12025550100';
     ids.consent.checked = true;
@@ -218,6 +218,60 @@ async function exercise(winner) {
                 self.assertEqual(status, 404)
                 self.assertNotIn(link, json.dumps(response))
             finally:
+                httpd.shutdown()
+                worker.join(timeout=3)
+
+    def test_http_qr_only_lifecycle_excludes_contacts_and_keeps_legacy_urls(self):
+        token, owner = "d"*43, "e"*43
+        link = "https://drive.google.com/file/d/SyntheticVideo_123/view"
+        with server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler) as httpd:
+            worker = threading.Thread(target=httpd.serve_forever, daemon=True)
+            worker.start()
+
+            def call(method, action, body=None, secret=owner, qr=token):
+                conn = http.client.HTTPConnection("127.0.0.1", httpd.server_port, timeout=3)
+                try:
+                    conn.request(method, "/api/" + action + "/" + qr,
+                                 None if body is None else json.dumps(body),
+                                 {"Content-Type": "application/json", "X-BeatDrop-Owner": secret,
+                                  "X-BeatDrop-Create": server.CREATE_KEY})
+                    response = conn.getresponse()
+                    self.assertEqual(response.getheader("Cache-Control"), "no-store")
+                    return response.status, json.loads(response.read())
+                finally:
+                    conn.close()
+
+            previous_push = server.VAPID_PUBLIC, server.VAPID_PRIVATE, server.VAPID_SUBJECT
+            try:
+                self.assertEqual(call("POST", "reserve-qr", {"localVideo": "fixture"})[0], 400)
+                for attempt in range(2):
+                    self.assertEqual(call("POST", "reserve-qr", {}), (200, {"reserved": True, "qrOnly": True}))
+                self.assertEqual(call("POST", "reserve", {})[0], 409)
+                self.assertEqual(call("POST", "reserve-qr", {}, self.owner, self.token)[0], 409)
+                self.assertEqual(call("GET", "public"), (200, {"ready": False, "link": None, "qrOnly": True}))
+                self.assertEqual(call("GET", "public", qr=self.token), (200, {"ready": False, "link": None}))
+                self.assertEqual(call("POST", "register", {"phone": "+12025550100", "consent": True})[0], 404)
+                server.VAPID_PUBLIC = server.VAPID_PRIVATE = server.VAPID_SUBJECT = "fixture"
+                self.assertEqual(call("POST", "subscribe", {"endpoint": "https://fcm.googleapis.com/fcm/send/synthetic",
+                    "keys": {"p256dh": "x"*87, "auth": "y"*22}})[0], 404)
+                self.assertEqual(call("POST", "publish", {"link": link}, secret=token)[0], 404)
+                for attempt in range(2):
+                    self.assertEqual(call("POST", "publish", {"link": link}),
+                        (200, {"ready": True, "recipients": [], "qrOnly": True}))
+                self.assertEqual(call("POST", "publish", {"link": "https://photos.app.goo.gl/Different"})[0], 409)
+                self.assertEqual(call("GET", "public"), (200, {"ready": True, "link": link, "qrOnly": True}))
+                for attempt in range(2):
+                    self.assertEqual(call("POST", "revoke", {}), (200, {"revoked": True}))
+                self.assertEqual(call("GET", "owner"), (200, {"ready": False, "revoked": True,
+                    "qrOnly": True, "recipients": []}))
+                self.assertEqual(call("GET", "public")[0], 404)
+                self.assertEqual(call("POST", "publish", {"link": link})[0], 404)
+                with server.db() as c:
+                    for table in ("recipients", "pushes"):
+                        self.assertEqual(c.execute(f"SELECT COUNT(*) FROM {table} WHERE token=?", (token,)).fetchone(), (0,))
+                    self.assertEqual(c.execute("SELECT link FROM videos WHERE token=?", (token,)).fetchone(), (None,))
+            finally:
+                server.VAPID_PUBLIC, server.VAPID_PRIVATE, server.VAPID_SUBJECT = previous_push
                 httpd.shutdown()
                 worker.join(timeout=3)
 
