@@ -215,6 +215,8 @@ public final class DriveProof extends Instrumentation {
             require(containsVisibleStatus(decor, "2 time matches. Choose the right clip before sharing."),
                     "Ambiguous Backlog matches were not distinguished");
             Button row = findBacklogPreview(screen.getWindow().getDecorView());
+            require(row != null && row.getText().toString().contains("2026-01-01 12:34:56"),
+                    "Candidate row did not show its date and time");
             require(row != null && row.getClass().getMethod("getIcon").invoke(row) != null,
                     "Candidate row did not render its thumbnail placeholder");
         });
@@ -325,10 +327,10 @@ public final class DriveProof extends Instrumentation {
                             String.class, String.class, java.time.Instant.class, long.class);
                     constructor.setAccessible(true);
                     Object clip = constructor.newInstance(video.toString(), "Confirmed synthetic clip",
-                            java.time.Instant.parse("2026-01-01T12:34:56Z"), 1000L);
+                            java.time.Instant.parse("2026-01-01T23:34:56Z"), 1000L);
                     Method review = screen.getClass().getDeclaredMethod("reviewVideo", row, java.time.ZoneId.class);
                     review.setAccessible(true);
-                    Object dialog = review.invoke(screen, clip, java.time.ZoneId.of("UTC"));
+                    Object dialog = review.invoke(screen, clip, java.time.ZoneId.of("Asia/Tokyo"));
                     require(dialog != null, "Backlog rejected the synthetic MediaStore video URI");
                     actions.set((ListView) dialog.getClass().getMethod("getListView").invoke(dialog));
                 });
@@ -348,7 +350,7 @@ public final class DriveProof extends Instrumentation {
                 });
                 require(awaitText(label("backlog_share_file_confirmation"), false), "Local file confirmation missing");
                 String title = context.getString(context.getResources().getIdentifier(
-                        "library_review_title", "string", context.getPackageName()), "Confirmed synthetic clip", "12:34:56");
+                        "library_review_title", "string", context.getPackageName()), "Confirmed synthetic clip", "2026-01-02 08:34:56");
                 require(awaitText(title, false), "Confirmation did not identify the reviewed video");
                 require(outbound.get() == null, "Backlog opened a chooser before confirmation");
                 String choice = accept ? label("backlog_open_share_menu") : context.getString(android.R.string.cancel);

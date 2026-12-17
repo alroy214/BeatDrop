@@ -27,6 +27,8 @@ public class BacklogActivity extends AppCompatActivity {
     private static final int PICK = 10, PERMISSION = 11;
     private static final int MAX_CHAT_BYTES = 20 * 1024 * 1024;
     private static final int THUMBNAIL_LIMIT = 12;
+    private static final DateTimeFormatter CLIP_TIMESTAMP =
+            DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss", Locale.ROOT);
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final ExecutorService thumbnailWorker = Executors.newSingleThreadExecutor();
     private CancellationSignal thumbnailRequest;
@@ -173,8 +175,7 @@ public class BacklogActivity extends AppCompatActivity {
                 b.setAllCaps(false);
                 b.setIconResource(R.drawable.ic_nav_videos);
                 b.setIconSize(Math.round(44 * getResources().getDisplayMetrics().density));
-                b.setText(getString(R.string.candidate, candidate.video().start().atZone(tz)
-                        .format(DateTimeFormatter.ofPattern("HH:mm:ss")), candidate.video().name(), candidate.distanceSeconds()));
+                b.setText(getString(R.string.candidate, CLIP_TIMESTAMP.format(candidate.video().start().atZone(tz)), candidate.video().name(), candidate.distanceSeconds()));
                 card.addView(b);
                 b.setOnClickListener(v -> reviewVideo(candidate.video(), tz));
                 if (VideoAttachment.isLocalVideo(id) && (thumbnailTargets.containsKey(id)
@@ -218,7 +219,7 @@ public class BacklogActivity extends AppCompatActivity {
             return null;
         }
         Uri uri = Uri.parse(video.id());
-        String time = video.start().atZone(tz).format(DateTimeFormatter.ofPattern("HH:mm:ss"));
+        String time = CLIP_TIMESTAMP.format(video.start().atZone(tz));
         String name = video.name() != null && !video.name().trim().isEmpty()
                 ? video.name() : getString(R.string.unnamed_video);
         return new MaterialAlertDialogBuilder(this)
