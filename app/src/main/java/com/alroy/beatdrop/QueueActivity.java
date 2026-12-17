@@ -293,7 +293,7 @@ public final class QueueActivity extends AppCompatActivity {
             ManagedDriveHandoff.Plan plan = ManagedDriveHandoff.forward(item, entry.state(), video, link);
             if (!plan.publish()) return; // Duplicate acknowledgment: no writes.
             if (plan.item() != item) store.replace(item, plan.item());
-            managedQr.markPublish(id);
+            managedQr.markPublish(id, plan.item().link());
             render();
             runQr(id, ManagedQr.Action.PUBLISH, plan.item().link());
         } catch (RuntimeException e) {
@@ -341,7 +341,7 @@ public final class QueueActivity extends AppCompatActivity {
                     .setNegativeButton(android.R.string.cancel, null)
                     .setPositiveButton(R.string.qr_managed_publish, (d,w) -> {
                         try {
-                            managedQr.markPublish(item.id());
+                            managedQr.markPublish(item.id(), link);
                             render();
                             runQr(item.id(), ManagedQr.Action.PUBLISH, link);
                         } catch (IllegalStateException e) { status.setText(R.string.queue_error); }

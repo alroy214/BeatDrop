@@ -94,7 +94,7 @@ public final class ManagedQrProof extends Instrumentation {
 
         var handoff = ManagedDriveHandoff.forward(item, pending.state(), CLIP, LINK);
         require(handoff.publish() && handoff.item().link().equals(LINK), "Drive fixture is not approved for this QR");
-        manager.markPublish(id);
+        manager.markPublish(id, handoff.item().link());
         expectIo(() -> manager.perform(id, ManagedQr.Action.PUBLISH, handoff.item().link()));
         var unconfirmed = new ManagedQrSync(getTargetContext()).get(id);
         require(unconfirmed.state() == ManagedQr.State.PUBLICATION_PENDING, "Lost acknowledgment shown as published");
@@ -122,6 +122,14 @@ public final class ManagedQrProof extends Instrumentation {
         require(before != null && before.state() == ManagedQr.State.PUBLICATION_PENDING,
                 "Publication state did not survive process restart");
         hidden(before);
+        String differentLink = "https://drive.google.com/file/d/differentQrFixture456/view";
+        try {
+            manager.perform(id, ManagedQr.Action.PUBLISH, differentLink);
+            throw new AssertionError("A different link was accepted after restart");
+        } catch (IllegalStateException expected) {
+            require(manager.get(id).state() == ManagedQr.State.PUBLICATION_PENDING,
+                    "Rejecting a changed link altered the pending approval");
+        }
         var ready = manager.perform(id, ManagedQr.Action.PUBLISH, LINK);
         require(ready.state() == ManagedQr.State.READY
                 && ready.recipientUrl().equals(fixtureState().getString("publicUrl", "")),

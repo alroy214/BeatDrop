@@ -45,9 +45,14 @@ final class ManagedQrSync {
     }
 
     private void save(String id, ManagedQr.Entry entry) {
+        save(id, entry, null);
+    }
+
+    private void save(String id, ManagedQr.Entry entry, String approvedLink) {
         try {
             JSONObject json = new JSONObject().put("origin", entry.origin()).put("token", entry.token())
                     .put("owner", entry.owner()).put("state", entry.state().name());
+            if (approvedLink != null) json.put("approvedLink", approvedLink);
             if (!preferences.edit().putString("qr:" + id, json.toString()).commit())
                 throw new IOException("Cannot save managed QR");
         } catch (JSONException | IOException e) {
@@ -55,8 +60,23 @@ final class ManagedQrSync {
         }
     }
 
-    void markPublish(String id) {
-        save(id, ManagedQr.beginPublish(requireEntry(id)));
+    private String approvedLink(String id) throws JSONException {
+        String raw = preferences.getString("qr:" + id, null);
+        return raw == null ? "" : new JSONObject(raw).optString("approvedLink", "");
+    }
+
+    void markPublish(String id, String input) {
+        String link = ManagedQr.providerLink(input);
+        ManagedQr.Entry entry = ManagedQr.beginPublish(requireEntry(id));
+        try {
+            String existing = approvedLink(id);
+            if (!existing.isEmpty() && !existing.equals(link)) {
+                throw new IllegalStateException("Cannot replace an approved QR link");
+            }
+        } catch (JSONException e) {
+            throw new IllegalStateException("Cannot read QR publication approval", e);
+        }
+        save(id, entry, link);
     }
 
     void markRevoke(String id) {
@@ -92,7 +112,11 @@ final class ManagedQrSync {
             case REVOKE -> "revoke";
         };
         JSONObject json = new JSONObject();
-        if (action == ManagedQr.Action.PUBLISH) json.put("link", ManagedQr.providerLink(input));
+        if (action == ManagedQr.Action.PUBLISH) {
+            String link = ManagedQr.providerLink(input);
+            if (!link.equals(approvedLink(id))) throw new IllegalStateException("QR link was not approved");
+            json.put("link", link);
+        }
         result = request(entry, route, json, action == ManagedQr.Action.RESERVE ? input : null);
         String expected = switch (action) {
             case RESERVE -> "reserved";
