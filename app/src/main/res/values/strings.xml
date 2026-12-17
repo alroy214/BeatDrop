@@ -24,6 +24,7 @@
         <item quantity="one">One time match. Review the clip before sharing.</item>
         <item quantity="other">%1$d time matches. Choose the right clip before sharing.</item>
     </plurals>
+    <string name="backlog_clock_change">No video suggested: this time is repeated or skipped by a clock change in the selected time zone.</string>
     <string name="no_candidate">No local candidate</string>
     <string name="candidate">%1$s · %2$s · %3$d s away</string>
     <string name="no_player">No video player available</string>
