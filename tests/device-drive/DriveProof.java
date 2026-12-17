@@ -58,7 +58,8 @@ public final class DriveProof extends Instrumentation {
             verifyCancelledAuthorizationAfterRecreation(intent);
             verifyPrivateUploadAfterRecreation(intent);
             verifyInFlightUploadAfterRecreation(intent);
-            verifyExpiredPrivateUpload(intent);
+            verifyPrivateUploadRetry(intent, 404);
+            verifyPrivateUploadRetry(intent, 503);
             Activity first = startActivitySync(intent);
             waitForIdleSync();
             onMain(() -> {
@@ -159,12 +160,13 @@ public final class DriveProof extends Instrumentation {
         return false;
     }
 
-    private void verifyExpiredPrivateUpload(Intent intent) throws Exception {
+    private void verifyPrivateUploadRetry(Intent intent, int initialStatus) throws Exception {
         Activity screen = startActivitySync(intent);
         waitForIdleSync();
         String video = intent.getStringExtra("video");
         var begins = new java.util.concurrent.atomic.AtomicInteger();
-        var expired = new java.util.concurrent.atomic.AtomicInteger();
+        var interruptions = new java.util.concurrent.atomic.AtomicInteger();
+        boolean expires = initialStatus == 404;
         var chunks = new java.util.concurrent.atomic.AtomicInteger();
         var fixtureFailure = new AtomicReference<Throwable>();
         try {
@@ -188,9 +190,18 @@ public final class DriveProof extends Instrumentation {
                                 return response.newInstance(200, sessionUrl + "fresh", null, null);
                             }
                             if (url.equals(sessionUrl + "expired")) {
-                                require(payload.length == 0, "Expired session got new bytes");
-                                expired.incrementAndGet();
-                                return response.newInstance(404, null, null, null);
+                                if (interruptions.getAndIncrement() == 0) {
+                                    require(payload.length == 0, "Initial recovery attempt skipped the status query");
+                                    return response.newInstance(initialStatus, null, null, null);
+                                }
+                                require(!expires, "Expired session was reused");
+                                if (payload.length == 0) {
+                                    return response.newInstance(308, null, "bytes=0-7", null);
+                                }
+                                String range = ((java.util.Map<?, ?>) inputs[2]).get("Content-Range").toString();
+                                require(range.startsWith("bytes 8-"), "Resume resent acknowledged bytes");
+                                chunks.incrementAndGet();
+                                return response.newInstance(201, null, null, "Synthetic");
                             }
                             require(url.equals(sessionUrl + "fresh"), "Unexpected synthetic session");
                             if (payload.length == 0) return response.newInstance(308, null, null, null);
@@ -238,16 +249,16 @@ public final class DriveProof extends Instrumentation {
                 });
                 button(screen, "upload").performClick();
             });
-            require(awaitText(label("drive_upload_failed"), false), "Expired upload did not render a failure");
+            require(awaitText(label("drive_upload_failed"), false), "Interrupted upload did not render a failure");
             waitForIdleSync();
             onMain(() -> {
-                require(fixtureFailure.get() == null, "Synthetic worker failed before returning HTTP 404");
-                require(expired.get() == 1 && begins.get() == 0 && chunks.get() == 0,
-                        "Expired response started a replacement upload without a second tap");
+                require(fixtureFailure.get() == null, "Synthetic worker failed before the expected HTTP response");
+                require(interruptions.get() == 1 && begins.get() == 0 && chunks.get() == 0,
+                        "Error response retried without a second tap");
                 Button upload = button(screen, "upload");
-                require(upload.isEnabled() && label("drive_upload_private").contentEquals(upload.getText()),
-                        "Expired session was still offered as Resume");
-                require(!button(screen, "share").isEnabled(), "Expired session enabled link creation");
+                require(upload.isEnabled() && label(expires ? "drive_upload_private" : "drive_resume_upload").contentEquals(upload.getText()),
+                        "Wrong recovery action was shown");
+                require(!button(screen, "share").isEnabled(), "Interrupted session enabled link creation");
                 upload.performClick();
             });
             long deadline = android.os.SystemClock.uptimeMillis() + 12_000;
@@ -257,8 +268,9 @@ public final class DriveProof extends Instrumentation {
                 if (!complete.get()) android.os.SystemClock.sleep(50);
             }
             onMain(() -> {
-                require(fixtureFailure.get() == null && complete.get() && begins.get() == 1 && chunks.get() == 1,
-                        "Explicit retry did not finish one fresh private upload");
+                require(fixtureFailure.get() == null && complete.get() && begins.get() == (expires ? 1 : 0) && chunks.get() == 1
+                                && interruptions.get() == (expires ? 1 : 3),
+                        "Explicit retry did not finish the expected private session");
                 require(button(screen, "shareReadyLink").getVisibility() != View.VISIBLE,
                         "Explicit private retry exposed a public link");
             });
