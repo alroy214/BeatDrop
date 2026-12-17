@@ -90,7 +90,14 @@ public final class Backlog {
     public static List<Match> match(List<Entry> entries, List<Video> videos, ZoneId zone, Duration window) {
         List<Match> out = new ArrayList<>();
         for (Entry e : entries) {
-            Instant event = e.matchTime.atZone(zone).toInstant();
+            List<ZoneOffset> offsets = zone.getRules().getValidOffsets(e.matchTime);
+            if (offsets.size() != 1) {
+                // A chat export has no offset. A clock change can make its local time
+                // ambiguous or nonexistent. Keep the entry but do not suggest a clip.
+                out.add(new Match(e, List.of()));
+                continue;
+            }
+            Instant event = e.matchTime.toInstant(offsets.get(0));
             List<Candidate> candidates = new ArrayList<>();
             for (Video v : videos) {
                 if (!e.explicitTime && v.start.isAfter(event)) continue;
