@@ -60,6 +60,7 @@ public final class DriveProof extends Instrumentation {
             verifyInFlightUploadAfterRecreation(intent);
             verifyPrivateUploadRetry(intent, 404);
             verifyPrivateUploadRetry(intent, 503);
+            verifyPrivateUploadRetry(intent, 401);
             Activity first = startActivitySync(intent);
             waitForIdleSync();
             onMain(() -> {
@@ -166,7 +167,7 @@ public final class DriveProof extends Instrumentation {
         String video = intent.getStringExtra("video");
         var begins = new java.util.concurrent.atomic.AtomicInteger();
         var interruptions = new java.util.concurrent.atomic.AtomicInteger();
-        boolean expires = initialStatus == 404;
+        boolean expires = initialStatus == 404 || initialStatus == 401;
         var chunks = new java.util.concurrent.atomic.AtomicInteger();
         var fixtureFailure = new AtomicReference<Throwable>();
         try {
@@ -249,7 +250,8 @@ public final class DriveProof extends Instrumentation {
                 });
                 button(screen, "upload").performClick();
             });
-            require(awaitText(label("drive_upload_failed"), false), "Interrupted upload did not render a failure");
+            require(awaitText(label(initialStatus == 401 ? "drive_upload_reconnect" : "drive_upload_failed"), false),
+                    "Interrupted upload did not render the expected recovery state");
             waitForIdleSync();
             onMain(() -> {
                 require(fixtureFailure.get() == null, "Synthetic worker failed before the expected HTTP response");
@@ -259,6 +261,18 @@ public final class DriveProof extends Instrumentation {
                 require(upload.isEnabled() && label(expires ? "drive_upload_private" : "drive_resume_upload").contentEquals(upload.getText()),
                         "Wrong recovery action was shown");
                 require(!button(screen, "share").isEnabled(), "Interrupted session enabled link creation");
+                if (initialStatus == 401) {
+                    try {
+                        Field state = screen.getClass().getDeclaredField("linkState");
+                        state.setAccessible(true);
+                        Object holder = state.get(screen);
+                        Field token = holder.getClass().getDeclaredField("uploadToken");
+                        token.setAccessible(true);
+                        require(token.get(holder) == null, "Expired authorization was kept for retry");
+                    } catch (ReflectiveOperationException error) {
+                        throw new AssertionError("Could not verify stale token removal", error);
+                    }
+                }
                 upload.performClick();
             });
             long deadline = android.os.SystemClock.uptimeMillis() + 12_000;

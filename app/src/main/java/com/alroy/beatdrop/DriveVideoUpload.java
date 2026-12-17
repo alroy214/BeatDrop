@@ -30,6 +30,12 @@ final class DriveVideoUpload {
         ExpiredSession() { super("Drive upload session expired"); }
     }
 
+    static final class AuthorizationExpired extends IOException {
+        private static final long serialVersionUID = 1L;
+
+        AuthorizationExpired() { super("Drive authorization expired"); }
+    }
+
     interface Transport {
         Response exchange(String method, URI url, Map<String, String> headers, byte[] body)
                 throws IOException;
@@ -126,7 +132,10 @@ final class DriveVideoUpload {
         } catch (IllegalArgumentException e) { throw new IOException("Unexpected Drive upload endpoint"); }
     }
 
-    private static IOException status(Response r) { return new IOException("Drive request failed (" + r.status() + ")"); }
+    private static IOException status(Response r) {
+        if (r.status() == 401) return new AuthorizationExpired();
+        return new IOException("Drive request failed (" + r.status() + ")");
+    }
     private static boolean mime(String type) { return type != null && type.matches("video/[A-Za-z0-9.+-]{1,64}"); }
 
     private static String quote(String value) {

@@ -60,6 +60,10 @@ public final class DriveVideoUploadTest {
         } catch (DriveVideoUpload.ExpiredSession error) {
             throw new AssertionError("Transient error discarded the resumable session");
         } catch (IOException expected) { /* resume stays available */ }
+        try {
+            DriveVideoUpload.query((m,u,h,b) -> new DriveVideoUpload.Response(401, null, null, null), session);
+            throw new AssertionError("Unauthorized session was accepted");
+        } catch (DriveVideoUpload.AuthorizationExpired expected) { /* require fresh authorization */ }
         reject(() -> DriveVideoUpload.begin((m,u,h,b) ->
                 new DriveVideoUpload.Response(200, "https://www.googleapis.com.example/upload/drive/v3/files?upload_id=x", null, null),
                 "clip.mp4", "video/mp4", total));

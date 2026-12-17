@@ -78,11 +78,15 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
             if (!video.equals(uploadVideo)) uploadSession = null;
             uploadVideo = video;
             uploadToken = token;
-            uploadUi.setValue(new UploadUi(true, -1));
+            uploadUi.setValue(new UploadUi(true, -1, false));
             privateUploadIo.execute(() -> {
                 String id = null;
+                boolean authorizationExpired = false;
                 try {
                     id = transfer.run();
+                } catch (DriveVideoUpload.AuthorizationExpired expired) {
+                    uploadSession = null;
+                    authorizationExpired = true;
                 } catch (DriveVideoUpload.ExpiredSession expired) {
                     // Start fresh only after another explicit user action.
                     uploadSession = null;
@@ -90,13 +94,15 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
                     // A subsequent user-initiated retry can resume the same private upload.
                 }
                 String result = id;
+                boolean reconnect = authorizationExpired;
                 main.post(() -> {
                     if (closed) return;
                     if (result != null) {
                         privateReceipt.remember(video, result, token);
                         uploadSession = null;
                     }
-                    uploadUi.setValue(new UploadUi(false, -1));
+                    if (reconnect) uploadToken = null;
+                    uploadUi.setValue(new UploadUi(false, -1, reconnect));
                 });
             });
         }
@@ -114,7 +120,7 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         String run() throws IOException;
     }
 
-    private record UploadUi(boolean running, int percent) {}
+    private record UploadUi(boolean running, int percent, boolean reconnect) {}
 
     private boolean busy;
     private boolean awaitingConsent;
@@ -261,7 +267,8 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
             return;
         }
         PrivateDriveReceipt.Completed receipt = linkState.privateReceipt.forVideo(video);
-        if (receipt == null) showIdle(R.string.drive_upload_failed);
+        if (receipt == null) showIdle(state.reconnect()
+                ? R.string.drive_upload_reconnect : R.string.drive_upload_failed);
         else onPrivateUploadReady(receipt.fileId(), receipt.token());
     }
 
@@ -295,7 +302,7 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
                     offset = progress.acknowledgedBytes();
                     final int percent = (int)(offset * 100.0 / size);
                     state.main.post(() -> {
-                        if (!state.closed) state.uploadUi.setValue(new UploadUi(true, percent));
+                        if (!state.closed) state.uploadUi.setValue(new UploadUi(true, percent, false));
                     });
                 }
             }
