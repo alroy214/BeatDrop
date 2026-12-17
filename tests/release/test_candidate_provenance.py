@@ -54,3 +54,24 @@ class CandidateProvenanceTest(unittest.TestCase):
         self.response["artifacts"].append(deepcopy(self.artifact))
         with self.assertRaises(ValueError):
             self.verify()
+
+
+class UpgradeIdentityTest(unittest.TestCase):
+    def setUp(self):
+        self.release = dict(candidate_package="com.alroy.beatdrop", candidate_code=2,
+                            candidate_cert="a" * 64, previous_package="com.alroy.beatdrop",
+                            previous_code=1, previous_cert="A" * 64)
+
+    def test_verified_same_signer_package_and_increasing_version(self):
+        gate.validate_upgrade_identity(**self.release)
+
+    def test_rejects_current_constant_main_code_and_lower_version(self):
+        for value in (1, 0, 2100000001, True):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "version code"):
+                gate.validate_upgrade_identity(**(self.release | {"candidate_code": value}))
+
+    def test_package_change_certificate_change_or_missing_baseline(self):
+        for overrides in ({"candidate_package": "com.alroy.beatdrop.preview"},
+                          {"candidate_cert": "b" * 64}, {"previous_code": None}, {"previous_cert": None}):
+            with self.subTest(overrides=overrides), self.assertRaises(ValueError):
+                gate.validate_upgrade_identity(**(self.release | overrides))

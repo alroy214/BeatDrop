@@ -54,3 +54,23 @@ def verified_candidate(run, response, *, run_id, current_main_sha):
             or re.fullmatch(r"sha256:[a-f0-9]{64}", digest) is None):
         raise ValueError("Candidate artifact has no verified archive identity")
     return artifact_id, digest.removeprefix("sha256:")
+
+
+def validate_upgrade_identity(*, candidate_package, candidate_code, candidate_cert,
+                              previous_package, previous_code, previous_cert):
+    """Require an upgrade of the last trusted release in the same package lane.
+
+    Input must come from independently verified APKs. This narrow check does not
+    authorize first publication, key rotation, or moving between package lanes.
+    """
+    packages = {"com.alroy.beatdrop", "com.alroy.beatdrop.preview"}
+    if (not isinstance(candidate_package, str) or candidate_package not in packages
+            or candidate_package != previous_package):
+        raise ValueError("Release package mismatch")
+    if (type(candidate_code) is not int or type(previous_code) is not int
+            or not 1 <= previous_code < candidate_code <= 2100000000):
+        raise ValueError("Release must increase the previous verified version code")
+    if (not isinstance(candidate_cert, str) or not isinstance(previous_cert, str)
+            or re.fullmatch(r"[a-fA-F0-9]{64}", candidate_cert) is None
+            or candidate_cert.lower() != previous_cert.lower()):
+        raise ValueError("Release signing certificate mismatch")
