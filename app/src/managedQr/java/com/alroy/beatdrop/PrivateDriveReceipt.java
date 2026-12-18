@@ -20,6 +20,11 @@ final class PrivateDriveReceipt {
         return completed != null && completed.video().equals(video) ? completed : null;
     }
 
+    void expireToken(String video) {
+        Completed receipt = forVideo(video);
+        if (receipt != null) completed = new Completed(video, receipt.fileId(), null);
+    }
+
     void clear() {
         completed = null;
     }

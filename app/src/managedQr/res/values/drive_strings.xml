@@ -11,6 +11,8 @@
     <string name="drive_progress">Uploading privately: %1$d%%</string>
     <string name="drive_uploaded_private">Uploaded to Google Drive. The video is still private.</string>
     <string name="drive_upload_reconnect">Drive access expired. Tap Upload privately to reconnect. No link was shared.</string>
+    <string name="drive_reconnect">Reconnect Drive</string>
+    <string name="drive_link_reconnect">Drive access expired. Reconnect to share this upload without uploading again.</string>
     <string name="drive_upload_failed">Could not finish the upload. Try again from this screen.</string>
     <string name="drive_anyone_confirmation">Anyone who receives this link can view this video. Only this video will be shared. Create the link?</string>
     <string name="drive_creating_link">Creating a view-only link…</string>

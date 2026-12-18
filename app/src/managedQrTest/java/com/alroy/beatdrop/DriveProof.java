@@ -117,6 +117,25 @@ final class DriveProof {
                 require(button(replacement, "share").isEnabled(), "Cancellation discarded private receipt");
                 require(label("drive_create_link").contentEquals(button(replacement, "share").getText()),
                         "Cancellation made the link appear shared");
+                Field field = replacement.getClass().getDeclaredField("linkState");
+                field.setAccessible(true);
+                DriveDeliveryActivity.LinkState state = (DriveDeliveryActivity.LinkState) field.get(replacement);
+                state.createLink(intent.getStringExtra("video"),
+                        () -> { throw new DriveVideoUpload.AuthorizationExpired(); });
+            });
+            require(awaitText(label("drive_link_reconnect"), false), "Expired access did not offer reconnection");
+            onMain(() -> {
+                require(!button(replacement, "upload").isEnabled(), "Expired access enabled duplicate upload");
+                require(label("drive_reconnect").contentEquals(button(replacement, "share").getText()),
+                        "Expired access offered to share without reconnection");
+                Field field = replacement.getClass().getDeclaredField("linkState");
+                field.setAccessible(true);
+                DriveDeliveryActivity.LinkState state = (DriveDeliveryActivity.LinkState) field.get(replacement);
+                String uri = intent.getStringExtra("video");
+                PrivateDriveReceipt.Completed upload = state.privateReceipt.forVideo(uri);
+                require(upload != null && "SyntheticFile".equals(upload.fileId()) && upload.token() == null,
+                        "Expired access lost upload or kept rejected token");
+                require(state.review.forVideo(uri) == null, "Rejected permission created a share receipt");
                 replacement.finish();
             });
         } finally {

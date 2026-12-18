@@ -108,19 +108,27 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         void createLink(String video, LinkTransfer transfer) {
             LinkUi current = linkUi.getValue();
             if (closed || (current != null && current.running()) || review.forVideo(video) != null) return;
-            linkUi.setValue(new LinkUi(video, true, false));
+            linkUi.setValue(new LinkUi(video, true, false, false));
             privateUploadIo.execute(() -> {
                 String link = null;
+                boolean expired = false;
                 try {
                     link = transfer.run();
+                } catch (DriveVideoUpload.AuthorizationExpired rejectedToken) {
+                    expired = true;
                 } catch (IOException | SecurityException | IllegalArgumentException ignored) {
                     // Keep the completed private upload available for an explicit retry.
                 }
                 String result = link;
+                boolean reconnect = expired;
                 main.post(() -> {
                     if (closed) return;
                     if (result != null) review.remember(video, result);
-                    linkUi.setValue(new LinkUi(video, false, result != null));
+                    if (reconnect) {
+                        privateReceipt.expireToken(video);
+                        uploadToken = null;
+                    }
+                    linkUi.setValue(new LinkUi(video, false, result != null, reconnect));
                 });
             });
         }
@@ -144,7 +152,7 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
     }
 
     private record UploadUi(boolean running, int percent, boolean reconnect) {}
-    private record LinkUi(String video, boolean running, boolean openOptions) {}
+    private record LinkUi(String video, boolean running, boolean openOptions, boolean reconnect) {}
 
     private boolean busy;
     private boolean awaitingConsent;
@@ -208,8 +216,9 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         } else if (previous != null) {
             fileId = previous.fileId();
             accessToken = previous.token();
-            showIdle(R.string.drive_uploaded_private);
-        } else if (saved != null && saved.getBoolean(AWAITING_CONSENT)) {
+            showIdle(accessToken == null ? R.string.drive_link_reconnect : R.string.drive_uploaded_private);
+        }
+        if (saved != null && saved.getBoolean(AWAITING_CONSENT)) {
             awaitingConsent = true;
             setBusy(R.string.drive_authorizing);
         }
@@ -246,6 +255,10 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
             startUpload(linkState.uploadToken);
             return;
         }
+        requestDriveAuthorization();
+    }
+
+    private void requestDriveAuthorization() {
         setBusy(R.string.drive_authorizing);
         AuthorizationRequest request = AuthorizationRequest.builder()
                 .setRequestedScopes(List.of(new Scope(DriveVideoUpload.SCOPE))).build();
@@ -274,6 +287,15 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
             return;
         }
         accessToken = result.getAccessToken();
+        if (fileId != null) {
+            onPrivateUploadReady(fileId, accessToken);
+            LinkUi last = linkState.linkUi.getValue();
+            if (last != null && video.equals(last.video()) && last.reconnect()) {
+                linkState.linkUi.setValue(new LinkUi(video, false, false, false));
+                showIdle(R.string.drive_uploaded_private);
+            }
+            return;
+        }
         startUpload(accessToken);
     }
 
@@ -283,7 +305,7 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
 
     private void renderPrivateUpload(UploadUi state) {
         if (isFinishing() || isDestroyed() || !video.equals(linkState.uploadVideo)
-                || linkState.review.forVideo(video) != null) return;
+                || awaitingConsent || linkState.review.forVideo(video) != null) return;
         if (state.running()) {
             setBusy(R.string.drive_uploading);
             if (state.percent() >= 0) status.setText(getString(R.string.drive_progress, state.percent()));
@@ -358,7 +380,7 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         accessToken = token;
         linkState.privateReceipt.remember(video, id, token);
         linkState.uploadSession = null;
-        showIdle(R.string.drive_uploaded_private);
+        showIdle(token == null ? R.string.drive_link_reconnect : R.string.drive_uploaded_private);
     }
 
     private void confirmSharing() {
@@ -368,7 +390,11 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
             showLinkOptions(sharedLink);
             return;
         }
-        if (fileId == null || accessToken == null) return;
+        if (fileId == null) return;
+        if (accessToken == null) {
+            requestDriveAuthorization(); // A new tap is required to open public-link confirmation.
+            return;
+        }
         DriveShareConsent consent = new DriveShareConsent(fileId);
         new MaterialAlertDialogBuilder(this).setTitle(R.string.drive_create_link)
                 .setMessage(R.string.drive_anyone_confirmation)
@@ -390,10 +416,15 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
             setBusy(R.string.drive_creating_link);
             return;
         }
+        if (state.reconnect()) {
+            accessToken = null;
+            if (!awaitingConsent) showIdle(R.string.drive_link_reconnect);
+            return;
+        }
         String link = linkState.review.forVideo(video);
         showIdle(link == null ? R.string.drive_link_failed : R.string.drive_link_ready);
         if (link != null && state.openOptions()) {
-            linkState.linkUi.setValue(new LinkUi(video, false, false));
+            linkState.linkUi.setValue(new LinkUi(video, false, false, false));
             onSharedLinkReady(link);
         }
     }
@@ -444,8 +475,9 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         boolean alreadyShared = linkState.review.forVideo(video) != null;
         upload.setEnabled(fileId == null && !alreadyShared);
         upload.setText(linkState.uploadSession == null ? R.string.drive_upload_private : R.string.drive_resume_upload);
-        share.setText(alreadyShared ? R.string.drive_link_options : R.string.drive_create_link);
-        share.setEnabled(alreadyShared || (fileId != null && accessToken != null));
+        share.setText(alreadyShared ? R.string.drive_link_options
+                : fileId != null && accessToken == null ? R.string.drive_reconnect : R.string.drive_create_link);
+        share.setEnabled(alreadyShared || fileId != null);
     }
 
     @Override protected void onDestroy() {
