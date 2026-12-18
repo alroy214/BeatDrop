@@ -17,8 +17,9 @@ export ANDROID_SERIAL="$serial"
 tmp="$(mktemp -d)"
 mkdir -p xposed-evidence
 cleanup() {
-  a logcat -b crash -d -t 100 > xposed-evidence/crash.txt 2>&1 || true
-  a logcat -d -t 4000 | grep -Ei 'BeatDrop|Vector|LSPosed|Magisk|Zygisk' > xposed-evidence/runtime.txt || true
+  timeout --kill-after=2s 8s adb -s "$serial" logcat -b crash -d -t 100 > xposed-evidence/crash.txt 2>&1 || true
+  timeout --kill-after=2s 8s adb -s "$serial" logcat -d -t 4000 |
+    grep -Ei 'BeatDrop|Vector|LSPosed|Magisk|Zygisk' > xposed-evidence/runtime.txt || true
   rm -rf "$tmp"
 }
 trap cleanup EXIT
@@ -154,6 +155,21 @@ cli modules disable "$PACKAGE"
 restart_runtime
 ui_status disabled "LSPosed module: not detected."
 [[ "$(a shell getenforce | tr -d '\r')" == Enforcing ]]
-a shell am start -W -n "$PACKAGE/com.alroy.beatdrop.MainActivity" | tee xposed-evidence/standard-restored.txt
+# A wedged emulator can leave ActivityManager's -W call blocked until the job dies.
+# Bound the probe itself and preserve transport evidence before emulator teardown.
+if timeout --kill-after=5s 45s adb -s "$serial" shell am start -W -n \
+     "$PACKAGE/com.alroy.beatdrop.MainActivity" 2>&1 | tee xposed-evidence/standard-restored.txt; then
+  :
+else
+  restore_status=$?
+  echo "Standard restore launch failed: status $restore_status" >&2
+  timeout --kill-after=2s 8s adb -s "$serial" shell dumpsys window displays 2>&1 |
+    grep -E 'mCurrentFocus|mFocusedApp' > xposed-evidence/standard-restored-focus.txt || true
+  timeout --kill-after=2s 8s adb -s "$serial" exec-out screencap -p \
+    > xposed-evidence/standard-restored.png || rm -f xposed-evidence/standard-restored.png
+  timeout --kill-after=2s 8s adb -s "$serial" logcat -d -t 200 \
+    > xposed-evidence/standard-restored-logcat.txt 2>&1 || true
+  exit "$restore_status"
+fi
 grep -Fq 'Status: ok' xposed-evidence/standard-restored.txt
 echo "XPOSED_REAL_RUNTIME_VALIDATED=true"
