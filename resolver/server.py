@@ -25,7 +25,7 @@ VAPID_PRIVATE = os.environ.get('BEATDROP_VAPID_PRIVATE','')
 VAPID_SUBJECT = os.environ.get('BEATDROP_VAPID_SUBJECT','')
 PUSH_HOSTS = {'fcm.googleapis.com','updates.push.services.mozilla.com','web.push.apple.com','wns2-bl2p.notify.windows.com'}
 LINK = re.compile(r"https://(?:photos\.app\.goo\.gl/[A-Za-z0-9_-]+/?|photos\.google\.com/share/[A-Za-z0-9_-]+/?(?:\?key=[A-Za-z0-9_-]+)?)\Z")
-DRIVE_LINK = re.compile(r"https://drive\.google\.com/file/d/[A-Za-z0-9_-]{1,200}/view\Z")
+DRIVE_LINK = re.compile(r"https://drive\.google\.com/file/d/[A-Za-z0-9_-]{1,200}/view(?:\?resourcekey=[A-Za-z0-9_-]{1,200})?\Z")
 
 @contextmanager
 def db():
