@@ -72,38 +72,55 @@ def tap(label, *, starts=False, button=False, resource_id=None):
     adb("shell", "input", "tap", str(x), str(y))
 
 
-def tap_picker_control(label):
+def find_picker_control(predicate, description):
     # Scroll only when the shared panel control is not visible.
     sizes = re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))
     width, height = map(int, sizes[-1])
-    for attempt in range(5):
+    for attempt in range(13):
         for node in snapshot().iter("node"):
-            if label not in (node.get("text"), node.get("content-desc")):
+            if not predicate(node):
                 continue
             bound = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
             if bound:
                 left, top, right, bottom = map(int, bound.groups())
                 if right > left and bottom > top and node.get("enabled") == "true":
-                    adb("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
-                    return
-        if attempt < 4:
-            adb("shell", "input", "swipe", str(width // 2), str(height * 3 // 4),
-                str(width // 2), str(height // 3), "350")
-    raise AssertionError(f"Shared appearance control missing: {label!r}")
+                    return node, (left + right) // 2, (top + bottom) // 2
+        if attempt < 12:
+            top, bottom = height // 3, height * 3 // 4
+            start, end = (bottom, top) if attempt < 6 else (top, bottom)
+            adb("shell", "input", "swipe", str(width // 2), str(start),
+                str(width // 2), str(end), "350")
+    raise AssertionError(f"Shared appearance control missing: {description!r}")
+
+
+def tap_picker_control(label):
+    _, x, y = find_picker_control(
+        lambda node: label in (node.get("text"), node.get("content-desc")), label
+    )
+    adb("shell", "input", "tap", str(x), str(y))
 
 
 def exercise_manual_palette_hebrew(package):
-    palette = {"shared_accent": "3B82F6", "shared_surface": "0F172A",
-               "shared_foreground": "CBD5E1"}
+    palette = {"צבע הדגשה": "3B82F6", "רקע": "0F172A", "טקסט": "CBD5E1"}
 
-    def stored(manual):
-        raw = adb("shell", "run-as", package, "cat", "shared_prefs/appearance.xml")
-        tree = ET.fromstring(raw)
-        actual = {node.get("name"): int(node.get("value")) & 0xffffffff
-                  for node in tree.findall("int") if node.get("name") in palette}
-        expected = {role: int("FF" + hex_color, 16)
-                    for role, hex_color in palette.items()} if manual else {}
-        return actual == expected
+    def current_colors():
+        actual = {}
+        for role in palette:
+            tap_picker_control(role)
+            node, _, _ = find_picker_control(
+                lambda node: node.get("class") == "android.widget.EditText"
+                and re.fullmatch(r"#?\s*[0-9A-F]{6}", node.get("text") or ""),
+                "six-digit hex field in the open color editor",
+            )
+            actual[role] = node.get("text").lstrip("#").strip()
+            adb("shell", "input", "keyevent", "KEYCODE_BACK")
+            until("color editor dismissed", lambda: not nodes(snapshot(), "החלת צבע"))
+        return actual
+
+    def assert_colors(description, expected):
+        actual = current_colors()
+        if actual != expected:
+            raise AssertionError(f"{description}: expected {expected!r}, got {actual!r}")
 
     def reopen():
         adb("shell", "am", "force-stop", package)
@@ -111,18 +128,24 @@ def exercise_manual_palette_hebrew(package):
         tap("הגדרות")
         until("Hebrew settings are visible after restart", lambda: nodes(snapshot(), "שפת האפליקציה"))
 
-    for role_label, hex_color in zip(("צבע הדגשה", "רקע", "טקסט"), palette.values()):
-        tap_picker_control(role_label)
+    # The candidate is a release APK: verify the values shown when reopening
+    # each editor rather than attempting to read its private preferences.
+    defaults = current_colors()
+    if any(defaults[role] == color for role, color in palette.items()):
+        raise AssertionError(f"The fixture must change all three default colors: {defaults!r}")
+    for role, hex_color in palette.items():
+        tap_picker_control(role)
         tap_picker_control("צבע #" + hex_color)
         tap_picker_control("החלת צבע")
-    until("all three manual colors are stored independently", lambda: stored(True))
+    assert_colors("all three manual colors applied independently", palette)
     reopen()
-    until("manual colors survive a cold start", lambda: stored(True))
+    assert_colors("manual colors survive a cold start", palette)
     tap_picker_control("שחזור ברירות מחדל: ערכת נושא")
     tap_picker_control("שחזור ברירות המחדל")
-    until("reset clears all three manual colors", lambda: stored(False))
+    assert_colors("reset restores all three initial values", defaults)
     reopen()
-    until("color reset survives a cold start", lambda: stored(False))
+    assert_colors("color reset survives a cold start", defaults)
+    reopen()
     print("PASS: Hebrew RTL shared picker applies, persists and resets all three manual colors.", flush=True)
 
 
