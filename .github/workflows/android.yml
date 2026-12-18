@@ -6,8 +6,6 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-env:
-  ORG_GRADLE_PROJECT_beatDropAlternateMavenCentral: ${{ github.event_name == 'pull_request' && github.head_ref == 'integration/67-locales-stable-nav' && 'true' || 'false' }}
 concurrency:
   group: android-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -26,6 +24,8 @@ jobs:
       - run: bash scripts/check.sh
       - run: python3 -m unittest discover -s resolver -q
   candidate:
+    env:
+      ORG_GRADLE_PROJECT_beatDropAlternateMavenCentral: ${{ github.event_name == 'pull_request' && (github.head_ref == 'integration/67-locales-stable-nav' || github.head_ref == 'fix/36-tab-window-handoff') && 'true' || 'false' }}
     needs: quality
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -85,6 +85,8 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
   device-smoke:
+    env:
+      ORG_GRADLE_PROJECT_beatDropAlternateMavenCentral: ${{ github.event_name == 'pull_request' && (github.head_ref == 'integration/67-locales-stable-nav' || github.head_ref == 'fix/36-tab-window-handoff') && 'true' || 'false' }}
     needs: candidate
     runs-on: ubuntu-latest
     timeout-minutes: 40
