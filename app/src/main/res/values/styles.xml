@@ -6,4 +6,5 @@
     <style name="Theme.BeatDrop.Green" parent="Theme.BeatDrop"><item name="colorPrimary">#246B4E</item></style>
     <style name="Theme.BeatDrop.Rose" parent="Theme.BeatDrop"><item name="colorPrimary">#A13C68</item></style>
     <style name="Theme.BeatDrop.Orange" parent="Theme.BeatDrop"><item name="colorPrimary">#A14B12</item></style>
+    <style name="TextAppearance.BeatDrop.BottomTab" parent="TextAppearance.Material3.LabelMedium" />
 </resources>
