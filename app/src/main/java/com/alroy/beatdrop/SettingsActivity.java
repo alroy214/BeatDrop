@@ -28,20 +28,12 @@ public class SettingsActivity extends AppCompatActivity {
         scroll.addView(root, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         BeatDropNavigation.showSecondary(this,scroll,BeatDropNavigation.SETTINGS);
         TextView title = new TextView(this); title.setText(R.string.settings_title); title.setTextSize(26); root.addView(title);
-        MaterialButton color = new MaterialButton(this); color.setText(R.string.choose_color); root.addView(color);
-        color.setOnClickListener(v -> new MaterialAlertDialogBuilder(this).setTitle(R.string.choose_color)
-                .setSingleChoiceItems(R.array.color_choices, appearance.palette(), (d, i) -> {
-                    d.dismiss();
-                    if (i == 6) AccentPicker.show(this, appearance.custom(), value -> {
-                        appearance.saveCustom(value); setResult(RESULT_OK); recreate();
-                    });
-                    else { appearance.savePalette(i); setResult(RESULT_OK); recreate(); }
+        MaterialButton language = new MaterialButton(this); language.setText(R.string.choose_language); root.addView(language);
+        language.setOnClickListener(v -> new MaterialAlertDialogBuilder(this).setTitle(R.string.choose_language)
+                .setSingleChoiceItems(R.array.language_choices, AppLanguage.selectedIndex(), (d, i) -> {
+                    d.dismiss(); AppLanguage.choose(i);
                 }).setNegativeButton(android.R.string.cancel, null).show());
-        MaterialButton night = new MaterialButton(this); night.setText(R.string.choose_theme); root.addView(night);
-        night.setOnClickListener(v -> new MaterialAlertDialogBuilder(this).setTitle(R.string.choose_theme)
-                .setSingleChoiceItems(R.array.theme_choices, appearance.night(), (d, i) -> {
-                    appearance.saveNight(i); setResult(RESULT_OK); d.dismiss(); recreate();
-                }).setNegativeButton(android.R.string.cancel, null).show());
+        SharedAppearanceHost.add(this, root, appearance);
         TextView mode = new TextView(this); mode.setText(R.string.mode_summary); root.addView(mode);
         TextView details = new TextView(this); details.setText(R.string.mode_details); root.addView(details);
         TextView xposed = new TextView(this); root.addView(xposed);

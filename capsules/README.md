@@ -21,3 +21,5 @@ Custom accent editor independently adapts Pointify StudioColorPicker and StudioA
 Embedded Xposed module adapts the Pointify EnablerStatus fail-closed readiness pattern and modern API 102 packaging from the previously recorded PR #95 SHA. No pointer/system hooks or bridge code reused. Self-scope only.
 
 Runtime gate independently adapts Pointify `enabler/integration/emulator.sh` at the recorded PR #95 SHA: pinned Magisk/Vector checksums, disposable API37 userdebug guard and restart/disable sequence. No pointer, system-server or provider hook reused. No production keys or physical device changes.
+
+Android preferences pilot: consume the independently authored policy from [Pointify #281](https://github.com/alroy214/Pointify/pull/281), `2bc2c4d09716617eef82dc2c0e4f007927d07873` at `shared/android-preferences/src/main/java/com/alroy/foundation/preferences/PreferencePolicy.java`, using `shared-preferences.rev`. The digest-pinned source is prepared outside Gradle, not vendored, and no app-specific or backend code is reused. BeatDrop owns translations, theme adapter, persistence and Settings flow. Tracked as #2.
