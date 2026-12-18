@@ -331,4 +331,8 @@
     <string name="backlog_mark_batch">Mark these videos</string>
     <string name="backlog_batch_marked">Videos marked in your library. Nothing was sent.</string>
     <string name="backlog_batch_limit">Review up to %1$d videos at a time.</string>
+    <plurals name="backlog_time_matches_hint">
+        <item quantity="one">One time match. Review the clip before sharing.</item>
+        <item quantity="other">%1$d time matches. Choose the right clip before sharing.</item>
+    </plurals>
 </resources>
