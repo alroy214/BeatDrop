@@ -299,4 +299,19 @@
     <string name="integration_module_not_detected">Módulo LSPosed: no detectado en BeatDrop.</string>
     <string name="integration_providers_unverified">Integración con otras apps: sin verificar</string>
     <string name="integration_check_status">Comprobar estado de BeatDrop</string>
+
+    <string name="backlog_clock_change">No se sugirió ningún vídeo: esta hora se repite o se omite por un cambio de hora en la zona seleccionada.</string>
+    <string name="backlog_share_file_confirmation">¿Compartir este archivo de vídeo? Elige el destino en la siguiente pantalla. BeatDrop no lo envía automáticamente.</string>
+    <string name="backlog_open_share_menu">Abrir el menú para compartir</string>
+    <string name="backlog_paste_chat">Pegar texto del chat</string>
+    <string name="backlog_paste_hint">Pega texto de la exportación del chat</string>
+    <string name="backlog_use_chat_text">Usar texto</string>
+    <string name="backlog_paste_empty">Primero pega texto del chat.</string>
+    <string name="backlog_paste_too_large">El texto del chat debe ocupar menos de 20 MB.</string>
+    <string name="backlog_add_to_batch">Añadir a la revisión en grupo</string>
+    <string name="backlog_review_batch">Revisar vídeos seleccionados (%1$d)</string>
+    <string name="backlog_batch_title">Confirmar qué vídeos marcar</string>
+    <string name="backlog_mark_batch">Marcar estos vídeos</string>
+    <string name="backlog_batch_marked">Los vídeos se marcaron en tu biblioteca. No se envió nada.</string>
+    <string name="backlog_batch_limit">Puedes revisar hasta %1$d vídeos a la vez.</string>
 </resources>
