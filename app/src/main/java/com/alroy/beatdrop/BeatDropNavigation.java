@@ -18,6 +18,10 @@ final class BeatDropNavigation {
     private BeatDropNavigation() {}
     static BottomNavigationView bar(AppCompatActivity a,int active,java.util.function.IntPredicate select) {
         BottomNavigationView bar=new BottomNavigationView(a);
+        bar.setId(R.id.beatdrop_bottom_navigation);
+        bar.setItemTextAppearanceInactive(R.style.TextAppearance_BeatDrop_BottomTab);
+        bar.setItemTextAppearanceActive(R.style.TextAppearance_BeatDrop_BottomTab);
+        bar.setItemTextAppearanceActiveBoldEnabled(false);
         bar.setBackgroundColor(MaterialColors.getColor(bar,com.google.android.material.R.attr.colorSurfaceContainer));
         bar.setLabelVisibilityMode(NavigationBarView.LABEL_VISIBILITY_LABELED);
         bar.setItemHorizontalTranslationEnabled(false);
@@ -25,7 +29,6 @@ final class BeatDropNavigation {
         bar.setItemActiveIndicatorEnabled(true);
         bar.setItemActiveIndicatorWidth(MaterialUi.dp(a,52));
         bar.setItemActiveIndicatorHeight(MaterialUi.dp(a,32));
-        bar.setMinimumHeight(MaterialUi.dp(a,80));
         bar.getMenu().add(0,VIDEOS,0,R.string.nav_videos).setIcon(R.drawable.ic_nav_videos);
         bar.getMenu().add(0,EVENT,1,R.string.nav_event).setIcon(R.drawable.ic_nav_event);
         bar.getMenu().add(0,QUEUE,2,R.string.nav_queue).setIcon(R.drawable.ic_nav_queue);
@@ -50,15 +53,26 @@ final class BeatDropNavigation {
         if (Build.VERSION.SDK_INT < 34) activity.overridePendingTransition(0,0);
     }
 
-    static void showSecondary(AppCompatActivity a,View content,int active) {
+    static void useFixedTransitions(AppCompatActivity a) {
         if (Build.VERSION.SDK_INT >= 34) {
             a.overrideActivityTransition(Activity.OVERRIDE_TRANSITION_OPEN,0,0);
             a.overrideActivityTransition(Activity.OVERRIDE_TRANSITION_CLOSE,0,0);
         }
+    }
+
+    static void mount(LinearLayout root, BottomNavigationView bar) {
+        float scaled = root.getResources().getDisplayMetrics().scaledDensity;
+        int height = Math.max(MaterialUi.dp(root.getContext(), 80),
+                MaterialUi.dp(root.getContext(), 56) + (int)Math.ceil(24 * scaled));
+        root.addView(bar,new LinearLayout.LayoutParams(-1,height));
+    }
+
+    static void showSecondary(AppCompatActivity a,View content,int active) {
+        useFixedTransitions(a);
         LinearLayout shell=MaterialUi.column(a);
         insets(shell);
         shell.addView(content,new LinearLayout.LayoutParams(-1,0,1));
-        shell.addView(bar(a,active,id->{
+        mount(shell,bar(a,active,id->{
             if(id==active)return true;
             if(a.isFinishing())return false;
             // Replace the current secondary screen without briefly resuming the library.

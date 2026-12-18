@@ -6,6 +6,8 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+env:
+  ORG_GRADLE_PROJECT_beatDropAlternateMavenCentral: ${{ github.event_name == 'pull_request' && github.head_ref == 'integration/67-locales-stable-nav' && 'true' || 'false' }}
 concurrency:
   group: android-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true

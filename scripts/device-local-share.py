@@ -272,8 +272,31 @@ def main():
 
     until("case-insensitive search matches terms out of filename order; hidden mark stays shareable",
           search_preserves_hidden_mark)
+    tab_names = ("Videos", "Event", "Queue", "Backlog", "Settings")
+    def navigation_geometry():
+        bar = next((node for node in snapshot().iter("node")
+                    if node.get("resource-id", "").endswith(":id/beatdrop_bottom_navigation")), None)
+        if bar is None:
+            return None
+        labels = [nodes(bar, name) for name in tab_names]
+        if not all(labels):
+            return None
+        return (bar.get("bounds"), tuple(node[0].get("bounds") for node in labels))
+
+    original_nav = until("the Videos bottom bar is measured", navigation_geometry)
+    def stable_tab(name, target):
+        tap(name)
+        until(f"{name} is selected with unchanged bottom-bar and label coordinates",
+              lambda: target() and navigation_geometry() == original_nav)
+
+    active = lambda activity: is_foreground(re.escape(package) + r"/(?:[^ ]*\.)?" + activity + r"\b")
+    stable_tab("Settings", lambda: active("SettingsActivity"))
+    stable_tab("Queue", lambda: active("QueueActivity"))
+    stable_tab("Backlog", lambda: active("BacklogActivity"))
+    stable_tab("Event", lambda: active("MainActivity") and nodes(snapshot(), "Start an event", starts=True))
+    stable_tab("Videos", search_preserves_hidden_mark)
     tap("Settings")
-    until("Settings opens from the filtered library", lambda: nodes(snapshot(), "Done"))
+    until("Settings reopens from the filtered library", lambda: nodes(snapshot(), "Done"))
     tap("Done", button=True)
     until("returning from Settings restores search and the hidden mark", search_preserves_hidden_mark)
     tap("UNSELECTED BeatDrop")
