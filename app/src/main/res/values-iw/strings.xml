@@ -292,4 +292,11 @@
     <string name="shared_theme_system">לפי המערכת</string>
     <string name="shared_theme_light">בהיר</string>
     <string name="shared_theme_dark">כהה</string>
+    <string name="integration_status_heading">מצב החיבורים</string>
+    <string name="integration_standard_active">מצב רגיל: פעיל (ללא צורך ברוט)</string>
+    <string name="integration_root_unchecked">רוט במכשיר: לא נבדק</string>
+    <string name="integration_module_loaded">מודול LSPosed: נטען בתוך ביטדרופ.</string>
+    <string name="integration_module_not_detected">מודול LSPosed: לא זוהה בביטדרופ.</string>
+    <string name="integration_providers_unverified">חיבור לאפליקציות אחרות: לא אומת</string>
+    <string name="integration_check_status">בדיקת מצב בביטדרופ</string>
 </resources>
