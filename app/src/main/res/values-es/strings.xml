@@ -292,4 +292,11 @@
     <string name="shared_theme_system">Según el sistema</string>
     <string name="shared_theme_light">Claro</string>
     <string name="shared_theme_dark">Oscuro</string>
+    <string name="integration_status_heading">Estado de las integraciones</string>
+    <string name="integration_standard_active">Modo estándar: activo (no requiere root)</string>
+    <string name="integration_root_unchecked">Acceso root del dispositivo: sin comprobar</string>
+    <string name="integration_module_loaded">Módulo LSPosed: cargado en BeatDrop.</string>
+    <string name="integration_module_not_detected">Módulo LSPosed: no detectado en BeatDrop.</string>
+    <string name="integration_providers_unverified">Integración con otras apps: sin verificar</string>
+    <string name="integration_check_status">Comprobar estado de BeatDrop</string>
 </resources>
