@@ -295,7 +295,7 @@ public final class QueueActivity extends AppCompatActivity {
             if (plan.item() != item) store.replace(item, plan.item());
             managedQr.markPublish(id, plan.item().link());
             render();
-            runQr(id, ManagedQr.Action.PUBLISH, plan.item().link());
+            runQr(id, ManagedQr.Action.PUBLISH, "");
         } catch (RuntimeException e) {
             status.setText(R.string.qr_drive_handoff_rejected);
         }
@@ -343,7 +343,7 @@ public final class QueueActivity extends AppCompatActivity {
                         try {
                             managedQr.markPublish(item.id(), link);
                             render();
-                            runQr(item.id(), ManagedQr.Action.PUBLISH, link);
+                            runQr(item.id(), ManagedQr.Action.PUBLISH, "");
                         } catch (IllegalStateException e) { status.setText(R.string.queue_error); }
                     }).show();
         } catch (IllegalArgumentException e) { status.setText(R.string.delivery_link_invalid); }
@@ -370,7 +370,12 @@ public final class QueueActivity extends AppCompatActivity {
         status.setText(R.string.qr_managed_checking);
         QR_NETWORK.execute(() -> {
             int outcome;
-            try { outcome = managedLabel(managedQr.perform(id, action, input).state()); }
+            try {
+                ManagedQr.Entry updated = action == ManagedQr.Action.RESERVE
+                        ? managedQr.perform(id, action, input)
+                        : managedQr.resumeApproved(id, action);
+                outcome = managedLabel(updated.state());
+            }
             catch (java.io.IOException | org.json.JSONException | RuntimeException e) {
                 outcome = R.string.qr_managed_not_confirmed;
             }

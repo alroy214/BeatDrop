@@ -89,6 +89,18 @@ final class ManagedQrSync {
         return entry;
     }
 
+    ManagedQr.Entry resumeApproved(String id, ManagedQr.Action action) throws IOException, JSONException {
+        return switch (action) {
+            case PUBLISH -> {
+                String link = approvedLink(id);
+                if (link.isEmpty()) throw new IllegalStateException("QR needs explicit link approval");
+                yield perform(id, ManagedQr.Action.PUBLISH, link);
+            }
+            case REVOKE -> perform(id, action, "");
+            case RESERVE -> throw new IllegalStateException("QR reservation requires explicit input");
+        };
+    }
+
     ManagedQr.Entry perform(String id, ManagedQr.Action action, String input)
             throws IOException, JSONException {
         ManagedQr.Entry entry = requireEntry(id);

@@ -130,7 +130,7 @@ public final class ManagedQrProof extends Instrumentation {
             require(manager.get(id).state() == ManagedQr.State.PUBLICATION_PENDING,
                     "Rejecting a changed link altered the pending approval");
         }
-        var ready = manager.perform(id, ManagedQr.Action.PUBLISH, LINK);
+        var ready = manager.resumeApproved(id, ManagedQr.Action.PUBLISH);
         require(ready.state() == ManagedQr.State.READY
                 && ready.recipientUrl().equals(fixtureState().getString("publicUrl", "")),
                 "Retry changed the URL or did not acknowledge publication");
@@ -149,7 +149,7 @@ public final class ManagedQrProof extends Instrumentation {
         require(before != null && before.state() == ManagedQr.State.REVOCATION_PENDING,
                 "Revocation state did not survive process restart");
         hidden(before);
-        var revoked = manager.perform(id, ManagedQr.Action.REVOKE, "");
+        var revoked = manager.resumeApproved(id, ManagedQr.Action.REVOKE);
         require(!guest(revoked.token(), 404).has("link"), "Retry exposed the revoked provider link");
         require(revoked.state() == ManagedQr.State.REVOKED, "Revocation readback did not complete");
         hidden(revoked);
