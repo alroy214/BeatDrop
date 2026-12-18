@@ -1,13 +1,21 @@
 plugins { id 'com.android.application' }
 def preview = providers.gradleProperty('beatDropPreview').orNull == 'true'
+def managedQr = providers.gradleProperty('beatDropManagedQr').orNull == 'true'
 def runNumber = providers.gradleProperty('beatDropRun').orElse('1').get().toInteger()
 android {
+    if (managedQr) {
+        sourceSets.debug.manifest.srcFile 'src/managedQr/AndroidManifest.xml'
+        sourceSets.debug.java.srcDir 'src/managedQr/java'
+        sourceSets.debug.res.srcDir 'src/managedQr/res'
+        sourceSets.androidTest.java.srcDir 'src/managedQrTest/java'
+    }
     namespace 'com.alroy.beatdrop'
     compileSdk 35
     defaultConfig {
         applicationId 'com.alroy.beatdrop'
         minSdk 26
         targetSdk 35
+        if (managedQr) testInstrumentationRunner 'com.alroy.beatdrop.ManagedQrProof'
         versionCode (preview ? 100000 + runNumber : 1)
         versionName '0.1.0'
         manifestPlaceholders = [appLabel: preview ? 'BeatDrop Preview' : '@string/app_name']
@@ -24,6 +32,7 @@ android {
             release { applicationIdSuffix '.preview'; versionNameSuffix "-preview-${runNumber}" }
         }
     }
+    if (managedQr) buildTypes.debug.applicationIdSuffix = '.managedqr'
     packaging { resources { merges += 'META-INF/xposed/*' } }
     compileOptions {
         coreLibraryDesugaringEnabled true
@@ -32,6 +41,10 @@ android {
     }
 }
 dependencies {
+    if (managedQr) {
+        debugImplementation 'com.google.android.gms:play-services-auth:22.0.0'
+        debugImplementation 'androidx.lifecycle:lifecycle-livedata-core:2.8.7'
+    }
     implementation 'com.google.zxing:core:3.5.3'
     compileOnly 'io.github.libxposed:api:102.0.0'
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'

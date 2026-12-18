@@ -14,7 +14,11 @@ import java.util.List;
 
 public final class QueueActivity extends AppCompatActivity {
     private static final int IMPORT_STATUS = 41;
+    private static final java.util.concurrent.Executor QR_NETWORK =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
     private DeliveryStore store;
+    private ManagedQrSync managedQr;
+    private androidx.activity.result.ActivityResultLauncher<android.content.Intent> driveHandoff;
     private TextView status;
     private ListView list;
     private List<DeliveryRequest.Item> items = List.of();
@@ -22,6 +26,13 @@ public final class QueueActivity extends AppCompatActivity {
         new Appearance(this).apply(this);
         super.onCreate(state);
         store = new DeliveryStore(this);
+        managedQr = new ManagedQrSync(getApplicationContext());
+        driveHandoff = registerForActivityResult(
+                new androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+                result -> {
+                    if (result.getResultCode() == RESULT_OK && result.getData() != null)
+                        receiveDriveHandoff(result.getData());
+                });
         LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
         int pad = (int)(16 * getResources().getDisplayMetrics().density);
         root.setPadding(pad, pad, pad, pad);
@@ -50,8 +61,13 @@ public final class QueueActivity extends AppCompatActivity {
         try {
             items = store.read();
             List<String> labels = new ArrayList<>();
-            for (DeliveryRequest.Item item : items) labels.add(getString(R.string.queue_row, getString(channelLabel(item.channel())),
-                        item.channel().masked(item.identifier()), getString(label(item.state()))));
+            for (DeliveryRequest.Item item : items) {
+                ManagedQr.Entry entry = item.channel() == DeliveryChannel.QR
+                        ? managedQr.get(item.id()) : null;
+                labels.add(getString(R.string.queue_row, getString(channelLabel(item.channel())),
+                        item.channel().masked(item.identifier()),
+                        getString(entry == null ? label(item.state()) : managedLabel(entry.state()))));
+            }
             list.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, labels));
             status.setText(items.isEmpty() ? R.string.queue_empty : R.string.queue_hint);
         } catch (IllegalStateException e) {
@@ -134,7 +150,20 @@ public final class QueueActivity extends AppCompatActivity {
             status.setText(R.string.handoff_import_error);
         }
     }
+    private boolean canUseManagedQr() {
+        return checkSelfPermission(android.Manifest.permission.INTERNET)
+                == android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
+
     private void review(DeliveryRequest.Item item) {
+        if (item.channel() == DeliveryChannel.QR
+                && (managedQr.get(item.id()) != null || canUseManagedQr())
+                && (item.state() == DeliveryRequest.State.PENDING_LINK
+                    || item.state() == DeliveryRequest.State.READY)) {
+            try { reviewQr(item); }
+            catch (IllegalStateException e) { status.setText(R.string.queue_error); }
+            return;
+        }
         MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(this)
                 .setTitle(getString(channelLabel(item.channel())) + " " + item.channel().masked(item.identifier()))
                 .setMessage((item.link() == null ? "" : item.link() + "\n\n") + getString(label(item.state())))
@@ -171,6 +200,193 @@ public final class QueueActivity extends AppCompatActivity {
         dialog.show();
     }
 
+
+    private static int managedLabel(ManagedQr.State state) {
+        return switch (state) {
+            case UNCONFIRMED -> R.string.qr_managed_unconfirmed;
+            case PENDING -> R.string.qr_managed_pending;
+            case PUBLICATION_PENDING -> R.string.qr_managed_publish_pending;
+            case READY -> R.string.qr_managed_ready;
+            case REVOCATION_PENDING -> R.string.qr_managed_revoke_pending;
+            case REVOKED -> R.string.qr_managed_revoked;
+        };
+    }
+
+    private void reviewQr(DeliveryRequest.Item item) {
+        ManagedQr.Entry entry = managedQr.get(item.id());
+        var dialog = new MaterialAlertDialogBuilder(this).setTitle(R.string.delivery_channel_qr)
+                .setNegativeButton(android.R.string.cancel, null);
+        if (entry == null) {
+            List<String> actions = new ArrayList<>();
+            List<Runnable> commands = new ArrayList<>();
+            if (canUseManagedQr()) {
+                actions.add(getString(R.string.qr_managed_enable));
+                commands.add(() -> configureQr(item, null));
+            }
+            actions.add(getString(R.string.qr_managed_show_local));
+            commands.add(() -> showQr(item));
+            if (item.link() == null) {
+                actions.add(getString(R.string.queue_associate_link));
+                commands.add(() -> associateLink(item));
+            }
+            actions.add(getString(R.string.queue_cancel_item));
+            commands.add(() -> confirmCancel(item));
+            dialog.setItems(actions.toArray(new String[0]), (d, i) -> commands.get(i).run()).show();
+            return;
+        }
+        dialog.setMessage(managedLabel(entry.state()));
+        switch (entry.state()) {
+            case UNCONFIRMED -> dialog
+                    .setPositiveButton(R.string.qr_managed_retry_reserve, (d,w) -> configureQr(item, entry))
+                    .setNeutralButton(R.string.queue_qr_revoke, (d,w) -> confirmRemoteRevoke(item));
+            case PUBLICATION_PENDING -> dialog
+                    .setPositiveButton(R.string.qr_managed_publish, (d,w) -> confirmRemotePublish(item))
+                    .setNeutralButton(R.string.queue_qr_revoke, (d,w) -> confirmRemoteRevoke(item));
+            case PENDING, READY -> {
+                dialog.setPositiveButton(R.string.queue_qr_show, (d,w) -> {
+                    try {
+                        ManagedQr.Entry current = managedQr.get(item.id());
+                        QrPreview.show(this, current.recipientUrl(), current.state() == ManagedQr.State.READY);
+                    } catch (IllegalStateException e) { status.setText(R.string.qr_error); }
+                });
+                if (entry.state() != ManagedQr.State.READY) dialog.setNeutralButton(item.link() == null
+                                ? R.string.queue_associate_link : R.string.qr_managed_publish,
+                        (d,w) -> {
+                            if (item.link() == null) chooseLinkSource(item);
+                            else confirmRemotePublish(item);
+                        });
+                dialog.setNegativeButton(R.string.queue_qr_revoke, (d,w) -> confirmRemoteRevoke(item));
+            }
+            case REVOCATION_PENDING -> dialog.setPositiveButton(R.string.qr_managed_retry_revoke,
+                    (d,w) -> runQr(item.id(), ManagedQr.Action.REVOKE, ""));
+            case REVOKED -> dialog.setPositiveButton(R.string.queue_remove, (d,w) -> confirmRemove(item));
+        }
+        dialog.show();
+    }
+
+    private void chooseLinkSource(DeliveryRequest.Item item) {
+        if (!canUseManagedQr()) { associateLink(item); return; }
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.queue_associate_link)
+                .setItems(new String[]{getString(R.string.qr_link_drive), getString(R.string.qr_link_paste)},
+                        (d,w) -> {
+                            if (w == 1) { associateLink(item); return; }
+                            try {
+                                driveHandoff.launch(new android.content.Intent()
+                                        .setClassName(this, "com.alroy.beatdrop.DriveDeliveryActivity")
+                                        .putExtra("video", item.video()).putExtra("qrItem", item.id()));
+                            } catch (ActivityNotFoundException e) {
+                                status.setText(R.string.qr_drive_handoff_rejected);
+                            }
+                        }).show();
+    }
+
+    private void receiveDriveHandoff(android.content.Intent result) {
+        if (!canUseManagedQr()) return;
+        try {
+            String id = result.getStringExtra("qrItem");
+            String video = result.getStringExtra("video");
+            String link = result.getStringExtra("confirmedDriveLink");
+            DeliveryRequest.Item item = store.read().stream()
+                    .filter(row -> row.id().equals(id)).findFirst().orElseThrow();
+            ManagedQr.Entry entry = managedQr.get(id);
+            if (entry == null) throw new IllegalStateException("Unreserved QR");
+            ManagedDriveHandoff.Plan plan = ManagedDriveHandoff.forward(item, entry.state(), video, link);
+            if (!plan.publish()) return; // Duplicate acknowledgment: no writes.
+            if (plan.item() != item) store.replace(item, plan.item());
+            managedQr.markPublish(id, plan.item().link());
+            render();
+            runQr(id, ManagedQr.Action.PUBLISH, "");
+        } catch (RuntimeException e) {
+            status.setText(R.string.qr_drive_handoff_rejected);
+        }
+    }
+
+    private void configureQr(DeliveryRequest.Item item, ManagedQr.Entry entry) {
+        LinearLayout fields = new LinearLayout(this);
+        fields.setOrientation(LinearLayout.VERTICAL);
+        android.widget.EditText origin = new android.widget.EditText(this);
+        origin.setHint(R.string.qr_managed_origin);
+        origin.setSingleLine();
+        if (entry != null) { origin.setText(entry.origin()); origin.setEnabled(false); }
+        fields.addView(origin);
+        android.widget.EditText key = new android.widget.EditText(this);
+        key.setHint(R.string.qr_managed_key);
+        key.setSingleLine();
+        key.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        fields.addView(key);
+        androidx.appcompat.app.AlertDialog prompt = new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.qr_managed_enable).setMessage(R.string.qr_managed_config_note)
+                .setView(fields).setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.qr_managed_reserve, null).create();
+        prompt.setOnShowListener(d -> prompt.getButton(android.app.AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    try {
+                        String secret = key.getText().toString();
+                        managedQr.create(item.id(), origin.getText().toString(), secret);
+                        prompt.dismiss();
+                        runQr(item.id(), ManagedQr.Action.RESERVE, secret);
+                    } catch (IllegalStateException | IllegalArgumentException e) {
+                        key.setError(getString(R.string.qr_managed_invalid_config));
+                    }
+                }));
+        prompt.show();
+    }
+
+    private void confirmRemotePublish(DeliveryRequest.Item item) {
+        try {
+            String link = ManagedQr.providerLink(item.link());
+            new MaterialAlertDialogBuilder(this).setTitle(R.string.qr_managed_publish)
+                    .setMessage(getString(R.string.qr_managed_publish_note, link))
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.qr_managed_publish, (d,w) -> {
+                        try {
+                            managedQr.markPublish(item.id(), link);
+                            render();
+                            runQr(item.id(), ManagedQr.Action.PUBLISH, "");
+                        } catch (IllegalStateException e) { status.setText(R.string.queue_error); }
+                    }).show();
+        } catch (IllegalArgumentException e) { status.setText(R.string.delivery_link_invalid); }
+    }
+
+    private void confirmRemoteRevoke(DeliveryRequest.Item item) {
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.queue_qr_revoke)
+                .setMessage(R.string.qr_managed_revoke_note)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.queue_qr_revoke, (d,w) -> {
+                    try {
+                        managedQr.markRevoke(item.id());
+                        render();
+                        runQr(item.id(), ManagedQr.Action.REVOKE, "");
+                    } catch (IllegalStateException e) { status.setText(R.string.queue_error); }
+                }).show();
+    }
+
+    private void runQr(String id, ManagedQr.Action action, String input) {
+        if (!canUseManagedQr()) {
+            status.setText(R.string.qr_managed_not_confirmed);
+            return;
+        }
+        status.setText(R.string.qr_managed_checking);
+        QR_NETWORK.execute(() -> {
+            int outcome;
+            try {
+                ManagedQr.Entry updated = action == ManagedQr.Action.RESERVE
+                        ? managedQr.perform(id, action, input)
+                        : managedQr.resumeApproved(id, action);
+                outcome = managedLabel(updated.state());
+            }
+            catch (java.io.IOException | org.json.JSONException | RuntimeException e) {
+                outcome = R.string.qr_managed_not_confirmed;
+            }
+            int result = outcome;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                render();
+                status.setText(result);
+            });
+        });
+    }
 
     private void showQr(DeliveryRequest.Item item) {
         try {

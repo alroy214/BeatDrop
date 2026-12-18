@@ -226,4 +226,27 @@
     <string name="queue_instagram_note">Instagram deliveries are sent by your agent after queue export and your approval.</string>
     <string name="queue_qr_show">Show QR</string>
     <string name="queue_qr_revoke">Revoke QR</string>
+    <string name="qr_managed_enable">Set up a server QR</string>
+    <string name="qr_managed_show_local">Show local QR</string>
+    <string name="qr_managed_origin">Trusted resolver HTTPS address</string>
+    <string name="qr_managed_key">Resolver creation key</string>
+    <string name="qr_managed_config_note">Reserve a waiting page without sending a clip, provider link or contacts. Only use a resolver you trust.</string>
+    <string name="qr_managed_reserve">Reserve QR</string>
+    <string name="qr_managed_invalid_config">Check the HTTPS address and creation key.</string>
+    <string name="qr_managed_unconfirmed">Reservation not confirmed</string>
+    <string name="qr_managed_pending">QR reserved · video not published</string>
+    <string name="qr_managed_publish_pending">Publication not confirmed</string>
+    <string name="qr_managed_ready">Video published to the QR</string>
+    <string name="qr_managed_revoke_pending">Revocation not confirmed · QR hidden here</string>
+    <string name="qr_managed_revoked">QR revocation confirmed</string>
+    <string name="qr_managed_retry_reserve">Retry reservation</string>
+    <string name="qr_managed_retry_revoke">Retry revocation</string>
+    <string name="qr_managed_publish">Publish link to QR</string>
+    <string name="qr_managed_publish_note">Anyone with this QR can open the provider link if the provider grants them access. Share this link with the resolver?\n\n%1$s</string>
+    <string name="qr_managed_revoke_note">This disables the server QR. It cannot disable provider links that were already copied or change Google sharing permissions.</string>
+    <string name="qr_managed_checking">Waiting for the resolver…</string>
+    <string name="qr_managed_not_confirmed">Resolver did not confirm. Reopen the entry to retry.</string>
+    <string name="qr_link_drive">Use Drive video link</string>
+    <string name="qr_link_paste">Paste provider link</string>
+    <string name="qr_drive_handoff_rejected">The Drive link was not applied to this QR.</string>
 </resources>
