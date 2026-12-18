@@ -33,7 +33,7 @@ public class BacklogActivity extends AppCompatActivity {
         ScrollView scroll = new ScrollView(this);
         LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
         int pad = (int)(20 * getResources().getDisplayMetrics().density);
-        root.setPaddingRelative(pad,pad,pad,pad); scroll.addView(root); setContentView(scroll);
+        root.setPaddingRelative(pad,pad,pad,pad); scroll.addView(root); BeatDropNavigation.showSecondary(this,scroll,BeatDropNavigation.BACKLOG);
         new Appearance(this).tint(root);
         root.setOnApplyWindowInsetsListener((v,insets) -> {
             if (Build.VERSION.SDK_INT >= 30) {
