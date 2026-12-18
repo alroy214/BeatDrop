@@ -17,8 +17,9 @@ export ANDROID_SERIAL="$serial"
 tmp="$(mktemp -d)"
 mkdir -p xposed-evidence
 cleanup() {
-  a logcat -b crash -d -t 100 > xposed-evidence/crash.txt 2>&1 || true
-  a logcat -d -t 4000 | grep -Ei 'BeatDrop|Vector|LSPosed|Magisk|Zygisk' > xposed-evidence/runtime.txt || true
+  timeout --kill-after=2s 8s adb -s "$serial" logcat -b crash -d -t 100 > xposed-evidence/crash.txt 2>&1 || true
+  timeout --kill-after=2s 8s adb -s "$serial" logcat -d -t 4000 |
+    grep -Ei 'BeatDrop|Vector|LSPosed|Magisk|Zygisk' > xposed-evidence/runtime.txt || true
   rm -rf "$tmp"
 }
 trap cleanup EXIT
