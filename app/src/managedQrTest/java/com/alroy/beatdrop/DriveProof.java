@@ -1,4 +1,4 @@
-package com.alroy.beatdrop.driveproof;
+package com.alroy.beatdrop;
 
 import android.app.Activity;
 import android.app.Application;
@@ -7,7 +7,6 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
-import android.os.Bundle;
 import android.provider.MediaStore;
 import android.util.Base64;
 import android.view.accessibility.AccessibilityNodeInfo;
@@ -20,16 +19,16 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 /** Disposable emulator only. No Google account, request or real media. */
-public final class DriveProof extends Instrumentation {
+final class DriveProof {
     private static final String ACTIVITY = "com.alroy.beatdrop.DriveDeliveryActivity";
-    private Bundle args;
-    @Override public void onCreate(Bundle arguments) { args = arguments; start(); }
+    private final Instrumentation device;
 
-    @Override public void onStart() {
-        Bundle result = new Bundle();
+    DriveProof(Instrumentation device) { this.device = device; }
+
+    void run(String fixture) throws Exception {
         Uri video = null;
         try {
-            Context context = getTargetContext();
+            Context context = device.getTargetContext();
             ContentValues row = new ContentValues();
             row.put(MediaStore.Video.Media.DISPLAY_NAME, "BeatDrop-DriveProof-Synthetic.mp4");
             row.put(MediaStore.Video.Media.MIME_TYPE, "video/mp4");
@@ -37,7 +36,7 @@ public final class DriveProof extends Instrumentation {
             video = context.getContentResolver().insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, row);
             require(video != null, "Synthetic MediaStore insert failed");
             try (OutputStream out = context.getContentResolver().openOutputStream(video)) {
-                out.write(Base64.decode(args.getString("fixture"), Base64.DEFAULT));
+                out.write(Base64.decode(fixture, Base64.DEFAULT));
             }
             ContentValues published = new ContentValues();
             published.put(MediaStore.Video.Media.IS_PENDING, 0);
@@ -47,19 +46,14 @@ public final class DriveProof extends Instrumentation {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             verifyCancelledAuthorizationAfterRecreation(intent);
             verifyPrivateReceiptAfterRecreation(intent);
-            result.putString("stream", "\nBEATDROP_MANAGED_DRIVE_PROOF_PASS\n");
-        } catch (Throwable error) {
-            result.putString("stream", "\nBEATDROP_MANAGED_DRIVE_PROOF_FAILED: " + error + "\n");
         } finally {
-            if (video != null) getTargetContext().getContentResolver().delete(video, null, null);
+            if (video != null) device.getTargetContext().getContentResolver().delete(video, null, null);
         }
-        finish(result.getString("stream", "").contains("BEATDROP_MANAGED_DRIVE_PROOF_PASS")
-                ? Activity.RESULT_OK : Activity.RESULT_CANCELED, result);
     }
 
     private void verifyCancelledAuthorizationAfterRecreation(Intent intent) throws Exception {
-        Activity original = startActivitySync(intent);
-        waitForIdleSync();
+        Activity original = device.startActivitySync(intent);
+        device.waitForIdleSync();
         Application app = original.getApplication();
         AtomicReference<Activity> next = new AtomicReference<>();
         CountDownLatch resumed = new CountDownLatch(1);
@@ -86,12 +80,12 @@ public final class DriveProof extends Instrumentation {
         } finally {
             onMain(() -> app.unregisterActivityLifecycleCallbacks(observer));
         }
-        waitForIdleSync();
+        device.waitForIdleSync();
     }
 
     private void verifyPrivateReceiptAfterRecreation(Intent intent) throws Exception {
-        Activity first = startActivitySync(intent);
-        waitForIdleSync();
+        Activity first = device.startActivitySync(intent);
+        device.waitForIdleSync();
         AtomicReference<Activity> next = new AtomicReference<>();
         CountDownLatch resumed = new CountDownLatch(1);
         Application app = first.getApplication();
@@ -115,8 +109,8 @@ public final class DriveProof extends Instrumentation {
                 require(button(replacement, "share").performClick(), "Could not open link consent");
             });
             require(awaitText(label("drive_anyone_confirmation"), false), "Link consent not rendered");
-            require(awaitText(getTargetContext().getString(android.R.string.cancel), true), "Link consent not cancellable");
-            waitForIdleSync();
+            require(awaitText(device.getTargetContext().getString(android.R.string.cancel), true), "Link consent not cancellable");
+            device.waitForIdleSync();
             onMain(() -> {
                 require(!button(replacement, "upload").isEnabled(), "Cancellation enabled duplicate upload");
                 require(button(replacement, "share").isEnabled(), "Cancellation discarded private receipt");
@@ -130,13 +124,13 @@ public final class DriveProof extends Instrumentation {
     }
 
     private String label(String name) {
-        Context context = getTargetContext();
+        Context context = device.getTargetContext();
         return context.getString(context.getResources().getIdentifier(name, "string", context.getPackageName()));
     }
 
     private boolean awaitText(String text, boolean click) throws InterruptedException {
         for (int i = 0; i < 40; ++i) {
-            AccessibilityNodeInfo root = getUiAutomation().getRootInActiveWindow();
+            AccessibilityNodeInfo root = device.getUiAutomation().getRootInActiveWindow();
             if (root != null) {
                 for (AccessibilityNodeInfo node : root.findAccessibilityNodeInfosByText(text)) {
                     if (text.contentEquals(node.getText() == null ? "" : node.getText())
@@ -159,7 +153,7 @@ public final class DriveProof extends Instrumentation {
     private interface Check { void run() throws Exception; }
     private void onMain(Check check) {
         AtomicReference<Throwable> failure = new AtomicReference<>();
-        runOnMainSync(() -> {
+        device.runOnMainSync(() -> {
             try { check.run(); } catch (Throwable error) { failure.set(error); }
         });
         if (failure.get() != null) throw new AssertionError(failure.get());
