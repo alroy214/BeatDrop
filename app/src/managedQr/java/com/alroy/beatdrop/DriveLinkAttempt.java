@@ -5,10 +5,14 @@ import java.net.URI;
 
 /** Owned by one delivery ViewModel and used only by its serial I/O executor. */
 final class DriveLinkAttempt {
-    private String permissionConfirmedFor;
+    private volatile String permissionConfirmedFor;
+
+    boolean viewingPermissionConfirmedFor(String fileId) {
+        return fileId != null && fileId.equals(permissionConfirmedFor);
+    }
 
     URI finish(DriveVideoUpload.Transport transport, String fileId) throws IOException {
-        if (permissionConfirmedFor == null || !permissionConfirmedFor.equals(fileId)) {
+        if (!viewingPermissionConfirmedFor(fileId)) {
             DriveVideoUpload.grantViewPermission(transport, fileId);
             permissionConfirmedFor = fileId;
         }

@@ -162,7 +162,9 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
 
     private boolean busy;
     private boolean awaitingConsent;
+    private boolean authorizationForLink;
     private static final String AWAITING_CONSENT = "awaiting_drive_consent";
+    private static final String AWAITING_LINK_CONSENT = "awaiting_drive_link_consent";
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -226,6 +228,7 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         }
         if (saved != null && saved.getBoolean(AWAITING_CONSENT)) {
             awaitingConsent = true;
+            authorizationForLink = saved.getBoolean(AWAITING_LINK_CONSENT);
             setBusy(R.string.drive_authorizing);
         }
         linkState.uploadUi.observe(this, this::renderPrivateUpload);
@@ -236,6 +239,7 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         super.onSaveInstanceState(outState);
         // Save only the pending user interaction, not tokens or file/link details.
         outState.putBoolean(AWAITING_CONSENT, awaitingConsent);
+        outState.putBoolean(AWAITING_LINK_CONSENT, awaitingConsent && authorizationForLink);
     }
 
     private void onAuthorizationResult(int resultCode, Intent data) {
@@ -243,6 +247,10 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         awaitingConsent = false;
         if (resultCode != RESULT_OK || data == null) {
             showIdle(R.string.drive_authorization_cancelled);
+            return;
+        }
+        if (authorizationForLink && fileId == null) {
+            showIdle(R.string.drive_reconnect_session_lost);
             return;
         }
         try {
@@ -261,11 +269,12 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
             startUpload(linkState.uploadToken);
             return;
         }
-        requestDriveAuthorization();
+        requestDriveAuthorization(false);
     }
 
-    private void requestDriveAuthorization() {
+    private void requestDriveAuthorization(boolean forLink) {
         setBusy(R.string.drive_authorizing);
+        authorizationForLink = forLink;
         AuthorizationRequest request = AuthorizationRequest.builder()
                 .setRequestedScopes(List.of(new Scope(DriveVideoUpload.SCOPE))).build();
         Identity.getAuthorizationClient(this).authorize(request)
@@ -288,6 +297,10 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
     }
 
     private void onAuthorized(AuthorizationResult result) {
+        if (authorizationForLink && fileId == null) {
+            showIdle(R.string.drive_reconnect_session_lost);
+            return;
+        }
         if (!result.getGrantedScopes().contains(DriveVideoUpload.SCOPE) || result.getAccessToken() == null) {
             showIdle(R.string.drive_authorization_cancelled);
             return;
@@ -403,7 +416,8 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         }
         DriveShareConsent consent = new DriveShareConsent(fileId);
         new MaterialAlertDialogBuilder(this).setTitle(R.string.drive_create_link)
-                .setMessage(R.string.drive_anyone_confirmation)
+                .setMessage(linkState.linkAttempt.viewingPermissionConfirmedFor(fileId)
+                        ? R.string.drive_read_link_confirmation : R.string.drive_anyone_confirmation)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.drive_create_link, (d, w) ->
                         consent.confirmFor(fileId, this::makeLink))
@@ -413,7 +427,7 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
     private void reconnectDriveForLink() {
         String rejected = linkState.rejectedLinkToken;
         if (rejected == null) {
-            requestDriveAuthorization();
+            requestDriveAuthorization(true);
             return;
         }
         setBusy(R.string.drive_authorizing);
@@ -422,7 +436,7 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
                 .addOnSuccessListener(this, ignored -> {
                     if (!busy || isFinishing() || isDestroyed()) return;
                     linkState.rejectedLinkToken = null;
-                    requestDriveAuthorization();
+                    requestDriveAuthorization(true);
                 })
                 .addOnFailureListener(this, ignored -> showIdle(R.string.drive_authorization_unavailable));
     }
@@ -493,9 +507,14 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
     private void showIdle(int message) {
         if (isFinishing() || isDestroyed()) return;
         awaitingConsent = false;
+        authorizationForLink = false;
         busy = false;
-        status.setText(message);
         boolean alreadyShared = linkState.review.forVideo(video) != null;
+        // A successful permission write and a successful metadata read are separate.
+        boolean linkUnavailable = !alreadyShared && linkState.linkAttempt.viewingPermissionConfirmedFor(fileId);
+        int truthful = linkUnavailable && (message == R.string.drive_uploaded_private || message == R.string.drive_link_failed)
+                ? R.string.drive_viewing_enabled_link_missing : message;
+        status.setText(truthful);
         upload.setEnabled(fileId == null && !alreadyShared);
         upload.setText(linkState.uploadSession == null ? R.string.drive_upload_private : R.string.drive_resume_upload);
         share.setText(alreadyShared ? R.string.drive_link_options

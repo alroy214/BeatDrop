@@ -45,14 +45,15 @@ final class DriveProof {
             Intent intent = new Intent().setClassName(context.getPackageName(), ACTIVITY)
                     .putExtra("video", video.toString()).putExtra("label", "Synthetic Drive proof")
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            verifyCancelledAuthorizationAfterRecreation(intent);
+            verifyAuthorizationAfterRecreation(intent, false);
+            verifyAuthorizationAfterRecreation(intent, true);
             verifyPrivateReceiptAfterRecreation(intent);
         } finally {
             if (video != null) device.getTargetContext().getContentResolver().delete(video, null, null);
         }
     }
 
-    private void verifyCancelledAuthorizationAfterRecreation(Intent intent) throws Exception {
+    private void verifyAuthorizationAfterRecreation(Intent intent, boolean lostLinkReceipt) throws Exception {
         Activity original = device.startActivitySync(intent);
         device.waitForIdleSync();
         Application app = original.getApplication();
@@ -64,6 +65,9 @@ final class DriveProof {
                 Field awaiting = original.getClass().getDeclaredField("awaitingConsent");
                 awaiting.setAccessible(true);
                 awaiting.setBoolean(original, true);
+                Field purpose = original.getClass().getDeclaredField("authorizationForLink");
+                purpose.setAccessible(true);
+                purpose.setBoolean(original, lostLinkReceipt);
                 app.registerActivityLifecycleCallbacks(observer);
                 original.recreate();
             });
@@ -73,8 +77,16 @@ final class DriveProof {
                 require(!button(replacement, "upload").isEnabled(), "Duplicate authorization offered during result wait");
                 Method callback = replacement.getClass().getDeclaredMethod("onAuthorizationResult", int.class, Intent.class);
                 callback.setAccessible(true);
-                callback.invoke(replacement, Activity.RESULT_CANCELED, null);
-                require(button(replacement, "upload").isEnabled(), "Consent cancellation did not restore upload");
+                callback.invoke(replacement, lostLinkReceipt ? Activity.RESULT_OK : Activity.RESULT_CANCELED,
+                        lostLinkReceipt ? new Intent() : null);
+                require(button(replacement, "upload").isEnabled(), "Explicit upload was not restored");
+                if (lostLinkReceipt) {
+                    Field status = replacement.getClass().getDeclaredField("status");
+                    status.setAccessible(true);
+                    require(label("drive_reconnect_session_lost").contentEquals(
+                            ((android.widget.TextView) status.get(replacement)).getText()),
+                            "Lost link reconnect was treated as an initial upload result");
+                }
                 require(!button(replacement, "share").isEnabled(), "Cancelled application could share");
                 replacement.finish();
             });

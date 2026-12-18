@@ -27,6 +27,9 @@ public final class DriveLinkAttemptTest {
         for (int i = 0; i < 2; i++) {
             try { attempt.finish(transport, id); throw new AssertionError("Unconfirmed link was returned"); }
             catch (IOException expected) { /* provider error or different file */ }
+            if (!attempt.viewingPermissionConfirmedFor(id) || attempt.viewingPermissionConfirmedFor("OtherVideo_123")) {
+                throw new AssertionError("Viewing permission confirmation was lost or attached to another video");
+            }
         }
         if (!keyed.equals(attempt.finish(transport, id).toString()) || posts.get() != 1 || reads.get() != 3) {
             throw new AssertionError("Provider link or permission retry did not match");
