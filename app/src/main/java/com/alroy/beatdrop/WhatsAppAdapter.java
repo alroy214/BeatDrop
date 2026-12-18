@@ -10,7 +10,7 @@ final class WhatsAppAdapter {
     static Intent draft(String number, String link, boolean business) {
         Uri target = new Uri.Builder().scheme("https").authority("wa.me")
                 .appendPath(WhatsAppRecipient.digits(number))
-                .appendQueryParameter("text", PhotosLink.validate(link)).build();
+                .appendQueryParameter("text", DeliveryLink.validate(link).url()).build();
         return new Intent(Intent.ACTION_VIEW, target).setPackage(business ? BUSINESS_PACKAGE : PACKAGE);
     }
 }

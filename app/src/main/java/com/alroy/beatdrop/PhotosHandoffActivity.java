@@ -106,7 +106,8 @@ public final class PhotosHandoffActivity extends AppCompatActivity {
             var queue = new DeliveryStore(this);
             int added = 0;
             for (String number : numbers)
-                if (queue.add(new Delivery.Item(clip.id(),number,link,Delivery.State.READY))) added++;
+                if (queue.add(DeliveryRequest.associateLink(DeliveryRequest.capture(clip.id(),
+                        DeliveryChannel.WHATSAPP_DRAFT, number, System.currentTimeMillis()), link))) added++;
             status.setText(getString(R.string.handoff_done, added));
             list.setEnabled(false);
             if (!numbers.isEmpty()) startActivity(new Intent(this, QueueActivity.class));

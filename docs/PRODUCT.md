@@ -6,7 +6,7 @@ Film with your usual camera, let people choose how to receive their clip, and ge
 
 ## Shared event flow
 
-1. Start Event mode explicitly before filming. A background service watches for clips from that event; a notification prompts the organizer when a recording finishes and opens the recipient screen. Recording finished does **not** mean the clip was backed up or uploaded.
+1. Start Event mode explicitly before filming, including from the Quick Settings tile when available. Without an active event, do not prompt for recipients or generate a QR automatically. A background service watches for clips from that event; a notification prompts the organizer when a recording finishes and opens the recipient screen. Recording finished does **not** mean the clip was backed up or uploaded.
 2. Add a phone number or email, choose Instagram, present a QR, or leave the clip for later. The QR entry points are **registration**, **Instagram message**, and **a WhatsApp/Instagram messaging choice**.
 3. Keep the clip and the chosen route associated, even if the recipient registers before the upload is ready. The QR resolver stores a mapping, not the video. Keep registration pending until there is a confirmed link; revoking the resolver does not revoke a separately shared provider link.
 
@@ -25,6 +25,7 @@ Includes the same event, Drive, notification, and registration flow. The optiona
 ## Guardrails and supporting features
 
 - Record capture, backup/upload, link readiness, registration, and delivery as separate states. Do not show “sent” unless confirmed. Preserve a durable queue, deduplicate sends, allow cancellation, and reconcile unknown outcomes before retrying.
-- Backlog timestamp matching is retrospective and a suggestion only. Preserve local review, multiple recipients without mandatory contact creation, and explicit sharing. No broad chat, clipboard, or credential collection.
+- Backlog timestamp matching is retrospective and a suggestion only. It uses an explicitly imported self-chat export or pasted text, lets the organizer disambiguate by timestamp, date and time zone, and requires review. Screenshot OCR and cloud-only matching remain separate work. Preserve local review, multiple recipients without mandatory contact creation, and explicit sharing. No broad chat, clipboard, or credential collection.
 - Keep the Material 3 design, adaptive navigation, RTL, accessibility, light/dark/system themes, and clear loading, empty, and error states.
+- Existing preview builds may expose optional accessibility or LSPosed capability checks; the readout is not proof that an external provider integration works. No standalone Magisk or generic root edition is planned. See [integration modes](INTEGRATION_MODES.md).
 - Existing build implementation and the target editions may differ. See the [engineering notes](ENGINEERING.md) and [roadmap](ROADMAP.md).
