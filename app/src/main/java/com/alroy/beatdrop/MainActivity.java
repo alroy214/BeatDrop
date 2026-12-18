@@ -203,7 +203,7 @@ public class MainActivity extends AppCompatActivity {
     }
     private String appearanceKey() {
         Appearance a=new Appearance(this);
-        return a.palette()+":"+a.night()+":"+a.custom()+":"+a.wallpaperEnabled();
+        return a.key();
     }
     private static int destination(Intent intent) {
         if(intent==null||!BeatDropNavigation.DESTINATION.equals(intent.getAction()))return 0;

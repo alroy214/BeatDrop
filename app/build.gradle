@@ -1,4 +1,8 @@
-plugins { id 'com.android.application' }
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+    id 'org.jetbrains.kotlin.plugin.compose'
+}
 def preview = providers.gradleProperty('beatDropPreview').orNull == 'true'
 def managedQr = providers.gradleProperty('beatDropManagedQr').orNull == 'true'
 def runNumber = providers.gradleProperty('beatDropRun').orElse('1').get().toInteger()
@@ -13,7 +17,21 @@ if (!preferencesJava.isFile() || java.security.MessageDigest.getInstance('SHA-25
     throw new GradleException('Shared Android preferences are not provisioned. Run bash scripts/bootstrap-shared-preferences.sh.')
 }
 
+def appearancePin = rootProject.file('shared-appearance.rev').readLines()
+def appearanceSource = rootProject.file(".gradle/beatdrop-appearance/${appearancePin[0]}")
+if (appearancePin.size() != 5 || !(appearancePin[0] ==~ /[0-9a-f]{40}/)) {
+    throw new GradleException('Invalid shared Android appearance pin')
+}
+appearancePin.drop(1).each { entry ->
+    def (hash, name) = entry.split(' ')
+    def source = new File(appearanceSource, "com/alroy/foundation/appearance/$name")
+    if (!source.isFile() || java.security.MessageDigest.getInstance('SHA-256')
+            .digest(source.bytes).encodeHex().toString() != hash) {
+        throw new GradleException('Shared Android appearance is not provisioned. Run bash scripts/bootstrap-shared-preferences.sh.')
+    }
+}
 android {
+    buildFeatures { compose true }
     sourceSets.main.java.srcDir preferencesSource
     if (managedQr) {
         sourceSets.debug.manifest.srcFile 'src/managedQr/AndroidManifest.xml'
@@ -52,7 +70,15 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 }
+kotlin {
+    jvmToolchain(17)
+    sourceSets.named('main') { sourceSet -> sourceSet.kotlin.srcDir(appearanceSource) }
+}
 dependencies {
+    implementation platform('androidx.compose:compose-bom:2025.05.01')
+    implementation 'androidx.compose.ui:ui'
+    implementation 'androidx.compose.material3:material3'
+
     if (managedQr) {
         debugImplementation 'com.google.android.gms:play-services-auth:22.0.0'
         debugImplementation 'androidx.lifecycle:lifecycle-livedata-core:2.8.7'

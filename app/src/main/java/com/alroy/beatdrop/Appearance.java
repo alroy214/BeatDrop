@@ -36,6 +36,29 @@ final class Appearance {
     void saveCustom(int value) { preferences.edit().putBoolean("wallpaper_colors", wallpaperEnabled())
                 .putInt("custom", value | 0xff000000).putInt("palette", 6).apply(); }
     void saveNight(int value) { preferences.edit().putInt("night", value).apply(); }
+    boolean hasSharedAppearance() { return preferences.getBoolean("shared_appearance", false); }
+    Integer readColor(String role) {
+        String key = "shared_" + role;
+        return preferences.contains(key) ? preferences.getInt(key, 0) : null;
+    }
+    void saveShared(int night, boolean dynamic, Integer accent, Integer surface, Integer foreground) {
+        SharedPreferences.Editor edit = preferences.edit().putBoolean("shared_appearance", true)
+                .putInt("palette", 0).putInt("night", night).putBoolean("wallpaper_colors", dynamic);
+        writeColor(edit, "accent", accent);
+        writeColor(edit, "surface", surface);
+        writeColor(edit, "foreground", foreground);
+        edit.apply();
+    }
+    private static void writeColor(SharedPreferences.Editor edit, String role, Integer value) {
+        if (value == null) edit.remove("shared_" + role);
+        else edit.putInt("shared_" + role, value);
+    }
+    String key() {
+        return palette() + ":" + night() + ":" + custom() + ":" + wallpaperEnabled()
+                + ":" + readColor("accent") + ":" + readColor("surface") + ":" + readColor("foreground");
+    }
+    String[] swatches() { return preferences.getString("shared_swatches", "").split(","); }
+    void saveSwatches(String colors) { preferences.edit().putString("shared_swatches", colors).apply(); }
     void apply(AppCompatActivity activity) {
         int[] themes = {R.style.Theme_BeatDrop, R.style.Theme_BeatDrop_Blue,
                 R.style.Theme_BeatDrop_Green, R.style.Theme_BeatDrop_Rose,
@@ -48,16 +71,30 @@ final class Appearance {
     }
     /** Custom color applies to visible primary Material buttons, including newly created rows. */
     void tint(android.view.View view) {
-        if (palette() != 6 || (wallpaperEnabled() && wallpaperAvailable())) return;
-        if (view instanceof com.google.android.material.button.MaterialButton button) {
+        if (wallpaperEnabled() && wallpaperAvailable()) return;
+        if (hasSharedAppearance()) {
+            var colors = SharedAppearanceHost.resolve(this, view.getContext());
+            tintTheme(view, colors.getAccent(), colors.getForeground());
+            if (colors.getSurface() != null) view.setBackgroundColor(colors.getSurface());
+            return;
+        }
+        if (palette() != 6) return;
+        tintTheme(view, custom(), null);
+    }
+    private void tintTheme(android.view.View view, Integer accent, Integer textColor) {
+        if (accent != null && view instanceof com.google.android.material.button.MaterialButton button) {
             int[][] states = {{-android.R.attr.state_enabled}, {}};
             android.content.res.ColorStateList original = button.getBackgroundTintList();
             int disabled = original == null ? 0xff777777 : original.getColorForState(states[0], 0xff777777);
             int disabledText = button.getTextColors().getColorForState(states[0], 0xff777777);
-            button.setBackgroundTintList(new android.content.res.ColorStateList(states, new int[]{disabled, custom()}));
-            button.setTextColor(new android.content.res.ColorStateList(states, new int[]{disabledText, AccentColor.text(custom())}));
+            button.setBackgroundTintList(new android.content.res.ColorStateList(states, new int[]{disabled, accent}));
+            button.setTextColor(new android.content.res.ColorStateList(states, new int[]{disabledText, AccentColor.text(accent)}));
         }
         if (view instanceof android.view.ViewGroup group)
-            for (int i = 0; i < group.getChildCount(); i++) tint(group.getChildAt(i));
+            for (int i = 0; i < group.getChildCount(); i++) tintTheme(group.getChildAt(i), accent, textColor);
+        if (textColor != null && view instanceof android.widget.TextView label
+                && !(view instanceof android.widget.Button) && !(view instanceof android.widget.EditText)) {
+            label.setTextColor(textColor);
+        }
     }
 }

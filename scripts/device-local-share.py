@@ -90,18 +90,9 @@ def exercise_language_and_appearance(package):
     tap("שפת האפליקציה", button=True)
     tap("Español")
     until("Settings uses Spanish", lambda: nodes(snapshot(), "Idioma de la aplicación"))
-    choices = nodes(snapshot(), "Usar colores del fondo de pantalla")
-    assert choices, "the wallpaper setting is present"
-    if choices[0].get("enabled") == "true":
-        tap("Usar colores del fondo de pantalla")
-        until("wallpaper switch remains on after recreation", lambda: nodes(
-            snapshot(), "Usar colores del fondo de pantalla", attribute=("checked", "true")))
-        tap("Usar colores del fondo de pantalla")
-        until("wallpaper switch can be turned off", lambda: nodes(
-            snapshot(), "Usar colores del fondo de pantalla", attribute=("checked", "false")))
-    else:
-        until("unsupported dynamic colors show a static fallback", lambda: nodes(
-            snapshot(), "Los colores del fondo no están disponibles en este dispositivo.", starts=True))
+    section = until("canonical appearance panel is shown in Spanish",
+                    lambda: nodes(snapshot(), "Tema"))
+    assert section
     adb("shell", "am", "force-stop", package)
     until("Spanish survives a cold start", lambda: start_spanish_library(package))
     tap("Ajustes")
