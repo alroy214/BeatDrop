@@ -1,0 +1,19 @@
+name: Android release gate checks
+on:
+  push:
+    branches: [docs/7-official-android-signing-protocol]
+    paths: ['scripts/*release*.py', 'scripts/verify-signed-apk.py', 'tests/release/**', '.github/workflows/release-gate-checks.yml']
+  pull_request:
+    paths: ['scripts/*release*.py', 'scripts/verify-signed-apk.py', 'tests/release/**', '.github/workflows/release-gate-checks.yml']
+permissions:
+  contents: read
+jobs:
+  release-gates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify candidate provenance and fail-closed APK upgrade gates
+        run: python3 -m unittest discover -s tests/release -v
