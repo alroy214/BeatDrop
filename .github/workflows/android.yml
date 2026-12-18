@@ -127,7 +127,7 @@ jobs:
           profile: pixel_9_pro
           arch: x86_64
           disable-animations: true
-          script: bash -e -c 'bash scripts/device-smoke.sh && bash scripts/device-managed-qr-proof.sh && bash scripts/xposed-runtime.sh'
+          script: bash -e -c 'bash scripts/device-smoke.sh && bash scripts/device-managed-qr-proof.sh && bash scripts/device-managed-drive-proof.sh app/build/outputs/apk/debug/app-debug.apk && bash scripts/xposed-runtime.sh'
       - uses: actions/upload-artifact@v7
         if: always()
         with:
