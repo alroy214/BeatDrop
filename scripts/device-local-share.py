@@ -72,6 +72,60 @@ def tap(label, *, starts=False, button=False, resource_id=None):
     adb("shell", "input", "tap", str(x), str(y))
 
 
+def tap_picker_control(label):
+    # Scroll only when the shared panel control is not visible.
+    sizes = re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))
+    width, height = map(int, sizes[-1])
+    for attempt in range(5):
+        for node in snapshot().iter("node"):
+            if label not in (node.get("text"), node.get("content-desc")):
+                continue
+            bound = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
+            if bound:
+                left, top, right, bottom = map(int, bound.groups())
+                if right > left and bottom > top and node.get("enabled") == "true":
+                    adb("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
+                    return
+        if attempt < 4:
+            adb("shell", "input", "swipe", str(width // 2), str(height * 3 // 4),
+                str(width // 2), str(height // 3), "350")
+    raise AssertionError(f"Shared appearance control missing: {label!r}")
+
+
+def exercise_manual_palette_hebrew(package):
+    palette = {"shared_accent": "3B82F6", "shared_surface": "0F172A",
+               "shared_foreground": "CBD5E1"}
+
+    def stored(manual):
+        raw = adb("shell", "run-as", package, "cat", "shared_prefs/appearance.xml")
+        tree = ET.fromstring(raw)
+        actual = {node.get("name"): int(node.get("value")) & 0xffffffff
+                  for node in tree.findall("int") if node.get("name") in palette}
+        expected = {role: int("FF" + hex_color, 16)
+                    for role, hex_color in palette.items()} if manual else {}
+        return actual == expected
+
+    def reopen():
+        adb("shell", "am", "force-stop", package)
+        start_library(package)
+        tap("הגדרות")
+        until("Hebrew settings are visible after restart", lambda: nodes(snapshot(), "שפת האפליקציה"))
+
+    for role_label, hex_color in zip(("צבע הדגשה", "רקע", "טקסט"), palette.values()):
+        tap_picker_control(role_label)
+        tap_picker_control("צבע #" + hex_color)
+        tap_picker_control("החלת צבע")
+    until("all three manual colors are stored independently", lambda: stored(True))
+    reopen()
+    until("manual colors survive a cold start", lambda: stored(True))
+    tap_picker_control("שחזור ברירות מחדל: ערכת נושא")
+    tap_picker_control("שחזור ברירות המחדל")
+    until("reset clears all three manual colors", lambda: stored(False))
+    reopen()
+    until("color reset survives a cold start", lambda: stored(False))
+    print("PASS: Hebrew RTL shared picker applies, persists and resets all three manual colors.", flush=True)
+
+
 def exercise_language_and_appearance(package):
     tap("Settings")
     tap("App language", button=True)
@@ -87,6 +141,7 @@ def exercise_language_and_appearance(package):
             return int(node.get("bounds").split(",")[0][1:])
         return any(x(node) < x(video[-1]) for node in settings)
     until("bottom navigation mirrors in Hebrew", rtl_navigation)
+    exercise_manual_palette_hebrew(package)
     tap("שפת האפליקציה", button=True)
     tap("Español")
     until("Settings uses Spanish", lambda: nodes(snapshot(), "Idioma de la aplicación"))
