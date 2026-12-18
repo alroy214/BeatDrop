@@ -72,6 +72,46 @@ def tap(label, *, starts=False, button=False, resource_id=None):
     adb("shell", "input", "tap", str(x), str(y))
 
 
+def exercise_language_and_appearance(package):
+    tap("Settings")
+    tap("App language", button=True)
+    tap("עברית")
+    until("Settings uses Hebrew", lambda: nodes(snapshot(), "שפת האפליקציה"))
+    def rtl_navigation():
+        tree = snapshot()
+        video = nodes(tree, "סרטונים")
+        settings = nodes(tree, "הגדרות")
+        if not (video and settings):
+            return False
+        def x(node):
+            return int(node.get("bounds").split(",")[0][1:])
+        return any(x(node) < x(video[-1]) for node in settings)
+    until("bottom navigation mirrors in Hebrew", rtl_navigation)
+    tap("שפת האפליקציה", button=True)
+    tap("Español")
+    until("Settings uses Spanish", lambda: nodes(snapshot(), "Idioma de la aplicación"))
+    section = until("canonical appearance panel is shown in Spanish",
+                    lambda: nodes(snapshot(), "Tema"))
+    assert section
+    adb("shell", "am", "force-stop", package)
+    until("Spanish survives a cold start", lambda: start_spanish_library(package))
+    tap("Ajustes")
+    tap("Idioma de la aplicación", button=True)
+    tap("English")
+    until("Settings returns to English", lambda: nodes(snapshot(), "App language"))
+    tap("App language", button=True)
+    tap("Follow system")
+    until("Settings follows the emulator language", lambda: nodes(snapshot(), "App language"))
+    tap("Done", button=True)
+    print("PASS: language from Settings, RTL navigation, locale persistence and palette control.", flush=True)
+
+
+def start_spanish_library(package):
+    if not is_foreground(r"com\.alroy\.beatdrop.*MainActivity"):
+        adb("shell", "am", "start", "-W", "-n", f"{package}/com.alroy.beatdrop.MainActivity")
+    return nodes(snapshot(), "Videos locales")
+
+
 def is_foreground(component_pattern):
     activities = adb("shell", "dumpsys", "activity", "activities")
     return any(
@@ -232,8 +272,31 @@ def main():
 
     until("case-insensitive search matches terms out of filename order; hidden mark stays shareable",
           search_preserves_hidden_mark)
+    tab_names = ("Videos", "Event", "Queue", "Backlog", "Settings")
+    def navigation_geometry():
+        bar = next((node for node in snapshot().iter("node")
+                    if node.get("resource-id", "").endswith(":id/beatdrop_bottom_navigation")), None)
+        if bar is None:
+            return None
+        labels = [nodes(bar, name) for name in tab_names]
+        if not all(labels):
+            return None
+        return (bar.get("bounds"), tuple(node[0].get("bounds") for node in labels))
+
+    original_nav = until("the Videos bottom bar is measured", navigation_geometry)
+    def stable_tab(name, target):
+        tap(name)
+        until(f"{name} is selected with unchanged bottom-bar and label coordinates",
+              lambda: target() and navigation_geometry() == original_nav)
+
+    active = lambda activity: is_foreground(re.escape(package) + r"/(?:[^ ]*\.)?" + activity + r"\b")
+    stable_tab("Settings", lambda: active("SettingsActivity"))
+    stable_tab("Queue", lambda: active("QueueActivity"))
+    stable_tab("Backlog", lambda: active("BacklogActivity"))
+    stable_tab("Event", lambda: active("MainActivity") and nodes(snapshot(), "Start an event", starts=True))
+    stable_tab("Videos", search_preserves_hidden_mark)
     tap("Settings")
-    until("Settings opens from the filtered library", lambda: nodes(snapshot(), "Done"))
+    until("Settings reopens from the filtered library", lambda: nodes(snapshot(), "Done"))
     tap("Done", button=True)
     until("returning from Settings restores search and the hidden mark", search_preserves_hidden_mark)
     tap("UNSELECTED BeatDrop")
@@ -486,6 +549,7 @@ def main():
           lambda: confirmed_filenames(CONFIRMATION, VIDEOS[:1]))
     tap("Cancel", button=True)
     print("PASS: clearing unavailable marks preserves available selections.", flush=True)
+    exercise_language_and_appearance(package)
 
     print("PASS: real MediaStore clips, one mark, confirmation, cancel, Android Sharesheet, "
           "Back, and mark persistence before receiver verification.")

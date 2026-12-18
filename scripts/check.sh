@@ -51,3 +51,5 @@ java -cp "$out" com.alroy.beatdrop.QrIdentityTest
 java -cp "$out" com.alroy.beatdrop.PhotosSettingsAnchorTest
 java -cp "$out" com.alroy.beatdrop.CameraEventPolicyTest
 ! grep -q 'android.permission.INTERNET' app/src/main/AndroidManifest.xml
+
+python3 scripts/check-app-locales.py
