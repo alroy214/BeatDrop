@@ -488,10 +488,12 @@ public class MainActivity extends AppCompatActivity {
         new MaterialAlertDialogBuilder(this)
                 .setTitle(clip.name() == null ? getString(R.string.unnamed_video) : clip.name())
                 .setItems(new CharSequence[]{getString(R.string.play_video), getString(R.string.assign_recipients),
+                        getString(R.string.delivery_add_recipient),
                         getString(R.string.photos_link_action), getString(R.string.qr_title)}, (dialog, which) -> {
                     if (which == 0) play(clip.id());
                     else if (which == 1) editRecipients(clip.id());
-                    else if (which == 2) photosMenu(clip);
+                    else if (which == 2) chooseDeliveryChannel(clip);
+                    else if (which == 3) photosMenu(clip);
                     else qrMenu(clip);
                 })
                 .setNegativeButton(android.R.string.cancel, null).show();
@@ -581,7 +583,9 @@ public class MainActivity extends AppCompatActivity {
     }
     private void enqueue(String video, String number, String link) {
         try {
-            boolean added = new DeliveryStore(this).add(new Delivery.Item(video, number, link, Delivery.State.READY));
+            boolean added = new DeliveryStore(this).add(DeliveryRequest.associateLink(
+                    DeliveryRequest.capture(video, DeliveryChannel.WHATSAPP_DRAFT, number,
+                            System.currentTimeMillis()), link));
             status.setText(added ? R.string.queue_added : R.string.queue_duplicate);
             startActivity(new Intent(this, QueueActivity.class));
         } catch (IllegalStateException | IllegalArgumentException e) { status.setText(R.string.queue_error); }
@@ -622,6 +626,93 @@ public class MainActivity extends AppCompatActivity {
                         status.setText(R.string.photos_link_invalid);
                     }
                 }).show();
+    }
+
+    private void chooseDeliveryChannel(LocalMedia.Clip clip) {
+        DeliveryChannel[] channels = DeliveryChannel.values();
+        CharSequence[] labels = new CharSequence[channels.length];
+        for (int i = 0; i < channels.length; i++) labels[i] = getString(channelLabel(channels[i]));
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.delivery_add_recipient)
+                .setMessage(R.string.delivery_capture_message)
+                .setItems(labels, (dialog, which) -> captureDelivery(clip, channels[which]))
+                .setNegativeButton(android.R.string.cancel, null).show();
+    }
+    private int channelLabel(DeliveryChannel channel) {
+        return switch (channel) {
+            case QR -> R.string.delivery_channel_qr;
+            case INSTAGRAM -> R.string.delivery_channel_instagram;
+            case WHATSAPP_DRAFT -> R.string.delivery_channel_whatsapp;
+            case EMAIL -> R.string.delivery_channel_email;
+        };
+    }
+    private void captureDelivery(LocalMedia.Clip clip, DeliveryChannel channel) {
+        if (channel == DeliveryChannel.QR) {
+            new MaterialAlertDialogBuilder(this).setTitle(R.string.delivery_channel_qr)
+                    .setMessage(R.string.delivery_qr_confirm_message)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.queue_add, (d, w) -> {
+                        try {
+                            String id = new QrIdentityStore(this).getOrCreate(clip.id());
+                            enqueueDelivery(clip, DeliveryRequest.captureWithId(id, clip.id(),
+                                    channel, null, System.currentTimeMillis()));
+                            QrPreview.show(this, QrIdentity.localPayload(id), false);
+                        } catch (IllegalArgumentException | IllegalStateException e) {
+                            status.setText(R.string.queue_error);
+                        }
+                    }).show();
+            return;
+        }
+        EditText field = new EditText(this);
+        field.setSingleLine(true);
+        field.setInputType(switch (channel) {
+            case INSTAGRAM -> InputType.TYPE_CLASS_TEXT;
+            case WHATSAPP_DRAFT -> InputType.TYPE_CLASS_PHONE;
+            case EMAIL -> InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS;
+            case QR -> InputType.TYPE_CLASS_TEXT;
+        });
+        int hint = switch (channel) {
+            case INSTAGRAM -> R.string.delivery_instagram_hint;
+            case WHATSAPP_DRAFT -> R.string.whatsapp_number_hint;
+            case EMAIL -> R.string.delivery_email_hint;
+            case QR -> R.string.delivery_channel_qr;
+        };
+        field.setHint(hint);
+        field.setContentDescription(getString(hint));
+        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(this)
+                .setTitle(channelLabel(channel)).setMessage(R.string.delivery_capture_message)
+                .setView(field).setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(android.R.string.ok, null).create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(
+                androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            try {
+                String identifier = channel.normalizeIdentifier(field.getText().toString());
+                dialog.dismiss();
+                confirmDelivery(clip, channel, identifier);
+            } catch (IllegalArgumentException e) {
+                field.setError(getString(R.string.delivery_identifier_invalid));
+            }
+        }));
+        dialog.show();
+    }
+    private void confirmDelivery(LocalMedia.Clip clip, DeliveryChannel channel, String identifier) {
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.delivery_add_recipient)
+                .setMessage(getString(R.string.delivery_confirm_message,
+                        identifier, getString(channelLabel(channel))))
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.queue_add, (d, w) -> enqueueDelivery(clip,
+                        DeliveryRequest.capture(clip.id(), channel, identifier,
+                                System.currentTimeMillis()))).show();
+    }
+    private void enqueueDelivery(LocalMedia.Clip clip, DeliveryRequest.Item item) {
+        try {
+            boolean added = new DeliveryStore(this).add(item);
+            selection.setMarked(clip.id(), true);
+            marks.save(selection);
+            renderRows(); updateStatus();
+            status.setText(added ? R.string.delivery_added : R.string.queue_duplicate);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            status.setText(R.string.queue_error);
+        }
     }
     private void editRecipients(String id) {
         EditText field = new EditText(this);
