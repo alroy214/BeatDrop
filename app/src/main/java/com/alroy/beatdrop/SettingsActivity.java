@@ -26,7 +26,7 @@ public class SettingsActivity extends AppCompatActivity {
             return insets;
         });
         scroll.addView(root, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        setContentView(scroll);
+        BeatDropNavigation.showSecondary(this,scroll,BeatDropNavigation.SETTINGS);
         TextView title = new TextView(this); title.setText(R.string.settings_title); title.setTextSize(26); root.addView(title);
         MaterialButton color = new MaterialButton(this); color.setText(R.string.choose_color); root.addView(color);
         color.setOnClickListener(v -> new MaterialAlertDialogBuilder(this).setTitle(R.string.choose_color)

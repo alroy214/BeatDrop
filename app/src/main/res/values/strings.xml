@@ -249,4 +249,17 @@
     <string name="qr_link_drive">Use Drive video link</string>
     <string name="qr_link_paste">Paste provider link</string>
     <string name="qr_drive_handoff_rejected">The Drive link was not applied to this QR.</string>
+    <string name="event_session_section">Event session</string>
+    <string name="event_camera_section">Camera</string>
+    <string name="event_camera_help">Record with your normal camera.</string>
+    <string name="event_notifications_section">Video notifications</string>
+    <string name="event_notifications_help">During an active event, tap the notification for a new video to preview and share it.</string>
+    <string name="event_tab">Event</string>
+    <string name="event_active_description">Monitoring new videos for this event. Tap a video notification to preview, assign recipients and get its link.</string>
+    <string name="event_inactive_description">Start an event to capture videos with your camera and organize their sharing links.</string>
+    <string name="nav_videos">Videos</string>
+    <string name="nav_event">Event</string>
+    <string name="nav_queue">Queue</string>
+    <string name="nav_backlog">Backlog</string>
+    <string name="nav_settings">Settings</string>
 </resources>

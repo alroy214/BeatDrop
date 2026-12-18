@@ -59,12 +59,26 @@ public class MainActivity extends AppCompatActivity {
     private int generation;
     private boolean cameraAfterPermission;
     private boolean showEventControls;
+    private LinearLayout libraryPage, eventPage;
+    private com.google.android.material.bottomnavigation.BottomNavigationView navigation;
+    private TextView pageTitle;
+    private int page=BeatDropNavigation.VIDEOS;
+    private int pendingDestination;
+    private String appliedAppearance;
+    private Button eventMonitorButton;
+    private TextView eventSummary;
     private String photosOperationVideo;
     private String photosOperationName;
 
     @Override public void onCreate(Bundle state) {
         new Appearance(this).apply(this);
         super.onCreate(state);
+        appliedAppearance=appearanceKey();
+        pendingDestination=destination(getIntent());
+        if(state!=null) {
+            page=state.getInt("mainPage",BeatDropNavigation.VIDEOS);
+            if(pendingDestination==0)pendingDestination=state.getInt("pendingDestination",0);
+        }
         showEventControls = EventTileService.OPEN_EVENT.equals(getIntent().getAction());
         getIntent().setAction(null);
         marks = new MarkStore(this);
@@ -75,31 +89,52 @@ public class MainActivity extends AppCompatActivity {
         selection = marks.load();
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        int pad = (int) (16 * getResources().getDisplayMetrics().density);
-        root.setPadding(pad, pad, pad, pad);
-        root.setOnApplyWindowInsetsListener((v, insets) -> {
-            if (Build.VERSION.SDK_INT >= 30) {
-                android.graphics.Insets bars = insets.getInsets(android.view.WindowInsets.Type.systemBars());
-                v.setPadding(pad + bars.left, pad + bars.top, pad + bars.right, pad + bars.bottom);
-            }
-            return insets;
-        });
-        TextView title = new TextView(this);
-        title.setText(R.string.library_title); title.setTextSize(26); root.addView(title);
-        TextView hint = new TextView(this);
-        hint.setText(R.string.library_hint); root.addView(hint);
-        eventButton = button(root, R.string.start_event, this::toggleEvent);
-        share = button(root, R.string.share_marked, this::confirmShare);
-        shareByRecipient = button(root, R.string.share_by_recipient, this::chooseRecipient);
-        clear = button(root, R.string.clear_marks, this::confirmClear);
-        clearUnavailable = button(root, R.string.clear_unavailable_marks, this::confirmClearUnavailable);
+        int pad = MaterialUi.dp(this,16);
+        BeatDropNavigation.insets(root);
+        LinearLayout top = MaterialUi.column(this);
+        top.setPaddingRelative(pad,MaterialUi.dp(this,8),pad,MaterialUi.dp(this,16));
+        TextView brand=new TextView(this);
+        brand.setText(R.string.app_name); MaterialUi.secondary(brand); top.addView(brand);
+        pageTitle=new TextView(this); MaterialUi.header(pageTitle); top.addView(pageTitle);
+        root.addView(top);
+        android.widget.FrameLayout pages = new android.widget.FrameLayout(this);
+        pages.setPaddingRelative(pad,0,pad,MaterialUi.dp(this,8));
+        root.addView(pages,new LinearLayout.LayoutParams(-1,0,1));
+        libraryPage = MaterialUi.column(this); eventPage = MaterialUi.column(this);
+        pages.addView(libraryPage,new android.widget.FrameLayout.LayoutParams(-1,-1));
+        android.widget.ScrollView eventScroll=new android.widget.ScrollView(this);
+        eventScroll.setFillViewport(true);
+        eventScroll.addView(eventPage,new android.widget.ScrollView.LayoutParams(-1,-2));
+        pages.addView(eventScroll,new android.widget.FrameLayout.LayoutParams(-1,-1));
+        eventPage.setTag(eventScroll);
+        LinearLayout eventCard = MaterialUi.section(eventPage,R.string.event_session_section);
+        eventSummary = new TextView(this); MaterialUi.secondary(eventSummary); eventCard.addView(eventSummary);
+        eventButton = button(eventCard,R.string.start_event,this::toggleEvent);
+        LinearLayout cameraCard=MaterialUi.section(eventPage,R.string.event_camera_section);
+        TextView cameraHelp=new TextView(this); cameraHelp.setText(R.string.event_camera_help); MaterialUi.secondary(cameraHelp);
+        cameraCard.addView(cameraHelp);
+        cameraCard.addView(outlinedAction(R.string.open_camera,this::openCamera),MaterialUi.spaced(this,12));
+        LinearLayout notificationsCard=MaterialUi.section(eventPage,R.string.event_notifications_section);
+        TextView notificationHelp=new TextView(this); notificationHelp.setText(R.string.event_notifications_help);
+        MaterialUi.secondary(notificationHelp); notificationsCard.addView(notificationHelp);
+        eventMonitorButton=outlinedAction(R.string.enable_monitor,() -> enableMonitor(false));
+        notificationsCard.addView(eventMonitorButton,MaterialUi.spaced(this,12));
+        LinearLayout header = MaterialUi.section(libraryPage,0);
+        status = new TextView(this); MaterialUi.secondary(status); header.addView(status);
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        header.addView(actions);
+        share = actionButton(R.string.share_marked,this::confirmShare);
+        refresh = outlinedAction(R.string.refresh_library,this::requestOrRefresh);
+        MaterialUi.weighted(actions,share); MaterialUi.weighted(actions,refresh);
+        LinearLayout secondaryActions = new LinearLayout(this); header.addView(secondaryActions);
+        shareByRecipient = outlinedAction(R.string.share_by_recipient,this::chooseRecipient);
+        clear = outlinedAction(R.string.clear_marks,this::confirmClear);
+        MaterialUi.weighted(secondaryActions,shareByRecipient); MaterialUi.weighted(secondaryActions,clear);
+        clearUnavailable = button(header,R.string.clear_unavailable_marks,this::confirmClearUnavailable);
         clearUnavailable.setVisibility(View.GONE);
-        refresh = button(root, R.string.refresh_library, this::requestOrRefresh);
-        button(root, R.string.queue_title, () -> startActivity(new Intent(this, QueueActivity.class)));
-        button(root, R.string.settings_title, () -> startActivityForResult(new Intent(this, SettingsActivity.class), 22));
-        button(root, R.string.open_backlog, () -> startActivity(new Intent(this, BacklogActivity.class)));
-        status = new TextView(this); root.addView(status);
         videoFilter = new android.widget.EditText(this);
+        videoFilter.setId(R.id.video_name_filter);
         videoFilter.setHint(R.string.library_search);
         videoFilter.setSingleLine(true);
         if (state != null) videoFilter.setText(state.getString(VIDEO_FILTER_STATE, ""));
@@ -118,7 +153,7 @@ public class MainActivity extends AppCompatActivity {
             if (keyboard != null) keyboard.hideSoftInputFromWindow(videoFilter.getWindowToken(), 0);
         });
         searchRow.addView(clearVideoFilter, new LinearLayout.LayoutParams(-2, -2));
-        root.addView(searchRow);
+        libraryPage.addView(searchRow,MaterialUi.spaced(this,4));
         markSearchMatches = new Button(this, null, android.R.attr.borderlessButtonStyle);
         markSearchMatches.setVisibility(View.GONE);
         markSearchMatches.setOnClickListener(v -> toggleVisibleSearchMatches());
@@ -129,14 +164,15 @@ public class MainActivity extends AppCompatActivity {
         markedOnly.setChecked(state != null && state.getBoolean(MARKED_ONLY_STATE));
         filters.addView(markedOnly, new LinearLayout.LayoutParams(0, -2, 1));
         filters.addView(markSearchMatches, new LinearLayout.LayoutParams(-2, -2));
-        root.addView(filters);
+        libraryPage.addView(filters);
         hiddenSearchNotice = new TextView(this);
         hiddenSearchNotice.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         hiddenSearchNotice.setVisibility(View.GONE);
-        root.addView(hiddenSearchNotice);
+        libraryPage.addView(hiddenSearchNotice);
         list = new ListView(this);
         list.setChoiceMode(ListView.CHOICE_MODE_MULTIPLE);
-        root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
+        list.setDivider(null); list.setDividerHeight(MaterialUi.dp(this,8));
+        libraryPage.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
         list.setOnItemClickListener((parent, view, position, id) -> {
             selection.setMarked(shownClips.get(position).id(), list.isItemChecked(position));
             marks.save(selection);
@@ -156,11 +192,43 @@ public class MainActivity extends AppCompatActivity {
             }
             @Override public void afterTextChanged(android.text.Editable s) {}
         });
+        navigation=BeatDropNavigation.bar(this,page,this::navigate);
+        root.addView(navigation,new LinearLayout.LayoutParams(-1,-2));
+        showPage(page);
         root.setFocusableInTouchMode(true);
         setContentView(root);
         new Appearance(this).tint(root);
         root.requestFocus();
         updateStatus();
+    }
+    private String appearanceKey() {
+        Appearance a=new Appearance(this);
+        return a.palette()+":"+a.night()+":"+a.custom();
+    }
+    private static int destination(Intent intent) {
+        if(intent==null||!BeatDropNavigation.DESTINATION.equals(intent.getAction()))return 0;
+        return intent.getIntExtra(BeatDropNavigation.DESTINATION,0);
+    }
+    private void showPage(int id) {
+        page=id==BeatDropNavigation.EVENT?BeatDropNavigation.EVENT:BeatDropNavigation.VIDEOS;
+        libraryPage.setVisibility(page==BeatDropNavigation.VIDEOS?View.VISIBLE:View.GONE);
+        ((View)eventPage.getTag()).setVisibility(page==BeatDropNavigation.EVENT?View.VISIBLE:View.GONE);
+        pageTitle.setText(page==BeatDropNavigation.EVENT?R.string.event_tab:R.string.library_title);
+    }
+    private boolean navigate(int id) {
+        if(id==BeatDropNavigation.VIDEOS||id==BeatDropNavigation.EVENT){showPage(id);return true;}
+        if(id==BeatDropNavigation.QUEUE)BeatDropNavigation.launchTab(this,new Intent(this,QueueActivity.class),false);
+        else if(id==BeatDropNavigation.BACKLOG)BeatDropNavigation.launchTab(this,new Intent(this,BacklogActivity.class),false);
+        else if(id==BeatDropNavigation.SETTINGS)BeatDropNavigation.launchTab(this,new Intent(this,SettingsActivity.class),false);
+        return false;
+    }
+    private Button outlinedAction(int label,Runnable action) {
+        MaterialButton b=new MaterialButton(this,null,com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        b.setText(label); b.setAllCaps(false); b.setOnClickListener(v->action.run());return b;
+    }
+    private Button actionButton(int label,Runnable action) {
+        Button b=new MaterialButton(this); b.setText(label); b.setAllCaps(false);
+        b.setOnClickListener(v -> action.run()); return b;
     }
     private Button button(LinearLayout root, int label, Runnable action) {
         Button button = new MaterialButton(this);
@@ -171,6 +239,8 @@ public class MainActivity extends AppCompatActivity {
         super.onSaveInstanceState(state);
         state.putString(VIDEO_FILTER_STATE, videoFilter.getText().toString());
         state.putBoolean(MARKED_ONLY_STATE, markedOnly.isChecked());
+        state.putInt("mainPage",page);
+        state.putInt("pendingDestination",pendingDestination);
     }
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
@@ -193,6 +263,8 @@ public class MainActivity extends AppCompatActivity {
     }
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        int target=destination(intent);
+        if(target!=0){pendingDestination=target;return;}
         if (EventTileService.OPEN_EVENT.equals(intent.getAction())) {
             showEventControls = true;
             if (!busy) showEventControlsIfRequested();
@@ -209,6 +281,13 @@ public class MainActivity extends AppCompatActivity {
     }
     @Override protected void onResume() {
         super.onResume();
+        if(!appearanceKey().equals(appliedAppearance)){recreate();return;}
+        if(pendingDestination!=0){int target=pendingDestination;pendingDestination=0;
+            if(target==BeatDropNavigation.VIDEOS||target==BeatDropNavigation.EVENT){
+                navigation.setSelectedItemId(target);
+                showPage(target);
+            } else navigate(target);
+        }
         selection = marks.load();
         if (!events.active()) eventOnly = false;
         if (!busy) refreshLibrary();
@@ -410,6 +489,8 @@ public class MainActivity extends AppCompatActivity {
     private void updateStatus() {
         eventButton.setText(events.active() ? R.string.event_active : R.string.start_event);
         eventButton.setEnabled(!busy);
+        eventMonitorButton.setEnabled(!busy&&events.active());
+        eventSummary.setText(events.active() ? R.string.event_active_description : R.string.event_inactive_description);
         int count = selection.snapshot().size();
         int unavailable = 0;
         Set<String> visible = available();
@@ -830,12 +911,18 @@ public class MainActivity extends AppCompatActivity {
         if (!shareReviewIsCurrent(ids)) return;
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
+        int inset = MaterialUi.dp(this, 24);
+        content.setPaddingRelative(inset, 0, inset, MaterialUi.dp(this, 8));
         android.widget.VideoView player = new android.widget.VideoView(this);
+        player.setId(R.id.video_preview_surface);
+        player.setContentDescription(getString(R.string.review_preview_video));
         TextView playbackStatus = new TextView(this);
         playbackStatus.setText(R.string.review_preview_loading);
         playbackStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        int height = (int) (180 * getResources().getDisplayMetrics().density);
-        content.addView(player, new LinearLayout.LayoutParams(-1, height));
+        playbackStatus.setGravity(android.view.Gravity.CENTER);
+        var viewport = new android.widget.FrameLayout(this);
+        viewport.addView(player, new android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.CENTER));
+        content.addView(viewport, new LinearLayout.LayoutParams(-1, MaterialUi.dp(this, 180)));
         content.addView(playbackStatus);
         Button playback = new MaterialButton(this);
         playback.setText(R.string.review_preview_play);

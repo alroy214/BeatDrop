@@ -53,7 +53,7 @@ public final class QueueActivity extends AppCompatActivity {
         importStatus.setOnClickListener(v -> openStatusPicker());
         list = new ListView(this); root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
         list.setOnItemClickListener((p, v, position, id) -> review(items.get(position)));
-        setContentView(root);
+        BeatDropNavigation.showSecondary(this,root,BeatDropNavigation.QUEUE);
         new Appearance(this).tint(root);
     }
     @Override protected void onResume() { super.onResume(); render(); }

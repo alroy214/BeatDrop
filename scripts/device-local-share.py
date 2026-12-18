@@ -200,7 +200,7 @@ def main():
         raise AssertionError("Never seed media on a physical phone")
     def initial_library_controls():
         tree = snapshot()
-        return all(nodes(tree, label) for label in ("Local videos", LIBRARY_SHARE, "Backlog"))
+        return all(nodes(tree, label) for label in ("Local videos", LIBRARY_SHARE, "Videos", "Event", "Queue", "Backlog", "Settings"))
 
     # UiAutomation sometimes has no root immediately after Android reports a
     # successful start. Retain all launch assertions, but wait for a real tree.
@@ -232,7 +232,7 @@ def main():
 
     until("case-insensitive search matches terms out of filename order; hidden mark stays shareable",
           search_preserves_hidden_mark)
-    tap("Settings", button=True)
+    tap("Settings")
     until("Settings opens from the filtered library", lambda: nodes(snapshot(), "Done"))
     tap("Done", button=True)
     until("returning from Settings restores search and the hidden mark", search_preserves_hidden_mark)
