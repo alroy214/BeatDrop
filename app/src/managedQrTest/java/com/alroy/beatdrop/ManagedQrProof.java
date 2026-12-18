@@ -92,6 +92,7 @@ public final class ManagedQrProof extends Instrumentation {
         require(!publicUrl.contains(pending.owner()), "Owner capability in recipient URL");
         require(!guest(pending.token(), 200).getBoolean("ready"), "Recipient sees ready before publication");
 
+        rejectLegacyPendingWithoutApproval(id, pending);
         var handoff = ManagedDriveHandoff.forward(item, pending.state(), CLIP, LINK);
         require(handoff.publish() && handoff.item().link().equals(LINK), "Drive fixture is not approved for this QR");
         manager.markPublish(id, handoff.item().link());
@@ -102,6 +103,30 @@ public final class ManagedQrProof extends Instrumentation {
         require(LINK.equals(guest(pending.token(), 200).getString("link")), "Server did not commit before lost reply");
         require(fixtureState().edit().putString("delivery", id).putString("publicUrl", publicUrl).commit(),
                 "Could not persist the synthetic fixture handle");
+    }
+
+    private void rejectLegacyPendingWithoutApproval(String id, ManagedQr.Entry pending) throws Exception {
+        // Model only the old persisted shape; don't touch any provider or real fixture data.
+        var prefs = getTargetContext().getSharedPreferences("managed_qr_v1", 0);
+        String recordKey = "qr:" + id;
+        String original = prefs.getString(recordKey, null);
+        require(original != null, "Missing synthetic reserved QR");
+        JSONObject legacy = new JSONObject(original).put("state", ManagedQr.State.PUBLICATION_PENDING.name());
+        legacy.remove("approvedLink");
+        require(prefs.edit().putString(recordKey, legacy.toString()).commit(), "Could not seed legacy pending state");
+        try {
+            var restarted = new ManagedQrSync(getTargetContext());
+            require(restarted.get(id).state() == ManagedQr.State.PUBLICATION_PENDING, "Missing legacy pending state");
+            try {
+                restarted.resumeApproved(id, ManagedQr.Action.PUBLISH);
+                throw new AssertionError("Legacy pending without approval was retried");
+            } catch (IllegalStateException expected) {
+                require("QR needs explicit link approval".equals(expected.getMessage()), "Unexpected legacy error");
+            }
+            require(!guest(pending.token(), 200).getBoolean("ready"), "Unapproved legacy QR is public");
+        } finally {
+            require(prefs.edit().putString(recordKey, original).commit(), "Could not restore fixture");
+        }
     }
 
     private android.content.SharedPreferences fixtureState() {
