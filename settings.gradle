@@ -1,4 +1,25 @@
-pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+        // Same official Maven Central content, scoped to the 2.1.21 plugin POMs
+        // which returned HTTP 429 from repo.maven.apache.org in the candidate build.
+        exclusiveContent {
+            forRepository {
+                maven {
+                    name = 'MavenCentralKotlinPlugin2121'
+                    url = uri('https://repo1.maven.org/maven2/')
+                }
+            }
+            filter {
+                ['kotlin-gradle-plugin', 'kotlin-gradle-plugins-bom', 'compose-compiler-gradle-plugin'].each { module ->
+                    includeVersion('org.jetbrains.kotlin', module, '2.1.21')
+                }
+            }
+        }
+    }
+}
 dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }
 rootProject.name = 'BeatDrop'
 include ':app'
