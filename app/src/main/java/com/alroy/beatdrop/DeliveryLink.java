@@ -16,6 +16,12 @@ final class DeliveryLink {
 
     private DeliveryLink() {}
 
+    private static boolean validDriveFileQuery(String query) {
+        return query == null || query.matches("(?:usp=[A-Za-z0-9_-]{1,80}|resourcekey=[A-Za-z0-9_-]{1,200})")
+                || query.matches("usp=[A-Za-z0-9_-]{1,80}&resourcekey=[A-Za-z0-9_-]{1,200}")
+                || query.matches("resourcekey=[A-Za-z0-9_-]{1,200}&usp=[A-Za-z0-9_-]{1,80}");
+    }
+
     static Validated validate(String raw) {
         if (raw == null) throw new IllegalArgumentException("Missing link");
         String value = raw.trim();
@@ -41,7 +47,7 @@ final class DeliveryLink {
         String query = uri.getRawQuery();
         if (host.equals("drive.google.com")) {
             boolean file = path.matches("/file/d/[A-Za-z0-9_-]{10,}/(view|preview)/?")
-                    && (query == null || query.matches("usp=[A-Za-z0-9_-]+"));
+                    && validDriveFileQuery(query);
             boolean open = path.equals("/open")
                     && query != null && query.matches("id=[A-Za-z0-9_-]{10,}");
             if (file || open) return new Validated(Kind.DRIVE, value);

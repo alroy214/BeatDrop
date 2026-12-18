@@ -5,6 +5,10 @@ plugins {
 }
 def preview = providers.gradleProperty('beatDropPreview').orNull == 'true'
 def managedQr = providers.gradleProperty('beatDropManagedQr').orNull == 'true'
+def previewDrive = providers.gradleProperty('beatDropPreviewDrive').orNull == 'true'
+if (previewDrive && (!preview || managedQr)) {
+    throw new GradleException('Drive delivery requires an opt-in Preview build, not the managed QR proof build')
+}
 def runNumber = providers.gradleProperty('beatDropRun').orElse('1').get().toInteger()
 def preferencesPin = rootProject.file('shared-preferences.rev').readLines()
 if (preferencesPin.size() != 2 || !(preferencesPin[0] ==~ /[0-9a-f]{40}/) || !(preferencesPin[1] ==~ /[0-9a-f]{64}/)) {
@@ -33,11 +37,16 @@ appearancePin.drop(1).each { entry ->
 android {
     buildFeatures { compose true }
     sourceSets.main.java.srcDir preferencesSource
-    if (managedQr) {
+    if (managedQr || previewDrive) {
         sourceSets.debug.manifest.srcFile 'src/managedQr/AndroidManifest.xml'
         sourceSets.debug.java.srcDir 'src/managedQr/java'
         sourceSets.debug.res.srcDir 'src/managedQr/res'
-        sourceSets.androidTest.java.srcDir 'src/managedQrTest/java'
+    }
+    if (managedQr) sourceSets.androidTest.java.srcDir 'src/managedQrTest/java'
+    if (previewDrive) {
+        sourceSets.release.manifest.srcFile 'src/managedQr/AndroidManifest.xml'
+        sourceSets.release.java.srcDir 'src/managedQr/java'
+        sourceSets.release.res.srcDir 'src/managedQr/res'
     }
     namespace 'com.alroy.beatdrop'
     compileSdk 35
@@ -79,9 +88,13 @@ dependencies {
     implementation 'androidx.compose.ui:ui'
     implementation 'androidx.compose.material3:material3'
 
-    if (managedQr) {
+    if (managedQr || previewDrive) {
         debugImplementation 'com.google.android.gms:play-services-auth:22.0.0'
         debugImplementation 'androidx.lifecycle:lifecycle-livedata-core:2.8.7'
+    }
+    if (previewDrive) {
+        releaseImplementation 'com.google.android.gms:play-services-auth:22.0.0'
+        releaseImplementation 'androidx.lifecycle:lifecycle-livedata-core:2.8.7'
     }
     implementation 'com.google.zxing:core:3.5.3'
     compileOnly 'io.github.libxposed:api:102.0.0'

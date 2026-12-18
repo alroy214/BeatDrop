@@ -21,6 +21,9 @@ final class ManagedDriveHandoffTest {
                 return new DriveVideoUpload.Response(200,
                         "https://www.googleapis.com/upload/drive/v3/files?upload_id=fixture", null, null);
             }
+            if (method.equals("GET") && url.getPath().equals("/drive/v3/files/" + FILE))
+                return new DriveVideoUpload.Response(200, null, null, FILE,
+                        "https://drive.google.com/file/d/" + FILE + "/view?resourcekey=0-Test_Key");
             if (method.equals("PUT") && body.length == 7)
                 return new DriveVideoUpload.Response(201, null, null, FILE);
             throw new AssertionError("Unexpected provider call");
@@ -30,9 +33,10 @@ final class ManagedDriveHandoffTest {
         check(uploaded.completed() && uploads[0] == 1 && permissions[0] == 0);
         DriveLinkReview review = new DriveLinkReview();
         DriveShareConsent consent = new DriveShareConsent(uploaded.fileId());
+        DriveLinkAttempt publication = new DriveLinkAttempt();
         Runnable createLink = () -> {
             try {
-                review.remember(CLIP, DriveVideoUpload.allowAnyoneWithLink(
+                review.remember(CLIP, publication.finish(
                         synthetic, uploaded.fileId()).toString());
             } catch (IOException e) { throw new AssertionError(e); }
         };

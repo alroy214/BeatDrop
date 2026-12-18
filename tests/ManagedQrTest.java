@@ -26,6 +26,10 @@ final class ManagedQrTest {
                 .equals("https://drive.google.com/file/d/Synthetic_123/view"));
         check(ManagedQr.providerLink("https://drive.google.com/open?id=Synthetic_123")
                 .equals("https://drive.google.com/file/d/Synthetic_123/view"));
+        check(ManagedQr.providerLink("https://drive.google.com/file/d/Synthetic_123/view?usp=sharing&resourcekey=0-Test_Key")
+                .equals("https://drive.google.com/file/d/Synthetic_123/view?resourcekey=0-Test_Key"));
+        reject(() -> ManagedQr.providerLink("https://drive.google.com/file/d/Synthetic_123/view?resourcekey=one&resourcekey=two"));
+        reject(() -> ManagedQr.providerLink("https://drive.google.com/file/d/Synthetic_123/view?resourcekey=one%26redirect"));
         reject(() -> ManagedQr.providerLink("https://resolver.example.invalid/r/abcdefghijklmnop"));
         reject(() -> ManagedQr.providerLink("https://drive.google.com.example.invalid/file/d/Synthetic_123/view"));
         reject(() -> ManagedQr.trustedOrigin("http://resolver.example.invalid/"));

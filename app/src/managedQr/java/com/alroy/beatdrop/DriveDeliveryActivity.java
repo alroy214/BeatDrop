@@ -52,6 +52,7 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
 
     public static final class LinkState extends ViewModel {
         final DriveLinkReview review = new DriveLinkReview();
+        final DriveLinkAttempt linkAttempt = new DriveLinkAttempt();
         final PrivateDriveReceipt privateReceipt = new PrivateDriveReceipt();
         final MutableLiveData<UploadUi> uploadUi = new MutableLiveData<>();
         final MutableLiveData<LinkUi> linkUi = new MutableLiveData<>();
@@ -429,7 +430,7 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
     private void makeLink() {
         String id = fileId;
         DriveHttpTransport transport = new DriveHttpTransport(accessToken);
-        linkState.createLink(video, () -> DriveVideoUpload.allowAnyoneWithLink(transport, id).toString());
+        linkState.createLink(video, () -> linkState.linkAttempt.finish(transport, id).toString());
     }
 
     private void renderLinkCreation(LinkUi state) {

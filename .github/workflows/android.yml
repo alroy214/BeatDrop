@@ -4,6 +4,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      preview_drive:
+        description: Build an opt-in Drive-enabled Preview candidate (no release publishing)
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -49,16 +54,18 @@ jobs:
       - run: bash scripts/bootstrap-shared-preferences.sh
       - id: config
         env:
-          IS_PR: ${{ github.event_name == 'pull_request' }}
+          IS_PREVIEW: ${{ github.event_name == 'pull_request' || inputs.preview_drive == true }}
+          PREVIEW_DRIVE: ${{ github.event_name == 'workflow_dispatch' && inputs.preview_drive == true }}
         run: |
           set -euo pipefail
           package=com.alroy.beatdrop
-          if [[ "$IS_PR" == true ]]; then package+=.preview; fi
+          if [[ "$IS_PREVIEW" == true ]]; then package+=.preview; fi
           echo "package=$package" >> "$GITHUB_OUTPUT"
-          echo "PREVIEW=$IS_PR" >> "$GITHUB_ENV"
+          echo "PREVIEW=$IS_PREVIEW" >> "$GITHUB_ENV"
+          echo "PREVIEW_DRIVE=$PREVIEW_DRIVE" >> "$GITHUB_ENV"
       - run: |
           gradle --no-daemon :app:lintDebug :app:lintRelease :app:testDebugUnitTest :app:assembleRelease \
-            -PbeatDropPreview="$PREVIEW" -PbeatDropRun="$GITHUB_RUN_NUMBER" -PbeatDropCandidate=true
+            -PbeatDropPreview="$PREVIEW" -PbeatDropPreviewDrive="$PREVIEW_DRIVE" -PbeatDropRun="$GITHUB_RUN_NUMBER" -PbeatDropCandidate=true
       - name: Compile managed QR debug variant (not distributed)
         run: gradle --no-daemon -PbeatDropManagedQr=true :app:compileDebugJavaWithJavac
       - env:
@@ -70,6 +77,8 @@ jobs:
           tools="$ANDROID_HOME/build-tools/35.0.0"
           "$tools/apksigner" verify candidate/BeatDrop-candidate.apk
           "$tools/aapt" dump badging candidate/BeatDrop-candidate.apk | grep -F "package: name='$PACKAGE'"
+          "$tools/aapt" dump xmltree candidate/BeatDrop-candidate.apk AndroidManifest.xml \
+            | python3 scripts/check-preview-drive-manifest.py "$PREVIEW_DRIVE"
           (cd candidate && sha256sum BeatDrop-candidate.apk > SHA256SUMS)
       - uses: actions/upload-artifact@v7
         with:
