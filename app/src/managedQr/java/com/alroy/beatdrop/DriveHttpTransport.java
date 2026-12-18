@@ -35,11 +35,16 @@ final class DriveHttpTransport implements DriveVideoUpload.Transport {
             c.setRequestMethod(method);
             c.setRequestProperty("Authorization", "Bearer " + bearer);
             for (Map.Entry<String, String> h : headers.entrySet()) c.setRequestProperty(h.getKey(), h.getValue());
-            c.setDoOutput(true);
-            c.setFixedLengthStreamingMode(body.length);
-            try (OutputStream out = c.getOutputStream()) { out.write(body); }
+            if ("GET".equals(method)) {
+                if (body.length != 0) throw new IOException("Unexpected Drive metadata body");
+            } else {
+                c.setDoOutput(true);
+                c.setFixedLengthStreamingMode(body.length);
+                try (OutputStream out = c.getOutputStream()) { out.write(body); }
+            }
             int status = c.getResponseCode();
             String id = null;
+            String webViewLink = null;
             if (status == 200 || status == 201) {
                 try (InputStream in = c.getInputStream()) {
                     ByteArrayOutputStream data = new ByteArrayOutputStream();
@@ -49,11 +54,13 @@ final class DriveHttpTransport implements DriveVideoUpload.Transport {
                         data.write(buffer, 0, count);
                     }
                     if (data.size() > 0) {
-                        id = new JSONObject(new String(data.toByteArray(), StandardCharsets.UTF_8)).optString("id", null);
+                        JSONObject dataObject = new JSONObject(new String(data.toByteArray(), StandardCharsets.UTF_8));
+                        id = dataObject.optString("id", null);
+                        webViewLink = dataObject.optString("webViewLink", null);
                     }
                 } catch (JSONException invalid) { throw new IOException("Invalid Drive response"); }
             }
-            return new DriveVideoUpload.Response(status, c.getHeaderField("Location"), c.getHeaderField("Range"), id);
+            return new DriveVideoUpload.Response(status, c.getHeaderField("Location"), c.getHeaderField("Range"), id, webViewLink);
         } finally { c.disconnect(); }
     }
 }
