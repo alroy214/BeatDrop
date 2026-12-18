@@ -293,6 +293,23 @@ def main():
     stable_tab("Settings", lambda: active("SettingsActivity"))
     stable_tab("Queue", lambda: active("QueueActivity"))
     stable_tab("Backlog", lambda: active("BacklogActivity"))
+    pasted = "Chat imported. Choose Find matching videos."
+    paste_hint = "Paste text from your chat export"
+    until("Backlog starts without imported text", lambda: nodes(snapshot(), "No chat imported"))
+    tap("Paste chat text", button=True)
+    until("the paste dialog shows its text field", lambda: nodes(snapshot(), paste_hint))
+    tap("Cancel", button=True, resource_id="android:id/button2")
+    until("cancel leaves Backlog without imported text",
+          lambda: nodes(snapshot(), "No chat imported") and not nodes(snapshot(), paste_hint))
+    tap("Paste chat text", button=True)
+    tap(paste_hint)
+    adb("shell", "input", "text", "12/12/2026,%s12:00%s-%sTest:%sSynthetic")
+    until("the synthetic line is in the dialog", lambda: any("Test: Synthetic" in node.get("text", "") for node in snapshot().iter("node")
+                 if node.get("class", "").endswith("EditText")))
+    tap("Use text", button=True, resource_id="android:id/button1")
+    until("explicit paste acceptance updates Backlog",
+          lambda: nodes(snapshot(), pasted) and not nodes(snapshot(), paste_hint))
+    print("PASS: Backlog paste canceled without importing, then accepted synthetic chat.", flush=True)
     stable_tab("Event", lambda: active("MainActivity") and nodes(snapshot(), "Start an event", starts=True))
     stable_tab("Videos", search_preserves_hidden_mark)
     tap("Settings")
