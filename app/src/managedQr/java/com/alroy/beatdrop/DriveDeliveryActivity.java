@@ -22,6 +22,7 @@ import androidx.lifecycle.ViewModel;
 import androidx.lifecycle.ViewModelProvider;
 import com.google.android.gms.auth.api.identity.AuthorizationRequest;
 import com.google.android.gms.auth.api.identity.AuthorizationResult;
+import com.google.android.gms.auth.api.identity.ClearTokenRequest;
 import com.google.android.gms.auth.api.identity.Identity;
 import com.google.android.gms.common.api.ApiException;
 import com.google.android.gms.common.api.Scope;
@@ -60,6 +61,7 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         volatile boolean closed;
         String uploadVideo;
         String uploadToken;
+        String rejectedLinkToken;
 
         boolean uploadInProgress() {
             UploadUi state = uploadUi.getValue();
@@ -125,6 +127,8 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
                     if (closed) return;
                     if (result != null) review.remember(video, result);
                     if (reconnect) {
+                        PrivateDriveReceipt.Completed receipt = privateReceipt.forVideo(video);
+                        rejectedLinkToken = receipt == null ? null : receipt.token();
                         privateReceipt.expireToken(video);
                         uploadToken = null;
                     }
@@ -137,6 +141,7 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
             closed = true;
             privateUploadIo.shutdownNow();
             privateReceipt.clear();
+            rejectedLinkToken = null;
             uploadToken = null;
             uploadSession = null;
         }
@@ -392,7 +397,7 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         }
         if (fileId == null) return;
         if (accessToken == null) {
-            requestDriveAuthorization(); // A new tap is required to open public-link confirmation.
+            reconnectDriveForLink(); // A new tap is still required to open public-link confirmation.
             return;
         }
         DriveShareConsent consent = new DriveShareConsent(fileId);
@@ -402,6 +407,23 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
                 .setPositiveButton(R.string.drive_create_link, (d, w) ->
                         consent.confirmFor(fileId, this::makeLink))
                 .show();
+    }
+
+    private void reconnectDriveForLink() {
+        String rejected = linkState.rejectedLinkToken;
+        if (rejected == null) {
+            requestDriveAuthorization();
+            return;
+        }
+        setBusy(R.string.drive_authorizing);
+        Identity.getAuthorizationClient(this)
+                .clearToken(ClearTokenRequest.builder().setToken(rejected).build())
+                .addOnSuccessListener(this, ignored -> {
+                    if (!busy || isFinishing() || isDestroyed()) return;
+                    linkState.rejectedLinkToken = null;
+                    requestDriveAuthorization();
+                })
+                .addOnFailureListener(this, ignored -> showIdle(R.string.drive_authorization_unavailable));
     }
 
     private void makeLink() {
