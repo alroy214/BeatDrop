@@ -309,4 +309,11 @@
     <string name="shared_theme_system">System</string>
     <string name="shared_theme_light">Light</string>
     <string name="shared_theme_dark">Dark</string>
+    <string name="integration_status_heading">Integration status</string>
+    <string name="integration_standard_active">Standard mode: active (no root required)</string>
+    <string name="integration_root_unchecked">Device root: not checked</string>
+    <string name="integration_module_loaded">LSPosed module: loaded in BeatDrop.</string>
+    <string name="integration_module_not_detected">LSPosed module: not detected.</string>
+    <string name="integration_providers_unverified">Integration in other apps: not verified</string>
+    <string name="integration_check_status">Check BeatDrop status</string>
 </resources>
