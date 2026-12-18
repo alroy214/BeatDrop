@@ -84,7 +84,8 @@ ui_status() {
         echo "XPOSED_PHASE_PASS=$phase"
         return 0
       fi
-      if [[ "$phase" == active && "${GITHUB_ACTIONS:-}" == true && "$launcher_recovered" == false ]] &&
+      if [[ ( "$phase" == active || "$phase" == disabled || "$phase" == framework_disabled ) &&
+               "${GITHUB_ACTIONS:-}" == true && "$launcher_recovered" == false ]] &&
          point="$(launcher_anr_close_point "xposed-evidence/$phase.xml")" &&
          read -r close_x close_y <<< "$point" &&
          a shell dumpsys window displays | tr -d '\r' |
