@@ -316,7 +316,7 @@
     <string name="backlog_batch_limit">אפשר לסקור עד %1$d סרטונים בכל פעם.</string>
     <plurals name="backlog_time_matches_hint">
         <item quantity="one">נמצאה התאמה אחת לפי השעה. בדוק את הסרטון לפני השיתוף.</item>
-        <item quantity="two">נמצאו שתי התאמות לפי השעה. בחר את הסרטון הנכון לפני השיתוף.</item>
+        <item quantity="two">נמצאו %1$d התאמות לפי השעה. בחר את הסרטון הנכון לפני השיתוף.</item>
         <item quantity="other">נמצאו %1$d התאמות לפי השעה. בחר את הסרטון הנכון לפני השיתוף.</item>
     </plurals>
 </resources>
