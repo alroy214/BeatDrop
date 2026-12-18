@@ -299,4 +299,24 @@
     <string name="integration_module_not_detected">מודול LSPosed: לא זוהה בביטדרופ.</string>
     <string name="integration_providers_unverified">חיבור לאפליקציות אחרות: לא אומת</string>
     <string name="integration_check_status">בדיקת מצב בביטדרופ</string>
+
+    <string name="backlog_clock_change">לא הוצע סרטון: השעה הזאת חוזרת או מדולגת במעבר השעון באזור הזמן שבחרת.</string>
+    <string name="backlog_share_file_confirmation">לשתף את קובץ הסרטון? במסך הבא תבחר לאן. ביטדרופ לא שולחת אותו אוטומטית.</string>
+    <string name="backlog_open_share_menu">פתיחת תפריט השיתוף</string>
+    <string name="backlog_paste_chat">הדבקת טקסט מהצ׳אט</string>
+    <string name="backlog_paste_hint">הדבק טקסט מייצוא הצ׳אט</string>
+    <string name="backlog_use_chat_text">שימוש בטקסט</string>
+    <string name="backlog_paste_empty">יש להדביק קודם טקסט מהצ׳אט.</string>
+    <string name="backlog_paste_too_large">טקסט הצ׳אט חייב להיות קטן מ־20 מ״ב.</string>
+    <string name="backlog_add_to_batch">הוספה לסקירה קבוצתית</string>
+    <string name="backlog_review_batch">סקירת סרטונים שנבחרו (%1$d)</string>
+    <string name="backlog_batch_title">אישור סרטונים לסימון</string>
+    <string name="backlog_mark_batch">סימון הסרטונים האלה</string>
+    <string name="backlog_batch_marked">הסרטונים סומנו בספרייה שלך. שום דבר לא נשלח.</string>
+    <string name="backlog_batch_limit">אפשר לסקור עד %1$d סרטונים בכל פעם.</string>
+    <plurals name="backlog_time_matches_hint">
+        <item quantity="one">נמצאה התאמה אחת לפי השעה. בדוק את הסרטון לפני השיתוף.</item>
+        <item quantity="two">נמצאו %1$d התאמות לפי השעה. בחר את הסרטון הנכון לפני השיתוף.</item>
+        <item quantity="other">נמצאו %1$d התאמות לפי השעה. בחר את הסרטון הנכון לפני השיתוף.</item>
+    </plurals>
 </resources>

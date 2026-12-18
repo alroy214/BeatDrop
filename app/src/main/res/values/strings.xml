@@ -316,4 +316,23 @@
     <string name="integration_module_not_detected">LSPosed module: not detected.</string>
     <string name="integration_providers_unverified">Integration in other apps: not verified</string>
     <string name="integration_check_status">Check BeatDrop status</string>
+
+    <string name="backlog_clock_change">No video suggested: this time is repeated or skipped by a clock change in the selected time zone.</string>
+    <string name="backlog_share_file_confirmation">Share this video file? Choose where it goes on the next screen. BeatDrop does not send it automatically.</string>
+    <string name="backlog_open_share_menu">Open share menu</string>
+    <string name="backlog_paste_chat">Paste chat text</string>
+    <string name="backlog_paste_hint">Paste text from your chat export</string>
+    <string name="backlog_use_chat_text">Use text</string>
+    <string name="backlog_paste_empty">Paste some chat text first.</string>
+    <string name="backlog_paste_too_large">Chat text must be smaller than 20 MB.</string>
+    <string name="backlog_add_to_batch">Add to batch review</string>
+    <string name="backlog_review_batch">Review selected videos (%1$d)</string>
+    <string name="backlog_batch_title">Confirm videos to mark</string>
+    <string name="backlog_mark_batch">Mark these videos</string>
+    <string name="backlog_batch_marked">Videos marked in your library. Nothing was sent.</string>
+    <string name="backlog_batch_limit">Review up to %1$d videos at a time.</string>
+    <plurals name="backlog_time_matches_hint">
+        <item quantity="one">One time match. Review the clip before sharing.</item>
+        <item quantity="other">%1$d time matches. Choose the right clip before sharing.</item>
+    </plurals>
 </resources>
