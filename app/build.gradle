@@ -2,7 +2,19 @@ plugins { id 'com.android.application' }
 def preview = providers.gradleProperty('beatDropPreview').orNull == 'true'
 def managedQr = providers.gradleProperty('beatDropManagedQr').orNull == 'true'
 def runNumber = providers.gradleProperty('beatDropRun').orElse('1').get().toInteger()
+def preferencesPin = rootProject.file('shared-preferences.rev').readLines()
+if (preferencesPin.size() != 2 || !(preferencesPin[0] ==~ /[0-9a-f]{40}/) || !(preferencesPin[1] ==~ /[0-9a-f]{64}/)) {
+    throw new GradleException('Invalid shared Android preferences source pin')
+}
+def preferencesSource = rootProject.file(".gradle/beatdrop-preferences/${preferencesPin[0]}")
+def preferencesJava = new File(preferencesSource, 'com/alroy/foundation/preferences/PreferencePolicy.java')
+if (!preferencesJava.isFile() || java.security.MessageDigest.getInstance('SHA-256')
+        .digest(preferencesJava.bytes).encodeHex().toString() != preferencesPin[1]) {
+    throw new GradleException('Shared Android preferences are not provisioned. Run bash scripts/bootstrap-shared-preferences.sh.')
+}
+
 android {
+    sourceSets.main.java.srcDir preferencesSource
     if (managedQr) {
         sourceSets.debug.manifest.srcFile 'src/managedQr/AndroidManifest.xml'
         sourceSets.debug.java.srcDir 'src/managedQr/java'

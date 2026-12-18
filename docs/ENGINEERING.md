@@ -9,3 +9,9 @@ Reference: [Pointify workflow](https://github.com/alroy214/Pointify/blob/main/do
 - No credentials in PR CI. No user data in fixtures. No broad root hooks or unattended sends until explicit consent and verified narrow integration. Never retry ambiguous sends blindly.
 
 Embedded module runtime gate extends the existing single API37 emulator after ordinary Standard smoke using the exact SHA-checked optimized APK. It verifies Xposed metadata, stock fallback, framework disabled, enabled self-hook after restart, process restart, disable/fallback and SELinux. Magisk and Vector are disposable lab dependencies only. No provider action is established by this test.
+
+## Build with shared Android preferences
+
+Run `bash scripts/bootstrap-shared-preferences.sh` from the repository root before opening the Gradle project or building locally. It downloads only the immutable policy source in `shared-preferences.rev`, verifies SHA-256 and caches it in the ignored `.gradle` directory. Gradle checks the same digest and never resolves this source over the network. An already verified cache works offline. Gradle's existing Android dependency setup is unchanged.
+
+BeatDrop keeps its AppCompat locale persistence, translated resources and Material Views. The shared source decides supported locale normalization and wallpaper color capability; it does not render UI or read preferences. Keep the Pointify revision reachable until the pilot moves to a published library. Update the source pin and digest together only after the upstream JVM check is green.

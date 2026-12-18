@@ -44,6 +44,7 @@ jobs:
         with:
           cmdline-tools-version: '15859902'
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - run: bash scripts/bootstrap-shared-preferences.sh
       - id: config
         env:
           IS_PR: ${{ github.event_name == 'pull_request' }}
@@ -105,6 +106,7 @@ jobs:
         with:
           cmdline-tools-version: '15859902'
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - run: bash scripts/bootstrap-shared-preferences.sh
       - name: Build managed QR proof APKs (local to runner)
         run: gradle --no-daemon -PbeatDropManagedQr=true :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Enable KVM

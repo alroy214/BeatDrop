@@ -8,6 +8,7 @@ import android.widget.TextView;
 import androidx.appcompat.app.AppCompatActivity;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.materialswitch.MaterialSwitch;
 
 public class SettingsActivity extends AppCompatActivity {
     private Appearance appearance;
@@ -28,11 +29,30 @@ public class SettingsActivity extends AppCompatActivity {
         scroll.addView(root, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         BeatDropNavigation.showSecondary(this,scroll,BeatDropNavigation.SETTINGS);
         TextView title = new TextView(this); title.setText(R.string.settings_title); title.setTextSize(26); root.addView(title);
+        MaterialButton language = new MaterialButton(this); language.setText(R.string.choose_language); root.addView(language);
+        language.setOnClickListener(v -> new MaterialAlertDialogBuilder(this).setTitle(R.string.choose_language)
+                .setSingleChoiceItems(R.array.language_choices, AppLanguage.selectedIndex(), (d, i) -> {
+                    d.dismiss(); AppLanguage.choose(i);
+                }).setNegativeButton(android.R.string.cancel, null).show());
+        MaterialSwitch wallpaper = new MaterialSwitch(this);
+        wallpaper.setText(R.string.wallpaper_colors);
+        wallpaper.setMinHeight(MaterialUi.dp(this, 48));
+        wallpaper.setChecked(appearance.wallpaperEnabled());
+        wallpaper.setEnabled(appearance.wallpaperAvailable());
+        root.addView(wallpaper);
+        if (!appearance.wallpaperAvailable()) {
+            TextView hint = new TextView(this);
+            hint.setText(R.string.wallpaper_colors_unavailable);
+            root.addView(hint);
+        }
+        wallpaper.setOnCheckedChangeListener((button, checked) -> {
+            appearance.saveWallpaperEnabled(checked); setResult(RESULT_OK); recreate();
+        });
         MaterialButton color = new MaterialButton(this); color.setText(R.string.choose_color); root.addView(color);
         color.setOnClickListener(v -> new MaterialAlertDialogBuilder(this).setTitle(R.string.choose_color)
-                .setSingleChoiceItems(R.array.color_choices, appearance.palette(), (d, i) -> {
+                .setSingleChoiceItems(R.array.color_choices, appearance.paletteChoice(), (d, i) -> {
                     d.dismiss();
-                    if (i == 6) AccentPicker.show(this, appearance.custom(), value -> {
+                    if (i == 5) AccentPicker.show(this, appearance.custom(), value -> {
                         appearance.saveCustom(value); setResult(RESULT_OK); recreate();
                     });
                     else { appearance.savePalette(i); setResult(RESULT_OK); recreate(); }
