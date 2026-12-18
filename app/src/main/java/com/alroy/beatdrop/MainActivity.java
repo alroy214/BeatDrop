@@ -73,6 +73,7 @@ public class MainActivity extends AppCompatActivity {
     @Override public void onCreate(Bundle state) {
         new Appearance(this).apply(this);
         super.onCreate(state);
+        BeatDropNavigation.useFixedTransitions(this);
         appliedAppearance=appearanceKey();
         pendingDestination=destination(getIntent());
         if(state!=null) {
@@ -193,7 +194,7 @@ public class MainActivity extends AppCompatActivity {
             @Override public void afterTextChanged(android.text.Editable s) {}
         });
         navigation=BeatDropNavigation.bar(this,page,this::navigate);
-        root.addView(navigation,new LinearLayout.LayoutParams(-1,-2));
+        BeatDropNavigation.mount(root,navigation);
         showPage(page);
         root.setFocusableInTouchMode(true);
         setContentView(root);
