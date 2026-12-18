@@ -6,6 +6,8 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+env:
+  ORG_GRADLE_PROJECT_beatDropAlternateCoroutinesCentral: ${{ github.event_name == 'pull_request' && github.head_ref == 'fix/36-stable-nav-geometry' && 'true' || 'false' }}
 concurrency:
   group: android-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true

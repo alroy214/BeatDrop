@@ -1,4 +1,27 @@
 pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
-dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }
+def alternateCoroutinesCentral = providers.gradleProperty('beatDropAlternateCoroutinesCentral').orNull == 'true'
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+        // The same Maven Central repository on its alternate official hostname.
+        if (alternateCoroutinesCentral) {
+            exclusiveContent {
+                forRepository {
+                    maven {
+                        name = 'MavenCentralCoroutines180'
+                        url = uri('https://repo1.maven.org/maven2/')
+                    }
+                }
+                filter {
+                    ['android', 'bom', 'core', 'core-jvm', 'play-services'].each { component ->
+                        includeVersion('org.jetbrains.kotlinx', "kotlinx-coroutines-${component}", '1.8.0')
+                    }
+                }
+            }
+        }
+    }
+}
 rootProject.name = 'BeatDrop'
 include ':app'
