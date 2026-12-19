@@ -4,6 +4,7 @@ import android.content.pm.ApplicationInfo;
 import android.util.Log;
 import com.alroy.beatdrop.PhotosBackupEvent;
 import com.alroy.beatdrop.PhotosBackupResolver;
+import com.alroy.beatdrop.PhotosLinkResolver;
 import io.github.libxposed.api.XposedModule;
 import java.io.File;
 import java.lang.reflect.Field;
@@ -46,14 +47,27 @@ final class PhotosBackupHook {
                 if (photosInfo.splitSourceDirs != null) {
                     for (String split : photosInfo.splitSourceDirs) apks.add(new File(split));
                 }
+                List<PhotosBackupResolver.DexClass> classes =
+                        PhotosDexScanner.scanApks(apks);
                 Optional<PhotosBackupResolver.Resolved> resolved =
-                        PhotosBackupResolver.resolve(PhotosDexScanner.scanApks(apks));
+                        PhotosBackupResolver.resolve(classes);
                 if (resolved.isEmpty()) {
                     module.log(Log.WARN, null,
                             "BeatDrop Photos backup hook not installed: anchors unresolved");
-                    return;
+                } else {
+                    installResolved(module, classLoader, resolved.get());
                 }
-                installResolved(module, classLoader, resolved.get());
+                // Slice 2 fallback: capture the link Photos itself
+                // produces, resolved from the same scan, fail closed.
+                Optional<PhotosLinkResolver.Resolved> linkResolved =
+                        PhotosLinkResolver.resolve(classes);
+                if (linkResolved.isEmpty()) {
+                    module.log(Log.WARN, null,
+                            "BeatDrop Photos link capture not installed: anchors unresolved");
+                } else {
+                    PhotosLinkCaptureHook.installResolved(
+                            module, classLoader, linkResolved.get());
+                }
             } catch (Throwable failure) {
                 module.log(Log.WARN, null,
                         "BeatDrop Photos backup hook not installed: " + failure);

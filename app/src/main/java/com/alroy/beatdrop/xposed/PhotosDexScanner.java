@@ -1,6 +1,8 @@
 package com.alroy.beatdrop.xposed;
 
 import com.alroy.beatdrop.PhotosBackupResolver;
+import com.alroy.beatdrop.PhotosLinkResolver;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -47,13 +49,23 @@ public final class PhotosDexScanner {
                     if (name.startsWith("classes") && name.endsWith(".dex")
                             && !name.contains("/")) {
                         try (InputStream in = zip.getInputStream(entry)) {
-                            all.addAll(scanDex(in.readAllBytes()));
+                            all.addAll(scanDex(readAll(in)));
                         }
                     }
                 }
             }
         }
         return all;
+    }
+
+
+    /** Manual read loop: InputStream.readAllBytes needs API 33, minSdk is lower. */
+    private static byte[] readAll(InputStream in) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buffer = new byte[64 * 1024];
+        int read;
+        while ((read = in.read(buffer)) != -1) out.write(buffer, 0, read);
+        return out.toByteArray();
     }
 
     /** Parse one dex file into resolver descriptors. Malformed input throws. */
@@ -109,14 +121,16 @@ public final class PhotosDexScanner {
                 types[i] = string(u32(typeOff + 4 * i));
             }
             // Index anchor strings once; code scanning then compares ints.
+            Set<String> anchors = new HashSet<>(PhotosBackupResolver.ANCHORS);
+            anchors.addAll(PhotosLinkResolver.ANCHORS);
             Set<Integer> anchorLengths = new HashSet<>();
-            for (String anchor : PhotosBackupResolver.ANCHORS) anchorLengths.add(anchor.length());
+            for (String anchor : anchors) anchorLengths.add(anchor.length());
             for (int i = 0; i < stringCount; i++) {
                 int off = u32(stringOff + 4 * i);
                 int[] lenAndPos = uleb(off);
                 if (!anchorLengths.contains(lenAndPos[0])) continue;
                 String value = decodeStringData(lenAndPos[1]);
-                if (PhotosBackupResolver.ANCHORS.contains(value)) {
+                if (anchors.contains(value)) {
                     anchorByStringIndex.put(i, value);
                 }
             }

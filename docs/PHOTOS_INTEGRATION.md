@@ -44,3 +44,50 @@ video, no firing on a deliberately failed upload, preview/edited/
 duplicate/locked-folder/account-switch behaviour, ART inlining of
 listener methods, and anchor stability across Photos updates. No link
 creation or sending exists in this slice.
+
+## Link capture and association, slices 2-3 of #93
+
+Driving Photos' internal envelope/link-sharing tasks directly is not
+provable from static analysis alone. In Photos 8.4.0.1038368332 the
+envelope task takes an account id plus a large Parcelable parameter
+object (collection/media-list contents, source collection, flags) and
+runs through Photos' task framework; constructing that object safely,
+binding the right account, and reading its result bundle can only be
+established with device evidence. Slice 2 therefore implements the
+fallback: capture the link Photos itself produces in its normal share
+flow. `PhotosLinkResolver` resolves the link-share result class and
+its receivers by stable anchors only (the result `toString()` prefix,
+the share-extra key, the refinement view-model log tag), fail closed
+on ambiguity; verified against the real 8.4.0 APK, resolving to the
+two refinement receivers. `PhotosLinkCaptureHook` records only that a
+valid link was captured; the link value is never logged and does not
+leave the Photos process yet, because no device-verified handoff to
+BeatDrop exists.
+
+Slice 3 association is pure queue logic: `PhotosLinkAssociation`
+binds a captured Photos link to every pending delivery item for the
+exact clip Uri whose backup finished, reusing the existing queue and
+approval flow. Ineligible events (no media key, locked folder,
+local-private), non-Photos links, zero pending items, and conflicting
+links already bound to the clip all change nothing. No new sending
+automation was added.
+
+Still unverified: everything on-device, including whether the
+internal tasks can be driven directly (the preferred route once a
+test device shows the parameter object's real contents), recipient-
+side link playback, and revoke.
+
+## Signed-in CI proof gate
+
+Owner decision: the proof device is a CI emulator with Xposed and the
+disposable Google test account, not a personal phone. The
+`photos-qa-signed-in` workflow is manually dispatched, main-only and
+environment-protected, reuses the API 37 emulator and Xposed runtime
+from device-smoke, signs in via UI automation with secrets read only
+from env vars, pushes a synthetic video, enables backup, and asserts
+the slice-1 hook log line for that exact Uri. It stops without retry
+on any Google challenge and uploads nothing from the signed-in
+session. Known blockers: the API 37 image may not ship Photos (the
+API 35 image does, but the Xposed runtime script requires API 37),
+and Google may challenge automated sign-in from CI. Either is a
+failed gate to report, never to work around.
