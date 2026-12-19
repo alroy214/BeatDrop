@@ -479,7 +479,7 @@ def exercise_status_import():
             return "browse" if ready_to_browse else None
 
         if until(f"rendered DocumentsUI for {filename}", rendered_picker) == "browse":
-            _, (x, y) = find_picker_control(roots_control, "DocumentsUI locations")
+            _, x, y = find_picker_control(roots_control, "DocumentsUI locations")
             adb("shell", "input", "tap", str(x), str(y))
             tap("Downloads")
         tap(filename)
