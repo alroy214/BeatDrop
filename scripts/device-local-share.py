@@ -392,6 +392,23 @@ def exercise_backlog_deleted_clip(package):
     until("return to local library after Backlog proof", lambda: nodes(snapshot(), "Local videos"))
 
 
+def report_initial_queue_failure():
+    # Collect only synthetic runner evidence; never print raw screen content.
+    try:
+        focus = {
+            "queue_activity": input_focus_matches(r"com[.]alroy[.]beatdrop[^ ]*/[^ ]*QueueActivity"),
+            "main_activity": input_focus_matches(r"com[.]alroy[.]beatdrop[^ ]*/[^ ]*MainActivity"),
+            "launcher": input_focus_matches(r"com[.]google[.]android[.]apps[.]nexuslauncher[^ ]*/"),
+        }
+        root = snapshot()
+        focus["empty_queue_label"] = bool(nodes(root, "No queued drafts yet."))
+        focus["queue_import_action"] = bool(nodes(root, "Import delivery status"))
+        focus["launcher_anr"] = bool(nodes(root, "Pixel Launcher isn't responding"))
+        print("BeatDrop initial queue evidence: " + json.dumps(focus, sort_keys=True), flush=True)
+    except (subprocess.SubprocessError, ET.ParseError) as error:
+        print("BeatDrop initial queue evidence unavailable: " + type(error).__name__, flush=True)
+
+
 def exercise_status_import():
     # Exercise the real DocumentsUI with non-contact synthetic IDs only.
     fixtures = {
@@ -438,7 +455,11 @@ def exercise_status_import():
 
     try:
         tap("Queue")
-        until("initial empty synthetic delivery queue", lambda: nodes(snapshot(), "No queued drafts yet."))
+        try:
+            until("initial empty synthetic delivery queue", lambda: nodes(snapshot(), "No queued drafts yet."))
+        except AssertionError:
+            report_initial_queue_failure()
+            raise
         open_picker()
         adb("shell", "input", "keyevent", "KEYCODE_BACK")
         until("picker cancellation returns unchanged queue", lambda: nodes(snapshot(), "No queued drafts yet."))
