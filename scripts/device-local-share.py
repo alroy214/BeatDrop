@@ -337,10 +337,20 @@ def exercise_status_import():
         def roots_control(node):
             return node.get("content-desc") in {"Show roots", "Open navigation drawer"} or (
                 node.get("resource-id", "").endswith(":id/toolbar_navigation_button"))
-        def picker_target(description):
-            return find_picker_control(roots_control, description)[1]
-        if not nodes(snapshot(), filename):
-            x, y = picker_target("DocumentsUI locations")
+        def rendered_picker():
+            # Input focus can switch before DocumentsUI has an accessibility root.
+            ready_to_browse = False
+            for node in snapshot().iter("node"):
+                if "documentsui" not in node.get("package", ""):
+                    continue
+                if node.get("text") == filename:
+                    return "file"
+                if roots_control(node) and node.get("enabled") == "true":
+                    ready_to_browse = True
+            return "browse" if ready_to_browse else None
+
+        if until(f"rendered DocumentsUI for {filename}", rendered_picker) == "browse":
+            _, (x, y) = find_picker_control(roots_control, "DocumentsUI locations")
             adb("shell", "input", "tap", str(x), str(y))
             tap("Downloads")
         tap(filename)
