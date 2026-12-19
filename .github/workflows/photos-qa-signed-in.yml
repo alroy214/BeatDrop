@@ -1,0 +1,90 @@
+name: Photos QA - signed-in backup hook proof
+
+# Issue #93 proof gate, extending the #72 protected sign-in design.
+# Owner decision (2026-12-19): the proof device is a CI emulator with
+# Xposed and the disposable Google test account, not a personal phone.
+#
+# Hard rules for this workflow:
+# - Manual dispatch only, main only, environment PHOTOS_QA. Never add
+#   pull_request, push, workflow_call or pull_request_target triggers:
+#   secrets must never be reachable from untrusted code.
+# - Secrets are referenced only as env vars. Never echo them, never put
+#   them on a command line, never enable shell tracing in the job.
+# - No artifacts, screenshots, logcat uploads or snapshots from the
+#   signed-in session. In particular do NOT copy the xposed-evidence
+#   upload step from android.yml into this workflow.
+# - Stop immediately, without retry, on any Google challenge,
+#   verification prompt or unexpected UI. Never bypass Google checks.
+# - Generic pass/fail outcome only; no account identifier, link, media
+#   key or account content in logs.
+#
+# Known blockers, stated plainly instead of faked:
+# - The API 37 google_apis_ps16k image used by device-smoke may not
+#   ship com.google.android.apps.photos (the API 35 google_apis image
+#   in PR #65 does). The script checks and fails generically if absent;
+#   scripts/xposed-runtime.sh currently requires API 37, so switching
+#   images needs that script generalized first.
+# - Automated sign-in from a CI datacenter IP on a fresh emulator is
+#   likely to be challenged or locked by Google. A challenge is a
+#   failed gate, not something to work around.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: beatdrop-photos-qa-signed-in
+  cancel-in-progress: false
+
+jobs:
+  signed-in-backup-proof:
+    if: github.repository == 'alroy214/BeatDrop' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: PHOTOS_QA
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '8.9'
+      - uses: android-actions/setup-android@v4
+        with:
+          cmdline-tools-version: '15859902'
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - name: Build BeatDrop candidate
+        run: |
+          set -euo pipefail
+          gradle --no-daemon :app:assembleRelease \
+            -PbeatDropPreview=false -PbeatDropRun="$GITHUB_RUN_NUMBER" \
+            -PbeatDropCandidate=true
+          mkdir -p candidate
+          apk=$(find app/build/outputs/apk -name '*.apk' | head -n 1)
+          test -n "$apk"
+          cp "$apk" candidate/BeatDrop-candidate.apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          PACKAGE: com.alroy.beatdrop
+          PHOTOS_QA_EMAIL: ${{ secrets.PHOTOS_QA_EMAIL }}
+          PHOTOS_QA_PASSWORD: ${{ secrets.PHOTOS_QA_PASSWORD }}
+        with:
+          api-level: '37.0'
+          target: google_apis_ps16k
+          profile: pixel_9_pro
+          arch: x86_64
+          disable-animations: true
+          script: bash scripts/photos-qa-signed-in.sh
+      # Deliberately no upload-artifact step: nothing from the
+      # signed-in session may leave the runner.
