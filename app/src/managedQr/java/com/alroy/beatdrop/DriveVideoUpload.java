@@ -22,7 +22,11 @@ final class DriveVideoUpload {
 
     private DriveVideoUpload() {}
 
-    record Response(int status, String location, String range, String id) {}
+    record Response(int status, String location, String range, String id, String webViewLink) {
+        Response(int status, String location, String range, String id) {
+            this(status, location, range, id, null);
+        }
+    }
 
     static final class ExpiredSession extends IOException {
         private static final long serialVersionUID = 1L;
@@ -101,14 +105,34 @@ final class DriveVideoUpload {
     }
 
     /** Only after separate affirmative consent. Upload success alone never calls this method. */
-    static URI allowAnyoneWithLink(Transport transport, String fileId) throws IOException {
+    static void grantViewPermission(Transport transport, String fileId) throws IOException {
         if (fileId == null || !ID.matcher(fileId).matches()) throw new IllegalArgumentException("Invalid Drive file ID");
         URI endpoint = URI.create(API + "/drive/v3/files/" + fileId + "/permissions");
         byte[] policy = "{\"type\":\"anyone\",\"role\":\"reader\",\"allowFileDiscovery\":false}"
                 .getBytes(java.nio.charset.StandardCharsets.UTF_8);
         Response r = transport.exchange("POST", endpoint, Map.of("Content-Type", "application/json"), policy);
         if ((r.status() != 200 && r.status() != 201) || r.id() == null || r.id().isBlank()) throw status(r);
-        return URI.create("https://drive.google.com/file/d/" + fileId + "/view");
+
+    }
+
+    static URI confirmedViewingLink(Transport transport, String fileId) throws IOException {
+        if (fileId == null || !ID.matcher(fileId).matches()) throw new IllegalArgumentException("Invalid Drive file ID");
+        URI endpoint = URI.create(API + "/drive/v3/files/" + fileId + "?fields=id%2CwebViewLink");
+        Response result = transport.exchange("GET", endpoint, Map.of(), new byte[0]);
+        if (result.status() != 200) throw status(result);
+        if (!fileId.equals(result.id()) || result.webViewLink() == null) throw new IOException("Missing Drive viewing link");
+        try {
+            if (DeliveryLink.validate(result.webViewLink()).kind() != DeliveryLink.Kind.DRIVE) {
+                throw new IOException("Invalid Drive viewing link");
+            }
+            URI link = URI.create(ManagedQr.providerLink(result.webViewLink()));
+            if (!link.getRawPath().equals("/file/d/" + fileId + "/view")) {
+                throw new IOException("Drive link references a different file");
+            }
+            return link;
+        } catch (IllegalArgumentException malformed) {
+            throw new IOException("Invalid Drive viewing link");
+        }
     }
 
     private static long acknowledged(String range) throws IOException {

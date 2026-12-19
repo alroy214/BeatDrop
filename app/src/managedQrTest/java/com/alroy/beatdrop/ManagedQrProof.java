@@ -30,6 +30,11 @@ public final class ManagedQrProof extends Instrumentation {
 
     @Override public void onStart() {
         try {
+            if ("drive_recreate".equals(args.getString("fixturePhase"))) {
+                new DriveProof(this).run(args.getString("fixture"));
+                result(Activity.RESULT_OK, "BEATDROP_MANAGED_DRIVE_PROOF_PASS");
+                return;
+            }
             trustFixtureCertificate();
             switch (args.getString("fixturePhase", "")) {
                 case "reserve_publish" -> {

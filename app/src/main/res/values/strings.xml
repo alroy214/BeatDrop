@@ -36,6 +36,7 @@
     <string name="library_clear_search">Clear search</string>
     <string name="library_marked_only">Marked only</string>
     <string name="library_no_marked_matches">No marked videos in this view</string>
+    <string name="library_show_matching_videos">Show matching videos</string>
     <string name="library_mark_search_matches">Mark all %1$d matches</string>
     <string name="library_unmark_search_matches">Unmark all %1$d matches</string>
     <plurals name="library_marked_hidden_by_search">
@@ -56,7 +57,8 @@
     <string name="library_ready_summary">Videos: %1$d · Marked: %2$d</string>
     <string name="library_empty">No local videos found.</string>
     <string name="library_unavailable_summary">Videos: %1$d · Marked: %2$d · Unavailable: %3$d. Restore access or clear unavailable marks to share.</string>
-    <string name="library_row">%1$s\n%2$s · %3$d s</string>
+    <string name="library_row">%1$s\n%2$s · %3$s</string>
+    <string name="library_duration_unknown">Unknown duration</string>
     <string name="unknown_date">Unknown date</string>
     <string name="clear_unavailable_marks">Clear unavailable marks</string>
     <string name="clear_unavailable_marks_message">Remove marks from unavailable videos only? Available marks stay selected. No videos will be deleted.</string>
@@ -309,4 +311,31 @@
     <string name="shared_theme_system">System</string>
     <string name="shared_theme_light">Light</string>
     <string name="shared_theme_dark">Dark</string>
+    <string name="integration_status_heading">Integration status</string>
+    <string name="integration_standard_active">Standard mode: active (no root required)</string>
+    <string name="integration_root_unchecked">Device root: not checked</string>
+    <string name="integration_module_loaded">LSPosed module: loaded in BeatDrop.</string>
+    <string name="integration_module_not_detected">LSPosed module: not detected.</string>
+    <string name="integration_providers_unverified">Integration in other apps: not verified</string>
+    <string name="integration_check_status">Check BeatDrop status</string>
+
+    <string name="backlog_clock_change">No video suggested: this time is repeated or skipped by a clock change in the selected time zone.</string>
+    <string name="backlog_share_file_confirmation">Share this video file? Choose where it goes on the next screen. BeatDrop does not send it automatically.</string>
+    <string name="backlog_open_share_menu">Open share menu</string>
+    <string name="backlog_paste_chat">Paste chat text</string>
+    <string name="backlog_paste_hint">Paste text from your chat export</string>
+    <string name="backlog_use_chat_text">Use text</string>
+    <string name="backlog_paste_empty">Paste some chat text first.</string>
+    <string name="backlog_paste_too_large">Chat text must be smaller than 20 MB.</string>
+    <string name="backlog_add_to_batch">Add to batch review</string>
+    <string name="backlog_review_batch">Review selected videos (%1$d)</string>
+    <string name="backlog_batch_title">Confirm videos to mark</string>
+    <string name="backlog_mark_batch">Mark these videos</string>
+    <string name="backlog_batch_marked">Videos marked in your library. Nothing was sent.</string>
+    <string name="backlog_batch_limit">Review up to %1$d videos at a time.</string>
+    <plurals name="backlog_time_matches_hint">
+        <item quantity="one">One time match. Review the clip before sharing.</item>
+        <item quantity="other">%1$d time matches. Choose the right clip before sharing.</item>
+    </plurals>
+    <string name="backlog_options_changed">Matching options changed. Search again to review current matches.</string>
 </resources>

@@ -21,6 +21,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.time.format.FormatStyle;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -50,6 +51,7 @@ public class MainActivity extends AppCompatActivity {
     private android.widget.EditText videoFilter;
     private Button clearVideoFilter;
     private Button markSearchMatches;
+    private Button showMatchingVideos;
     private com.google.android.material.checkbox.MaterialCheckBox markedOnly;
     private TextView hiddenSearchNotice;
     private Set<String> hiddenByVideoSearch = Set.of();
@@ -170,6 +172,11 @@ public class MainActivity extends AppCompatActivity {
         hiddenSearchNotice.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         hiddenSearchNotice.setVisibility(View.GONE);
         libraryPage.addView(hiddenSearchNotice);
+        showMatchingVideos = new Button(this, null, android.R.attr.borderlessButtonStyle);
+        showMatchingVideos.setText(R.string.library_show_matching_videos);
+        showMatchingVideos.setVisibility(View.GONE);
+        showMatchingVideos.setOnClickListener(v -> markedOnly.setChecked(false));
+        libraryPage.addView(showMatchingVideos, MaterialUi.spaced(this, 4));
         list = new ListView(this);
         list.setChoiceMode(ListView.CHOICE_MODE_MULTIPLE);
         list.setDivider(null); list.setDividerHeight(MaterialUi.dp(this,8));
@@ -461,7 +468,9 @@ public class MainActivity extends AppCompatActivity {
     }
     private void renderRows() {
         ArrayList<String> labels = new ArrayList<>();
-        DateTimeFormatter format = DateTimeFormatter.ofPattern("dd MMM yyyy HH:mm").withZone(ZoneId.systemDefault());
+        DateTimeFormatter format = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
+                .withLocale(getResources().getConfiguration().getLocales().get(0))
+                .withZone(ZoneId.systemDefault());
         if (markedOnly.isChecked()) {
             List<LocalMedia.Clip> marked = new ArrayList<>();
             for (LocalMedia.Clip clip : clips) if (selection.contains(clip.id())) marked.add(clip);
@@ -470,7 +479,9 @@ public class MainActivity extends AppCompatActivity {
         for (LocalMedia.Clip clip : shownClips) {
             String name = clip.name() == null || clip.name().trim().isEmpty() ? getString(R.string.unnamed_video) : clip.name();
             String date = clip.recordedMillis() > 0 ? format.format(Instant.ofEpochMilli(clip.recordedMillis())) : getString(R.string.unknown_date);
-            String label = getString(R.string.library_row, name, date, Math.max(0, clip.durationMillis() / 1000));
+            String duration = clip.durationMillis() > 0
+                    ? elapsedVideoTime(clip.durationMillis()) : getString(R.string.library_duration_unknown);
+            String label = getString(R.string.library_row, name, date, duration);
             List<String> assigned = recipients.get(clip.id());
             if (!assigned.isEmpty()) label += "\n" + getString(R.string.assigned_to, String.join(", ", assigned));
             if (!photosLinks.get(clip.id()).isEmpty()) label += "\n" + getString(R.string.photos_link_saved);
@@ -525,6 +536,9 @@ public class MainActivity extends AppCompatActivity {
             markSearchMatches.setText(getString(label, clips.size()));
         }
         markSearchMatches.setVisibility(showMarkMatches ? View.VISIBLE : View.GONE);
+        boolean canRevealMatches = !busy && hasAccess() && markedOnly.isChecked()
+                && shownClips.isEmpty() && !clips.isEmpty();
+        showMatchingVideos.setVisibility(canRevealMatches ? View.VISIBLE : View.GONE);
         if (busy) status.setText(R.string.library_loading);
         else if (!hasAccess()) status.setText(R.string.library_permission);
         else if (!hasFullAccess() && unavailable > 0) status.setText(R.string.library_partial_selection_help);
@@ -987,9 +1001,7 @@ public class MainActivity extends AppCompatActivity {
         Map<String, LocalMedia.Clip> clipsById = reviewClipsById();
         long duration = reviewDurationMillis(ids, clipsById);
         if (duration > 0) {
-            long seconds = 1 + (duration - 1) / 1000;
-            message.append("\n").append(getString(R.string.share_review_total_duration,
-                    android.text.format.DateUtils.formatElapsedTime(seconds)));
+            message.append("\n").append(getString(R.string.share_review_total_duration, elapsedVideoTime(duration)));
         }
         message.append("\n");
         List<String> names = shareReviewNames(ids, clipsById);
@@ -1002,6 +1014,9 @@ public class MainActivity extends AppCompatActivity {
         Map<String, LocalMedia.Clip> clipsById = new HashMap<>();
         for (LocalMedia.Clip clip : allClips) clipsById.put(clip.id(), clip);
         return clipsById;
+    }
+    private static String elapsedVideoTime(long positiveMillis) {
+        return android.text.format.DateUtils.formatElapsedTime(1 + (positiveMillis - 1) / 1000);
     }
     private static long reviewDurationMillis(List<String> ids, Map<String, LocalMedia.Clip> clipsById) {
         long total = 0;

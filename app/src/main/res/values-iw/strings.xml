@@ -34,6 +34,7 @@
     <string name="library_clear_search">ניקוי החיפוש</string>
     <string name="library_marked_only">מסומנים בלבד</string>
     <string name="library_no_marked_matches">אין סרטונים מסומנים בתצוגה הזאת</string>
+    <string name="library_show_matching_videos">הצגת סרטונים תואמים</string>
     <string name="library_mark_search_matches">סימון כל %1$d התוצאות</string>
     <string name="library_unmark_search_matches">ביטול סימון של כל %1$d התוצאות</string>
     <string name="library_no_matches">אין התאמות · מסומנים: %1$d</string>
@@ -50,7 +51,8 @@
     <string name="library_ready_summary">סרטונים: %1$d · מסומנים: %2$d</string>
     <string name="library_empty">לא נמצאו סרטונים במכשיר.</string>
     <string name="library_unavailable_summary">סרטונים: %1$d · מסומנים: %2$d · לא זמינים: %3$d. כדי לשתף, יש לשחזר את הגישה או לנקות סימונים לא זמינים.</string>
-    <string name="library_row">%1$s\n%2$s · %3$d שנ׳</string>
+    <string name="library_row">%1$s\n%2$s · %3$s</string>
+    <string name="library_duration_unknown">משך לא ידוע</string>
     <string name="unknown_date">תאריך לא ידוע</string>
     <string name="clear_unavailable_marks">ניקוי סימונים מסרטונים לא זמינים</string>
     <string name="clear_unavailable_marks_message">לבטל את הסימון רק בסרטונים שאינם זמינים? הסרטונים הזמינים יישארו מסומנים. שום סרטון לא יימחק.</string>
@@ -292,4 +294,32 @@
     <string name="shared_theme_system">לפי המערכת</string>
     <string name="shared_theme_light">בהיר</string>
     <string name="shared_theme_dark">כהה</string>
+    <string name="integration_status_heading">מצב החיבורים</string>
+    <string name="integration_standard_active">מצב רגיל: פעיל (ללא צורך ברוט)</string>
+    <string name="integration_root_unchecked">רוט במכשיר: לא נבדק</string>
+    <string name="integration_module_loaded">מודול LSPosed: נטען בתוך ביטדרופ.</string>
+    <string name="integration_module_not_detected">מודול LSPosed: לא זוהה בביטדרופ.</string>
+    <string name="integration_providers_unverified">חיבור לאפליקציות אחרות: לא אומת</string>
+    <string name="integration_check_status">בדיקת מצב בביטדרופ</string>
+
+    <string name="backlog_clock_change">לא הוצע סרטון: השעה הזאת חוזרת או מדולגת במעבר השעון באזור הזמן שבחרת.</string>
+    <string name="backlog_share_file_confirmation">לשתף את קובץ הסרטון? במסך הבא תבחר לאן. ביטדרופ לא שולחת אותו אוטומטית.</string>
+    <string name="backlog_open_share_menu">פתיחת תפריט השיתוף</string>
+    <string name="backlog_paste_chat">הדבקת טקסט מהצ׳אט</string>
+    <string name="backlog_paste_hint">הדבק טקסט מייצוא הצ׳אט</string>
+    <string name="backlog_use_chat_text">שימוש בטקסט</string>
+    <string name="backlog_paste_empty">יש להדביק קודם טקסט מהצ׳אט.</string>
+    <string name="backlog_paste_too_large">טקסט הצ׳אט חייב להיות קטן מ־20 מ״ב.</string>
+    <string name="backlog_add_to_batch">הוספה לסקירה קבוצתית</string>
+    <string name="backlog_review_batch">סקירת סרטונים שנבחרו (%1$d)</string>
+    <string name="backlog_batch_title">אישור סרטונים לסימון</string>
+    <string name="backlog_mark_batch">סימון הסרטונים האלה</string>
+    <string name="backlog_batch_marked">הסרטונים סומנו בספרייה שלך. שום דבר לא נשלח.</string>
+    <string name="backlog_batch_limit">אפשר לסקור עד %1$d סרטונים בכל פעם.</string>
+    <plurals name="backlog_time_matches_hint">
+        <item quantity="one">נמצאה התאמה אחת לפי השעה. בדוק את הסרטון לפני השיתוף.</item>
+        <item quantity="two">נמצאו %1$d התאמות לפי השעה. בחר את הסרטון הנכון לפני השיתוף.</item>
+        <item quantity="other">נמצאו %1$d התאמות לפי השעה. בחר את הסרטון הנכון לפני השיתוף.</item>
+    </plurals>
+    <string name="backlog_options_changed">הגדרות ההתאמה השתנו. חפש שוב כדי לראות את ההתאמות העדכניות.</string>
 </resources>

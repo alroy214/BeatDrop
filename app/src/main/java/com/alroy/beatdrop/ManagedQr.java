@@ -49,7 +49,13 @@ final class ManagedQr {
                 : raw.getPath().split("/")[3];
         if (!id.matches("[A-Za-z0-9_-]{10,200}"))
             throw new IllegalArgumentException("Invalid Drive file id");
-        return "https://drive.google.com/file/d/" + id + "/view";
+        String suffix = "";
+        if (raw.getRawQuery() != null) {
+            for (String pair : raw.getRawQuery().split("&")) {
+                if (pair.startsWith("resourcekey=")) suffix = "?" + pair;
+            }
+        }
+        return "https://drive.google.com/file/d/" + id + "/view" + suffix;
     }
     static Entry beginPublish(Entry entry) {
         if (entry.state != State.PENDING && entry.state != State.PUBLICATION_PENDING)

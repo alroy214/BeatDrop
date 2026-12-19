@@ -165,7 +165,7 @@ async function exercise(winner) {
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_only_a_pending_qr_can_receive_a_drive_video(self):
-        link="https://drive.google.com/file/d/Video_123/view"
+        link="https://drive.google.com/file/d/Video_123/view?resourcekey=0-Test_Key"
         for bogus in (link+"?next=evil", link+"#example",
                       "https://drive.google.com.evil.test/file/d/Video_123/view",
                       "https://www.googleapis.com/upload/drive/v3/files?upload_id=opaque"):

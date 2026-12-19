@@ -1,0 +1,216 @@
+package com.alroy.beatdrop;
+
+import android.app.Activity;
+import android.app.Application;
+import android.app.Instrumentation;
+import android.content.ContentValues;
+import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Bundle;
+import android.provider.MediaStore;
+import android.util.Base64;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.widget.Button;
+import java.io.OutputStream;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+
+/** Disposable emulator only. No Google account, request or real media. */
+final class DriveProof {
+    private static final String ACTIVITY = "com.alroy.beatdrop.DriveDeliveryActivity";
+    private final Instrumentation device;
+
+    DriveProof(Instrumentation device) { this.device = device; }
+
+    void run(String fixture) throws Exception {
+        Uri video = null;
+        try {
+            Context context = device.getTargetContext();
+            ContentValues row = new ContentValues();
+            row.put(MediaStore.Video.Media.DISPLAY_NAME, "BeatDrop-DriveProof-Synthetic.mp4");
+            row.put(MediaStore.Video.Media.MIME_TYPE, "video/mp4");
+            row.put(MediaStore.Video.Media.IS_PENDING, 1);
+            video = context.getContentResolver().insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, row);
+            require(video != null, "Synthetic MediaStore insert failed");
+            try (OutputStream out = context.getContentResolver().openOutputStream(video)) {
+                out.write(Base64.decode(fixture, Base64.DEFAULT));
+            }
+            ContentValues published = new ContentValues();
+            published.put(MediaStore.Video.Media.IS_PENDING, 0);
+            context.getContentResolver().update(video, published, null, null);
+            Intent intent = new Intent().setClassName(context.getPackageName(), ACTIVITY)
+                    .putExtra("video", video.toString()).putExtra("label", "Synthetic Drive proof")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            verifyAuthorizationAfterRecreation(intent, false);
+            verifyAuthorizationAfterRecreation(intent, true);
+            verifyPrivateReceiptAfterRecreation(intent);
+        } finally {
+            if (video != null) device.getTargetContext().getContentResolver().delete(video, null, null);
+        }
+    }
+
+    private void verifyAuthorizationAfterRecreation(Intent intent, boolean lostLinkReceipt) throws Exception {
+        Activity original = device.startActivitySync(intent);
+        device.waitForIdleSync();
+        Application app = original.getApplication();
+        AtomicReference<Activity> next = new AtomicReference<>();
+        CountDownLatch resumed = new CountDownLatch(1);
+        Application.ActivityLifecycleCallbacks observer = new RecreationObserver(original, next, resumed);
+        try {
+            onMain(() -> {
+                Field awaiting = original.getClass().getDeclaredField("awaitingConsent");
+                awaiting.setAccessible(true);
+                awaiting.setBoolean(original, true);
+                Field purpose = original.getClass().getDeclaredField("authorizationForLink");
+                purpose.setAccessible(true);
+                purpose.setBoolean(original, lostLinkReceipt);
+                app.registerActivityLifecycleCallbacks(observer);
+                original.recreate();
+            });
+            require(resumed.await(12, TimeUnit.SECONDS), "Pending consent screen did not recreate");
+            onMain(() -> {
+                Activity replacement = next.get();
+                require(!button(replacement, "upload").isEnabled(), "Duplicate authorization offered during result wait");
+                Method callback = replacement.getClass().getDeclaredMethod("onAuthorizationResult", int.class, Intent.class);
+                callback.setAccessible(true);
+                callback.invoke(replacement, lostLinkReceipt ? Activity.RESULT_OK : Activity.RESULT_CANCELED,
+                        lostLinkReceipt ? new Intent() : null);
+                require(button(replacement, "upload").isEnabled(), "Explicit upload was not restored");
+                if (lostLinkReceipt) {
+                    Field status = replacement.getClass().getDeclaredField("status");
+                    status.setAccessible(true);
+                    require(label("drive_reconnect_session_lost").contentEquals(
+                            ((android.widget.TextView) status.get(replacement)).getText()),
+                            "Lost link reconnect was treated as an initial upload result");
+                }
+                require(!button(replacement, "share").isEnabled(), "Cancelled application could share");
+                replacement.finish();
+            });
+        } finally {
+            onMain(() -> app.unregisterActivityLifecycleCallbacks(observer));
+        }
+        device.waitForIdleSync();
+    }
+
+    private void verifyPrivateReceiptAfterRecreation(Intent intent) throws Exception {
+        Activity first = device.startActivitySync(intent);
+        device.waitForIdleSync();
+        AtomicReference<Activity> next = new AtomicReference<>();
+        CountDownLatch resumed = new CountDownLatch(1);
+        Application app = first.getApplication();
+        Application.ActivityLifecycleCallbacks observer = new RecreationObserver(first, next, resumed);
+        try {
+            onMain(() -> {
+                require(!button(first, "share").isEnabled(), "Link creation available before private upload");
+                Method receipt = first.getClass().getDeclaredMethod("onPrivateUploadReady", String.class, String.class);
+                receipt.setAccessible(true);
+                receipt.invoke(first, "SyntheticFile", "synthetic-not-a-credential");
+                app.registerActivityLifecycleCallbacks(observer);
+                first.recreate();
+            });
+            require(resumed.await(12, TimeUnit.SECONDS), "Private receipt screen did not recreate");
+            Activity replacement = next.get();
+            onMain(() -> {
+                require(!button(replacement, "upload").isEnabled(), "Recreated screen offered duplicate upload");
+                require(button(replacement, "share").isEnabled(), "Private receipt was lost");
+                require(label("drive_create_link").contentEquals(button(replacement, "share").getText()),
+                        "Private upload was incorrectly shown as shared");
+                require(button(replacement, "share").performClick(), "Could not open link consent");
+            });
+            require(awaitText(label("drive_anyone_confirmation"), false), "Link consent not rendered");
+            require(awaitText(device.getTargetContext().getString(android.R.string.cancel), true), "Link consent not cancellable");
+            device.waitForIdleSync();
+            onMain(() -> {
+                require(!button(replacement, "upload").isEnabled(), "Cancellation enabled duplicate upload");
+                require(button(replacement, "share").isEnabled(), "Cancellation discarded private receipt");
+                require(label("drive_create_link").contentEquals(button(replacement, "share").getText()),
+                        "Cancellation made the link appear shared");
+                Field field = replacement.getClass().getDeclaredField("linkState");
+                field.setAccessible(true);
+                DriveDeliveryActivity.LinkState state = (DriveDeliveryActivity.LinkState) field.get(replacement);
+                state.createLink(intent.getStringExtra("video"),
+                        () -> { throw new DriveVideoUpload.AuthorizationExpired(); });
+            });
+            require(awaitText(label("drive_link_reconnect"), false), "Expired access did not offer reconnection");
+            onMain(() -> {
+                require(!button(replacement, "upload").isEnabled(), "Expired access enabled duplicate upload");
+                require(label("drive_reconnect").contentEquals(button(replacement, "share").getText()),
+                        "Expired access offered to share without reconnection");
+                Field field = replacement.getClass().getDeclaredField("linkState");
+                field.setAccessible(true);
+                DriveDeliveryActivity.LinkState state = (DriveDeliveryActivity.LinkState) field.get(replacement);
+                String uri = intent.getStringExtra("video");
+                PrivateDriveReceipt.Completed upload = state.privateReceipt.forVideo(uri);
+                require(upload != null && "SyntheticFile".equals(upload.fileId()) && upload.token() == null,
+                        "Expired access lost upload or kept rejected token");
+                require(state.review.forVideo(uri) == null, "Rejected permission created a share receipt");
+                replacement.finish();
+            });
+        } finally {
+            onMain(() -> app.unregisterActivityLifecycleCallbacks(observer));
+        }
+    }
+
+    private String label(String name) {
+        Context context = device.getTargetContext();
+        return context.getString(context.getResources().getIdentifier(name, "string", context.getPackageName()));
+    }
+
+    private boolean awaitText(String text, boolean click) throws InterruptedException {
+        for (int i = 0; i < 40; ++i) {
+            AccessibilityNodeInfo root = device.getUiAutomation().getRootInActiveWindow();
+            if (root != null) {
+                for (AccessibilityNodeInfo node : root.findAccessibilityNodeInfosByText(text)) {
+                    if (text.contentEquals(node.getText() == null ? "" : node.getText())
+                            && (!click || (node.isClickable() && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)))) {
+                        return true;
+                    }
+                }
+            }
+            Thread.sleep(100);
+        }
+        return false;
+    }
+
+    private static Button button(Activity activity, String name) throws ReflectiveOperationException {
+        Field field = activity.getClass().getDeclaredField(name);
+        field.setAccessible(true);
+        return (Button) field.get(activity);
+    }
+
+    private interface Check { void run() throws Exception; }
+    private void onMain(Check check) {
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        device.runOnMainSync(() -> {
+            try { check.run(); } catch (Throwable error) { failure.set(error); }
+        });
+        if (failure.get() != null) throw new AssertionError(failure.get());
+    }
+
+    private static void require(boolean ok, String message) {
+        if (!ok) throw new AssertionError(message);
+    }
+
+    private static final class RecreationObserver implements Application.ActivityLifecycleCallbacks {
+        private final Activity before;
+        private final AtomicReference<Activity> after;
+        private final CountDownLatch resumed;
+        RecreationObserver(Activity before, AtomicReference<Activity> after, CountDownLatch resumed) {
+            this.before = before; this.after = after; this.resumed = resumed;
+        }
+        @Override public void onActivityResumed(Activity a) {
+            if (a != before && ACTIVITY.equals(a.getClass().getName())) { after.set(a); resumed.countDown(); }
+        }
+        @Override public void onActivityCreated(Activity a, Bundle b) {}
+        @Override public void onActivityStarted(Activity a) {}
+        @Override public void onActivityPaused(Activity a) {}
+        @Override public void onActivityStopped(Activity a) {}
+        @Override public void onActivitySaveInstanceState(Activity a, Bundle b) {}
+        @Override public void onActivityDestroyed(Activity a) {}
+    }
+}
+

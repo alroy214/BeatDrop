@@ -20,6 +20,8 @@ public final class QueueActivity extends AppCompatActivity {
     private ManagedQrSync managedQr;
     private androidx.activity.result.ActivityResultLauncher<android.content.Intent> driveHandoff;
     private TextView status;
+    private boolean resumed;
+    private String pendingImportFeedback;
     private ListView list;
     private List<DeliveryRequest.Item> items = List.of();
     @Override public void onCreate(Bundle state) {
@@ -56,7 +58,26 @@ public final class QueueActivity extends AppCompatActivity {
         BeatDropNavigation.showSecondary(this,root,BeatDropNavigation.QUEUE);
         new Appearance(this).tint(root);
     }
-    @Override protected void onResume() { super.onResume(); render(); }
+    @Override protected void onResume() {
+        super.onResume();
+        resumed = true;
+        render();
+        if (pendingImportFeedback != null) {
+            status.setText(pendingImportFeedback);
+            pendingImportFeedback = null;
+        }
+    }
+
+    @Override protected void onPause() {
+        resumed = false;
+        super.onPause();
+    }
+
+    private void showImportFeedback(String message) {
+        // The picker result may arrive before onResume; the queue refresh must not erase it.
+        if (resumed) status.setText(message);
+        else pendingImportFeedback = message;
+    }
     private void render() {
         try {
             items = store.read();
@@ -144,10 +165,10 @@ public final class QueueActivity extends AppCompatActivity {
                     DeliveryHandoff.applyStatus(store.read(), raw);
             store.replaceAll(result.items());
             render();
-            status.setText(getString(R.string.handoff_import_done, result.applied(),
+            showImportFeedback(getString(R.string.handoff_import_done, result.applied(),
                     result.unknownIds().size(), result.ignored()));
         } catch (java.io.IOException | RuntimeException e) {
-            status.setText(R.string.handoff_import_error);
+            showImportFeedback(getString(R.string.handoff_import_error));
         }
     }
     private boolean canUseManagedQr() {

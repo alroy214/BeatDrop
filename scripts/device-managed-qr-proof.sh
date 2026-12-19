@@ -59,3 +59,11 @@ with sqlite3.connect(sys.argv[1]) as db:
     assert db.execute("select count(*) from pushes").fetchone() == (0,)
 print("MANAGED_QR_NO_CONTACTS_OR_PROVIDER_ACCESS")
 PY
+
+# Reuse the Gradle-built instrumentation APK and its matched disposable test signer.
+restart_app
+clip=$(tr -d '\n\r' < tests/fixtures/synthetic-local-share.mp4.b64)
+timeout 90 adb -s "$serial" shell am instrument -w \
+  -e fixture "$clip" -e fixturePhase drive_recreate \
+  com.alroy.beatdrop.managedqr.test/com.alroy.beatdrop.ManagedQrProof | tee "$tmp/drive-recreate.txt"
+grep -Fxq BEATDROP_MANAGED_DRIVE_PROOF_PASS "$tmp/drive-recreate.txt"

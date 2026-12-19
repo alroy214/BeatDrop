@@ -1,12 +1,14 @@
 package com.alroy.beatdrop;
 
 import android.app.Activity;
+import android.app.ActivityOptions;
 import android.content.Intent;
 import android.os.Build;
 import android.view.View;
 import android.widget.LinearLayout;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.google.android.material.color.MaterialColors;
@@ -19,6 +21,8 @@ final class BeatDropNavigation {
     static BottomNavigationView bar(AppCompatActivity a,int active,java.util.function.IntPredicate select) {
         BottomNavigationView bar=new BottomNavigationView(a);
         bar.setId(R.id.beatdrop_bottom_navigation);
+        // The Activity shell owns system-bar insets; the Material bar must not add them again.
+        ViewCompat.setOnApplyWindowInsetsListener(bar,null);
         bar.setItemTextAppearanceInactive(R.style.TextAppearance_BeatDrop_BottomTab);
         bar.setItemTextAppearanceActive(R.style.TextAppearance_BeatDrop_BottomTab);
         bar.setItemTextAppearanceActiveBoldEnabled(false);
@@ -40,20 +44,28 @@ final class BeatDropNavigation {
     }
     static void insets(LinearLayout root) {
         ViewCompat.setOnApplyWindowInsetsListener(root,(v,insets)->{
-            var bars=insets.getInsets(WindowInsetsCompat.Type.systemBars()|WindowInsetsCompat.Type.displayCutout());
-            v.setPadding(bars.left,bars.top,bars.right,bars.bottom);
+            // Windows can briefly disagree on visibility during handoff. Reserve the same
+            // system-bar/cutout space without using IME insets to size the navigation shell.
+            var bars=insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.systemBars()
+                    |WindowInsetsCompat.Type.displayCutout());
+            if(v.getPaddingLeft()!=bars.left||v.getPaddingTop()!=bars.top
+                    ||v.getPaddingRight()!=bars.right||v.getPaddingBottom()!=bars.bottom)
+                v.setPadding(bars.left,bars.top,bars.right,bars.bottom);
             return WindowInsetsCompat.CONSUMED;
         });
     }
     @SuppressWarnings("deprecation")
     static void launchTab(AppCompatActivity activity,Intent target,boolean replace) {
         // This applies only to switching BeatDrop's own tabs, not external providers.
-        activity.startActivity(target.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION));
+        activity.startActivity(target.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION),
+                ActivityOptions.makeCustomAnimation(activity,0,0).toBundle());
         if (replace) activity.finish();
         if (Build.VERSION.SDK_INT < 34) activity.overridePendingTransition(0,0);
     }
 
     static void useFixedTransitions(AppCompatActivity a) {
+        // Measure every tab against the same window model; the shell applies the insets once.
+        WindowCompat.setDecorFitsSystemWindows(a.getWindow(),false);
         if (Build.VERSION.SDK_INT >= 34) {
             a.overrideActivityTransition(Activity.OVERRIDE_TRANSITION_OPEN,0,0);
             a.overrideActivityTransition(Activity.OVERRIDE_TRANSITION_CLOSE,0,0);

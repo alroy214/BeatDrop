@@ -34,12 +34,42 @@ public class SettingsActivity extends AppCompatActivity {
                     d.dismiss(); AppLanguage.choose(i);
                 }).setNegativeButton(android.R.string.cancel, null).show());
         SharedAppearanceHost.add(this, root, appearance);
-        TextView mode = new TextView(this); mode.setText(R.string.mode_summary); root.addView(mode);
-        TextView details = new TextView(this); details.setText(R.string.mode_details); root.addView(details);
-        TextView xposed = new TextView(this); root.addView(xposed);
-        xposed.setText(XposedStatus.isModuleLoaded() ? R.string.xposed_loaded : R.string.xposed_inactive);
+        addIntegrationStatus(root);
         MaterialButton back = new MaterialButton(this); back.setText(R.string.settings_done); root.addView(back);
         back.setOnClickListener(v -> { setResult(RESULT_OK); finish(); });
         appearance.tint(root);
+    }
+
+    private void addIntegrationStatus(LinearLayout root) {
+        TextView heading = addStatusLine(root, R.string.integration_status_heading);
+        heading.setTextSize(18);
+        heading.setPadding(0, (int) (12 * getResources().getDisplayMetrics().density), 0, 0);
+        androidx.core.view.ViewCompat.setAccessibilityHeading(heading, true);
+
+        addStatusLine(root, R.string.integration_standard_active);
+        addStatusLine(root, R.string.integration_root_unchecked);
+        TextView module = addStatusLine(root, moduleStatus());
+        addStatusLine(root, R.string.integration_providers_unverified);
+
+        MaterialButton check = new MaterialButton(this);
+        check.setText(R.string.integration_check_status);
+        root.addView(check);
+        check.setOnClickListener(v -> {
+            int status = moduleStatus();
+            module.setText(status);
+            android.widget.Toast.makeText(this, status, android.widget.Toast.LENGTH_SHORT).show();
+        });
+    }
+
+    private TextView addStatusLine(LinearLayout root, int label) {
+        TextView view = new TextView(this);
+        view.setText(label);
+        root.addView(view);
+        return view;
+    }
+
+    private int moduleStatus() {
+        return XposedStatus.isModuleLoaded()
+                ? R.string.integration_module_loaded : R.string.integration_module_not_detected;
     }
 }
