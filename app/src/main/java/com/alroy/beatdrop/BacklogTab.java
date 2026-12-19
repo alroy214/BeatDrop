@@ -1,0 +1,403 @@
+package com.alroy.beatdrop;
+
+import android.Manifest;
+import androidx.appcompat.app.AlertDialog;
+import androidx.appcompat.app.AppCompatActivity;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.button.MaterialButton;
+import android.content.*;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.drawable.BitmapDrawable;
+import android.util.Size;
+import android.net.Uri;
+import android.os.*;
+import android.provider.MediaStore;
+import android.widget.*;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.time.*;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ExecutorService;
+
+public final class BacklogTab extends androidx.fragment.app.Fragment {
+    private static final int PICK = 10, PERMISSION = 11;
+    private static final int MAX_CHAT_BYTES = 20 * 1024 * 1024;
+    private static final int THUMBNAIL_LIMIT = 12, BATCH_LIMIT = 12;
+    private static final DateTimeFormatter CLIP_TIMESTAMP =
+            DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss", Locale.ROOT);
+    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final ExecutorService thumbnailWorker = Executors.newSingleThreadExecutor();
+    private CancellationSignal thumbnailRequest;
+    private TextView status;
+    private LinearLayout results;
+    private Button batchReview;
+    private final Map<String, String> batch = new LinkedHashMap<>();
+    private CheckBox dayFirst;
+    private EditText minutes, zone;
+    private String imported;
+    private final Backlog.LatestOperation operation = new Backlog.LatestOperation();
+    private boolean reading;
+    private boolean matchingContextActive;
+    private long shareForegroundGeneration;
+    @Override public android.view.View onCreateView(android.view.LayoutInflater inflater,
+            android.view.ViewGroup container, Bundle state) {
+        ScrollView scroll = new ScrollView(requireActivity());
+        LinearLayout root = new LinearLayout(requireActivity()); root.setOrientation(LinearLayout.VERTICAL);
+        int pad = (int)(20 * getResources().getDisplayMetrics().density);
+        root.setPaddingRelative(pad,pad,pad,pad); scroll.addView(root);
+        new Appearance(requireActivity()).tint(root);
+        root.setOnApplyWindowInsetsListener((v,insets) -> {
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets bars = insets.getInsets(android.view.WindowInsets.Type.systemBars());
+                v.setPadding(pad + bars.left,pad + bars.top,pad + bars.right,pad + bars.bottom);
+            }
+            return insets;
+        });
+        TextView title = new TextView(requireActivity()); title.setText(R.string.backlog_title); title.setTextSize(26); root.addView(title);
+        TextView description = new TextView(requireActivity()); description.setText(R.string.description); root.addView(description); description.setPaddingRelative(0,pad/2,0,pad);
+        LinearLayout input=root;
+        Button load = new MaterialButton(requireActivity()); load.setText(R.string.import_chat); input.addView(load);
+        load.setOnClickListener(v -> { Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("text/plain").addCategory(Intent.CATEGORY_OPENABLE); startActivityForResult(i,PICK); });
+        Button paste = new MaterialButton(requireActivity());
+        paste.setText(R.string.backlog_paste_chat);
+        input.addView(paste);
+        paste.setOnClickListener(v -> openPasteDialog());
+        dayFirst = new CheckBox(requireActivity()); dayFirst.setText(R.string.date_order); dayFirst.setChecked(true); input.addView(dayFirst);
+        zone = new EditText(requireActivity()); zone.setSingleLine(true); zone.setText(ZoneId.systemDefault().getId()); zone.setHint(R.string.timezone_hint); input.addView(zone);
+        minutes = new EditText(requireActivity()); minutes.setSingleLine(true); minutes.setInputType(android.text.InputType.TYPE_CLASS_NUMBER); minutes.setText("15"); minutes.setHint(R.string.window_hint); input.addView(minutes);
+        Button scan = new MaterialButton(requireActivity()); scan.setText(R.string.find_matches); input.addView(scan); scan.setOnClickListener(v -> scan());
+        status = new TextView(requireActivity()); status.setText(R.string.no_chat); root.addView(status); status.setPaddingRelative(0,pad/2,0,pad/2);
+        batchReview = new MaterialButton(requireActivity());
+        batchReview.setOnClickListener(v -> reviewBatch());
+        root.addView(batchReview);
+        updateBatchButton();
+        results = new LinearLayout(requireActivity()); results.setOrientation(LinearLayout.VERTICAL); root.addView(results);
+        new Appearance(requireActivity()).tint(root);
+        android.text.TextWatcher optionsWatcher = new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
+                invalidateMatchOptions();
+            }
+            @Override public void afterTextChanged(android.text.Editable value) {}
+        };
+        dayFirst.setOnCheckedChangeListener((button, checked) -> invalidateMatchOptions());
+        zone.addTextChangedListener(optionsWatcher);
+        minutes.addTextChangedListener(optionsWatcher);
+        return scroll;
+    }
+
+    private void invalidateMatchOptions() {
+        if (!matchingContextActive) return;
+        matchingContextActive = false;
+        operation.begin();
+        if (thumbnailRequest != null) thumbnailRequest.cancel();
+        clearBatch();
+        results.removeAllViews();
+        status.setText(R.string.backlog_options_changed);
+    }
+
+    private AlertDialog openPasteDialog() {
+        EditText input = new EditText(requireActivity());
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        input.setGravity(android.view.Gravity.TOP | android.view.Gravity.START);
+        input.setMinLines(4);
+        input.setMaxLines(8);
+        input.setHint(R.string.backlog_paste_hint);
+        AlertDialog dialog = new MaterialAlertDialogBuilder(requireActivity())
+                .setTitle(R.string.backlog_paste_chat)
+                .setView(input)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.backlog_use_chat_text, null)
+                .show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String value = input.getText().toString();
+            if (value.isBlank()) {
+                input.setError(getString(R.string.backlog_paste_empty));
+                return;
+            }
+            if (value.length() > MAX_CHAT_BYTES || value.getBytes(StandardCharsets.UTF_8).length > MAX_CHAT_BYTES) {
+                input.setError(getString(R.string.backlog_paste_too_large));
+                return;
+            }
+            operation.begin();
+            if (thumbnailRequest != null) thumbnailRequest.cancel();
+            reading = false;
+            imported = value;
+            matchingContextActive = false;
+            clearBatch();
+            results.removeAllViews();
+            status.setText(R.string.imported);
+            dialog.dismiss();
+        });
+        return dialog;
+    }
+
+    @Override public void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request,result,data);
+        if (request != PICK || result != android.app.Activity.RESULT_OK || data == null || data.getData() == null) return;
+        Uri uri = data.getData();
+        Object requestId = operation.begin();
+        if (thumbnailRequest != null) thumbnailRequest.cancel();
+        reading = true;
+        matchingContextActive = false;
+        clearBatch();
+        results.removeAllViews(); status.setText(R.string.reading);
+        worker.execute(() -> {
+            try (InputStream stream = requireContext().getContentResolver().openInputStream(uri)) {
+                if (stream == null) throw new IOException("Cannot open export");
+                ByteArrayOutputStream buffer = new ByteArrayOutputStream(); byte[] chunk = new byte[8192]; int n;
+                while ((n = stream.read(chunk)) != -1) { if (buffer.size() + n > MAX_CHAT_BYTES) throw new IOException("Export exceeds 20 MB"); buffer.write(chunk,0,n); }
+                String value = buffer.toString(StandardCharsets.UTF_8.name());
+                postIfCurrent(requestId, () -> { reading = false; imported = value; clearBatch(); status.setText(R.string.imported); });
+            } catch (Exception e) { postIfCurrent(requestId, () -> { reading = false; status.setText(getString(R.string.import_failed,e.getMessage())); }); }
+        });
+    }
+    private void scan() {
+        if (reading) return;
+        if (imported == null) { status.setText(R.string.import_first); return; }
+        String permission = Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_VIDEO : Manifest.permission.READ_EXTERNAL_STORAGE;
+        if (requireContext().checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED && !(Build.VERSION.SDK_INT >= 34 && requireContext().checkSelfPermission(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED)) {
+            requestPermissions(Build.VERSION.SDK_INT >= 34 ? new String[]{permission, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED} : new String[]{permission},PERMISSION); return;
+        }
+        final String text = imported; final boolean dmy = dayFirst.isChecked(); final ZoneId tz; final int window;
+        try { tz = ZoneId.of(zone.getText().toString().trim()); window = Integer.parseInt(minutes.getText().toString()); if (window < 1 || window > 120) throw new IllegalArgumentException(); }
+        catch (RuntimeException e) { status.setText(R.string.invalid_options); return; }
+        Object requestId = operation.begin();
+        if (thumbnailRequest != null) thumbnailRequest.cancel();
+        clearBatch();
+        matchingContextActive = true;
+        results.removeAllViews(); status.setText(R.string.matching);
+        worker.execute(() -> {
+            try {
+                Backlog.ParseResult parsed = Backlog.parse(text,dmy);
+                List<Backlog.Video> videos = readVideos();
+                List<Backlog.Match> matches = Backlog.match(parsed.entries(),videos,tz,Duration.ofMinutes(window));
+                postIfCurrent(requestId, () -> render(requestId,parsed,matches,videos.size(),tz));
+            } catch (Exception e) { postIfCurrent(requestId, () -> status.setText(getString(R.string.scan_failed,e.getMessage()))); }
+        });
+    }
+    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] grants) {
+        super.onRequestPermissionsResult(code,permissions,grants);
+        if (code == PERMISSION) { if (Arrays.stream(grants).anyMatch(g -> g == PackageManager.PERMISSION_GRANTED)) scan(); else status.setText(R.string.denied); }
+    }
+    private List<Backlog.Video> readVideos() {
+        Uri base = MediaStore.Video.Media.EXTERNAL_CONTENT_URI;
+        String[] fields = {"_id","_display_name","datetaken","duration"};
+        List<Backlog.Video> videos = new ArrayList<>();
+        try (Cursor c = requireContext().getContentResolver().query(base,fields,"datetaken > 0",null,"datetaken DESC")) {
+            if (c != null) while(c.moveToNext()) videos.add(new Backlog.Video(ContentUris.withAppendedId(base,c.getLong(0)).toString(),c.getString(1),Instant.ofEpochMilli(c.getLong(2)),c.getLong(3)));
+        }
+        return videos;
+    }
+    private void render(Object requestId, Backlog.ParseResult parsed, List<Backlog.Match> matches,
+            int count, ZoneId tz) {
+        Map<String, List<MaterialButton>> thumbnailTargets = new LinkedHashMap<>();
+        results.removeAllViews(); long found = matches.stream().filter(m -> !m.candidates().isEmpty()).count();
+        status.setText(getString(R.string.summary,parsed.entries().size(),count,found,parsed.skippedLines()));
+        for (Backlog.Match match : matches) {
+            LinearLayout card=results;
+            TextView label = new TextView(requireActivity()); label.setText(getString(R.string.entry_label,match.entry().matchTime(),match.entry().phone(),getString(match.entry().explicitTime()?R.string.explicit:R.string.message_time))); label.setTextSize(16); card.addView(label);
+            if (match.candidates().isEmpty()) { TextView none = new TextView(requireActivity()); none.setText(match.timeNotUnique() ? R.string.backlog_clock_change : R.string.no_candidate); card.addView(none); }
+            int candidates = match.candidates().size();
+            if (candidates > 0) {
+                TextView confidence = new TextView(requireActivity());
+                confidence.setText(getResources().getQuantityString(
+                        R.plurals.backlog_time_matches_hint, candidates, candidates));
+                card.addView(confidence);
+            }
+            for (Backlog.Candidate candidate : match.candidates()) {
+                String id = candidate.video().id();
+                MaterialButton b = new MaterialButton(requireActivity());
+                b.setAllCaps(false);
+                b.setIconResource(R.drawable.ic_nav_videos);
+                b.setIconSize(Math.round(44 * getResources().getDisplayMetrics().density));
+                b.setText(getString(R.string.candidate, CLIP_TIMESTAMP.format(candidate.video().start().atZone(tz)), candidate.video().name(), candidate.distanceSeconds()));
+                card.addView(b);
+                b.setOnClickListener(v -> reviewVideo(candidate.video(), tz));
+                if (VideoAttachment.isLocalVideo(id) && (thumbnailTargets.containsKey(id)
+                        || thumbnailTargets.size() < THUMBNAIL_LIMIT)) {
+                    thumbnailTargets.computeIfAbsent(id, ignored -> new ArrayList<>()).add(b);
+                }
+            }
+        }
+        populateThumbnails(requestId, thumbnailTargets);
+    }
+
+    private void populateThumbnails(Object requestId, Map<String, List<MaterialButton>> targets) {
+        if (Build.VERSION.SDK_INT < 29 || targets.isEmpty()) return;
+        if (thumbnailRequest != null) thumbnailRequest.cancel();
+        CancellationSignal request = new CancellationSignal();
+        thumbnailRequest = request;
+        thumbnailWorker.execute(() -> {
+            for (Map.Entry<String, List<MaterialButton>> target : targets.entrySet()) {
+                if (request.isCanceled() || Thread.currentThread().isInterrupted()) return;
+                Bitmap thumbnail;
+                try {
+                    thumbnail = requireContext().getContentResolver().loadThumbnail(Uri.parse(target.getKey()), new Size(144, 144), request);
+                } catch (IOException | RuntimeException unavailable) {
+                    // This candidate still remains reviewable if the provider cannot supply a preview.
+                    continue;
+                }
+                if (thumbnail == null) continue;
+                postIfCurrent(requestId, () -> {
+                    for (MaterialButton b : target.getValue()) {
+                        b.setIconTint(null);
+                        b.setIcon(new BitmapDrawable(getResources(), thumbnail));
+                    }
+                });
+            }
+        });
+    }
+
+    private AlertDialog reviewVideo(Backlog.Video video, ZoneId tz) {
+        if (!VideoAttachment.isLocalVideo(video.id())) {
+            status.setText(R.string.video_unavailable);
+            return null;
+        }
+        Uri uri = Uri.parse(video.id());
+        String time = CLIP_TIMESTAMP.format(video.start().atZone(tz));
+        String name = video.name() != null && !video.name().trim().isEmpty()
+                ? video.name() : getString(R.string.unnamed_video);
+        return new MaterialAlertDialogBuilder(requireActivity())
+                .setTitle(getString(R.string.library_review_title, name, time))
+                .setItems(new CharSequence[]{getString(R.string.play_video), getString(R.string.mark_video),
+                        getString(R.string.share_video), getString(R.string.backlog_add_to_batch)}, (dialog, which) -> {
+                    if (which == 0) playVideo(uri);
+                    else if (which == 1) {
+                        new MarkStore(requireActivity()).mark(video.id());
+                        status.setText(R.string.mark_added);
+                    } else if (which == 2) confirmShareVideo(uri, name, time);
+                    else addToBatch(video.id(), getString(R.string.library_review_title, name, time));
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void addToBatch(String id, String label) {
+        if (!VideoAttachment.isLocalVideo(id)) return;
+        if (!batch.containsKey(id) && batch.size() >= BATCH_LIMIT) {
+            status.setText(getString(R.string.backlog_batch_limit, BATCH_LIMIT));
+            return;
+        }
+        batch.putIfAbsent(id, label);
+        updateBatchButton();
+    }
+
+    private void updateBatchButton() {
+        batchReview.setText(getString(R.string.backlog_review_batch, batch.size()));
+        batchReview.setVisibility(batch.isEmpty() ? android.view.View.GONE : android.view.View.VISIBLE);
+    }
+
+    private void clearBatch() {
+        batch.clear();
+        updateBatchButton();
+    }
+
+    private AlertDialog reviewBatch() {
+        if (batch.isEmpty()) return null;
+        List<String> ids = List.copyOf(batch.keySet());
+        CharSequence[] labels = ids.stream().map(batch::get).toArray(CharSequence[]::new);
+        boolean[] included = new boolean[ids.size()];
+        Arrays.fill(included, true);
+        return new MaterialAlertDialogBuilder(requireActivity())
+                .setTitle(R.string.backlog_batch_title)
+                .setMultiChoiceItems(labels, included, (dialog, index, checked) -> {
+                    included[index] = checked;
+                    boolean hasSelection = false;
+                    for (boolean selected : included) hasSelection |= selected;
+                    ((AlertDialog) dialog).getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(hasSelection);
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.backlog_mark_batch, (dialog, which) -> {
+                    MarkStore store = new MarkStore(requireActivity());
+                    VideoSelection selection = store.load();
+                    for (int index = 0; index < ids.size(); index++) {
+                        if (included[index]) selection.setMarked(ids.get(index), true);
+                    }
+                    store.save(selection);
+                    clearBatch();
+                    status.setText(R.string.backlog_batch_marked);
+                })
+                .show();
+    }
+
+    private void playVideo(Uri uri) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(uri, "video/*")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+        } catch (ActivityNotFoundException e) {
+            status.setText(R.string.no_player);
+        } catch (SecurityException e) {
+            status.setText(R.string.video_unavailable);
+        }
+    }
+
+    private void confirmShareVideo(Uri uri, String name, String time) {
+        new MaterialAlertDialogBuilder(requireActivity())
+                .setTitle(getString(R.string.library_review_title, name, time))
+                .setMessage(R.string.backlog_share_file_confirmation)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.backlog_open_share_menu, (dialog, which) -> shareVideo(uri))
+                .show();
+    }
+
+    private void shareVideo(Uri uri) {
+        // A MediaStore row can go stale after matching or while confirmation is open.
+        long foregroundGeneration = shareForegroundGeneration;
+        Object requestId = operation.begin();
+        worker.execute(() -> {
+            boolean readable = canReadClip(uri);
+            postIfCurrent(requestId, () -> {
+                if (foregroundGeneration != shareForegroundGeneration) return;
+                if (readable) openShareChooser(uri);
+                else status.setText(R.string.video_unavailable);
+            });
+        });
+    }
+
+    private boolean canReadClip(Uri uri) {
+        if (!VideoAttachment.isLocalVideo(uri.toString())) return false;
+        try (InputStream stream = requireContext().getContentResolver().openInputStream(uri)) {
+            return stream != null && stream.read() != -1;
+        } catch (IOException | SecurityException | IllegalArgumentException failure) {
+            return false;
+        }
+    }
+
+    private void openShareChooser(Uri uri) {
+        // No inferred recipient, contact information, chat export, or other attachment
+        // is placed in the Intent. The user chooses the destination in Android.
+        Intent share = LocalShare.intent(List.of(uri.toString()), getString(R.string.share_video));
+        try {
+            startActivity(Intent.createChooser(share, getString(R.string.share_video)));
+            status.setText(R.string.share_opened);
+        } catch (ActivityNotFoundException e) {
+            status.setText(R.string.no_share_app);
+        } catch (SecurityException e) {
+            status.setText(R.string.video_unavailable);
+        }
+    }
+
+    private void postIfCurrent(Object requestId, Runnable update) {
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+            if (isAdded() && getView() != null) operation.completeIfCurrent(requestId, update);
+        });
+    }
+
+    @Override public void onPause() {
+        shareForegroundGeneration++;
+        super.onPause();
+    }
+
+    @Override public void onDestroy() { operation.invalidate(); worker.shutdownNow();
+        if (thumbnailRequest != null) thumbnailRequest.cancel();
+        thumbnailWorker.shutdownNow();
+        super.onDestroy(); }
+}

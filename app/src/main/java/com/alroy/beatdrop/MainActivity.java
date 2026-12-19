@@ -66,6 +66,10 @@ public class MainActivity extends AppCompatActivity {
     private com.google.android.material.bottomnavigation.BottomNavigationView navigation;
     private TextView pageTitle;
     private int page=BeatDropNavigation.VIDEOS;
+    private int activeTab=BeatDropNavigation.VIDEOS;
+    private LinearLayout primaryTabs;
+    private android.widget.FrameLayout secondaryTabs;
+    private androidx.activity.OnBackPressedCallback tabBack;
     private int pendingDestination;
     private String appliedAppearance;
     private Button eventMonitorButton;
@@ -81,6 +85,7 @@ public class MainActivity extends AppCompatActivity {
         pendingDestination=destination(getIntent());
         if(state!=null) {
             page=state.getInt("mainPage",BeatDropNavigation.VIDEOS);
+            activeTab=state.getInt("activeTab",page);
             if(pendingDestination==0)pendingDestination=state.getInt("pendingDestination",0);
         }
         showEventControls = EventTileService.OPEN_EVENT.equals(getIntent().getAction());
@@ -100,10 +105,15 @@ public class MainActivity extends AppCompatActivity {
         TextView brand=new TextView(this);
         brand.setText(R.string.app_name); MaterialUi.secondary(brand); top.addView(brand);
         pageTitle=new TextView(this); MaterialUi.header(pageTitle); top.addView(pageTitle);
-        root.addView(top);
+        primaryTabs = MaterialUi.column(this);
+        primaryTabs.addView(top);
         android.widget.FrameLayout pages = new android.widget.FrameLayout(this);
         pages.setPaddingRelative(pad,0,pad,MaterialUi.dp(this,8));
-        root.addView(pages,new LinearLayout.LayoutParams(-1,0,1));
+        primaryTabs.addView(pages,new LinearLayout.LayoutParams(-1,0,1));
+        root.addView(primaryTabs,new LinearLayout.LayoutParams(-1,0,1));
+        secondaryTabs=new android.widget.FrameLayout(this);
+        secondaryTabs.setId(R.id.beatdrop_tab_content);
+        root.addView(secondaryTabs,new LinearLayout.LayoutParams(-1,0,1));
         libraryPage = MaterialUi.column(this); eventPage = MaterialUi.column(this);
         pages.addView(libraryPage,new android.widget.FrameLayout.LayoutParams(-1,-1));
         android.widget.ScrollView eventScroll=new android.widget.ScrollView(this);
@@ -201,11 +211,16 @@ public class MainActivity extends AppCompatActivity {
             }
             @Override public void afterTextChanged(android.text.Editable s) {}
         });
-        navigation=BeatDropNavigation.bar(this,page,this::navigate);
+        navigation=BeatDropNavigation.bar(this,activeTab,this::navigate);
         BeatDropNavigation.mount(root,navigation);
         showPage(page);
         root.setFocusableInTouchMode(true);
         setContentView(root);
+        tabBack=new androidx.activity.OnBackPressedCallback(false) {
+            @Override public void handleOnBackPressed() { returnToPrimaryTab(); }
+        };
+        getOnBackPressedDispatcher().addCallback(this,tabBack);
+        navigate(activeTab);
         new Appearance(this).tint(root);
         root.requestFocus();
         updateStatus();
@@ -225,12 +240,35 @@ public class MainActivity extends AppCompatActivity {
         ((View)eventPage.getTag()).setVisibility(page==BeatDropNavigation.EVENT?View.VISIBLE:View.GONE);
         pageTitle.setText(page==BeatDropNavigation.EVENT?R.string.event_tab:R.string.library_title);
     }
+    void returnToPrimaryTab() { navigation.setSelectedItemId(page); }
+
     private boolean navigate(int id) {
-        if(id==BeatDropNavigation.VIDEOS||id==BeatDropNavigation.EVENT){showPage(id);return true;}
-        if(id==BeatDropNavigation.QUEUE)BeatDropNavigation.launchTab(this,new Intent(this,QueueActivity.class),false);
-        else if(id==BeatDropNavigation.BACKLOG)BeatDropNavigation.launchTab(this,new Intent(this,BacklogActivity.class),false);
-        else if(id==BeatDropNavigation.SETTINGS)BeatDropNavigation.launchTab(this,new Intent(this,SettingsActivity.class),false);
-        return false;
+        boolean primary = id==BeatDropNavigation.VIDEOS || id==BeatDropNavigation.EVENT;
+        if (!primary && !TabHost.isSecondary(id)) return false;
+        var manager = getSupportFragmentManager();
+        if (manager.isStateSaved()) return false;
+        boolean moved = activeTab != id;
+        if (moved) {
+            if (cancelPendingLibraryShare()) updateStatus();
+            var focused=getCurrentFocus();
+            if (focused != null) {
+                androidx.core.view.WindowInsetsControllerCompat controller =
+                        androidx.core.view.ViewCompat.getWindowInsetsController(focused);
+                if (controller != null) controller.hide(androidx.core.view.WindowInsetsCompat.Type.ime());
+                focused.clearFocus();
+            }
+        }
+        if (primary) showPage(id);
+        primaryTabs.setVisibility(primary ? View.VISIBLE : View.GONE);
+        secondaryTabs.setVisibility(primary ? View.GONE : View.VISIBLE);
+        TabHost.show(manager,id);
+        activeTab=id;
+        tabBack.setEnabled(!primary);
+        if (moved && id==BeatDropNavigation.VIDEOS) {
+            selection=marks.load();
+            refreshLibrary();
+        }
+        return true;
     }
     private Button outlinedAction(int label,Runnable action) {
         MaterialButton b=new MaterialButton(this,null,com.google.android.material.R.attr.materialButtonOutlinedStyle);
@@ -250,6 +288,7 @@ public class MainActivity extends AppCompatActivity {
         state.putString(VIDEO_FILTER_STATE, videoFilter.getText().toString());
         state.putBoolean(MARKED_ONLY_STATE, markedOnly.isChecked());
         state.putInt("mainPage",page);
+        state.putInt("activeTab",activeTab);
         state.putInt("pendingDestination",pendingDestination);
     }
     @Override protected void onActivityResult(int request, int result, Intent data) {
@@ -293,10 +332,7 @@ public class MainActivity extends AppCompatActivity {
         super.onResume();
         if(!appearanceKey().equals(appliedAppearance)){recreate();return;}
         if(pendingDestination!=0){int target=pendingDestination;pendingDestination=0;
-            if(target==BeatDropNavigation.VIDEOS||target==BeatDropNavigation.EVENT){
-                navigation.setSelectedItemId(target);
-                showPage(target);
-            } else navigate(target);
+            navigation.setSelectedItemId(target);
         }
         selection = marks.load();
         if (!events.active()) eventOnly = false;
@@ -690,7 +726,7 @@ public class MainActivity extends AppCompatActivity {
                     DeliveryRequest.capture(video, DeliveryChannel.WHATSAPP_DRAFT, number,
                             System.currentTimeMillis()), link));
             status.setText(added ? R.string.queue_added : R.string.queue_duplicate);
-            startActivity(new Intent(this, QueueActivity.class));
+            navigation.setSelectedItemId(BeatDropNavigation.QUEUE);
         } catch (IllegalStateException | IllegalArgumentException e) { status.setText(R.string.queue_error); }
     }
     private void openPhotos() {
