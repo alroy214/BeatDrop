@@ -58,8 +58,8 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         LinearLayout row = new LinearLayout(requireActivity());
         row.setGravity(Gravity.CENTER_VERTICAL);
         card.addView(row, new LinearLayout.LayoutParams(-1, -2));
-        MaterialButton language = new MaterialButton(requireActivity(), null,
-                com.google.android.material.R.attr.materialButtonTextStyle);
+        android.widget.Button language = new android.widget.Button(requireActivity(), null,
+                android.R.attr.borderlessButtonStyle);
         language.setText(R.string.choose_language);
         language.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         language.setPaddingRelative(0, 0, MaterialUi.dp(requireContext(), 8), 0);
@@ -91,8 +91,8 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         TextView module = addStatusLine(card, currentStatus, currentStatus == R.string.integration_module_loaded);
         addStatusLine(card, R.string.integration_providers_unverified, false);
 
-        MaterialButton check = new MaterialButton(requireActivity(), null,
-                com.google.android.material.R.attr.materialButtonTextStyle);
+        android.widget.Button check = new android.widget.Button(requireActivity(), null,
+                android.R.attr.borderlessButtonStyle);
         check.setText(R.string.integration_check_status);
         check.setAllCaps(false);
         LinearLayout.LayoutParams action = new LinearLayout.LayoutParams(-2, -2);
