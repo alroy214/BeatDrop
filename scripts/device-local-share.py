@@ -369,6 +369,21 @@ def main():
 
     until("case-insensitive search matches terms out of filename order; hidden mark stays shareable",
           search_preserves_hidden_mark)
+    tap("Marked only")
+    reveal = "Show matching videos"
+
+    def empty_marked_view_offers_recovery():
+        tree = snapshot()
+        return (nodes(tree, reveal, attribute=("enabled", "true"))
+                and not any(nodes(tree, name, starts=True) for name in VIDEOS)
+                and nodes(tree, hidden_notice)
+                and nodes(tree, LIBRARY_SHARE, attribute=("enabled", "true")))
+
+    until("empty marked view can reveal matches without clearing marks", empty_marked_view_offers_recovery)
+    tap(reveal, button=True)
+    until("recovery preserves the search and previously marked video",
+          lambda: search_preserves_hidden_mark() and not nodes(snapshot(), reveal))
+    print("PASS: the empty marked-only view revealed matches and kept the search and mark.", flush=True)
     tab_names = ("Videos", "Event", "Queue", "Backlog", "Settings")
     def navigation_geometry():
         bar = next((node for node in snapshot().iter("node")

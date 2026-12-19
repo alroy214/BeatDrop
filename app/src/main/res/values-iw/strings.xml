@@ -34,6 +34,7 @@
     <string name="library_clear_search">ניקוי החיפוש</string>
     <string name="library_marked_only">מסומנים בלבד</string>
     <string name="library_no_marked_matches">אין סרטונים מסומנים בתצוגה הזאת</string>
+    <string name="library_show_matching_videos">הצגת סרטונים תואמים</string>
     <string name="library_mark_search_matches">סימון כל %1$d התוצאות</string>
     <string name="library_unmark_search_matches">ביטול סימון של כל %1$d התוצאות</string>
     <string name="library_no_matches">אין התאמות · מסומנים: %1$d</string>

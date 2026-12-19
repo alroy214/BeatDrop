@@ -51,6 +51,7 @@ public class MainActivity extends AppCompatActivity {
     private android.widget.EditText videoFilter;
     private Button clearVideoFilter;
     private Button markSearchMatches;
+    private Button showMatchingVideos;
     private com.google.android.material.checkbox.MaterialCheckBox markedOnly;
     private TextView hiddenSearchNotice;
     private Set<String> hiddenByVideoSearch = Set.of();
@@ -171,6 +172,11 @@ public class MainActivity extends AppCompatActivity {
         hiddenSearchNotice.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         hiddenSearchNotice.setVisibility(View.GONE);
         libraryPage.addView(hiddenSearchNotice);
+        showMatchingVideos = new Button(this, null, android.R.attr.borderlessButtonStyle);
+        showMatchingVideos.setText(R.string.library_show_matching_videos);
+        showMatchingVideos.setVisibility(View.GONE);
+        showMatchingVideos.setOnClickListener(v -> markedOnly.setChecked(false));
+        libraryPage.addView(showMatchingVideos, MaterialUi.spaced(this, 4));
         list = new ListView(this);
         list.setChoiceMode(ListView.CHOICE_MODE_MULTIPLE);
         list.setDivider(null); list.setDividerHeight(MaterialUi.dp(this,8));
@@ -530,6 +536,9 @@ public class MainActivity extends AppCompatActivity {
             markSearchMatches.setText(getString(label, clips.size()));
         }
         markSearchMatches.setVisibility(showMarkMatches ? View.VISIBLE : View.GONE);
+        boolean canRevealMatches = !busy && hasAccess() && markedOnly.isChecked()
+                && shownClips.isEmpty() && !clips.isEmpty();
+        showMatchingVideos.setVisibility(canRevealMatches ? View.VISIBLE : View.GONE);
         if (busy) status.setText(R.string.library_loading);
         else if (!hasAccess()) status.setText(R.string.library_permission);
         else if (!hasFullAccess() && unavailable > 0) status.setText(R.string.library_partial_selection_help);
