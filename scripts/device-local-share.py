@@ -333,6 +333,25 @@ def main():
         return all(nodes(root, name, starts=True) for name in VIDEOS)
 
     until("both synthetic clips in the visible library", both_clips_visible)
+    def indexed_duration(name):
+        query = ('content query --uri content://media/external/video/media '
+                 '--projection duration --where "_display_name=\'' + name + '\'"')
+        match = re.search(r"duration=(\d+)", adb("shell", query))
+        return int(match.group(1)) if match and int(match.group(1)) > 0 else None
+
+    durations = {name: until(f"indexed duration for {name}", lambda: indexed_duration(name)) for name in VIDEOS}
+
+    def library_durations_match_index():
+        root = snapshot()
+        for name, duration in durations.items():
+            seconds = (duration + 999) // 1000
+            minutes, seconds = divmod(seconds, 60)
+            suffix = f" · {minutes:02d}:{seconds:02d}"
+            if not any(node.get("text", "").endswith(suffix) for node in nodes(root, name, starts=True)):
+                return False
+        return True
+
+    until("both real library rows show their indexed clip lengths", library_durations_match_index)
 
     tap(VIDEOS[0], starts=True)
     until("one available marked clip", lambda: check_library(1, package))
@@ -410,13 +429,6 @@ def main():
           lambda: both_clips_visible() and check_library(1, package)
           and not nodes(snapshot(), hidden_notice))
     tap(LIBRARY_SHARE, button=True)
-    def indexed_duration(name):
-        query = ('content query --uri content://media/external/video/media '
-                 '--projection duration --where "_display_name=\'' + name + '\'"')
-        match = re.search(r"duration=(\d+)", adb("shell", query))
-        return int(match.group(1)) if match and int(match.group(1)) > 0 else None
-
-    durations = {name: until(f"indexed duration for {name}", lambda: indexed_duration(name)) for name in VIDEOS}
 
     def confirmed_filenames(confirmation, selected):
         seconds = (sum(durations[name] for name in selected) + 999) // 1000

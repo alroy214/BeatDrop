@@ -50,7 +50,8 @@
     <string name="library_ready_summary">Videos: %1$d · marcados: %2$d</string>
     <string name="library_empty">No se encontraron videos en el dispositivo.</string>
     <string name="library_unavailable_summary">Videos: %1$d · marcados: %2$d · no disponibles: %3$d. Recupera el acceso o borra las marcas no disponibles para compartir.</string>
-    <string name="library_row">%1$s\n%2$s · %3$d s</string>
+    <string name="library_row">%1$s\n%2$s · %3$s</string>
+    <string name="library_duration_unknown">Duración desconocida</string>
     <string name="unknown_date">Fecha desconocida</string>
     <string name="clear_unavailable_marks">Borrar marcas de videos no disponibles</string>
     <string name="clear_unavailable_marks_message">¿Quitar solo las marcas de los videos no disponibles? Los videos disponibles seguirán marcados. No se eliminará ningún video.</string>

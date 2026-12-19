@@ -473,7 +473,9 @@ public class MainActivity extends AppCompatActivity {
         for (LocalMedia.Clip clip : shownClips) {
             String name = clip.name() == null || clip.name().trim().isEmpty() ? getString(R.string.unnamed_video) : clip.name();
             String date = clip.recordedMillis() > 0 ? format.format(Instant.ofEpochMilli(clip.recordedMillis())) : getString(R.string.unknown_date);
-            String label = getString(R.string.library_row, name, date, Math.max(0, clip.durationMillis() / 1000));
+            String duration = clip.durationMillis() > 0
+                    ? elapsedVideoTime(clip.durationMillis()) : getString(R.string.library_duration_unknown);
+            String label = getString(R.string.library_row, name, date, duration);
             List<String> assigned = recipients.get(clip.id());
             if (!assigned.isEmpty()) label += "\n" + getString(R.string.assigned_to, String.join(", ", assigned));
             if (!photosLinks.get(clip.id()).isEmpty()) label += "\n" + getString(R.string.photos_link_saved);
@@ -990,9 +992,7 @@ public class MainActivity extends AppCompatActivity {
         Map<String, LocalMedia.Clip> clipsById = reviewClipsById();
         long duration = reviewDurationMillis(ids, clipsById);
         if (duration > 0) {
-            long seconds = 1 + (duration - 1) / 1000;
-            message.append("\n").append(getString(R.string.share_review_total_duration,
-                    android.text.format.DateUtils.formatElapsedTime(seconds)));
+            message.append("\n").append(getString(R.string.share_review_total_duration, elapsedVideoTime(duration)));
         }
         message.append("\n");
         List<String> names = shareReviewNames(ids, clipsById);
@@ -1005,6 +1005,9 @@ public class MainActivity extends AppCompatActivity {
         Map<String, LocalMedia.Clip> clipsById = new HashMap<>();
         for (LocalMedia.Clip clip : allClips) clipsById.put(clip.id(), clip);
         return clipsById;
+    }
+    private static String elapsedVideoTime(long positiveMillis) {
+        return android.text.format.DateUtils.formatElapsedTime(1 + (positiveMillis - 1) / 1000);
     }
     private static long reviewDurationMillis(List<String> ids, Map<String, LocalMedia.Clip> clipsById) {
         long total = 0;
