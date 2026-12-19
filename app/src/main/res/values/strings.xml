@@ -118,7 +118,7 @@
     <string name="show_event">Show new event videos</string>
     <string name="open_camera">Open video camera</string>
     <string name="camera_unavailable">No video camera app available. Use your regular camera manually.</string>
-    <string name="event_full_permission">Event mode needs full local video access to distinguish new recordings. Use Refresh / allow videos.</string>
+    <string name="event_full_permission">To detect new clips, allow access to all videos.</string>
     <string name="event_summary">%1$d new event videos · %2$d marked across library · %3$d unavailable. Review and mark the recordings you want to share.</string>
     <string name="settings_title">Settings</string>
     <string name="choose_color">App color</string>

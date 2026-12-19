@@ -74,6 +74,7 @@ public class MainActivity extends AppCompatActivity {
     private int pendingDestination;
     private String appliedAppearance;
     private Button eventMonitorButton;
+    private Button eventVideoAccess;
     private TextView eventSummary;
     private String photosOperationVideo;
     private String photosOperationName;
@@ -128,6 +129,8 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout eventCard = MaterialUi.section(eventPage,R.string.event_session_section);
         eventSummary = new TextView(this); MaterialUi.secondary(eventSummary); eventCard.addView(eventSummary);
         eventButton = button(eventCard,R.string.start_event,this::toggleEvent);
+        eventVideoAccess = outlinedAction(R.string.choose_library_access,this::requestOrRefresh);
+        eventCard.addView(eventVideoAccess,MaterialUi.spaced(this,8));
         LinearLayout cameraCard=MaterialUi.section(eventPage,R.string.event_camera_section);
         TextView cameraHelp=new TextView(this); cameraHelp.setText(R.string.event_camera_help); MaterialUi.secondary(cameraHelp);
         cameraCard.addView(cameraHelp);
@@ -440,7 +443,7 @@ public class MainActivity extends AppCompatActivity {
                     }).setNegativeButton(android.R.string.cancel, null).show();
             return;
         }
-        if (!hasFullAccess()) { status.setText(R.string.event_full_permission); return; }
+        if (!hasFullAccess()) { updateStatus(); return; }
         busy = true; updateStatus();
         worker.execute(() -> {
             try {
@@ -462,7 +465,7 @@ public class MainActivity extends AppCompatActivity {
         });
     }
     private void enableMonitor(boolean launchCamera) {
-        if (!hasFullAccess()) { status.setText(R.string.event_full_permission); return; }
+        if (!hasFullAccess()) { updateStatus(); return; }
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED) {
             cameraAfterPermission = launchCamera;
@@ -563,7 +566,11 @@ public class MainActivity extends AppCompatActivity {
         eventButton.setText(events.active() ? R.string.event_active : R.string.start_event);
         eventButton.setEnabled(!busy);
         eventMonitorButton.setEnabled(!busy&&events.active());
-        eventSummary.setText(events.active() ? R.string.event_active_description : R.string.event_inactive_description);
+        boolean fullVideoAccess = hasFullAccess();
+        eventVideoAccess.setVisibility(fullVideoAccess ? View.GONE : View.VISIBLE);
+        eventVideoAccess.setEnabled(!busy);
+        eventSummary.setText(!fullVideoAccess ? R.string.event_full_permission
+                : events.active() ? R.string.event_active_description : R.string.event_inactive_description);
         int count = selection.snapshot().size();
         int unavailable = 0;
         Set<String> visible = available();
