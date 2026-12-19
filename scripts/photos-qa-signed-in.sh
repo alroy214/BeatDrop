@@ -11,10 +11,37 @@ set -uo pipefail
 set +x
 
 fail() { echo "PHOTOS_QA_RESULT=fail"; exit 1; }
+stage() { echo "PHOTOS_QA_STAGE=$1"; }
 
 [[ -n "${PHOTOS_QA_EMAIL:-}" && -n "${PHOTOS_QA_PASSWORD:-}" ]] || fail
-serial="${ANDROID_SERIAL:-emulator-5554}"
+
+# Discover the emulator instead of assuming a serial: the runner may
+# allocate a different port, and the device may register after this
+# script starts. Require exactly one ready emulator, bounded wait.
+serial=""
+deadline=$((SECONDS + 120))
+while (( SECONDS < deadline )); do
+  # xposed-runtime.sh additionally requires this to be the only device.
+  mapfile -t devices < <(adb devices 2>/dev/null \
+    | awk 'NR>1 && $2=="device" {print $1}')
+  if (( ${#devices[@]} == 1 )); then serial="${devices[0]}"; break; fi
+  if (( ${#devices[@]} > 1 )); then fail; fi
+  sleep 2
+done
+[[ "$serial" == emulator-* ]] || fail
+export ANDROID_SERIAL="$serial"
 a() { adb -s "$serial" "$@"; }
+timeout 60 adb -s "$serial" wait-for-device >/dev/null 2>&1 || fail
+deadline=$((SECONDS + 120))
+booted=""
+while (( SECONDS < deadline )); do
+  if [[ "$(a shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then
+    booted=1; break
+  fi
+  sleep 2
+done
+[[ -n "$booted" ]] || fail
+stage device-ready
 tmp="$(mktemp -d)"
 cleanup() {
   rm -rf "$tmp" xposed-evidence
@@ -25,11 +52,13 @@ trap cleanup EXIT
 # Photos must exist in the image; the API 37 ps16k image may lack it
 # (API 35 google_apis has it, but xposed-runtime.sh requires API 37).
 a shell pm path com.google.android.apps.photos 2>/dev/null | grep -q '^package:' || fail
+stage photos-present
 
 # Install Xposed runtime + BeatDrop candidate and enable module scope.
 # Its evidence directory is deleted by cleanup and never uploaded here.
 PACKAGE="${PACKAGE:-com.alroy.beatdrop}" bash scripts/xposed-runtime.sh >/dev/null 2>&1 || fail
 rm -rf xposed-evidence
+stage xposed-ready
 
 dump_ui() {
   a shell uiautomator dump /sdcard/beatdrop-qa-ui.xml >/dev/null 2>&1 || return 1
@@ -93,6 +122,7 @@ wait_for_text() {
 }
 
 # --- Sign in with the disposable test account -------------------------
+stage sign-in-start
 a shell am start -a android.settings.ADD_ACCOUNT_SETTINGS >/dev/null 2>&1 || fail
 wait_for_text "google" 30 || fail
 tap_text "google" || fail
@@ -114,6 +144,8 @@ for _ in $(seq 1 30); do
   break
 done
 
+stage sign-in-done
+
 # --- Synthetic video in the camera folder -----------------------------
 a shell mkdir -p /sdcard/DCIM/Camera >/dev/null 2>&1 || fail
 a shell screenrecord --time-limit 3 /sdcard/DCIM/Camera/beatdrop-qa.mp4 \
@@ -126,6 +158,7 @@ media_id="$(a shell content query --uri content://media/external/video/media \
   | grep 'beatdrop-qa.mp4' | sed -n 's/.*_id=\([0-9]*\).*/\1/p' | head -n 1)"
 [[ "$media_id" =~ ^[0-9]+$ ]] || fail
 expected_uri="content://media/external/video/media/$media_id"
+stage video-created
 
 # --- Open Photos, enable backup for the camera folder -----------------
 a shell monkey -p com.google.android.apps.photos \
@@ -140,12 +173,14 @@ for _ in $(seq 1 45); do
 done
 
 # --- Bounded wait for the slice-1 hook line for this exact Uri --------
+stage backup-wait
 # Logcat is read only here and never uploaded; only the generic
 # outcome below is printed.
 for _ in $(seq 1 150); do
   if a logcat -d 2>/dev/null \
       | grep -F "BeatDrop Photos backup finished" \
       | grep -qF "uri=$expected_uri"; then
+    stage hook-matched
     echo "PHOTOS_QA_RESULT=pass"
     exit 0
   fi
