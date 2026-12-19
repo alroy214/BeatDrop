@@ -21,6 +21,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.time.format.FormatStyle;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -461,7 +462,9 @@ public class MainActivity extends AppCompatActivity {
     }
     private void renderRows() {
         ArrayList<String> labels = new ArrayList<>();
-        DateTimeFormatter format = DateTimeFormatter.ofPattern("dd MMM yyyy HH:mm").withZone(ZoneId.systemDefault());
+        DateTimeFormatter format = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
+                .withLocale(getResources().getConfiguration().getLocales().get(0))
+                .withZone(ZoneId.systemDefault());
         if (markedOnly.isChecked()) {
             List<LocalMedia.Clip> marked = new ArrayList<>();
             for (LocalMedia.Clip clip : clips) if (selection.contains(clip.id())) marked.add(clip);
