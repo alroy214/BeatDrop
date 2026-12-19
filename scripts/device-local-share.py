@@ -1,6 +1,7 @@
 """Exercise BeatDrop's real marked-video Sharesheet with synthetic emulator media only."""
 import base64
 import hashlib
+import json
 from pathlib import Path
 import os
 import re
@@ -310,6 +311,67 @@ def exercise_receiver(expected):
     until("Back returns to the BeatDrop library", lambda: nodes(snapshot(), "Local videos"))
 
 
+def exercise_status_import():
+    # Exercise the real DocumentsUI with non-contact synthetic IDs only.
+    fixtures = {
+        "BeatDrop-smoke-conflict.json": [
+            {"id": "beatdrop-synthetic-status", "outcome": "sent"},
+            {"id": "beatdrop-synthetic-status", "outcome": "failed"},
+        ],
+        "BeatDrop-smoke-valid.json": [
+            {"id": "beatdrop-synthetic-status", "outcome": "sent"},
+        ],
+    }
+    adb("shell", "mkdir", "-p", "/sdcard/Download")
+    with tempfile.TemporaryDirectory(prefix="beatdrop-status-smoke-") as directory:
+        for filename, results in fixtures.items():
+            source = Path(directory) / filename
+            source.write_text(json.dumps({"version": 1, "kind": "beatdrop-delivery-status",
+                                          "results": results}), encoding="utf-8")
+            adb("push", str(source), "/sdcard/Download/" + filename)
+    def open_picker():
+        tap("Import delivery status", button=True)
+        until("system document picker", lambda: input_focus_matches(r"documentsui[^ ]*/"))
+
+    def select_download(filename):
+        def roots_control(node):
+            return node.get("content-desc") in {"Show roots", "Open navigation drawer"} or (
+                node.get("resource-id", "").endswith(":id/toolbar_navigation_button"))
+        def picker_target(description):
+            return find_picker_control(roots_control, description)[1]
+        if not nodes(snapshot(), filename):
+            x, y = picker_target("DocumentsUI locations")
+            adb("shell", "input", "tap", str(x), str(y))
+            tap("Downloads")
+        tap(filename)
+
+    try:
+        tap("Queue")
+        until("initial empty synthetic delivery queue", lambda: nodes(snapshot(), "No queued drafts yet."))
+        open_picker()
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        until("picker cancellation returns unchanged queue", lambda: nodes(snapshot(), "No queued drafts yet."))
+        open_picker()
+        select_download("BeatDrop-smoke-conflict.json")
+        until("conflicting outcomes rejected by real queue import",
+              lambda: nodes(snapshot(), "Status file could not be read. Nothing was changed."))
+        open_picker()
+        select_download("BeatDrop-smoke-valid.json")
+        until("positive control reached the status importer",
+              lambda: nodes(snapshot(), "Status imported: 0 applied, 1 unknown, 0 ignored."))
+        tap("Videos")
+        until("returned to local library", lambda: nodes(snapshot(), "Local videos"))
+        tap("Queue")
+        until("no delivery was created", lambda: nodes(snapshot(), "No queued drafts yet."))
+        tap("Videos")
+        until("returned to local library", lambda: nodes(snapshot(), "Local videos"))
+        print("PASS: DocumentsUI cancellation, conflicting status rejection and valid unknown status; "
+              "no queue entries created.", flush=True)
+    finally:
+        for filename in fixtures:
+            adb("shell", "rm", "-f", "--", "/sdcard/Download/" + filename)
+
+
 def main():
     package = os.environ["PACKAGE"]
     if package not in {"com.alroy.beatdrop", "com.alroy.beatdrop.preview"}:
@@ -323,6 +385,7 @@ def main():
     # UiAutomation sometimes has no root immediately after Android reports a
     # successful start. Retain all launch assertions, but wait for a real tree.
     until("initial Local videos, Share marked videos, and Backlog controls", initial_library_controls)
+    exercise_status_import()
     expected_digests = seed_media()
     adb("shell", "pm", "grant", package, "android.permission.READ_MEDIA_VIDEO")
     adb("shell", "am", "force-stop", package)
