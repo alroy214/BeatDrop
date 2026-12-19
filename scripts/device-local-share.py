@@ -181,7 +181,8 @@ def exercise_language_and_appearance(package):
     tap("Settings")
     tap("App language", button=True)
     tap("עברית")
-    until("Settings uses Hebrew", lambda: nodes(snapshot(), "שפת האפליקציה"))
+    until("Settings uses Hebrew and shows its selected choice",
+          lambda: nodes(snapshot(), "שפת האפליקציה") and nodes(snapshot(), "עברית"))
     def rtl_navigation():
         tree = snapshot()
         video = nodes(tree, "סרטונים")
@@ -195,7 +196,8 @@ def exercise_language_and_appearance(package):
     exercise_manual_palette_hebrew(package)
     tap("שפת האפליקציה", button=True)
     tap("Español")
-    until("Settings uses Spanish", lambda: nodes(snapshot(), "Idioma de la aplicación"))
+    until("Settings uses Spanish and shows its selected choice",
+          lambda: nodes(snapshot(), "Idioma de la aplicación") and nodes(snapshot(), "Español"))
     section = until("canonical appearance panel is shown in Spanish",
                     lambda: nodes(snapshot(), "Tema"))
     assert section
@@ -208,7 +210,10 @@ def exercise_language_and_appearance(package):
     tap("App language", button=True)
     tap("Follow system")
     until("Settings follows the emulator language", lambda: nodes(snapshot(), "App language"))
-    tap("Done", button=True)
+    until("Settings shows System language as the selected option",
+          lambda: nodes(snapshot(), "System language") and not nodes(snapshot(), "Done", attribute=("clickable", "true")))
+    tap_bottom_tab("Videos")
+    until("Videos after leaving hosted Settings", lambda: nodes(snapshot(), "Local videos"))
     print("PASS: language from Settings, RTL navigation, locale persistence and palette control.", flush=True)
 
 
@@ -645,8 +650,8 @@ def main():
     stable_tab("Event", lambda: active("MainActivity") and nodes(snapshot(), "Start an event", starts=True))
     stable_tab("Videos", search_preserves_hidden_mark)
     tap("Settings")
-    until("Settings reopens from the filtered library", lambda: nodes(snapshot(), "Done"))
-    tap("Done", button=True)
+    until("Settings reopens from the filtered library", lambda: nodes(snapshot(), "App language"))
+    tap_bottom_tab("Videos")
     until("returning from Settings restores search and the hidden mark", search_preserves_hidden_mark)
     tap("UNSELECTED BeatDrop")
     adb("shell", "input", "text", "ZZZZ")

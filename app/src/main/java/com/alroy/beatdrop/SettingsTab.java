@@ -1,12 +1,16 @@
 package com.alroy.beatdrop;
 
 import android.os.Bundle;
+import android.view.Gravity;
+import android.view.View;
+import android.graphics.drawable.GradientDrawable;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import androidx.appcompat.app.AppCompatActivity;
 import com.google.android.material.button.MaterialButton;
+import com.google.android.material.color.MaterialColors;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 public final class SettingsTab extends androidx.fragment.app.Fragment {
@@ -25,46 +29,113 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
             return insets;
         });
         scroll.addView(root, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        TextView title = new TextView(requireActivity()); title.setText(R.string.settings_title); title.setTextSize(26); root.addView(title);
-        MaterialButton language = new MaterialButton(requireActivity()); language.setText(R.string.choose_language); root.addView(language);
-        language.setOnClickListener(v -> new MaterialAlertDialogBuilder(requireActivity()).setTitle(R.string.choose_language)
-                .setSingleChoiceItems(R.array.language_choices, AppLanguage.selectedIndex(), (d, i) -> {
-                    d.dismiss(); AppLanguage.choose(i);
-                }).setNegativeButton(android.R.string.cancel, null).show());
-        SharedAppearanceHost.add((AppCompatActivity) requireActivity(), root, appearance);
+        TextView title = new TextView(requireActivity());
+        title.setText(R.string.settings_title);
+        MaterialUi.header(title);
+        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(-1, -2);
+        titleParams.bottomMargin = MaterialUi.dp(requireContext(), 12);
+        root.addView(title, titleParams);
+        addLanguage(root);
+        LinearLayout theme = MaterialUi.column(requireContext());
+        LinearLayout.LayoutParams themeParams = new LinearLayout.LayoutParams(-1, -2);
+        themeParams.bottomMargin = MaterialUi.dp(requireContext(), 12);
+        root.addView(theme, themeParams);
+        SharedAppearanceHost.add((AppCompatActivity) requireActivity(), theme, appearance);
         addIntegrationStatus(root);
-        MaterialButton back = new MaterialButton(requireActivity()); back.setText(R.string.settings_done); root.addView(back);
-        back.setOnClickListener(v -> TabHost.done(this));
+        if (!(requireActivity() instanceof MainActivity)) {
+            MaterialButton back = new MaterialButton(requireActivity(), null,
+                    com.google.android.material.R.attr.materialButtonOutlinedStyle);
+            back.setText(R.string.settings_done);
+            root.addView(back);
+            back.setOnClickListener(v -> TabHost.done(this));
+        }
         appearance.tint(root);
         return scroll;
     }
 
+    private void addLanguage(LinearLayout root) {
+        LinearLayout card = MaterialUi.section(root, 0);
+        LinearLayout row = new LinearLayout(requireActivity());
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        card.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        android.widget.Button language = new android.widget.Button(requireActivity(), null,
+                android.R.attr.borderlessButtonStyle);
+        language.setText(R.string.choose_language);
+        language.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        language.setPaddingRelative(0, 0, MaterialUi.dp(requireContext(), 8), 0);
+        language.setAllCaps(false);
+        row.addView(language, new LinearLayout.LayoutParams(0, -2, 3));
+        TextView selected = new TextView(requireActivity());
+        MaterialUi.secondary(selected);
+        selected.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        String[] choices = getResources().getStringArray(R.array.language_choices);
+        int index = AppLanguage.selectedIndex();
+        selected.setText(index == 0 ? getString(R.string.settings_system_language)
+                : index > 0 && index < choices.length ? choices[index]
+                : getString(R.string.settings_language_unavailable));
+        row.addView(selected, new LinearLayout.LayoutParams(0, -2, 2));
+        language.setOnClickListener(v -> new MaterialAlertDialogBuilder(requireActivity())
+                .setTitle(R.string.choose_language)
+                .setSingleChoiceItems(choices, AppLanguage.selectedIndex(), (d, i) -> {
+                    d.dismiss();
+                    AppLanguage.choose(i);
+                }).setNegativeButton(android.R.string.cancel, null).show());
+    }
+
     private void addIntegrationStatus(LinearLayout root) {
-        TextView heading = addStatusLine(root, R.string.integration_status_heading);
-        heading.setTextSize(18);
-        heading.setPadding(0, (int) (12 * getResources().getDisplayMetrics().density), 0, 0);
-        androidx.core.view.ViewCompat.setAccessibilityHeading(heading, true);
+        LinearLayout card = MaterialUi.section(root, R.string.integration_status_heading);
+        androidx.core.view.ViewCompat.setAccessibilityHeading(card.getChildAt(0), true);
+        addStatusLine(card, R.string.integration_standard_active, true);
+        addStatusLine(card, R.string.integration_root_unchecked, false);
+        int currentStatus = moduleStatus();
+        TextView module = addStatusLine(card, currentStatus, currentStatus == R.string.integration_module_loaded);
+        addStatusLine(card, R.string.integration_providers_unverified, false);
 
-        addStatusLine(root, R.string.integration_standard_active);
-        addStatusLine(root, R.string.integration_root_unchecked);
-        TextView module = addStatusLine(root, moduleStatus());
-        addStatusLine(root, R.string.integration_providers_unverified);
-
-        MaterialButton check = new MaterialButton(requireActivity());
+        android.widget.Button check = new android.widget.Button(requireActivity(), null,
+                android.R.attr.borderlessButtonStyle);
         check.setText(R.string.integration_check_status);
-        root.addView(check);
+        check.setAllCaps(false);
+        LinearLayout.LayoutParams action = new LinearLayout.LayoutParams(-2, -2);
+        action.gravity = Gravity.END;
+        card.addView(check, action);
         check.setOnClickListener(v -> {
             int status = moduleStatus();
             module.setText(status);
+            setStatusIndicator(((LinearLayout) module.getParent()).getChildAt(0),
+                    status == R.string.integration_module_loaded);
             android.widget.Toast.makeText(requireActivity(), status, android.widget.Toast.LENGTH_SHORT).show();
         });
     }
 
-    private TextView addStatusLine(LinearLayout root, int label) {
+    private TextView addStatusLine(LinearLayout root, int label, boolean active) {
+        LinearLayout row = new LinearLayout(requireActivity());
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPaddingRelative(0, MaterialUi.dp(requireContext(), 4), 0, MaterialUi.dp(requireContext(), 4));
+        root.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        View indicator = new View(requireActivity());
+        indicator.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        int size = MaterialUi.dp(requireContext(), 8);
+        LinearLayout.LayoutParams indicatorParams = new LinearLayout.LayoutParams(size, size);
+        indicatorParams.setMarginEnd(MaterialUi.dp(requireContext(), 12));
+        row.addView(indicator, indicatorParams);
+        setStatusIndicator(indicator, active);
         TextView view = new TextView(requireActivity());
         view.setText(label);
-        root.addView(view);
+        MaterialUi.secondary(view);
+        row.addView(view, new LinearLayout.LayoutParams(0, -2, 1));
         return view;
+    }
+
+    private void setStatusIndicator(View indicator, boolean active) {
+        GradientDrawable dot = new GradientDrawable();
+        dot.setShape(GradientDrawable.OVAL);
+        if (active) {
+            dot.setColor(MaterialColors.getColor(indicator, com.google.android.material.R.attr.colorPrimary));
+        } else {
+            dot.setStroke(MaterialUi.dp(requireContext(), 1),
+                    MaterialColors.getColor(indicator, com.google.android.material.R.attr.colorOutline));
+        }
+        indicator.setBackground(dot);
     }
 
     private int moduleStatus() {

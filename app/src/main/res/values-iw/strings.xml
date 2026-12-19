@@ -244,6 +244,8 @@
     <string name="nav_backlog">התאמות</string>
     <string name="nav_settings">הגדרות</string>
     <string name="choose_language">שפת האפליקציה</string>
+    <string name="settings_system_language">שפת המכשיר</string>
+    <string name="settings_language_unavailable">הבחירה לא זמינה</string>
     <string name="wallpaper_colors">צבעים מטפט המכשיר</string>
     <string name="wallpaper_colors_unavailable">צבעים מטפט לא זמינים במכשיר הזה. הצבע שבחרת יישאר בשימוש.</string>
     <string-array name="color_choices"><item>סגול</item><item>כחול</item><item>ירוק</item><item>ורוד</item><item>כתום</item><item>צבע מותאם אישית</item></string-array>
@@ -300,7 +302,7 @@
     <string name="integration_module_loaded">מודול LSPosed: נטען בתוך ביטדרופ.</string>
     <string name="integration_module_not_detected">מודול LSPosed: לא זוהה בביטדרופ.</string>
     <string name="integration_providers_unverified">חיבור לאפליקציות אחרות: לא אומת</string>
-    <string name="integration_check_status">בדיקת מצב בביטדרופ</string>
+    <string name="integration_check_status">בדיקת מצב</string>
 
     <string name="backlog_clock_change">לא הוצע סרטון: השעה הזאת חוזרת או מדולגת במעבר השעון באזור הזמן שבחרת.</string>
     <string name="backlog_share_file_confirmation">לשתף את קובץ הסרטון? במסך הבא תבחר לאן. ביטדרופ לא שולחת אותו אוטומטית.</string>
