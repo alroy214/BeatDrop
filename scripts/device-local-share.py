@@ -1,5 +1,6 @@
 """Exercise BeatDrop's real marked-video Sharesheet with synthetic emulator media only."""
 import base64
+from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
@@ -9,6 +10,7 @@ import subprocess
 import tempfile
 import time
 import xml.etree.ElementTree as ET
+from zoneinfo import ZoneInfo
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -309,6 +311,85 @@ def exercise_receiver(expected):
           flush=True)
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     until("Back returns to the BeatDrop library", lambda: nodes(snapshot(), "Local videos"))
+
+
+
+def exercise_backlog_deleted_clip(package):
+    # The separate disposable clip has a real MP4 movie-header creation date. Check
+    # actual MediaStore indexing before relying on the fixture in the Backlog matcher.
+    source = ROOT / "tests" / "fixtures" / "synthetic-local-share.mp4.b64"
+    clip = bytearray(base64.b64decode(source.read_text().strip(), validate=True))
+    movie_header = clip.index(b"mvhd")
+    assert clip.count(b"mvhd") == 1 and clip[movie_header + 4] == 0
+    epoch = int(datetime(2026, 1, 14, 12, tzinfo=timezone.utc).timestamp())
+    mp4_time = (epoch + 2082844800).to_bytes(4, "big")
+    clip[movie_header + 8:movie_header + 16] = mp4_time * 2
+    filename = "BeatDrop-backlog-availability-smoke.mp4"
+    remote = "/storage/emulated/0/Movies/" + filename
+
+    def scan():
+        adb("shell", "content", "call", "--uri", "content://media/",
+            "--method", "scan_file", "--arg", remote)
+
+    def remove():
+        adb("shell", "rm", "-f", "--", remote)
+        scan()
+
+    query = ('content query --uri content://media/external/video/media '
+             '--projection _display_name:datetaken --where "_display_name=\'' + filename + '\'"')
+    try:
+        with tempfile.TemporaryDirectory(prefix="beatdrop-backlog-availability-") as directory:
+            local = Path(directory) / filename
+            local.write_bytes(clip)
+            adb("push", str(local), remote)
+        scan()
+        until("synthetic Backlog clip indexed with its known creation date",
+              lambda: filename in (row := adb("shell", query))
+              and "datetaken=" + str(epoch * 1000) in row)
+        tap("Backlog")
+        tap("Paste chat text", button=True)
+        tap("Paste text from your chat export")
+        zone = adb("shell", "getprop", "persist.sys.timezone").strip() or "UTC"
+        timestamp = datetime.fromtimestamp(epoch, ZoneInfo(zone)).strftime("%d/%m/%Y, %H:%M").replace(" ", "%s")
+        adb("shell", "input", "text", timestamp + "%s-%sTest:%sSynthetic%s0500000001")
+        tap("Use text", button=True, resource_id="android:id/button1")
+        tap("Find matching videos", button=True)
+        geometry = re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))
+        width, height = map(int, geometry[-1])
+        adb("shell", "input", "swipe", str(width // 2), str(height * 79 // 100),
+            str(width // 2), str(height * 32 // 100), "400")
+        candidate = datetime.fromtimestamp(epoch, ZoneInfo(zone)).strftime("%Y-%m-%d %H:%M:%S")
+        candidate += " · " + filename
+
+        def open_confirmation():
+            tap(candidate, starts=True)
+            tap("Share video")
+            until("affirmative Backlog share option", lambda: nodes(snapshot(), "Open share menu"))
+
+        open_confirmation()
+        tap("Open share menu", button=True)
+        until("readable Backlog clip opens Android Sharesheet",
+              lambda: input_focus_matches(r"/[^ ]*ChooserActivity[A-Za-z]*\b"))
+        tap_test_receiver()
+        until("separate receiver verified the exact Backlog fixture",
+              lambda: nodes(snapshot(), "DECODED AND RECEIVED " + hashlib.sha256(clip).hexdigest()))
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        until("return from separate receiver to Backlog",
+              lambda: is_foreground(re.escape(package) + r"/(?:[^ ]*\.)?BacklogActivity\b"))
+        open_confirmation()
+        remove()
+        until("removed fixture no longer exists in MediaStore",
+              lambda: "No result found" in adb("shell", query))
+        tap("Open share menu", button=True)
+        until("deleted Backlog clip reports unavailable before any chooser",
+              lambda: nodes(snapshot(), "This video is no longer available. Check video access and find matches again.")
+              and not input_focus_matches(r"/[^ ]*ChooserActivity[A-Za-z]*\b"))
+        print("PASS: Backlog shares the intact synthetic clip and refuses the same clip after it disappears.",
+              flush=True)
+    finally:
+        remove()
+    tap("Videos")
+    until("return to local library after Backlog proof", lambda: nodes(snapshot(), "Local videos"))
 
 
 def exercise_status_import():
@@ -706,6 +787,7 @@ def main():
                   lambda: confirmed_filenames("Share 2 marked videos?", VIDEOS[::-1]))
             tap("Cancel", button=True)
             exercise_receiver(expected_digests[::-1])
+            exercise_backlog_deleted_clip(package)
         finally:
             adb("uninstall", "com.alroy.beatdrop.testreceiver")
 

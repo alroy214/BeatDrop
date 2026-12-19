@@ -42,6 +42,7 @@ public class BacklogActivity extends AppCompatActivity {
     private final Backlog.LatestOperation operation = new Backlog.LatestOperation();
     private boolean reading;
     private boolean matchingContextActive;
+    private long shareForegroundGeneration;
     @Override public void onCreate(Bundle state) {
         new Appearance(this).apply(this);
         super.onCreate(state);
@@ -348,6 +349,29 @@ public class BacklogActivity extends AppCompatActivity {
     }
 
     private void shareVideo(Uri uri) {
+        // A MediaStore row can go stale after matching or while confirmation is open.
+        long foregroundGeneration = shareForegroundGeneration;
+        Object requestId = operation.begin();
+        worker.execute(() -> {
+            boolean readable = canReadClip(uri);
+            postIfCurrent(requestId, () -> {
+                if (foregroundGeneration != shareForegroundGeneration) return;
+                if (readable) openShareChooser(uri);
+                else status.setText(R.string.video_unavailable);
+            });
+        });
+    }
+
+    private boolean canReadClip(Uri uri) {
+        if (!VideoAttachment.isLocalVideo(uri.toString())) return false;
+        try (InputStream stream = getContentResolver().openInputStream(uri)) {
+            return stream != null && stream.read() != -1;
+        } catch (IOException | SecurityException | IllegalArgumentException failure) {
+            return false;
+        }
+    }
+
+    private void openShareChooser(Uri uri) {
         // No inferred recipient, contact information, chat export, or other attachment
         // is placed in the Intent. The user chooses the destination in Android.
         Intent share = LocalShare.intent(List.of(uri.toString()), getString(R.string.share_video));
@@ -365,6 +389,11 @@ public class BacklogActivity extends AppCompatActivity {
         runOnUiThread(() -> {
             if (!isFinishing() && !isDestroyed()) operation.completeIfCurrent(requestId, update);
         });
+    }
+
+    @Override protected void onPause() {
+        shareForegroundGeneration++;
+        super.onPause();
     }
 
     @Override protected void onDestroy() { operation.invalidate(); worker.shutdownNow();
