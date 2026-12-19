@@ -97,7 +97,8 @@ public class MainActivity extends AppCompatActivity {
         recipients = new RecipientStore(this);
         photosLinks = new PhotosLinkStore(this);
         events = new EventStore(this);
-        eventOnly = events.active();
+        eventOnly = EventSession.restoreEventOnly(events.active(),
+                state == null ? null : state.getBoolean("eventOnly", true));
         selection = marks.load();
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -294,6 +295,7 @@ public class MainActivity extends AppCompatActivity {
         state.putInt("activeTab",activeTab);
         state.putInt("pendingDestination",pendingDestination);
         state.putBoolean("pendingEventReview",pendingEventReview);
+        state.putBoolean("eventOnly",eventOnly);
     }
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
