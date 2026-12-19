@@ -50,7 +50,8 @@
     <string name="library_ready_summary">סרטונים: %1$d · מסומנים: %2$d</string>
     <string name="library_empty">לא נמצאו סרטונים במכשיר.</string>
     <string name="library_unavailable_summary">סרטונים: %1$d · מסומנים: %2$d · לא זמינים: %3$d. כדי לשתף, יש לשחזר את הגישה או לנקות סימונים לא זמינים.</string>
-    <string name="library_row">%1$s\n%2$s · %3$d שנ׳</string>
+    <string name="library_row">%1$s\n%2$s · %3$s</string>
+    <string name="library_duration_unknown">משך לא ידוע</string>
     <string name="unknown_date">תאריך לא ידוע</string>
     <string name="clear_unavailable_marks">ניקוי סימונים מסרטונים לא זמינים</string>
     <string name="clear_unavailable_marks_message">לבטל את הסימון רק בסרטונים שאינם זמינים? הסרטונים הזמינים יישארו מסומנים. שום סרטון לא יימחק.</string>
