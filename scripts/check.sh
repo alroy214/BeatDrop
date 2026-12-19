@@ -25,7 +25,10 @@ javac --release 17 -Xlint:all -Werror -d "$out" \
   app/src/main/java/com/alroy/beatdrop/ProviderActionPolicy.java \
   app/src/main/java/com/alroy/beatdrop/PhotosSettingsAnchor.java \
   app/src/main/java/com/alroy/beatdrop/CameraEventPolicy.java \
-  tests/CameraEventPolicyTest.java tests/PhotosSettingsAnchorTest.java tests/QrIdentityTest.java tests/ProviderActionPolicyTest.java tests/PhotosHandoffTest.java tests/AccentColorTest.java tests/DeliveryQueueCodecTest.java tests/EventSessionTest.java tests/WhatsAppRecipientTest.java tests/PhotosLinkTest.java tests/BacklogTest.java tests/VideoAttachmentTest.java tests/VideoSelectionTest.java tests/RecipientsTest.java tests/DeliveryChannelTest.java tests/DeliveryLinkTest.java tests/DeliveryHandoffTest.java tests/QrDeliveryTest.java tests/OwnerWhatsAppTest.java
+  app/src/main/java/com/alroy/beatdrop/PhotosBackupEvent.java \
+  app/src/main/java/com/alroy/beatdrop/PhotosBackupResolver.java \
+  app/src/main/java/com/alroy/beatdrop/xposed/PhotosDexScanner.java \
+  tests/CameraEventPolicyTest.java tests/PhotosSettingsAnchorTest.java tests/QrIdentityTest.java tests/ProviderActionPolicyTest.java tests/PhotosHandoffTest.java tests/AccentColorTest.java tests/DeliveryQueueCodecTest.java tests/EventSessionTest.java tests/WhatsAppRecipientTest.java tests/PhotosLinkTest.java tests/BacklogTest.java tests/VideoAttachmentTest.java tests/VideoSelectionTest.java tests/RecipientsTest.java tests/DeliveryChannelTest.java tests/DeliveryLinkTest.java tests/DeliveryHandoffTest.java tests/QrDeliveryTest.java tests/OwnerWhatsAppTest.java tests/PhotosBackupHookTest.java
 java -cp "$out" com.alroy.beatdrop.BacklogTest
 java -cp "$out" com.alroy.beatdrop.VideoAttachmentTest
 java -cp "$out" com.alroy.beatdrop.VideoSelectionTest
@@ -45,4 +48,5 @@ java -cp "$out" com.alroy.beatdrop.ProviderActionPolicyTest
 java -cp "$out" com.alroy.beatdrop.QrIdentityTest
 java -cp "$out" com.alroy.beatdrop.PhotosSettingsAnchorTest
 java -cp "$out" com.alroy.beatdrop.CameraEventPolicyTest
+java -cp "$out" com.alroy.beatdrop.PhotosBackupHookTest
 ! grep -q 'android.permission.INTERNET' app/src/main/AndroidManifest.xml

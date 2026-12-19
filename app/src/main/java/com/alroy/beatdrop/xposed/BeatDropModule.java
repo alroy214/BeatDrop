@@ -22,7 +22,14 @@ public final class BeatDropModule extends XposedModule {
         if (CameraEventPolicy.CAMERA.equals(name)) { installCameraHooks(); return; }
         if ("com.google.android.apps.photos".equals(name) || "com.whatsapp".equals(name)
                 || "com.whatsapp.w4b".equals(name)) {
-            installProviderHooks("com.google.android.apps.photos".equals(name));
+            boolean photos = "com.google.android.apps.photos".equals(name);
+            installProviderHooks(photos);
+            if (photos) {
+                // Issue #93 slice 1: log-only backup-finished detection.
+                // Fail-closed anchor resolution runs on a background thread.
+                PhotosBackupHook.install(this, param.getClassLoader(),
+                        param.getApplicationInfo());
+            }
             return;
         }
         if (!("com.alroy.beatdrop".equals(name) || "com.alroy.beatdrop.preview".equals(name))) return;
