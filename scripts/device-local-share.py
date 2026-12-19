@@ -400,7 +400,8 @@ def exercise_backlog_deleted_clip(package):
               lambda: nodes(snapshot(), "DECODED AND RECEIVED " + hashlib.sha256(clip).hexdigest()))
         adb("shell", "input", "keyevent", "KEYCODE_BACK")
         until("return from separate receiver to Backlog",
-              lambda: is_foreground(re.escape(package) + r"/(?:[^ ]*\.)?BacklogActivity\b"))
+              lambda: is_foreground(re.escape(package) + r"/(?:[^ ]*\.)?MainActivity\b")
+              and nodes(snapshot(), "Paste chat text"))
         open_confirmation()
         remove()
         until("removed fixture no longer exists in MediaStore",
@@ -596,15 +597,24 @@ def main():
         return (bar.get("bounds"), tuple(node[0].get("bounds") for node in labels))
 
     original_nav = until("the Videos bottom bar is measured", navigation_geometry)
-    def stable_tab(name, target):
-        tap(name)
-        until(f"{name} is selected with unchanged bottom-bar and label coordinates",
-              lambda: target() and navigation_geometry() == original_nav)
-
     active = lambda activity: is_foreground(re.escape(package) + r"/(?:[^ ]*\.)?" + activity + r"\b")
-    stable_tab("Settings", lambda: active("SettingsActivity"))
-    stable_tab("Queue", lambda: active("QueueActivity"))
-    stable_tab("Backlog", lambda: active("BacklogActivity"))
+
+    def main_window():
+        matches = [line for line in input_focus_lines()
+                   if re.search(re.escape(package) + r"/[^ ]*MainActivity\b", line)]
+        return matches[0] if len(matches) == 1 else None
+
+    initial_window = until("the original MainActivity input window", main_window)
+
+    def stable_tab(name, target):
+        tap_bottom_tab(name)
+        until(f"{name} renders in the original window with unchanged bottom-bar geometry",
+              lambda: target() and main_window() == initial_window
+              and navigation_geometry() == original_nav)
+
+    stable_tab("Settings", lambda: nodes(snapshot(), "App language"))
+    stable_tab("Queue", lambda: nodes(snapshot(), "Import delivery status"))
+    stable_tab("Backlog", lambda: nodes(snapshot(), "Paste chat text"))
     pasted = "Chat imported. Choose Find matching videos."
     paste_hint = "Paste text from your chat export"
     until("Backlog starts without imported text", lambda: nodes(snapshot(), "No chat imported"))
