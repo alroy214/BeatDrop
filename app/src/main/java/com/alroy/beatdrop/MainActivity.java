@@ -46,6 +46,7 @@ public class MainActivity extends AppCompatActivity {
     private EventStore events;
     private Button eventButton;
     private boolean eventOnly;
+    private boolean pendingEventReview;
     private List<LocalMedia.Clip> allClips = List.of();
     private ListView list;
     private android.widget.EditText videoFilter;
@@ -83,10 +84,12 @@ public class MainActivity extends AppCompatActivity {
         BeatDropNavigation.useFixedTransitions(this);
         appliedAppearance=appearanceKey();
         pendingDestination=destination(getIntent());
+        pendingEventReview=EventMonitorService.REVIEW.equals(getIntent().getAction());
         if(state!=null) {
             page=state.getInt("mainPage",BeatDropNavigation.VIDEOS);
             activeTab=state.getInt("activeTab",page);
             if(pendingDestination==0)pendingDestination=state.getInt("pendingDestination",0);
+            pendingEventReview |= state.getBoolean("pendingEventReview");
         }
         showEventControls = EventTileService.OPEN_EVENT.equals(getIntent().getAction());
         getIntent().setAction(null);
@@ -290,6 +293,7 @@ public class MainActivity extends AppCompatActivity {
         state.putInt("mainPage",page);
         state.putInt("activeTab",activeTab);
         state.putInt("pendingDestination",pendingDestination);
+        state.putBoolean("pendingEventReview",pendingEventReview);
     }
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
@@ -312,6 +316,10 @@ public class MainActivity extends AppCompatActivity {
     }
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (EventMonitorService.REVIEW.equals(intent.getAction())) {
+            pendingEventReview = true;
+            return;
+        }
         int target=destination(intent);
         if(target!=0){pendingDestination=target;return;}
         if (EventTileService.OPEN_EVENT.equals(intent.getAction())) {
@@ -331,6 +339,14 @@ public class MainActivity extends AppCompatActivity {
     @Override protected void onResume() {
         super.onResume();
         if(!appearanceKey().equals(appliedAppearance)){recreate();return;}
+        if (pendingEventReview) {
+            pendingEventReview = false;
+            if (events.active()) {
+                eventOnly = true;
+                pendingDestination = BeatDropNavigation.VIDEOS;
+                applyEventFilter();
+            }
+        }
         if(pendingDestination!=0){int target=pendingDestination;pendingDestination=0;
             navigation.setSelectedItemId(target);
         }

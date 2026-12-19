@@ -22,6 +22,7 @@ import java.util.concurrent.Executors;
 /** User-started event observation only; never uploads, assigns or sends anything. */
 public final class EventMonitorService extends Service {
     static final String CHANNEL = "active_event";
+    static final String REVIEW = "com.alroy.beatdrop.REVIEW_ACTIVE_EVENT";
     private static final int NOTIFICATION = 4101;
     private static final String STOP = "com.alroy.beatdrop.STOP_EVENT";
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -93,7 +94,7 @@ public final class EventMonitorService extends Service {
     }
     private Notification notification(int count) {
         int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
-        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class)
+        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class).setAction(REVIEW)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP), flags);
         PendingIntent stop = PendingIntent.getService(this, 1,
                 new Intent(this, EventMonitorService.class).setAction(STOP), flags);
