@@ -54,9 +54,26 @@ trap cleanup EXIT
 a shell pm path com.google.android.apps.photos 2>/dev/null | grep -q '^package:' || fail
 stage photos-present
 
-# Install Xposed runtime + BeatDrop candidate and enable module scope.
-# Its evidence directory is deleted by cleanup and never uploaded here.
-PACKAGE="${PACKAGE:-com.alroy.beatdrop}" bash scripts/xposed-runtime.sh >/dev/null 2>&1 || fail
+# Install the BeatDrop candidate first: xposed-runtime.sh validates the
+# module inside the installed app (android.yml installs it via
+# device-smoke.sh before calling the same script; this gate must too).
+a install -r candidate/BeatDrop-candidate.apk >/dev/null 2>&1 || fail
+stage candidate-installed
+
+# Install Xposed runtime and enable the module, leaving it ENABLED:
+# the default validation flow disables the module again at the end,
+# which would keep the Photos hook from ever loading. The static
+# scope.list already includes Photos. Its evidence directory is
+# deleted by cleanup and never uploaded here; on failure only its
+# generic phase markers reach the log, never UI dumps or account data.
+if ! PACKAGE="${PACKAGE:-com.alroy.beatdrop}" XPOSED_LEAVE_ENABLED=1 \
+    bash scripts/xposed-runtime.sh >"$tmp/xposed.log" 2>&1; then
+  grep -E '^XPOSED_(PHASE_PASS|PHASE_FAIL|CALL_FAILED|WAIT_BOOT_FAIL|START_NOT_OK|EMULATOR_RECOVERY)' \
+    "$tmp/xposed.log" || true
+  rm -rf xposed-evidence
+  fail
+fi
+grep -E '^XPOSED_(PHASE_PASS|LEFT_ENABLED)' "$tmp/xposed.log" || true
 rm -rf xposed-evidence
 stage xposed-ready
 

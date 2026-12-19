@@ -203,6 +203,15 @@ server="$(at 15 pidof-system-server shell pidof system_server | tr -d '\r')"
 ui_status active "LSPosed module: loaded in BeatDrop."
 ui_status process_restart "LSPosed module: loaded in BeatDrop."
 [[ "$(at 15 pidof-system-server shell pidof system_server | tr -d '\r')" == "$server" ]]
+# Issue #93 signed-in proof: keep the module enabled so its static-scope
+# Photos hook can load when Photos first starts. Default validation
+# behavior (disable + prove standard mode restored) is unchanged.
+if [[ "${XPOSED_LEAVE_ENABLED:-}" == 1 ]]; then
+  [[ "$(at 15 getenforce shell getenforce | tr -d '\r')" == Enforcing ]]
+  echo "XPOSED_LEFT_ENABLED=true"
+  echo "XPOSED_REAL_RUNTIME_VALIDATED=true"
+  exit 0
+fi
 cli modules disable "$PACKAGE"
 restart_runtime
 ui_status disabled "LSPosed module: not detected."
