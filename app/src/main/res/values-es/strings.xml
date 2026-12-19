@@ -34,6 +34,7 @@
     <string name="library_clear_search">Borrar búsqueda</string>
     <string name="library_marked_only">Solo marcados</string>
     <string name="library_no_marked_matches">No hay videos marcados en esta vista</string>
+    <string name="library_show_matching_videos">Mostrar vídeos coincidentes</string>
     <string name="library_mark_search_matches">Marcar las %1$d coincidencias</string>
     <string name="library_unmark_search_matches">Desmarcar las %1$d coincidencias</string>
     <string name="library_no_matches">Sin coincidencias · marcados: %1$d</string>
