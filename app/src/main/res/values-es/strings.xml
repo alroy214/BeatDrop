@@ -244,6 +244,8 @@
     <string name="nav_backlog">Coincidencias</string>
     <string name="nav_settings">Ajustes</string>
     <string name="choose_language">Idioma de la aplicación</string>
+    <string name="settings_system_language">Idioma del sistema</string>
+    <string name="settings_language_unavailable">Selección no disponible</string>
     <string name="wallpaper_colors">Usar colores del fondo de pantalla</string>
     <string name="wallpaper_colors_unavailable">Los colores del fondo no están disponibles en este dispositivo. Se usará el color que elegiste.</string>
     <string-array name="color_choices"><item>Violeta</item><item>Azul</item><item>Verde</item><item>Rosa</item><item>Naranja</item><item>Color personalizado</item></string-array>
@@ -300,7 +302,7 @@
     <string name="integration_module_loaded">Módulo LSPosed: cargado en BeatDrop.</string>
     <string name="integration_module_not_detected">Módulo LSPosed: no detectado en BeatDrop.</string>
     <string name="integration_providers_unverified">Integración con otras apps: sin verificar</string>
-    <string name="integration_check_status">Comprobar estado de BeatDrop</string>
+    <string name="integration_check_status">Comprobar estado</string>
 
     <string name="backlog_clock_change">No se sugirió ningún vídeo: esta hora se repite o se omite por un cambio de hora en la zona seleccionada.</string>
     <string name="backlog_share_file_confirmation">¿Compartir este archivo de vídeo? Elige el destino en la siguiente pantalla. BeatDrop no lo envía automáticamente.</string>

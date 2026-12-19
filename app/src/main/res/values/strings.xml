@@ -265,6 +265,8 @@
     <string name="nav_backlog">Backlog</string>
     <string name="nav_settings">Settings</string>
     <string name="choose_language">App language</string>
+    <string name="settings_system_language">System language</string>
+    <string name="settings_language_unavailable">Selection unavailable</string>
     <string name="wallpaper_colors">Use wallpaper colors</string>
     <string name="wallpaper_colors_unavailable">Wallpaper colors are not available on this device. Your selected accent is used instead.</string>
     <string-array name="language_choices"><item>Follow system</item><item>English</item><item>עברית</item><item>Español</item></string-array>
@@ -317,7 +319,7 @@
     <string name="integration_module_loaded">LSPosed module: loaded in BeatDrop.</string>
     <string name="integration_module_not_detected">LSPosed module: not detected.</string>
     <string name="integration_providers_unverified">Integration in other apps: not verified</string>
-    <string name="integration_check_status">Check BeatDrop status</string>
+    <string name="integration_check_status">Check status</string>
 
     <string name="backlog_clock_change">No video suggested: this time is repeated or skipped by a clock change in the selected time zone.</string>
     <string name="backlog_share_file_confirmation">Share this video file? Choose where it goes on the next screen. BeatDrop does not send it automatically.</string>
