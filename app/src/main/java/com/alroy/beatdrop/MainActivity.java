@@ -59,6 +59,7 @@ public class MainActivity extends AppCompatActivity {
     private Button share, shareByRecipient, clear, clearUnavailable, refresh;
     private boolean busy, loadedFullLibrary;
     private int generation;
+    private Object pendingLibraryShare;
     private boolean cameraAfterPermission;
     private boolean showEventControls;
     private LinearLayout libraryPage, eventPage;
@@ -218,6 +219,7 @@ public class MainActivity extends AppCompatActivity {
         return intent.getIntExtra(BeatDropNavigation.DESTINATION,0);
     }
     private void showPage(int id) {
+        if (id == BeatDropNavigation.EVENT && cancelPendingLibraryShare()) updateStatus();
         page=id==BeatDropNavigation.EVENT?BeatDropNavigation.EVENT:BeatDropNavigation.VIDEOS;
         libraryPage.setVisibility(page==BeatDropNavigation.VIDEOS?View.VISIBLE:View.GONE);
         ((View)eventPage.getTag()).setVisibility(page==BeatDropNavigation.EVENT?View.VISIBLE:View.GONE);
@@ -301,6 +303,10 @@ public class MainActivity extends AppCompatActivity {
         if (!busy) refreshLibrary();
         showEventControlsIfRequested();
     }
+    @Override protected void onPause() {
+        if (cancelPendingLibraryShare()) updateStatus();
+        super.onPause();
+    }
     private boolean hasAccess() {
         String permission = Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_VIDEO
                 : Manifest.permission.READ_EXTERNAL_STORAGE;
@@ -330,6 +336,7 @@ public class MainActivity extends AppCompatActivity {
     }
     private void refreshLibrary() { refreshLibrary(List.of()); }
     private void refreshLibrary(List<String> confirmedUnavailable) {
+        cancelPendingLibraryShare();
         int request = ++generation;
         loadedFullLibrary = false;
         boolean fullAccessAtStart = hasFullAccess();
@@ -1040,15 +1047,37 @@ public class MainActivity extends AppCompatActivity {
         }
         return names;
     }
+    private boolean cancelPendingLibraryShare() {
+        if (pendingLibraryShare == null) return false;
+        pendingLibraryShare = null;
+        busy = false;
+        return true;
+    }
+    private boolean finishLibraryShare(Object request) {
+        if (isFinishing() || isDestroyed() || pendingLibraryShare != request) return false;
+        cancelPendingLibraryShare();
+        updateStatus();
+        return true;
+    }
     private void openShare(List<String> ids) {
+        if (busy || page != BeatDropNavigation.VIDEOS) return;
+        if (ids.isEmpty() || !hasAccess() || !available().containsAll(ids)) {
+            status.setText(R.string.video_unavailable);
+            return;
+        }
+        Object request = new Object();
+        pendingLibraryShare = request;
         busy = true; updateStatus();
         worker.execute(() -> {
             try {
                 LocalMedia.verifyReadable(getContentResolver(), ids);
                 Intent send = LocalShare.intent(ids, getString(R.string.share_marked));
                 runOnUiThread(() -> {
-                    if (isDestroyed()) return;
-                    busy = false; updateStatus();
+                    if (!finishLibraryShare(request)) return;
+                    if (!hasAccess() || !available().containsAll(ids)) {
+                        status.setText(R.string.video_unavailable);
+                        return;
+                    }
                     try {
                         startActivity(Intent.createChooser(send, getString(R.string.share_marked)));
                         status.setText(R.string.share_opened);
@@ -1057,8 +1086,7 @@ public class MainActivity extends AppCompatActivity {
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> {
-                    if (isDestroyed()) return;
-                    busy = false; updateStatus(); status.setText(R.string.video_unavailable);
+                    if (finishLibraryShare(request)) status.setText(R.string.video_unavailable);
                 });
             }
         });
