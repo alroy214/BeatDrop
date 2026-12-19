@@ -41,6 +41,7 @@ public class BacklogActivity extends AppCompatActivity {
     private String imported;
     private final Backlog.LatestOperation operation = new Backlog.LatestOperation();
     private boolean reading;
+    private boolean matchingContextActive;
     @Override public void onCreate(Bundle state) {
         new Appearance(this).apply(this);
         super.onCreate(state);
@@ -76,7 +77,28 @@ public class BacklogActivity extends AppCompatActivity {
         updateBatchButton();
         results = new LinearLayout(this); results.setOrientation(LinearLayout.VERTICAL); root.addView(results);
         new Appearance(this).tint(root);
+        android.text.TextWatcher optionsWatcher = new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
+                invalidateMatchOptions();
+            }
+            @Override public void afterTextChanged(android.text.Editable value) {}
+        };
+        dayFirst.setOnCheckedChangeListener((button, checked) -> invalidateMatchOptions());
+        zone.addTextChangedListener(optionsWatcher);
+        minutes.addTextChangedListener(optionsWatcher);
     }
+
+    private void invalidateMatchOptions() {
+        if (!matchingContextActive) return;
+        matchingContextActive = false;
+        operation.begin();
+        if (thumbnailRequest != null) thumbnailRequest.cancel();
+        clearBatch();
+        results.removeAllViews();
+        status.setText(R.string.backlog_options_changed);
+    }
+
     private AlertDialog openPasteDialog() {
         EditText input = new EditText(this);
         input.setInputType(android.text.InputType.TYPE_CLASS_TEXT
@@ -106,6 +128,7 @@ public class BacklogActivity extends AppCompatActivity {
             if (thumbnailRequest != null) thumbnailRequest.cancel();
             reading = false;
             imported = value;
+            matchingContextActive = false;
             clearBatch();
             results.removeAllViews();
             status.setText(R.string.imported);
@@ -121,6 +144,8 @@ public class BacklogActivity extends AppCompatActivity {
         Object requestId = operation.begin();
         if (thumbnailRequest != null) thumbnailRequest.cancel();
         reading = true;
+        matchingContextActive = false;
+        clearBatch();
         results.removeAllViews(); status.setText(R.string.reading);
         worker.execute(() -> {
             try (InputStream stream = getContentResolver().openInputStream(uri)) {
@@ -145,6 +170,7 @@ public class BacklogActivity extends AppCompatActivity {
         Object requestId = operation.begin();
         if (thumbnailRequest != null) thumbnailRequest.cancel();
         clearBatch();
+        matchingContextActive = true;
         results.removeAllViews(); status.setText(R.string.matching);
         worker.execute(() -> {
             try {

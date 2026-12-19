@@ -320,4 +320,5 @@
         <item quantity="one">Una coincidencia por hora. Revisa el vídeo antes de compartirlo.</item>
         <item quantity="other">%1$d coincidencias por hora. Elige el vídeo correcto antes de compartirlo.</item>
     </plurals>
+    <string name="backlog_options_changed">Las opciones de búsqueda cambiaron. Vuelve a buscar para revisar las coincidencias actuales.</string>
 </resources>

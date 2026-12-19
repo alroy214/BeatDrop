@@ -337,4 +337,5 @@
         <item quantity="one">One time match. Review the clip before sharing.</item>
         <item quantity="other">%1$d time matches. Choose the right clip before sharing.</item>
     </plurals>
+    <string name="backlog_options_changed">Matching options changed. Search again to review current matches.</string>
 </resources>
