@@ -3,6 +3,7 @@ package com.alroy.beatdrop
 import android.os.Build
 import android.content.res.Configuration
 import android.widget.LinearLayout
+import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,7 +38,7 @@ internal object SharedAppearanceHost {
     }
 
     @JvmStatic
-    fun add(activity: SettingsActivity, parent: LinearLayout, appearance: Appearance) {
+    fun add(activity: AppCompatActivity, parent: LinearLayout, appearance: Appearance) {
         val view = ComposeView(activity)
         view.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
         view.setContent {
