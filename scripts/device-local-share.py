@@ -75,6 +75,31 @@ def tap(label, *, starts=False, button=False, resource_id=None):
     adb("shell", "input", "tap", str(x), str(y))
 
 
+
+def tap_bottom_tab(label):
+    # Tap the Material item itself, not the decorative label's rectangle.
+    def target():
+        bars = [node for node in snapshot().iter("node")
+                if node.get("resource-id", "").endswith(":id/beatdrop_bottom_navigation")]
+        if len(bars) != 1:
+            return None
+        hits = []
+        for node in bars[0].iter("node"):
+            if node is bars[0] or node.get("clickable") != "true" or node.get("enabled") != "true":
+                continue
+            if node.get("content-desc", "").casefold() != label.casefold() and not nodes(node, label):
+                continue
+            bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
+            if bounds:
+                left, top, right, bottom = map(int, bounds.groups())
+                if right > left and bottom > top:
+                    hits.append(((left + right) // 2, (top + bottom) // 2))
+        return hits[0] if len(hits) == 1 else None
+
+    x, y = until(f"clickable bottom tab {label!r}", target)
+    adb("shell", "input", "tap", str(x), str(y))
+
+
 def find_picker_control(predicate, description):
     # Scroll only when the shared panel control is not visible.
     sizes = re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))
@@ -454,7 +479,7 @@ def exercise_status_import():
         tap(filename)
 
     try:
-        tap("Queue")
+        tap_bottom_tab("Queue")
         try:
             until("initial empty synthetic delivery queue", lambda: nodes(snapshot(), "No queued drafts yet."))
         except AssertionError:
@@ -471,11 +496,11 @@ def exercise_status_import():
         select_download("BeatDrop-smoke-valid.json")
         until("positive control reached the status importer",
               lambda: nodes(snapshot(), "Status imported: 0 applied, 1 unknown, 0 ignored."))
-        tap("Videos")
+        tap_bottom_tab("Videos")
         until("returned to local library", lambda: nodes(snapshot(), "Local videos"))
-        tap("Queue")
+        tap_bottom_tab("Queue")
         until("no delivery was created", lambda: nodes(snapshot(), "No queued drafts yet."))
-        tap("Videos")
+        tap_bottom_tab("Videos")
         until("returned to local library", lambda: nodes(snapshot(), "Local videos"))
         print("PASS: DocumentsUI cancellation, conflicting status rejection and valid unknown status; "
               "no queue entries created.", flush=True)
