@@ -104,7 +104,7 @@
     <string name="show_event">Mostrar videos nuevos del evento</string>
     <string name="open_camera">Abrir cámara de video</string>
     <string name="camera_unavailable">No hay una aplicación de cámara de video disponible. Abre tu cámara habitual.</string>
-    <string name="event_full_permission">El modo de evento necesita acceso completo a los videos locales para distinguir las grabaciones nuevas. Usa Actualizar o permitir acceso a videos.</string>
+    <string name="event_full_permission">Para detectar clips nuevos, permite el acceso a todos los vídeos.</string>
     <string name="event_summary">Videos nuevos del evento: %1$d · marcados en la biblioteca: %2$d · no disponibles: %3$d. Revisa y marca los videos que quieres compartir.</string>
     <string name="settings_title">Ajustes</string>
     <string name="choose_color">Color de la aplicación</string>

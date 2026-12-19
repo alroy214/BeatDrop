@@ -104,7 +104,7 @@
     <string name="show_event">סרטונים חדשים מהאירוע</string>
     <string name="open_camera">פתיחת מצלמת וידאו</string>
     <string name="camera_unavailable">לא נמצאה מצלמת וידאו. אפשר לפתוח את המצלמה הרגילה בעצמך.</string>
-    <string name="event_full_permission">מצב אירוע צריך גישה מלאה לסרטונים במכשיר כדי לזהות הקלטות חדשות. בחר ברענון או במתן גישה לסרטונים.</string>
+    <string name="event_full_permission">כדי לזהות קליפים חדשים, אפשר גישה לכל הסרטונים.</string>
     <string name="event_summary">סרטונים חדשים באירוע: %1$d · מסומנים בספרייה: %2$d · לא זמינים: %3$d. יש לבדוק ולסמן את הסרטונים לשיתוף.</string>
     <string name="settings_title">הגדרות</string>
     <string name="choose_color">צבע האפליקציה</string>
