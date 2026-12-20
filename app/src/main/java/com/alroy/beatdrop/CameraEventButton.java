@@ -3,8 +3,13 @@ package com.alroy.beatdrop;
 import android.app.Activity;
 import android.app.KeyguardManager;
 import android.content.Intent;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorFilter;
+import android.graphics.Paint;
+import android.graphics.PixelFormat;
 import android.graphics.Rect;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.util.Log;
 import android.view.Gravity;
@@ -13,7 +18,7 @@ import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.view.WindowInsets;
 import android.widget.FrameLayout;
-import android.widget.TextView;
+import android.widget.ImageButton;
 import android.widget.Toast;
 import java.util.ArrayList;
 import java.util.List;
@@ -45,12 +50,40 @@ public final class CameraEventButton {
         if (binding != null) binding.close();
     }
 
+    // Draw a simple video/event mark without resolving resource IDs in the host context.
+    private static final class EventIcon extends Drawable {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        EventIcon() { paint.setColor(Color.WHITE); }
+        @Override public void draw(Canvas canvas) {
+            Rect bounds = getBounds();
+            canvas.save();
+            canvas.translate(bounds.left, bounds.top);
+            canvas.scale(bounds.width() / 24f, bounds.height() / 24f);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(2f);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+            canvas.drawRoundRect(3f, 6f, 16f, 18f, 2f, 2f, paint);
+            android.graphics.Path lens = new android.graphics.Path();
+            lens.moveTo(16f, 10f);
+            lens.lineTo(21f, 7f);
+            lens.lineTo(21f, 17f);
+            lens.lineTo(16f, 14f);
+            canvas.drawPath(lens, paint);
+            canvas.restore();
+        }
+        @Override public int getIntrinsicWidth() { return 24; }
+        @Override public int getIntrinsicHeight() { return 24; }
+        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); invalidateSelf(); }
+        @Override public void setColorFilter(ColorFilter filter) { paint.setColorFilter(filter); invalidateSelf(); }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+    }
+
     private static final class Binding implements ViewTreeObserver.OnGlobalLayoutListener,
             View.OnAttachStateChangeListener {
         final Activity activity;
         final String owner;
         final View decor;
-        TextView button;
+        ImageButton button;
         boolean closed, updating;
         String last = "";
         Binding(Activity a, String pkg) { activity = a; owner = pkg; decor = a.getWindow().getDecorView(); }
@@ -103,21 +136,20 @@ public final class CameraEventButton {
                 CameraEventPolicy.Area area = CameraEventPolicy.position(
                         new CameraEventPolicy.Area(usable.left-bounds.left, usable.top-bounds.top,
                                 usable.right-bounds.left, usable.bottom-bounds.top),
-                        dp(80), dp(48), dp(8), controls);
+                        dp(48), dp(48), dp(8), controls);
                 if (area == null) { remove(); log("NO_SAFE_SLOT"); return; }
                 if (button != null && button.getParent() != host) remove();
                 if (button == null) {
-                    button = new TextView(activity);
-                    button.setText("BeatDrop");
+                    button = new ImageButton(activity);
                     button.setContentDescription("BeatDrop event mode");
-                    button.setTextColor(Color.WHITE);
-                    button.setTextSize(13);
-                    button.setGravity(Gravity.CENTER);
+                    button.setImageDrawable(new EventIcon());
+                    button.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+                    button.setPadding(dp(12), dp(12), dp(12), dp(12));
                     button.setClickable(true);
                     button.setFocusable(true);
                     button.setElevation(dp(8));
                     GradientDrawable bg = new GradientDrawable();
-                    bg.setColor(0xDC202124);
+                    bg.setColor(0xDC363636);
                     bg.setCornerRadius(dp(24));
                     bg.setStroke(dp(1), 0xAAFFFFFF);
                     button.setBackground(bg);
