@@ -2,7 +2,9 @@ package com.alroy.beatdrop;
 
 import android.app.Activity;
 import android.app.KeyguardManager;
-import android.content.Intent;
+import android.app.PendingIntent;
+import android.net.Uri;
+import android.os.Bundle;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
@@ -24,10 +26,13 @@ import android.widget.Toast;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.WeakHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /** Small in-process native entry, no camera permissions or capture interception. */
 public final class CameraEventButton {
     private static final String TAG = "BeatDropCamera";
+    private static final ExecutorService EVENTS = Executors.newSingleThreadExecutor();
     private static final WeakHashMap<Activity, Binding> ACTIVE = new WeakHashMap<>();
     private CameraEventButton() {}
 
@@ -200,16 +205,44 @@ public final class CameraEventButton {
             if (v instanceof ViewGroup g)
                 for (int i=0;i<g.getChildCount();i++) collect(g.getChildAt(i), host, bounds, out);
         }
+        private boolean starting;
         void open() {
-            if (!allowed(activity)) return;
-            Intent i = new Intent("com.alroy.beatdrop.OPEN_EVENT")
-                    .setClassName(owner, "com.alroy.beatdrop.MainActivity")
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP
-                            | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            try { activity.startActivity(i); }
-            catch (android.content.ActivityNotFoundException | SecurityException e) {
-                Toast.makeText(activity, "BeatDrop unavailable", Toast.LENGTH_SHORT).show();
-            }
+            if (starting || !allowed(activity)) return;
+            starting = true;
+            EVENTS.execute(() -> {
+                PendingIntent command = null;
+                try {
+                    Uri uri = new Uri.Builder().scheme("content")
+                            .authority(owner + CameraEventPolicy.BROKER_SUFFIX).build();
+                    Bundle response = activity.getContentResolver().call(
+                            uri, CameraEventPolicy.ISSUE_START, null, null);
+                    if (response != null) {
+                        Object value = response.get(CameraEventPolicy.START_COMMAND);
+                        if (value instanceof PendingIntent candidate
+                                && owner.equals(candidate.getCreatorPackage())) command = candidate;
+                    }
+                } catch (IllegalArgumentException | SecurityException e) {
+                    // No Activity or permission prompt as a fallback.
+                }
+                PendingIntent issued = command;
+                activity.runOnUiThread(() -> {
+                    try {
+                        if (!activity.isFinishing() && !activity.isDestroyed()
+                                && activity.hasWindowFocus() && allowed(activity)) {
+                            if (issued == null) unavailable();
+                            else issued.send();
+                        }
+                    } catch (PendingIntent.CanceledException | SecurityException e) {
+                        unavailable();
+                    } finally {
+                        starting = false;
+                    }
+                });
+            });
+        }
+
+        private void unavailable() {
+            Toast.makeText(activity, "BeatDrop not ready", Toast.LENGTH_SHORT).show();
         }
     }
 }

@@ -5,7 +5,16 @@ import java.util.List;
 /** Exact camera scope and deterministic placement, independent of Android UI. */
 public final class CameraEventPolicy {
     public static final String CAMERA = "com.google.android.GoogleCamera";
+    static final String BROKER_SUFFIX = ".camera-event";
+    static final String ISSUE_START = "issue-camera-event-start";
+    static final String START_COMMAND = "camera-event-start-command";
     private CameraEventPolicy() {}
+
+    static boolean isTrustedBrokerCaller(String callingPackage, String[] packagesForUid,
+            boolean platformInstalled, boolean moduleLoaded, boolean locked) {
+        return CAMERA.equals(callingPackage) && packagesForUid != null && packagesForUid.length == 1
+                && CAMERA.equals(packagesForUid[0]) && platformInstalled && moduleLoaded && !locked;
+    }
     public static boolean allowed(String pkg, String action, boolean locked) {
         return CAMERA.equals(pkg) && !locked && (action == null
                 || "android.intent.action.MAIN".equals(action)
