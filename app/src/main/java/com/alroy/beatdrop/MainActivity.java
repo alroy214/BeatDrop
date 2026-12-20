@@ -381,9 +381,9 @@ public class MainActivity extends AppCompatActivity {
     }
     private void refreshLibrary() { refreshLibrary(List.of()); }
     private void refreshLibrary(List<String> confirmedUnavailable) {
-        refreshLibrary(confirmedUnavailable, List.of());
+        refreshLibrary(confirmedUnavailable, () -> false);
     }
-    private void refreshLibrary(List<String> confirmedUnavailable, List<String> unreadableReview) {
+    private void refreshLibrary(List<String> confirmedUnavailable, java.util.function.BooleanSupplier unreadableReviewCurrent) {
         cancelPendingLibraryShare();
         int request = ++generation;
         loadedFullLibrary = false;
@@ -407,7 +407,7 @@ public class MainActivity extends AppCompatActivity {
                         marks.save(selection);
                     }
                     busy = false; applyEventFilter();
-                    if (!unreadableReview.isEmpty() && shareReviewIsCurrent(unreadableReview)) {
+                    if (unreadableReviewCurrent.getAsBoolean()) {
                         status.setText(R.string.video_unavailable);
                     }
                 });
@@ -897,6 +897,7 @@ public class MainActivity extends AppCompatActivity {
         dialog.show();
     }
     private void chooseRecipient() {
+        List<String> reviewedMarks = selection.snapshot();
         Map<String, List<String>> groups = recipientGroups();
         List<String> names = new ArrayList<>(groups.keySet());
         if (names.isEmpty()) return;
@@ -905,13 +906,17 @@ public class MainActivity extends AppCompatActivity {
                         .toArray(CharSequence[]::new), (dialog, which) -> {
                     String name = names.get(which);
                     List<String> ids = groups.get(name);
-                    if (!hasAccess() || !available().containsAll(ids)) {
-                        status.setText(R.string.video_unavailable); return;
+                    java.util.function.BooleanSupplier current = () -> !busy && hasAccess()
+                            && selection.matchesRecipientReview(reviewedMarks, ids,
+                                    recipientGroups().get(name), available());
+                    if (!current.getAsBoolean()) {
+                        status.setText(R.string.share_review_changed);
+                        return;
                     }
                     new MaterialAlertDialogBuilder(this).setTitle(R.string.share_by_recipient)
                             .setMessage(getString(R.string.recipient_share_confirmation, ids.size(), name))
                             .setNegativeButton(android.R.string.cancel, null)
-                            .setPositiveButton(R.string.share_video, (d, w) -> openShare(ids)).show();
+                            .setPositiveButton(R.string.share_video, (d, w) -> openShare(ids, current)).show();
                 }).setNegativeButton(android.R.string.cancel, null).show();
     }
     private void confirmClearUnavailable() {
@@ -1123,8 +1128,11 @@ public class MainActivity extends AppCompatActivity {
         return true;
     }
     private void openShare(List<String> ids) {
+        openShare(ids, () -> shareReviewIsCurrent(ids));
+    }
+    private void openShare(List<String> ids, java.util.function.BooleanSupplier reviewCurrent) {
         if (busy || page != BeatDropNavigation.VIDEOS) return;
-        if (!shareReviewIsCurrent(ids)) {
+        if (!reviewCurrent.getAsBoolean()) {
             status.setText(R.string.share_review_changed);
             return;
         }
@@ -1136,7 +1144,7 @@ public class MainActivity extends AppCompatActivity {
                 LocalMedia.verifyReadable(getContentResolver(), ids);
             } catch (java.io.IOException | SecurityException error) {
                 runOnUiThread(() -> {
-                    if (finishLibraryShare(request)) refreshLibrary(List.of(), ids);
+                    if (finishLibraryShare(request)) refreshLibrary(List.of(), reviewCurrent);
                 });
                 return;
             }
@@ -1144,7 +1152,7 @@ public class MainActivity extends AppCompatActivity {
                 Intent send = LocalShare.intent(ids, getString(R.string.share_marked));
                 runOnUiThread(() -> {
                     if (!finishLibraryShare(request)) return;
-                    if (!shareReviewIsCurrent(ids)) {
+                    if (!reviewCurrent.getAsBoolean()) {
                         status.setText(R.string.share_review_changed);
                         return;
                     }

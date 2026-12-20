@@ -15,6 +15,11 @@ final class VideoSelectionTest {
         expect(marks.allAvailable(List.of(B, A)));
         List<String> reviewed = marks.snapshot();
         expect(marks.matchesReview(reviewed, List.of(B, A)));
+        expect(marks.matchesRecipientReview(reviewed, List.of(B), List.of(B), List.of(B)));
+        expect(!marks.matchesRecipientReview(reviewed, List.of(B), List.of(A), List.of(A, B)));
+        expect(!marks.matchesRecipientReview(reviewed, List.of(B), null, List.of(A, B)));
+        expect(!marks.matchesRecipientReview(reviewed, List.of(B), List.of(B), List.of(A)));
+        expect(!marks.matchesRecipientReview(List.of(B, A), List.of(B), List.of(B), List.of(A, B)));
         expect(!marks.matchesReview(reviewed, List.of(A)));
         expect(!new VideoSelection(List.of(B, A)).matchesReview(reviewed, List.of(A, B)));
         marks.setMarked(A, false);

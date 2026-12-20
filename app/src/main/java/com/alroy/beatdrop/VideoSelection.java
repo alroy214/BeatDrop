@@ -32,6 +32,11 @@ final class VideoSelection {
     void clear() { marked.clear(); }
     List<String> snapshot() { return List.copyOf(marked); }
     boolean allAvailable(Collection<String> available) { return available.containsAll(marked); }
+    boolean matchesRecipientReview(List<String> reviewedMarks, List<String> reviewedGroup,
+            List<String> currentGroup, Collection<String> available) {
+        return !reviewedGroup.isEmpty() && snapshot().equals(reviewedMarks)
+                && reviewedGroup.equals(currentGroup) && available.containsAll(reviewedGroup);
+    }
     boolean matchesReview(List<String> reviewed, Collection<String> available) {
         return !reviewed.isEmpty() && snapshot().equals(reviewed) && allAvailable(available);
     }
