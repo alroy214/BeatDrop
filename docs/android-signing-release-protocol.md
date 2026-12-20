@@ -16,3 +16,8 @@ Tracks [BeatDrop issue #7](https://github.com/alroy214/BeatDrop/issues/7). This 
 
 ## BeatDrop starting point
 The verifier in PR #54 checks artifact integrity and identity but is not a signer. Preview 194, 201 and 206 are debug artifacts with different signer identities; none proves official continuity. Keep them separate from official releases and do not alter the existing updater until its certificate, identity and version checks match this protocol. Follow the protected Pointify workflow pattern without approving on another person's behalf.
+
+## Read-only publisher preflight (source only)
+A future protected Preview job may call `scripts/release_publisher_preflight.py` after loading an independently approved, immutable plan and fetching exact workflow-run, artifact, and current main metadata directly from GitHub. The fixed Preview package, source SHA, run/artifact IDs, archive/APK hashes, Android version code, expected candidate certificate and separately approved official distribution certificate are all mandatory. Never source the official pin from the APK, candidate artifact, PR inputs, or a guessed Preview certificate. See the CLI `--help` and tests for inputs.
+
+The current verifier requires a successful first-attempt push build on the current trusted main; a green integration PR is insufficient. The preflight only verifies the candidate and emits `signing_enabled: false`, never a release authorization and never a signing credential or APK output. No workflow dispatch, deployment environment, secrets, sign command, first-release exception or automatic publisher is enabled. Establish the reviewed official signer and first Preview lineage separately before enabling any protected publishing job.
