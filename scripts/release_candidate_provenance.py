@@ -11,7 +11,7 @@ REPOSITORY_ID = 1495688042
 REPOSITORY = "alroy214/BeatDrop"
 ANDROID_WORKFLOW_ID = 452880875
 ANDROID_WORKFLOW_PATH = ".github/workflows/android.yml"
-CANDIDATE_NAME = "beatdrop-candidate"
+CANDIDATE_NAME = "beatdrop-trusted-preview-candidate"
 
 
 def _matches(record, expected):
