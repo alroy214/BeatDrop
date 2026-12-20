@@ -130,8 +130,8 @@ tap("Request BeatDrop START")
 assert caller_focused() and len(monitors()) == 1, (current_window(), monitors())
 shell("cmd", "statusbar", "expand-notifications")
 x, y = wait("BeatDrop Event active notification", lambda: coordinates("Event active"))
-if coordinates("Stop event") is None:
+if coordinates("End event") is None:
     shell("input", "swipe", x, y, x, y+150, 400)
-tap("Stop event")
+tap("End event")
 wait("BeatDrop monitor stopped", lambda: not monitors())
 print("PASS: actual BeatDrop Preview START from synthetic visible UID, unchanged caller window, one Monitor, notification Stop", flush=True)
