@@ -1,0 +1,10 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.alroy.eventproof.caller">
+    <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="35"/>
+    <uses-permission android:name="com.alroy.eventproof.permission.REQUEST_START"/>
+    <queries><package android:name="com.alroy.eventproof.publisher"/></queries>
+    <application android:label="Synthetic visible caller">
+        <activity android:name=".Caller" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity>
+    </application>
+</manifest>
