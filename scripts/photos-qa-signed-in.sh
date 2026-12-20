@@ -284,7 +284,7 @@ report_screen() {
   local cls
   for cls in WebView ProgressBar Button ImageView ScrollView \
       RecyclerView; do
-    if grep -qE "class=\\"[^\\"]*\.$cls\\"" "$tmp/ui.xml"; then
+    if grep -qE "class=\"[^\"]*\.$cls\"" "$tmp/ui.xml"; then
       found="${found:+$found,}$(echo "$cls" | tr 'A-Z' 'a-z')"
     fi
   done
