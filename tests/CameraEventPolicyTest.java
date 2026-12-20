@@ -14,15 +14,18 @@ public final class CameraEventPolicyTest {
         check(!CameraEventPolicy.allowed(pkg, "android.intent.action.MAIN", true));
         check(!CameraEventPolicy.allowed("com.google.android.apps.photos", null, false));
         var screen = new CameraEventPolicy.Area(0, 24, 360, 800);
-        var first = CameraEventPolicy.position(screen, 80, 48, 8, List.of());
-        check(first != null && first.left() > 180 && first.top() >= 24);
-        var second = CameraEventPolicy.position(screen, 80, 48, 8, List.of(first));
-        check(second != null && !first.overlaps(second));
-        check(CameraEventPolicy.position(screen, 80, 48, 8, List.of(screen)) == null);
-        check(CameraEventPolicy.position(new CameraEventPolicy.Area(0,0,90,60),80,48,8,List.of()) == null);
+        var first = CameraEventPolicy.position(screen, 48, 48, 8, List.of());
+        check(first.equals(new CameraEventPolicy.Area(304,218,352,266)));
+        var second = CameraEventPolicy.position(screen, 48, 48, 8, List.of(first));
+        check(second == null);
+        check(CameraEventPolicy.position(screen, 48, 48, 8, List.of(screen)) == null);
+        check(CameraEventPolicy.position(new CameraEventPolicy.Area(0,0,60,60),48,48,8,List.of()) == null);
         var landscape = CameraEventPolicy.position(new CameraEventPolicy.Area(30,0,800,360),
-                80,48,8,List.of(new CameraEventPolicy.Area(690,0,800,360)));
-        check(landscape != null && landscape.left() >= 30 && landscape.right() < 690);
-        System.out.println("PASS: 13 camera scope, secure-launch and placement assertions");
+                48,48,8,List.of(new CameraEventPolicy.Area(690,0,800,360)));
+        check(landscape == null);
+        var landscapeFree = CameraEventPolicy.position(new CameraEventPolicy.Area(30,0,800,360),
+                48,48,8,List.of(new CameraEventPolicy.Area(30,0,95,360)));
+        check(landscapeFree.equals(new CameraEventPolicy.Area(744,90,792,138)));
+        System.out.println("PASS: 14 camera scope, secure-launch and placement assertions");
     }
 }

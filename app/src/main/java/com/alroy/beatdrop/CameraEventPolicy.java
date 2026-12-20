@@ -19,18 +19,15 @@ public final class CameraEventPolicy {
         }
     }
     public static Area position(Area usable, int width, int height, int gap, List<Area> controls) {
-        int left = usable.left + gap, right = usable.right - gap - width;
-        int top = usable.top + gap, middle = usable.top + (usable.bottom - usable.top - height) / 2;
-        if (right < left || usable.bottom - usable.top < height + 2 * gap) return null;
-        int upper = Math.max(top, usable.top + (usable.bottom - usable.top) / 4);
-        for (int y : new int[]{upper, top, middle}) {
-            for (int x : new int[]{right, left}) {
-                Area candidate = new Area(x, y, x + width, y + height);
-                if (candidate.bottom > usable.bottom - gap) continue;
-                Area padded = new Area(x-gap, y-gap, x+width+gap, y+height+gap);
-                if (controls.stream().noneMatch(padded::overlaps)) return candidate;
-            }
-        }
-        return null;
+        int left = usable.left + gap, fixedRight = usable.right - gap - width;
+        int top = usable.top + gap;
+        if (fixedRight < left || usable.bottom - usable.top < height + 2 * gap) return null;
+        // The existing preferred upper-right placement is the sole reserved slot.
+        // A collision hides the entry, rather than relocating it over another part of the camera.
+        int fixedTop = Math.max(top, usable.top + (usable.bottom - usable.top) / 4);
+        Area candidate = new Area(fixedRight, fixedTop, fixedRight + width, fixedTop + height);
+        if (candidate.bottom > usable.bottom - gap) return null;
+        Area padded = new Area(fixedRight-gap, fixedTop-gap, candidate.right+gap, candidate.bottom+gap);
+        return controls.stream().noneMatch(padded::overlaps) ? candidate : null;
     }
 }
