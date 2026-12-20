@@ -107,8 +107,7 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
     private void refreshRecordingReadiness() {
         if (videoAccess == null || notificationAccess == null) return;
         boolean videos = EventPermissions.hasFullVideoAccess(requireContext());
-        boolean notifications = EventPermissions.hasNotificationPermission(requireContext())
-                && androidx.core.app.NotificationManagerCompat.from(requireContext()).areNotificationsEnabled();
+        boolean notifications = EventPermissions.hasNotificationsAvailable(requireContext());
         setStatusLine(videoAccess, videos ? R.string.settings_video_access_granted
                 : R.string.settings_video_access_missing, videos);
         setStatusLine(notificationAccess, notifications ? R.string.settings_notification_access_granted
