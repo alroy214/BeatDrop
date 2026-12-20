@@ -38,3 +38,11 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
           disable-animations: true
           script: python3 tests/owned-event-start/installed-smoke.py "$RUNNER_TEMP/owned-event-start"
+      - name: Keep the synthetic failure screenshot
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: owned-event-synthetic-failure
+          retention-days: 2
+          path: ${{ runner.temp }}/owned-event-diagnostic/synthetic-window.png
+          if-no-files-found: ignore
