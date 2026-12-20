@@ -1,0 +1,76 @@
+name: BeatDrop exact external START smoke
+on:
+  pull_request:
+    branches: [draft/44-explicit-system-event-request]
+    paths:
+      - 'tests/external-event-start/**'
+      - '.github/workflows/external-event-start-smoke.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  installed-external-start:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Wait for the exact reviewed test APK producer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for i in {1..32}; do
+            run="$(gh api repos/alroy214/BeatDrop/actions/runs/50690936894)"
+            echo "$run" | jq -e '.head_sha == "5b6ea8941bd7c5f6ae7cbc3aa73411c851fbc60b"' >/dev/null
+            if echo "$run" | jq -e '.status == "completed"' >/dev/null; then
+              echo "$run" | jq -e '.conclusion == "success"' >/dev/null
+              exit 0
+            fi
+            sleep 15
+          done
+          echo 'Exact Preview artifact producer did not complete in the bounded wait' >&2
+          exit 1
+      - uses: actions/download-artifact@v8
+        with:
+          repository: alroy214/BeatDrop
+          run-id: 50690936894
+          github-token: ${{ github.token }}
+          name: beatdrop-candidate
+          path: ${{ runner.temp }}/external-event-start
+      - name: Check the candidate archive payload
+        run: |
+          cd "$RUNNER_TEMP/external-event-start"
+          sha256sum -c SHA256SUMS
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - name: Build a separate ordinary synthetic app
+        run: bash tests/external-event-start/build.sh "$RUNNER_TEMP/external-event-start"
+      - name: Enable emulator hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Tap START in separate app and observe stock Android behavior
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
+          disable-animations: true
+          script: python3 tests/external-event-start/installed-smoke.py "$RUNNER_TEMP/external-event-start"
+      - name: Keep synthetic failure screenshot
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: external-start-synthetic-failure
+          retention-days: 2
+          path: ${{ runner.temp }}/owned-event-diagnostic/synthetic-window.png
+          if-no-files-found: ignore
