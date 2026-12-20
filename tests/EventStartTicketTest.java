@@ -11,12 +11,13 @@ public final class EventStartTicketTest {
         String second = gate.issue(110, 10);
         check(!first.equals(second) && gate.claim(first, 111) == null);
         Integer revision = gate.claim(second, 111);
-        check(revision != null && gate.current(revision));
+        check(revision != null && gate.current(revision, 112));
         check(gate.claim(second, 112) == null && gate.issue(112, 10) == null);
+        check(!gate.current(revision, 120));
         gate.abandon(revision + 1);
-        check(gate.current(revision));
+        check(gate.current(revision, 112));
         gate.abandon(revision);
-        check(!gate.current(revision));
+        check(!gate.current(revision, 112));
         String third = gate.issue(112, 10);
         gate.invalidate();
         check(gate.claim(third, 113) == null);
