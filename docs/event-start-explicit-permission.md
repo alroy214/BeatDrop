@@ -16,5 +16,6 @@ does not open either app's screen or request new permissions. The caller does
 not receive any media or session data. An installed application may request
 a new session even without the camera button; this is intentional for Preview.
 
-No Google Camera sender is bound in this change. The ordinary release
-does not enable the Preview integration receiver.
+The existing Preview camera button sends this same public action. Its
+behavior in a physical Google Camera session has not been verified. The
+ordinary release does not enable the Preview integration receiver.
