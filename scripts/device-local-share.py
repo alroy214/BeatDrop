@@ -884,6 +884,13 @@ def main():
             until("review follows the newly selected attachment order",
                   lambda: confirmed_filenames("Share 2 marked videos?", VIDEOS[::-1]))
             tap("Cancel", button=True)
+            adb("shell", "am", "force-stop", package)
+            start_library(package)
+            until("two marks reload after process restart", lambda: check_library(2, package))
+            tap(LIBRARY_SHARE, button=True)
+            until("reopened review retains the explicit video order",
+                  lambda: confirmed_filenames("Share 2 marked videos?", VIDEOS[::-1]))
+            tap("Cancel", button=True)
             exercise_receiver(expected_digests[::-1])
             exercise_backlog_deleted_clip(package)
         finally:
