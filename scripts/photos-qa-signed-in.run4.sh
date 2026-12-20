@@ -1,0 +1,451 @@
+#!/usr/bin/env bash
+# Issue #93 signed-in proof gate. Runs ONLY inside the manually
+# dispatched, environment-protected workflow on main. Secrets arrive
+# as env vars; they are never echoed, never traced, never placed on a
+# command line (typed into the device via adb shell stdin), and never
+# written to disk. No screenshots, artifacts or log uploads: hierarchy
+# dumps and logcat are read in memory/temp and deleted, and only a
+# generic outcome is printed. Any Google challenge, verification
+# prompt or unexpected UI stops the run immediately, without retry.
+set -uo pipefail
+set +x
+
+# Generic failure code only: never UI text, account data or secrets.
+fail() { echo "PHOTOS_QA_FAIL=${1:-unspecified}"; echo "PHOTOS_QA_RESULT=fail"; exit 1; }
+stage() { echo "PHOTOS_QA_STAGE=$1"; }
+
+[[ -n "${PHOTOS_QA_EMAIL:-}" && -n "${PHOTOS_QA_PASSWORD:-}" ]] || fail secrets-missing
+
+# Discover the emulator instead of assuming a serial: the runner may
+# allocate a different port, and the device may register after this
+# script starts. Require exactly one ready emulator, bounded wait.
+serial=""
+deadline=$((SECONDS + 120))
+while (( SECONDS < deadline )); do
+  # xposed-runtime.sh additionally requires this to be the only device.
+  mapfile -t devices < <(adb devices 2>/dev/null \
+    | awk 'NR>1 && $2=="device" {print $1}')
+  if (( ${#devices[@]} == 1 )); then serial="${devices[0]}"; break; fi
+  if (( ${#devices[@]} > 1 )); then fail multiple-devices; fi
+  sleep 2
+done
+[[ "$serial" == emulator-* ]] || fail device-not-found
+export ANDROID_SERIAL="$serial"
+a() { adb -s "$serial" "$@"; }
+timeout 60 adb -s "$serial" wait-for-device >/dev/null 2>&1 || fail device-not-found
+deadline=$((SECONDS + 120))
+booted=""
+while (( SECONDS < deadline )); do
+  if [[ "$(a shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then
+    booted=1; break
+  fi
+  sleep 2
+done
+[[ -n "$booted" ]] || fail boot-timeout
+stage device-ready
+tmp="$(mktemp -d)"
+cleanup() {
+  rm -rf "$tmp" xposed-evidence
+  unset PHOTOS_QA_EMAIL PHOTOS_QA_PASSWORD
+}
+trap cleanup EXIT
+
+# Photos must exist in the image; the API 37 ps16k image may lack it
+# (API 35 google_apis has it, but xposed-runtime.sh requires API 37).
+a shell pm path com.google.android.apps.photos 2>/dev/null | grep -q '^package:' || fail photos-absent
+stage photos-present
+
+# Install the BeatDrop candidate first: xposed-runtime.sh validates the
+# module inside the installed app (android.yml installs it via
+# device-smoke.sh before calling the same script; this gate must too).
+a install -r candidate/BeatDrop-candidate.apk >/dev/null 2>&1 || fail candidate-install
+stage candidate-installed
+
+# Install Xposed runtime and enable the module, leaving it ENABLED:
+# the default validation flow disables the module again at the end,
+# which would keep the Photos hook from ever loading. The static
+# scope.list already includes Photos. Its evidence directory is
+# deleted by cleanup and never uploaded here; on failure only its
+# generic phase markers reach the log, never UI dumps or account data.
+if ! PACKAGE="${PACKAGE:-com.alroy.beatdrop}" XPOSED_LEAVE_ENABLED=1 \
+    bash scripts/xposed-runtime.sh >"$tmp/xposed.log" 2>&1; then
+  grep -E '^XPOSED_(PHASE_PASS|PHASE_FAIL|CALL_FAILED|WAIT_BOOT_FAIL|START_NOT_OK|EMULATOR_RECOVERY)' \
+    "$tmp/xposed.log" || true
+  rm -rf xposed-evidence
+  fail xposed-runtime
+fi
+grep -E '^XPOSED_(PHASE_PASS|LEFT_ENABLED)' "$tmp/xposed.log" || true
+rm -rf xposed-evidence
+stage xposed-ready
+
+dump_ui() {
+  a shell uiautomator dump /sdcard/beatdrop-qa-ui.xml >/dev/null 2>&1 || return 1
+  a exec-out cat /sdcard/beatdrop-qa-ui.xml > "$tmp/ui.xml" 2>/dev/null
+  a shell rm -f /sdcard/beatdrop-qa-ui.xml >/dev/null 2>&1
+  [[ -s "$tmp/ui.xml" ]]
+}
+
+# Match only visible text/content-desc labels, never package names,
+# resource ids or other hierarchy attributes: a raw grep for "google"
+# or "password" matches attributes on almost every screen and made
+# the waits return before the real screen had rendered.
+ui_contains() {
+  python3 - "$tmp/ui.xml" "$1" <<'PY'
+import re, sys
+xml = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+needle = sys.argv[2].lower()
+for node in re.findall(r"<node[^>]*>", xml):
+    for attr in ("text", "content-desc"):
+        m = re.search(attr + r'="([^"]*)"', node)
+        if m and needle in m.group(1).lower():
+            sys.exit(0)
+sys.exit(1)
+PY
+}
+
+ui_exact() {
+  python3 - "$tmp/ui.xml" "$1" <<'PY'
+import re, sys
+xml = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+needle = sys.argv[2].lower()
+for node in re.findall(r"<node[^>]*>", xml):
+    for attr in ("text", "content-desc"):
+        m = re.search(attr + r'="([^"]*)"', node)
+        if m and m.group(1).strip().lower() == needle:
+            sys.exit(0)
+sys.exit(1)
+PY
+}
+
+# Tap the center of the node whose label matches $1, else fail. The
+# hierarchy is re-dumped first: typing shifts the layout (keyboard),
+# so coordinates from an earlier dump tap the wrong place. Exact
+# labels win over substring matches, so "allow" never taps
+# "Don't allow" and "google" never taps a longer label; substring
+# candidates with a negation are never tapped at all.
+tap_text() {
+  dump_ui || return 1
+  python3 - "$tmp/ui.xml" "$1" <<'PY' > "$tmp/tap.txt" || return 1
+import re, sys
+xml = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+needle = sys.argv[2].lower()
+exact, partial = [], []
+for node in re.findall(r"<node[^>]*>", xml):
+    labels = []
+    for attr in ("text", "content-desc"):
+        m = re.search(attr + r'="([^"]*)"', node)
+        if m and m.group(1).strip():
+            labels.append(m.group(1).strip().lower())
+    bounds = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node)
+    if not labels or not bounds:
+        continue
+    x1, y1, x2, y2 = map(int, bounds.groups())
+    if x2 <= x1 or y2 <= y1:
+        continue
+    center = ((x1 + x2) // 2, (y1 + y2) // 2)
+    clickable = 'clickable="true"' in node
+    for label in labels:
+        if label == needle:
+            exact.append((not clickable, center))
+        elif needle in label and "n't" not in label \
+                and not label.startswith(("no ", "not ", "never ")):
+            partial.append((not clickable, center))
+for candidates in (exact, partial):
+    if candidates:
+        candidates.sort(key=lambda c: c[0])
+        print(*candidates[0][1])
+        break
+else:
+    sys.exit(1)
+PY
+  read -r x y < "$tmp/tap.txt" || return 1
+  a shell input tap "$x" "$y" >/dev/null 2>&1
+}
+
+# Stop-on-challenge: any of these labels ends the run, no retry. The
+# generic code distinguishes a Google challenge from a UI mismatch
+# without printing any UI text.
+check_challenge() {
+  dump_ui || fail ui-dump
+  for marker in "verify it's you" "verify it’s you" "2-step verification" \
+      "captcha" "unusual activity" "couldn't sign you in" \
+      "couldn’t sign you in" "try another way" "confirm it's you" \
+      "confirm it’s you" "recovery email" "recovery phone" \
+      "verify your identity" "account recovery" "suspicious sign-in" \
+      "sign-in was blocked" "may not be secure" \
+      "confirm your recovery"; do
+    if ui_contains "$marker"; then fail challenge-detected; fi
+  done
+}
+
+# A rejected credential is not a challenge and not a UI mismatch;
+# report it generically so the chain stops for a decision instead of
+# retyping the same secret.
+check_rejected() {
+  for marker in "wrong password" "couldn't find your google account" \
+      "couldn’t find your google account" "enter a valid email" \
+      "password is incorrect" "account has been disabled"; do
+    if ui_contains "$marker"; then fail sign-in-rejected; fi
+  done
+}
+
+# Type a secret from the environment via adb shell stdin, so the value
+# never appears in any process command line or log. Encode for the
+# device `input text` command (% first, then space as %s) and
+# single-quote for the device shell, so punctuation in the secret is
+# typed literally instead of being parsed by either layer.
+type_secret() {
+  local var_name="$1"
+  local value="${!var_name}"
+  value="${value//%/%%}"
+  value="${value// /%s}"
+  value="${value//\'/\'\\\'\'}"
+  printf "input text '%s'\n" "$value" | a shell >/dev/null 2>&1
+}
+
+hide_keyboard() {
+  a shell input keyevent 111 >/dev/null 2>&1 || true
+  sleep 1
+}
+
+wait_for_text() {
+  local needle="$1" tries="${2:-30}"
+  for _ in $(seq 1 "$tries"); do
+    check_challenge
+    check_rejected
+    if ui_contains "$needle"; then return 0; fi
+    sleep 2
+  done
+  return 1
+}
+
+# The sign-in field label varies across GMS/Android versions (run
+# 50566728465 reached the account list, tapped Google, and then no
+# "email or phone" label ever appeared), so detect and tap the text
+# field itself by class instead of depending on one label wording.
+ui_has_edittext() {
+  grep -q 'class="android.widget.EditText"' "$tmp/ui.xml"
+}
+
+tap_edittext() {
+  dump_ui || return 1
+  python3 - "$tmp/ui.xml" <<'PYEOF' > "$tmp/tap.txt" || return 1
+import re, sys
+xml = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+for node in re.findall(r"<node[^>]*>", xml):
+    if 'class="android.widget.EditText"' not in node:
+        continue
+    bounds = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node)
+    if not bounds:
+        continue
+    x1, y1, x2, y2 = map(int, bounds.groups())
+    if x2 <= x1 or y2 <= y1:
+        continue
+    print((x1 + x2) // 2, (y1 + y2) // 2)
+    break
+else:
+    sys.exit(1)
+PYEOF
+  read -r x y < "$tmp/tap.txt" || return 1
+  a shell input tap "$x" "$y" >/dev/null 2>&1
+}
+
+# Generic screen fingerprint for a timeout: presence of known benign
+# labels only, never free UI text, account data or secrets. This
+# distinguishes "still on the account list" from "an intermediate
+# screen we do not handle" without printing the hierarchy.
+report_screen() {
+  dump_ui || return 0
+  local found=""
+  local label
+  for label in "google" "add account" "sign in" "email or phone" \
+      "use your google account" "forgot email" "create account" \
+      "checking info" "just a sec" "welcome" "get started" \
+      "continue" "next" "password" "forgot password"; do
+    if ui_contains "$label"; then
+      found="${found:+$found,}$(echo "$label" | tr ' ' '-')"
+    fi
+  done
+  if ui_has_edittext; then found="${found:+$found,}edittext"; fi
+  echo "PHOTOS_QA_SCREEN=${found:-none-known}"
+}
+
+# --- Sign in with the disposable test account -------------------------
+# Generic sub-stage markers only, so a failure names the exact step
+# (account list, email screen, password screen, consent) instead of
+# stopping at sign-in-start with no diagnosis.
+stage sign-in-start
+a shell input keyevent 224 >/dev/null 2>&1 || true
+a shell wm dismiss-keyguard >/dev/null 2>&1 || true
+a shell am start -a android.settings.ADD_ACCOUNT_SETTINGS >/dev/null 2>&1 \
+  || fail sign-in-intent
+# The intent may land on the accounts list (an "Add account" button)
+# or directly on the account-type list (a "Google" item).
+account_list=""
+for _ in $(seq 1 30); do
+  check_challenge
+  if ui_exact "google"; then account_list=1; break; fi
+  if ui_exact "add account"; then
+    tap_text "add account" || fail sign-in-add-account-tap
+  fi
+  sleep 2
+done
+[[ -n "$account_list" ]] || fail sign-in-account-list-timeout
+stage sign-in-account-list
+tap_text "google" || fail sign-in-google-tap
+# Wait for the email field itself, not one label wording. If the tap
+# did not leave the account list, re-tap Google a bounded number of
+# times; if an intermediate button-only screen appears, accept only
+# known benign entry labels. Challenge/rejected checks run every
+# iteration and stop the run immediately, as before.
+email_screen=""
+retaps=0
+for _ in $(seq 1 45); do
+  check_challenge
+  check_rejected
+  if ui_has_edittext || ui_contains "email or phone" \
+      || ui_contains "forgot email"; then
+    email_screen=1; break
+  fi
+  intermediate=""
+  for label in "sign in" "get started" "continue"; do
+    if ui_exact "$label"; then intermediate="$label"; break; fi
+  done
+  if [[ -n "$intermediate" ]]; then
+    tap_text "$intermediate" || true
+  elif ui_exact "google" || ui_exact "add account"; then
+    if (( retaps < 3 )); then
+      retaps=$((retaps + 1))
+      sleep 3
+      if ui_exact "add account" && ! ui_exact "google"; then
+        tap_text "add account" || true
+        sleep 2
+      fi
+      tap_text "google" || true
+    fi
+  fi
+  sleep 2
+done
+if [[ -z "$email_screen" ]]; then
+  report_screen
+  fail sign-in-email-screen-timeout
+fi
+stage sign-in-email-screen
+tap_edittext || tap_text "email or phone" || fail sign-in-email-field-tap
+type_secret PHOTOS_QA_EMAIL || fail sign-in-email-type
+stage sign-in-email-entered
+hide_keyboard
+tap_text "next" || fail sign-in-email-next-tap
+password_screen=""
+for _ in $(seq 1 30); do
+  check_challenge
+  check_rejected
+  # A bare EditText counts only with a password/welcome label and
+  # once the email field is gone, so the password is never typed
+  # back into an email field whose label wording merely differs.
+  if ui_contains "enter your password" || ui_contains "forgot password" \
+      || { ui_has_edittext \
+           && { ui_contains "password" || ui_contains "welcome"; } \
+           && ! ui_contains "email or phone" \
+           && ! ui_contains "forgot email"; }; then
+    password_screen=1; break
+  fi
+  sleep 2
+done
+if [[ -z "$password_screen" ]]; then
+  report_screen
+  fail sign-in-password-screen-timeout
+fi
+stage sign-in-password-screen
+tap_edittext || tap_text "enter your password" \
+  || tap_text "enter password" || tap_text "password" \
+  || fail sign-in-password-field-tap
+type_secret PHOTOS_QA_PASSWORD || fail sign-in-password-type
+stage sign-in-password-entered
+hide_keyboard
+tap_text "next" || fail sign-in-password-next-tap
+# Post-sign-in consent/setup screens vary; accept only known benign
+# prompts. Processing spinners mean a prompt may appear seconds
+# later, so require several consecutive prompt-free checks before
+# treating sign-in as settled.
+idle=0
+for _ in $(seq 1 60); do
+  check_challenge
+  check_rejected
+  tapped=""
+  for label in "i agree" "accept" "more" "don't copy" "don’t copy" \
+      "not now" "skip"; do
+    if ui_exact "$label"; then
+      tap_text "$label" || fail sign-in-consent-tap
+      tapped=1
+      break
+    fi
+  done
+  if [[ -n "$tapped" ]]; then idle=0; continue; fi
+  idle=$((idle + 1))
+  if (( idle >= 8 )); then break; fi
+  sleep 2
+done
+# Confirm a Google account now exists on the device, generically:
+# the account dump is grepped in place and never printed.
+account_present=""
+for _ in $(seq 1 15); do
+  if a shell dumpsys account 2>/dev/null | grep -q 'type=com.google'; then
+    account_present=1; break
+  fi
+  sleep 2
+done
+[[ -n "$account_present" ]] || fail sign-in-not-confirmed
+stage sign-in-done
+
+# --- Synthetic video in the camera folder -----------------------------
+a shell mkdir -p /sdcard/DCIM/Camera >/dev/null 2>&1 || fail video-dir
+a shell screenrecord --time-limit 3 /sdcard/DCIM/Camera/beatdrop-qa.mp4 \
+  >/dev/null 2>&1 || fail video-record
+a shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE \
+  -d file:///sdcard/DCIM/Camera/beatdrop-qa.mp4 >/dev/null 2>&1
+sleep 3
+media_id="$(a shell content query --uri content://media/external/video/media \
+  --projection _id:_display_name 2>/dev/null | tr -d '\r' \
+  | grep 'beatdrop-qa.mp4' | sed -n 's/.*_id=\([0-9]*\).*/\1/p' | head -n 1)"
+[[ "$media_id" =~ ^[0-9]+$ ]] || fail video-media-id
+expected_uri="content://media/external/video/media/$media_id"
+stage video-created
+
+# --- Open Photos, enable backup for the camera folder -----------------
+a shell monkey -p com.google.android.apps.photos \
+  -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || fail photos-launch
+idle=0
+for _ in $(seq 1 60); do
+  check_challenge
+  tapped=""
+  for label in "turn on backup" "back up" "confirm" "allow" \
+      "continue" "get started" "done"; do
+    if ui_exact "$label"; then
+      tap_text "$label" || fail photos-prompt-tap
+      tapped=1
+      break
+    fi
+  done
+  if [[ -n "$tapped" ]]; then idle=0; continue; fi
+  idle=$((idle + 1))
+  if (( idle >= 8 )); then break; fi
+  sleep 2
+done
+stage photos-opened
+
+# --- Bounded wait for the slice-1 hook line for this exact Uri --------
+stage backup-wait
+# Logcat is read only here and never uploaded; only the generic
+# outcome below is printed.
+for _ in $(seq 1 150); do
+  if a logcat -d 2>/dev/null \
+      | grep -F "BeatDrop Photos backup finished" \
+      | grep -qF "uri=$expected_uri"; then
+    stage hook-matched
+    echo "PHOTOS_QA_RESULT=pass"
+    exit 0
+  fi
+  sleep 4
+done
+fail backup-hook-timeout
