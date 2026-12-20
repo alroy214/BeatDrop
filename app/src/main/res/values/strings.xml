@@ -342,4 +342,5 @@
         <item quantity="other">%1$d time matches. Choose the right clip before sharing.</item>
     </plurals>
     <string name="backlog_options_changed">Matching options changed. Search again to review current matches.</string>
+    <string name="share_review_changed">The marked videos changed or are unavailable. Review the selection again.</string>
 </resources>
