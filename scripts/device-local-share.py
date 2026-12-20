@@ -57,7 +57,7 @@ def nodes(root, label, *, starts=False, attribute=None):
     return found
 
 
-def tap(label, *, starts=False, button=False, resource_id=None):
+def tap(label, *, starts=False, button=False, resource_id=None, hold=False):
     def target():
         for node in nodes(snapshot(), label, starts=starts, attribute=("enabled", "true")):
             if button and not node.get("class", "").endswith("Button"):
@@ -72,7 +72,10 @@ def tap(label, *, starts=False, button=False, resource_id=None):
         return None
 
     x, y = until(f"clickable {label!r}", target)
-    adb("shell", "input", "tap", str(x), str(y))
+    if hold:
+        adb("shell", "input", "swipe", str(x), str(y), str(x), str(y), "800")
+    else:
+        adb("shell", "input", "tap", str(x), str(y))
 
 
 
@@ -892,6 +895,32 @@ def main():
                   lambda: confirmed_filenames("Share 2 marked videos?", VIDEOS[::-1]))
             tap("Cancel", button=True)
             exercise_receiver(expected_digests[::-1])
+
+            # This is a synthetic label, not a contact or an external destination.
+            tap(VIDEOS[0], starts=True, hold=True)
+            tap("Assign recipients")
+            tap("Name or phone number, one per line")
+            adb("shell", "input", "text", "Synthetic%sgroup")
+            adb("shell", "input", "keyevent", "KEYCODE_BACK")
+            tap("OK", button=True, resource_id="android:id/button1")
+            until("one local group assigned but both marks kept", lambda: check_library(2, package))
+            tap("Share by recipient", button=True)
+            tap("Synthetic group · 1 videos")
+            until("only the grouped clip is proposed for the local label",
+                  lambda: nodes(snapshot(), "Share 1 marked videos for Synthetic group?", starts=True))
+            tap("Share video", button=True)
+            until("recipient subset opens Android Sharesheet without a target being selected",
+                  chooser_input_ready)
+            adb("shell", "input", "keyevent", "KEYCODE_BACK")
+            try:
+                until("recipient Sharesheet no longer owns Back input",
+                      lambda: not input_focus_matches(chooser_component), seconds=6)
+            except AssertionError:
+                if not chooser_input_ready():
+                    raise
+                adb("shell", "input", "keyevent", "KEYCODE_BACK")
+            until("cancelling recipient sharing preserves the complete marked list",
+                  lambda: check_library(2, package))
             exercise_backlog_deleted_clip(package)
         finally:
             adb("uninstall", "com.alroy.beatdrop.testreceiver")
