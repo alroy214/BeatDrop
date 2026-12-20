@@ -4,9 +4,11 @@ The existing embedded Xposed module now includes the exact Pixel Camera package
 control to the normal camera activity, including the video-camera entry.
 It does not intercept recording, change camera settings, request overlay permission,
 or start an event without the existing BeatDrop event flow.
-Secure/locked camera and external capture intents are excluded. Placement tries
-upper and side slots within safe window insets while avoiding visible small
-clickable controls; if no suitable slot is found, it leaves the camera unchanged.
+Secure/locked camera and external capture intents are excluded. The gray-and-white icon has no visible label. It uses one fixed lower-left
+slot inside the safe window insets, opposite the intended lower-right Settings
+position. If that slot is too small or blocked, the button stays hidden rather
+than floating elsewhere. Exact Pixel Camera row alignment still requires a
+physical check.
 Pause/detach removes the view and resume restores it without duplicates.
 The click opens the exact installed stable/Preview BeatDrop package with OPEN_EVENT.
 
