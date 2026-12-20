@@ -415,7 +415,17 @@ def exercise_backlog_deleted_clip(package):
         until("deleted Backlog clip reports unavailable before any chooser",
               lambda: nodes(snapshot(), "This video is no longer available. Check video access and find matches again.")
               and not input_focus_matches(r"/[^ ]*ChooserActivity[A-Za-z]*\b"))
-        print("PASS: Backlog shares the intact synthetic clip and refuses the same clip after it disappears.",
+        tap(candidate, starts=True)
+        tap("Add to batch review")
+        adb("shell", "input", "swipe", str(width // 2), str(height * 33 // 100),
+            str(width // 2), str(height * 80 // 100), "400")
+        tap("Review selected videos (1)", button=True)
+        tap("Mark these videos", button=True, resource_id="android:id/button1")
+        until("deleted video prevents a batch mark and preserves the review",
+              lambda: nodes(snapshot(), "A selected video is unavailable. Nothing was marked.")
+              and nodes(snapshot(), "Review selected videos (1)")
+              and not nodes(snapshot(), "Videos marked in your library. Nothing was sent."))
+        print("PASS: Backlog shares the intact synthetic clip and refuses to share or mark it after deletion.",
               flush=True)
     finally:
         remove()

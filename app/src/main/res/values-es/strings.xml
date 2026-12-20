@@ -317,6 +317,7 @@
     <string name="backlog_batch_title">Confirmar qué vídeos marcar</string>
     <string name="backlog_mark_batch">Marcar estos vídeos</string>
     <string name="backlog_batch_marked">Los vídeos se marcaron en tu biblioteca. No se envió nada.</string>
+    <string name="backlog_batch_unavailable">Uno de los vídeos seleccionados no está disponible. No se marcó ninguno.</string>
     <string name="backlog_batch_limit">Puedes revisar hasta %1$d vídeos a la vez.</string>
     <plurals name="backlog_time_matches_hint">
         <item quantity="one">Una coincidencia por hora. Revisa el vídeo antes de compartirlo.</item>
