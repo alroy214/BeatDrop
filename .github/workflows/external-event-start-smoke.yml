@@ -16,33 +16,41 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Wait for the exact reviewed test APK producer
+      - name: Verify and retrieve the exact producer candidate, independent of generic device smoke
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          for i in {1..32}; do
-            run="$(gh api repos/alroy214/BeatDrop/actions/runs/50690936894)"
-            echo "$run" | jq -e '.head_sha == "5b6ea8941bd7c5f6ae7cbc3aa73411c851fbc60b"' >/dev/null
-            if echo "$run" | jq -e '.status == "completed"' >/dev/null; then
-              echo "$run" | jq -e '.conclusion == "success"' >/dev/null
-              exit 0
-            fi
-            sleep 15
-          done
-          echo 'Exact Preview artifact producer did not complete in the bounded wait' >&2
-          exit 1
-      - uses: actions/download-artifact@v8
-        with:
-          repository: alroy214/BeatDrop
-          run-id: 50690936894
-          github-token: ${{ github.token }}
-          name: beatdrop-candidate
-          path: ${{ runner.temp }}/external-event-start
-      - name: Check the candidate archive payload
-        run: |
-          cd "$RUNNER_TEMP/external-event-start"
-          sha256sum -c SHA256SUMS
+          api="repos/alroy214/BeatDrop"
+          run=50690936894
+          head=5b6ea8941bd7c5f6ae7cbc3aa73411c851fbc60b
+          artifact=17392227582
+          digest=6b972573c49b7c3a62a9fe4752bb603174c1b8b0b6f791f2b788c6b640286b99
+          gh api "$api/actions/runs/$run" |
+            jq -e --arg head "$head" --argjson run "$run" '
+              .id == $run and .head_sha == $head and .run_attempt == 1 and
+              .event == "pull_request" and .workflow_id == 452880875 and
+              .path == ".github/workflows/android.yml" and
+              .head_branch == "draft/44-explicit-system-event-request" and
+              .repository.id == 1495688042 and .head_repository.id == 1495688042' >/dev/null
+          gh api "$api/actions/runs/$run/attempts/1/jobs" |
+            jq -e '
+              ([.jobs[] | select(.id == 156417808710 and .name == "quality" and
+                .status == "completed" and .conclusion == "success")] | length) == 1 and
+              ([.jobs[] | select(.id == 156418006431 and .name == "candidate" and
+                .status == "completed" and .conclusion == "success")] | length) == 1' >/dev/null
+          gh api "$api/actions/artifacts/$artifact" |
+            jq -e --arg head "$head" --arg digest "sha256:$digest" --argjson run "$run" --argjson artifact "$artifact" '
+              .id == $artifact and .name == "beatdrop-candidate" and .expired == false and
+              .digest == $digest and .workflow_run.id == $run and
+              .workflow_run.head_sha == $head and .workflow_run.repository_id == 1495688042 and
+              .workflow_run.head_repository_id == 1495688042' >/dev/null
+          out="$RUNNER_TEMP/external-event-start"
+          mkdir -p "$out"
+          gh api "$api/actions/artifacts/$artifact/zip" > "$out/candidate.zip"
+          printf '%s  %s\n' "$digest" "$out/candidate.zip" | sha256sum -c -
+          unzip -j "$out/candidate.zip" SHA256SUMS BeatDrop-candidate.apk -d "$out"
+          (cd "$out" && sha256sum -c SHA256SUMS)
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
