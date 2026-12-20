@@ -327,4 +327,9 @@
     </plurals>
     <string name="backlog_options_changed">הגדרות ההתאמה השתנו. חפש שוב כדי לראות את ההתאמות העדכניות.</string>
     <string name="share_review_changed">הסרטונים המסומנים השתנו או אינם זמינים. יש לבדוק את הבחירה שוב.</string>
+    <string name="settings_recording_readiness">לפני הצילום</string>
+    <string name="settings_video_access_granted">ניתנה גישה לכל הסרטונים</string>
+    <string name="settings_video_access_missing">נדרשת גישה לכל הסרטונים</string>
+    <string name="settings_notification_access_granted">התראות ביטדרופ מופעלות</string>
+    <string name="settings_notification_access_missing">התראות ביטדרופ כבויות</string>
 </resources>

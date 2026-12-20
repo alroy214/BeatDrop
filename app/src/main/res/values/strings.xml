@@ -343,4 +343,9 @@
     </plurals>
     <string name="backlog_options_changed">Matching options changed. Search again to review current matches.</string>
     <string name="share_review_changed">The marked videos changed or are unavailable. Review the selection again.</string>
+    <string name="settings_recording_readiness">Before recording</string>
+    <string name="settings_video_access_granted">Full video access granted</string>
+    <string name="settings_video_access_missing">Full video access needed</string>
+    <string name="settings_notification_access_granted">BeatDrop notifications enabled</string>
+    <string name="settings_notification_access_missing">BeatDrop notifications turned off</string>
 </resources>

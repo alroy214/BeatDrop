@@ -15,6 +15,8 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 public final class SettingsTab extends androidx.fragment.app.Fragment {
     private Appearance appearance;
+    private TextView videoAccess;
+    private TextView notificationAccess;
     @Override public android.view.View onCreateView(android.view.LayoutInflater inflater,
             android.view.ViewGroup container, Bundle state) {
         appearance = new Appearance(requireContext());
@@ -42,6 +44,7 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         root.addView(theme, themeParams);
         SharedAppearanceHost.add((AppCompatActivity) requireActivity(), theme, appearance);
         addIntegrationStatus(root);
+        addRecordingReadiness(root);
         if (!(requireActivity() instanceof MainActivity)) {
             MaterialButton back = new MaterialButton(requireActivity(), null,
                     com.google.android.material.R.attr.materialButtonOutlinedStyle);
@@ -82,6 +85,41 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
                 }).setNegativeButton(android.R.string.cancel, null).show());
     }
 
+    @Override public void onResume() {
+        super.onResume();
+        refreshRecordingReadiness();
+    }
+
+    @Override public void onDestroyView() {
+        videoAccess = null;
+        notificationAccess = null;
+        super.onDestroyView();
+    }
+
+    private void addRecordingReadiness(LinearLayout root) {
+        LinearLayout card = MaterialUi.section(root, R.string.settings_recording_readiness);
+        androidx.core.view.ViewCompat.setAccessibilityHeading(card.getChildAt(0), true);
+        videoAccess = addStatusLine(card, R.string.settings_video_access_missing, false);
+        notificationAccess = addStatusLine(card, R.string.settings_notification_access_missing, false);
+        refreshRecordingReadiness();
+    }
+
+    private void refreshRecordingReadiness() {
+        if (videoAccess == null || notificationAccess == null) return;
+        boolean videos = EventPermissions.hasFullVideoAccess(requireContext());
+        boolean notifications = EventPermissions.hasNotificationPermission(requireContext())
+                && androidx.core.app.NotificationManagerCompat.from(requireContext()).areNotificationsEnabled();
+        setStatusLine(videoAccess, videos ? R.string.settings_video_access_granted
+                : R.string.settings_video_access_missing, videos);
+        setStatusLine(notificationAccess, notifications ? R.string.settings_notification_access_granted
+                : R.string.settings_notification_access_missing, notifications);
+    }
+
+    private void setStatusLine(TextView line, int status, boolean enabled) {
+        line.setText(status);
+        setStatusIndicator(((LinearLayout) line.getParent()).getChildAt(0), enabled);
+    }
+
     private void addIntegrationStatus(LinearLayout root) {
         LinearLayout card = MaterialUi.section(root, R.string.integration_status_heading);
         androidx.core.view.ViewCompat.setAccessibilityHeading(card.getChildAt(0), true);
@@ -100,9 +138,8 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         card.addView(check, action);
         check.setOnClickListener(v -> {
             int status = moduleStatus();
-            module.setText(status);
-            setStatusIndicator(((LinearLayout) module.getParent()).getChildAt(0),
-                    status == R.string.integration_module_loaded);
+            setStatusLine(module, status, status == R.string.integration_module_loaded);
+            refreshRecordingReadiness();
             android.widget.Toast.makeText(requireActivity(), status, android.widget.Toast.LENGTH_SHORT).show();
         });
     }
