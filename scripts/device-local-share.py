@@ -889,6 +889,18 @@ def main():
         finally:
             adb("uninstall", "com.alroy.beatdrop.testreceiver")
 
+    # The previous scenarios navigated away and reloaded a persisted set of marks.
+    # Rebuild both marks in this screen so this review has a known attachment order.
+    until("both fixture rows and the existing marks are ready",
+          lambda: both_clips_visible() and check_library(2, package))
+    tap("Clear marks", button=True)
+    until("clear only the synthetic fixture marks", lambda: nodes(snapshot(), clear_message))
+    tap("Clear marks", button=True, resource_id="android:id/button1")
+    until("the fixture's marks have been reset", lambda: check_library(0, package))
+    for index, filename in enumerate(reversed(VIDEOS), start=1):
+        tap(filename, starts=True)
+        until(f"{index} marks for the deletion review", lambda: check_library(index, package))
+
     # Delete only the known synthetic fixture while its current review is open.
     tap(LIBRARY_SHARE, button=True)
     until("review is open before removing a marked fixture", lambda: confirmed_filenames(
