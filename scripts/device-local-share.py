@@ -927,6 +927,24 @@ def main():
           and not input_focus_matches(r"/[^ ]*ChooserActivity[A-Za-z]*\b"))
     until("unavailable selection explains why sharing is blocked",
           lambda: nodes(snapshot(), "Videos: 1 · Marked: 2 · Unavailable: 1. Restore access or clear unavailable marks to share."))
+    # Filtering to the now-missing marked fixture must not hide the reason Share is disabled.
+    tap("Search video names")
+    adb("shell", "input", "text", "UNSELECTED%sBeatDrop")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    tap("Marked only")
+    def empty_marked_view_explains_unavailable_clip():
+        tree = snapshot()
+        return (nodes(tree, "Videos: 0 · Marked: 2 · Unavailable: 1. Restore access or clear unavailable marks to share.")
+                and not nodes(tree, "No marked videos in this view")
+                and nodes(tree, action)
+                and nodes(tree, LIBRARY_SHARE, attribute=("enabled", "false")))
+
+    until("unavailable mark recovery remains visible in an empty marked-only view",
+          empty_marked_view_explains_unavailable_clip)
+    tap("Marked only")
+    tap("Clear search", button=True)
+    until("clearing the filter reveals the remaining marked clip",
+          lambda: nodes(snapshot(), VIDEOS[0], starts=True) and nodes(snapshot(), action))
     # Revoking access must never convert unknown files into removable marks.
     permission = "android.permission.READ_MEDIA_VIDEO"
     adb("shell", "pm", "revoke", package, permission)
