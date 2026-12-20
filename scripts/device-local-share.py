@@ -105,7 +105,8 @@ def find_settings_control(predicate, description):
     sizes = re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))
     width, height = map(int, sizes[-1])
     for attempt in range(13):
-        for node in snapshot().iter("node"):
+        tree = until(f"Settings hierarchy while finding {description!r}", snapshot)
+        for node in tree.iter("node"):
             if not predicate(node):
                 continue
             bound = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
@@ -122,9 +123,11 @@ def find_settings_control(predicate, description):
 
 
 def assert_recording_readiness(video_label, notification_label):
+    until("BeatDrop Settings before checking recording readiness",
+          lambda: nodes(snapshot(), "App language"))
     for label in ("Before recording", video_label, notification_label):
         find_settings_control(lambda node: node.get("text") == label, label)
-    assert not nodes(snapshot(), "Cancel")
+    assert not nodes(until("Settings hierarchy after recording readiness", snapshot), "Cancel")
     # Leave Settings at its normal entry position for later navigation checks.
     find_settings_control(lambda node: node.get("text") == "App language", "App language")
 
