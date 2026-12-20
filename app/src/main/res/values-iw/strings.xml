@@ -113,6 +113,7 @@
     <string name="mode_summary">מצב רגיל, ללא רוט</string>
     <string name="mode_details">המצב הרגיל לא דורש נגישות או LSPosed. פעולות ניסיוניות דרך Xposed דורשות בחירת אפליקציה, אישור ומסך מתאים.</string>
     <string name="enable_monitor">הפעלת התראות באירוע</string>
+    <string name="allow_event_notifications">אפשר התראות</string>
     <string name="event_channel">אירוע פעיל</string>
     <string name="event_channel_description">מציג את מצב המעקב ואת הסרטונים החדשים.</string>
     <string name="event_monitoring">עוקבת אחר סרטונים חדשים במכשיר</string>

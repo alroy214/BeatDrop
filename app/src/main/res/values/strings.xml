@@ -129,6 +129,7 @@
     <string-array name="color_choices"><item>Violet</item><item>Blue</item><item>Green</item><item>Rose</item><item>Orange</item><item>Custom accent</item></string-array>
     <string-array name="theme_choices"><item>Follow system</item><item>Light</item><item>Dark</item></string-array>
     <string name="enable_monitor">Enable event notifications</string>
+    <string name="allow_event_notifications">Allow notifications</string>
     <string name="event_channel">Active event</string>
     <string name="event_channel_description">Shows event monitoring and newly visible videos.</string>
     <string name="event_monitoring">Watching for new local videos</string>
