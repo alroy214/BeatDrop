@@ -5,7 +5,7 @@
   "source_branch": "main",
   "candidate_workflow_id": 452880875,
   "candidate_workflow_path": ".github/workflows/android.yml",
-  "candidate_artifact": "beatdrop-candidate",
+  "candidate_artifact": "beatdrop-trusted-preview-candidate",
   "run_attempt": 1,
   "channel": "preview",
   "package": "com.alroy.beatdrop.preview",
@@ -70,5 +70,7 @@
         "signed_handoff_report"
       ]
     }
-  ]
+  ],
+  "candidate_job": "trusted-preview-candidate",
+  "candidate_enable_variable": "BEATDROP_TRUSTED_PREVIEW_CANDIDATE"
 }
