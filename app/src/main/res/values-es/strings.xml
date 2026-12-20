@@ -326,4 +326,9 @@
     </plurals>
     <string name="backlog_options_changed">Las opciones de búsqueda cambiaron. Vuelve a buscar para revisar las coincidencias actuales.</string>
     <string name="share_review_changed">Los vídeos marcados cambiaron o no están disponibles. Revisa la selección de nuevo.</string>
+    <string name="settings_recording_readiness">Antes de grabar</string>
+    <string name="settings_video_access_granted">Acceso completo a vídeos concedido</string>
+    <string name="settings_video_access_missing">Se necesita acceso a todos los vídeos</string>
+    <string name="settings_notification_access_granted">Notificaciones de BeatDrop activadas</string>
+    <string name="settings_notification_access_missing">Notificaciones de BeatDrop desactivadas</string>
 </resources>
