@@ -326,4 +326,5 @@
         <item quantity="other">נמצאו %1$d התאמות לפי השעה. בחר את הסרטון הנכון לפני השיתוף.</item>
     </plurals>
     <string name="backlog_options_changed">הגדרות ההתאמה השתנו. חפש שוב כדי לראות את ההתאמות העדכניות.</string>
+    <string name="share_review_changed">הסרטונים המסומנים השתנו או אינם זמינים. יש לבדוק את הבחירה שוב.</string>
 </resources>

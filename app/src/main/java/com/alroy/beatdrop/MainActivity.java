@@ -970,8 +970,8 @@ public class MainActivity extends AppCompatActivity {
                 .setNeutralButton(R.string.review_reverse_order, (d, w) -> reverseReviewOrder(ids))
                 .setPositiveButton(R.string.review_preview_video, (d, w) -> chooseVideoToPreview(ids))
                 .setItems(choices, (dialog, which) -> removeReviewedMark(ids, which))
-                .setNegativeButton(R.string.back_to_share_review, (d, w) -> confirmShare())
-                .setOnCancelListener(d -> confirmShare())
+                .setNegativeButton(R.string.back_to_share_review, (d, w) -> resumeShareReview(ids))
+                .setOnCancelListener(d -> resumeShareReview(ids))
                 .show();
     }
     private void chooseVideoToPreview(List<String> ids) {
@@ -979,8 +979,8 @@ public class MainActivity extends AppCompatActivity {
         CharSequence[] names = shareReviewNames(ids, reviewClipsById()).toArray(new CharSequence[0]);
         new MaterialAlertDialogBuilder(this).setTitle(R.string.review_preview_video)
                 .setItems(names, (d, which) -> previewReviewedVideo(ids, which, names[which]))
-                .setNegativeButton(R.string.back_to_share_review, (d, w) -> confirmShare())
-                .setOnCancelListener(d -> confirmShare())
+                .setNegativeButton(R.string.back_to_share_review, (d, w) -> resumeShareReview(ids))
+                .setOnCancelListener(d -> resumeShareReview(ids))
                 .show();
     }
     private void previewReviewedVideo(List<String> ids, int position, CharSequence name) {
@@ -1053,8 +1053,12 @@ public class MainActivity extends AppCompatActivity {
         updateStatus();
         if (ids.size() > 1) confirmShare();
     }
+    private void resumeShareReview(List<String> ids) {
+        if (shareReviewIsCurrent(ids)) confirmShare();
+        else if (!busy && page == BeatDropNavigation.VIDEOS) status.setText(R.string.share_review_changed);
+    }
     private boolean shareReviewIsCurrent(List<String> ids) {
-        return !busy && hasAccess() && selection.snapshot().equals(ids) && selection.allAvailable(available());
+        return !busy && hasAccess() && selection.matchesReview(ids, available());
     }
     private String shareReviewMessage(List<String> ids) {
         StringBuilder message = new StringBuilder(getResources().getQuantityString(
@@ -1115,8 +1119,8 @@ public class MainActivity extends AppCompatActivity {
     }
     private void openShare(List<String> ids) {
         if (busy || page != BeatDropNavigation.VIDEOS) return;
-        if (ids.isEmpty() || !hasAccess() || !available().containsAll(ids)) {
-            status.setText(R.string.video_unavailable);
+        if (!shareReviewIsCurrent(ids)) {
+            status.setText(R.string.share_review_changed);
             return;
         }
         Object request = new Object();
@@ -1128,8 +1132,8 @@ public class MainActivity extends AppCompatActivity {
                 Intent send = LocalShare.intent(ids, getString(R.string.share_marked));
                 runOnUiThread(() -> {
                     if (!finishLibraryShare(request)) return;
-                    if (!hasAccess() || !available().containsAll(ids)) {
-                        status.setText(R.string.video_unavailable);
+                    if (!shareReviewIsCurrent(ids)) {
+                        status.setText(R.string.share_review_changed);
                         return;
                     }
                     try {
