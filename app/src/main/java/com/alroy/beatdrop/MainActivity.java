@@ -606,7 +606,9 @@ public class MainActivity extends AppCompatActivity {
         if (busy) status.setText(R.string.library_loading);
         else if (!hasAccess()) status.setText(R.string.library_permission);
         else if (!hasFullAccess() && unavailable > 0) status.setText(R.string.library_partial_selection_help);
-        else if (markedOnly.isChecked() && shownClips.isEmpty()) status.setText(R.string.library_no_marked_matches);
+        else if (markedOnly.isChecked() && shownClips.isEmpty() && unavailable == 0) {
+            status.setText(R.string.library_no_marked_matches);
+        }
         else if (eventOnly && events.active()) {
             status.setText(getString(R.string.event_summary, shownClips.size(), count, unavailable));
         } else if (unavailable > 0) {
