@@ -224,7 +224,8 @@ wait_for_text() {
 # "email or phone" label ever appeared), so detect and tap the text
 # field itself by class instead of depending on one label wording.
 ui_has_edittext() {
-  grep -q 'class="android.widget.EditText"' "$tmp/ui.xml"
+  grep -qE 'class="android\.widget\.(EditText|AutoCompleteTextView)"' \
+    "$tmp/ui.xml"
 }
 
 tap_edittext() {
@@ -233,7 +234,8 @@ tap_edittext() {
 import re, sys
 xml = open(sys.argv[1], encoding="utf-8", errors="replace").read()
 for node in re.findall(r"<node[^>]*>", xml):
-    if 'class="android.widget.EditText"' not in node:
+    if 'class="android.widget.EditText"' not in node \
+            and 'class="android.widget.AutoCompleteTextView"' not in node:
         continue
     bounds = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node)
     if not bounds:
@@ -261,12 +263,37 @@ report_screen() {
   for label in "google" "add account" "sign in" "email or phone" \
       "use your google account" "forgot email" "create account" \
       "checking info" "just a sec" "welcome" "get started" \
-      "continue" "next" "password" "forgot password"; do
+      "continue" "next" "password" "forgot password" \
+      "use another account" "add another account" \
+      "use a different account" "choose an account" \
+      "select an account" "sign in with google" "google account" \
+      "enter your email" "email address" "email" "phone" \
+      "username" "loading" "please wait" "signing in" "checking" \
+      "set up" "skip" "cancel" "allow" "not now" "to continue" \
+      "account"; do
     if ui_contains "$label"; then
       found="${found:+$found,}$(echo "$label" | tr ' ' '-')"
     fi
   done
   if ui_has_edittext; then found="${found:+$found,}edittext"; fi
+  # Structural fingerprint, still generic only: which known widget
+  # classes are present and how many nodes/clickables the hierarchy
+  # has. Run 50614752879 timed out fingerprinted only "sign-in", so
+  # the next timeout must distinguish a sparse loading/WebView
+  # surface from a rendered form whose labels we do not know yet.
+  local cls
+  for cls in WebView ProgressBar Button ImageView ScrollView \
+      RecyclerView; do
+    if grep -qE "class=\\"[^\\"]*\.$cls\\"" "$tmp/ui.xml"; then
+      found="${found:+$found,}$(echo "$cls" | tr 'A-Z' 'a-z')"
+    fi
+  done
+  local nodes clickables
+  nodes=$(grep -o '<node ' "$tmp/ui.xml" | wc -l)
+  clickables=$(grep -o 'clickable="true"' "$tmp/ui.xml" | wc -l)
+  nodes=${nodes//[[:space:]]/}
+  clickables=${clickables//[[:space:]]/}
+  found="${found:+$found,}nodes-$nodes,clickable-$clickables"
   echo "PHOTOS_QA_SCREEN=${found:-none-known}"
 }
 
@@ -301,11 +328,20 @@ tap_text "google" || fail sign-in-google-tap
 email_screen=""
 retaps=0
 declare -A intermediate_tried=()
-for _ in $(seq 1 45); do
+# Run 50614752879: tapping Next advanced past the
+# google,sign-in,next screen to a surface fingerprinted only
+# "sign-in" (no field, button or known label) for the whole wait.
+# That is either a slow-rendering GMS sign-in surface or a form
+# whose field label/class we do not recognize yet, so recognize
+# the wider benign email-label variants below and wait longer
+# (bounded, well inside the 45-minute job timeout) before failing.
+for _ in $(seq 1 90); do
   check_challenge
   check_rejected
   if ui_has_edittext || ui_contains "email or phone" \
-      || ui_contains "forgot email"; then
+      || ui_contains "forgot email" || ui_exact "email" \
+      || ui_contains "enter your email" \
+      || ui_contains "email address"; then
     email_screen=1; break
   fi
   # Run 50590116107 timed out on a screen fingerprinted
@@ -315,7 +351,9 @@ for _ in $(seq 1 45); do
   # each intermediate label at most once so a non-button label cannot
   # starve the other entry paths or the Google re-tap below.
   intermediate=""
-  for label in "next" "sign in" "get started" "continue"; do
+  for label in "use another account" "add another account" \
+      "use a different account" "sign in with google" \
+      "next" "sign in" "get started" "continue"; do
     if [[ -n "${intermediate_tried[$label]:-}" ]]; then continue; fi
     if ! ui_exact "$label"; then continue; fi
     if [[ "$label" == "next" ]] && ! ui_exact "google" \
@@ -345,7 +383,8 @@ if [[ -z "$email_screen" ]]; then
   fail sign-in-email-screen-timeout
 fi
 stage sign-in-email-screen
-tap_edittext || tap_text "email or phone" || fail sign-in-email-field-tap
+tap_edittext || tap_text "email or phone" || tap_text "email" \
+  || fail sign-in-email-field-tap
 type_secret PHOTOS_QA_EMAIL || fail sign-in-email-type
 stage sign-in-email-entered
 hide_keyboard
