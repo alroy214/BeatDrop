@@ -1,0 +1,74 @@
+{
+  "schema": 1,
+  "executable": false,
+  "repository": "alroy214/BeatDrop",
+  "source_branch": "main",
+  "candidate_workflow_id": 452880875,
+  "candidate_workflow_path": ".github/workflows/android.yml",
+  "candidate_artifact": "beatdrop-candidate",
+  "run_attempt": 1,
+  "channel": "preview",
+  "package": "com.alroy.beatdrop.preview",
+  "approval_state": "unconfigured",
+  "approved_signer": "<independently approved protected signer boundary>",
+  "official_certificate_sha256": "<approved distribution SHA-256 for this exact lane>",
+  "publication_enabled": false,
+  "phases": [
+    {
+      "id": "candidate",
+      "access": [
+        "contents:read",
+        "actions:read"
+      ],
+      "verifier": "scripts/release_publisher_preflight.py",
+      "inputs": [
+        "approved_plan",
+        "live_main_sha",
+        "github_run",
+        "github_artifacts",
+        "candidate_archive"
+      ],
+      "produces": [
+        "candidate_preflight_report"
+      ]
+    },
+    {
+      "id": "protected_signer",
+      "access": [
+        "none granted by this contract"
+      ],
+      "verifier": null,
+      "inputs": [
+        "approved_plan",
+        "candidate_preflight_report",
+        "candidate_archive",
+        "human_approval"
+      ],
+      "produces": [
+        "signed_apk",
+        "signed_apk_sha256"
+      ]
+    },
+    {
+      "id": "independent_post_sign",
+      "access": [
+        "contents:read",
+        "actions:read"
+      ],
+      "verifier": "scripts/release_post_sign_verification.py",
+      "inputs": [
+        "approved_plan",
+        "live_main_sha",
+        "github_run",
+        "github_artifacts",
+        "candidate_archive",
+        "candidate_preflight_report",
+        "signed_apk",
+        "signed_apk_sha256"
+      ],
+      "produces": [
+        "signed_handoff_report"
+      ]
+    }
+  ]
+}
