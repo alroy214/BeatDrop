@@ -19,15 +19,15 @@ public final class CameraEventPolicy {
         }
     }
     public static Area position(Area usable, int width, int height, int gap, List<Area> controls) {
-        int left = usable.left + gap, fixedRight = usable.right - gap - width;
-        int top = usable.top + gap;
-        if (fixedRight < left || usable.bottom - usable.top < height + 2 * gap) return null;
-        // The existing preferred upper-right placement is the sole reserved slot.
-        // A collision hides the entry, rather than relocating it over another part of the camera.
-        int fixedTop = Math.max(top, usable.top + (usable.bottom - usable.top) / 4);
-        Area candidate = new Area(fixedRight, fixedTop, fixedRight + width, fixedTop + height);
-        if (candidate.bottom > usable.bottom - gap) return null;
-        Area padded = new Area(fixedRight-gap, fixedTop-gap, candidate.right+gap, candidate.bottom+gap);
+        // Keep one slot between the outer-left and centered controls. Use only the
+        // inset viewport and existing collision checks; never probe for host controls.
+        int fixedLeft = usable.left + (usable.right - usable.left) / 4 - width / 2;
+        int fixedTop = usable.bottom - height - 2 * gap - height / 2;
+        if (fixedLeft < usable.left + gap || fixedLeft + width > usable.right - gap
+                || fixedTop < usable.top + gap || fixedTop + height > usable.bottom - gap)
+            return null;
+        Area candidate = new Area(fixedLeft, fixedTop, fixedLeft + width, fixedTop + height);
+        Area padded = new Area(fixedLeft-gap, fixedTop-gap, candidate.right+gap, candidate.bottom+gap);
         return controls.stream().noneMatch(padded::overlaps) ? candidate : null;
     }
 }
