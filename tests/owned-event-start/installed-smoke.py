@@ -2,6 +2,7 @@
 import re
 import subprocess
 import sys
+import os
 import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -25,16 +26,46 @@ def wait(what, condition, seconds=25):
         time.sleep(.35)
     raise AssertionError(f"Timed out: {what}")
 
+def focus_lines():
+    return [line.strip() for line in shell("dumpsys", "window", "displays").splitlines()
+            if re.search(r"\bmCurrentFocus\s*=", line)]
+
+def resumed_lines():
+    return [line.strip() for line in shell("dumpsys", "activity", "activities").splitlines()
+            if re.search(r"(?:topResumedActivity|mResumedActivity|ResumedActivity)\s*[:=]", line)]
+
 def current_window():
-    dump = shell("dumpsys", "window")
-    return next((line for line in dump.splitlines() if "mCurrentFocus=" in line), dump)
+    return {"focus": focus_lines(), "resumed": resumed_lines()}
 
 def caller_focused():
-    return CALLER + "/.Caller" in current_window()
+    component = re.compile(re.escape(CALLER) + r"/(?:\.Caller|" +
+                           re.escape(CALLER) + r"\.Caller)\b")
+    return all(any(component.search(line) for line in lines)
+               for lines in (focus_lines(), resumed_lines()))
+
+def diagnostic_hook(kind, failure, trace):
+    try:
+        print("FOCUS DIAGNOSTIC:", current_window(), flush=True)
+        dumped = shell("uiautomator", "dump", "/sdcard/fixture-failure.xml")
+        if "dumped to:" in dumped:
+            tree = ET.fromstring(adb("exec-out", "cat", "/sdcard/fixture-failure.xml"))
+            print("VISIBLE LABELS:", [node.get("text") for node in tree.iter("node")
+                                      if node.get("text")][:24], flush=True)
+        diagnostic_dir = Path(os.environ["RUNNER_TEMP"]) / "owned-event-diagnostic"
+        diagnostic_dir.mkdir(exist_ok=True)
+        with (diagnostic_dir/"synthetic-window.png").open("wb") as file:
+            subprocess.run(("adb", "exec-out", "screencap", "-p"), stdout=file,
+                           check=True, timeout=10)
+    except Exception as diagnostic_failure:
+        print("Diagnostic partially unavailable:", diagnostic_failure, flush=True)
+    sys.__excepthook__(kind, failure, trace)
+
+sys.excepthook = diagnostic_hook
 
 def launch(app, activity):
     result = shell("am", "start", "-W", "-n", f"{app}/.{activity}")
-    assert "Error" not in result, result
+    print(f"Launch {app}/.{activity}: {result.strip()}", flush=True)
+    assert re.search(r"(?m)^Status: ok\s*$", result), result
 
 def coordinates(label):
     dumped = shell("uiautomator", "dump", "/sdcard/window.xml")
