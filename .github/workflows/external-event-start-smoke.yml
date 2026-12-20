@@ -1,0 +1,84 @@
+name: BeatDrop exact external START smoke
+on:
+  pull_request:
+    branches: [draft/44-explicit-system-event-request]
+    paths:
+      - 'tests/external-event-start/**'
+      - '.github/workflows/external-event-start-smoke.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  installed-external-start:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Verify and retrieve the exact producer candidate, independent of generic device smoke
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          api="repos/alroy214/BeatDrop"
+          run=50690936894
+          head=5b6ea8941bd7c5f6ae7cbc3aa73411c851fbc60b
+          artifact=17392227582
+          digest=6b972573c49b7c3a62a9fe4752bb603174c1b8b0b6f791f2b788c6b640286b99
+          gh api "$api/actions/runs/$run" |
+            jq -e --arg head "$head" --argjson run "$run" '
+              .id == $run and .head_sha == $head and .run_attempt == 1 and
+              .event == "pull_request" and .workflow_id == 452880875 and
+              .path == ".github/workflows/android.yml" and
+              .head_branch == "draft/44-explicit-system-event-request" and
+              .repository.id == 1495688042 and .head_repository.id == 1495688042' >/dev/null
+          gh api "$api/actions/runs/$run/attempts/1/jobs" |
+            jq -e '
+              ([.jobs[] | select(.id == 156417808710 and .name == "quality" and
+                .status == "completed" and .conclusion == "success")] | length) == 1 and
+              ([.jobs[] | select(.id == 156418006431 and .name == "candidate" and
+                .status == "completed" and .conclusion == "success")] | length) == 1' >/dev/null
+          gh api "$api/actions/artifacts/$artifact" |
+            jq -e --arg head "$head" --arg digest "sha256:$digest" --argjson run "$run" --argjson artifact "$artifact" '
+              .id == $artifact and .name == "beatdrop-candidate" and .expired == false and
+              .digest == $digest and .workflow_run.id == $run and
+              .workflow_run.head_sha == $head and .workflow_run.repository_id == 1495688042 and
+              .workflow_run.head_repository_id == 1495688042' >/dev/null
+          out="$RUNNER_TEMP/external-event-start"
+          mkdir -p "$out"
+          gh api "$api/actions/artifacts/$artifact/zip" > "$out/candidate.zip"
+          printf '%s  %s\n' "$digest" "$out/candidate.zip" | sha256sum -c -
+          unzip -j "$out/candidate.zip" SHA256SUMS BeatDrop-candidate.apk -d "$out"
+          (cd "$out" && sha256sum -c SHA256SUMS)
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - name: Build a separate ordinary synthetic app
+        run: bash tests/external-event-start/build.sh "$RUNNER_TEMP/external-event-start"
+      - name: Enable emulator hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Tap START in separate app and observe stock Android behavior
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
+          disable-animations: true
+          script: python3 tests/external-event-start/installed-smoke.py "$RUNNER_TEMP/external-event-start"
+      - name: Keep synthetic failure screenshot
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: external-start-synthetic-failure
+          retention-days: 2
+          path: ${{ runner.temp }}/owned-event-diagnostic/synthetic-window.png
+          if-no-files-found: ignore
