@@ -25,6 +25,12 @@ final class VideoSelectionTest {
         catch (IllegalArgumentException expected) { }
         marks.clear();
         expect(marks.snapshot().isEmpty());
+        VideoSelection migrated = VideoSelection.fromStored(null, List.of(B, "not a video", A, B));
+        expect(migrated.snapshot().equals(List.of(A, B)));
+        VideoSelection ordered = new VideoSelection(List.of(B, A));
+        expect(VideoSelection.fromStored(ordered.orderedStorage(), List.of(A, B)).snapshot()
+                .equals(List.of(B, A)));
+        expect(VideoSelection.fromStored("", List.of(A, B)).snapshot().isEmpty());
     }
     private static void expect(boolean value) { if (!value) throw new AssertionError("selection invariant"); }
 }
