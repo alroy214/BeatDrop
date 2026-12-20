@@ -381,6 +381,9 @@ public class MainActivity extends AppCompatActivity {
     }
     private void refreshLibrary() { refreshLibrary(List.of()); }
     private void refreshLibrary(List<String> confirmedUnavailable) {
+        refreshLibrary(confirmedUnavailable, List.of());
+    }
+    private void refreshLibrary(List<String> confirmedUnavailable, List<String> unreadableReview) {
         cancelPendingLibraryShare();
         int request = ++generation;
         loadedFullLibrary = false;
@@ -404,6 +407,9 @@ public class MainActivity extends AppCompatActivity {
                         marks.save(selection);
                     }
                     busy = false; applyEventFilter();
+                    if (!unreadableReview.isEmpty() && shareReviewIsCurrent(unreadableReview)) {
+                        status.setText(R.string.video_unavailable);
+                    }
                 });
             } catch (RuntimeException e) {
                 runOnUiThread(() -> {
@@ -1126,6 +1132,13 @@ public class MainActivity extends AppCompatActivity {
         worker.execute(() -> {
             try {
                 LocalMedia.verifyReadable(getContentResolver(), ids);
+            } catch (java.io.IOException | SecurityException error) {
+                runOnUiThread(() -> {
+                    if (finishLibraryShare(request)) refreshLibrary(List.of(), ids);
+                });
+                return;
+            }
+            try {
                 Intent send = LocalShare.intent(ids, getString(R.string.share_marked));
                 runOnUiThread(() -> {
                     if (!finishLibraryShare(request)) return;

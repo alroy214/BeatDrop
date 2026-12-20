@@ -889,7 +889,22 @@ def main():
         finally:
             adb("uninstall", "com.alroy.beatdrop.testreceiver")
 
-    # Delete only the known synthetic fixture after both receiver scenarios.
+    # The previous scenarios navigated away and reloaded a persisted set of marks.
+    # Rebuild both marks in this screen so this review has a known attachment order.
+    until("both fixture rows and the existing marks are ready",
+          lambda: both_clips_visible() and check_library(2, package))
+    tap("Clear marks", button=True)
+    until("clear only the synthetic fixture marks", lambda: nodes(snapshot(), clear_message))
+    tap("Clear marks", button=True, resource_id="android:id/button1")
+    until("the fixture's marks have been reset", lambda: check_library(0, package))
+    for index, filename in enumerate(reversed(VIDEOS), start=1):
+        tap(filename, starts=True)
+        until(f"{index} marks for the deletion review", lambda: check_library(index, package))
+
+    # Delete only the known synthetic fixture while its current review is open.
+    tap(LIBRARY_SHARE, button=True)
+    until("review is open before removing a marked fixture", lambda: confirmed_filenames(
+        "Share 2 marked videos?", VIDEOS[::-1]))
     fixture = "/storage/emulated/0/Movies/" + VIDEOS[1]
     adb("shell", "rm", "--", fixture)
     adb("shell", "content", "call", "--uri", "content://media/",
@@ -897,10 +912,12 @@ def main():
     query = ('content query --uri content://media/external/video/media '
              '--projection _id:_display_name --where "_display_name=\'' + VIDEOS[1] + '\'"')
     until("removed synthetic video is no longer indexed", lambda: "No result found" in adb("shell", query))
-    adb("shell", "am", "force-stop", package)
-    start_library(package)
+    tap("Share video", button=True)
     action = "Clear unavailable marks"
-    until("selective clearing appears", lambda: nodes(snapshot(), action))
+    until("failed readability refreshes the library and keeps the unavailable mark",
+          lambda: nodes(snapshot(), action)
+          and nodes(snapshot(), LIBRARY_SHARE, attribute=("enabled", "false"))
+          and not input_focus_matches(r"/[^ ]*ChooserActivity[A-Za-z]*\b"))
     until("unavailable selection explains why sharing is blocked",
           lambda: nodes(snapshot(), "Videos: 1 · Marked: 2 · Unavailable: 1. Restore access or clear unavailable marks to share."))
     # Revoking access must never convert unknown files into removable marks.
