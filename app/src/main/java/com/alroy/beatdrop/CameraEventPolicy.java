@@ -19,15 +19,13 @@ public final class CameraEventPolicy {
         }
     }
     public static Area position(Area usable, int width, int height, int gap, List<Area> controls) {
-        int left = usable.left + gap, fixedRight = usable.right - gap - width;
-        int top = usable.top + gap;
-        if (fixedRight < left || usable.bottom - usable.top < height + 2 * gap) return null;
-        // The existing preferred upper-right placement is the sole reserved slot.
-        // A collision hides the entry, rather than relocating it over another part of the camera.
-        int fixedTop = Math.max(top, usable.top + (usable.bottom - usable.top) / 4);
-        Area candidate = new Area(fixedRight, fixedTop, fixedRight + width, fixedTop + height);
-        if (candidate.bottom > usable.bottom - gap) return null;
-        Area padded = new Area(fixedRight-gap, fixedTop-gap, candidate.right+gap, candidate.bottom+gap);
+        int fixedLeft = usable.left + gap;
+        int fixedTop = usable.bottom - gap - height;
+        if (fixedLeft + width > usable.right - gap || fixedTop < usable.top + gap) return null;
+        // Reserve one lower-left slot inside the already inset viewport, opposite the
+        // intended lower-right Settings position. Never fall back to a floating side slot.
+        Area candidate = new Area(fixedLeft, fixedTop, fixedLeft + width, fixedTop + height);
+        Area padded = new Area(fixedLeft-gap, fixedTop-gap, candidate.right+gap, candidate.bottom+gap);
         return controls.stream().noneMatch(padded::overlaps) ? candidate : null;
     }
 }
