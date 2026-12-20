@@ -252,6 +252,69 @@ PYEOF
   a shell input tap "$x" "$y" >/dev/null 2>&1
 }
 
+# Run 50674004956 timed out on a sparse WebView sign-in surface
+# (sign-in,phone,account,webview,button,nodes-15,clickable-1): no
+# EditText and no known field label ever appeared in three minutes,
+# so the form inside the WebView is not exposed to uiautomator.
+# The bounded fallbacks below tap the WebView at field height to
+# focus its field, type the identifier there, and tap the only
+# clickable node; challenge/rejected checks in the wait loop
+# still run before and after every fallback.
+ui_has_webview() {
+  grep -qE 'class="[^"]*\.WebView"' "$tmp/ui.xml"
+}
+
+tap_sole_clickable() {
+  dump_ui || return 1
+  python3 - "$tmp/ui.xml" <<'PYEOF' > "$tmp/tap.txt" || return 1
+import re, sys
+xml = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+centers = []
+for node in re.findall(r"<node[^>]*>", xml):
+    if 'clickable="true"' not in node:
+        continue
+    bounds = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node)
+    if not bounds:
+        continue
+    x1, y1, x2, y2 = map(int, bounds.groups())
+    if x2 <= x1 or y2 <= y1:
+        continue
+    centers.append(((x1 + x2) // 2, (y1 + y2) // 2))
+if len(centers) != 1:
+    sys.exit(1)
+print(*centers[0])
+PYEOF
+  read -r x y < "$tmp/tap.txt" || return 1
+  a shell input tap "$x" "$y" >/dev/null 2>&1
+}
+
+tap_webview_center() {
+  dump_ui || return 1
+  python3 - "$tmp/ui.xml" <<'PYEOF' > "$tmp/tap.txt" || return 1
+import re, sys
+xml = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+best = None
+for node in re.findall(r"<node[^>]*>", xml):
+    cls = re.search(r'class="([^"]*)"', node)
+    if not cls or not cls.group(1).endswith(".WebView"):
+        continue
+    bounds = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node)
+    if not bounds:
+        continue
+    x1, y1, x2, y2 = map(int, bounds.groups())
+    if x2 <= x1 or y2 <= y1:
+        continue
+    area = (x2 - x1) * (y2 - y1)
+    if best is None or area > best[0]:
+        best = (area, (x1 + x2) // 2, y1 + (y2 - y1) * 2 // 5)
+if best is None:
+    sys.exit(1)
+print(best[1], best[2])
+PYEOF
+  read -r x y < "$tmp/tap.txt" || return 1
+  a shell input tap "$x" "$y" >/dev/null 2>&1
+}
+
 # Generic screen fingerprint for a timeout: presence of known benign
 # labels only, never free UI text, account data or secrets. This
 # distinguishes "still on the account list" from "an intermediate
@@ -270,7 +333,16 @@ report_screen() {
       "enter your email" "email address" "email" "phone" \
       "username" "loading" "please wait" "signing in" "checking" \
       "set up" "skip" "cancel" "allow" "not now" "to continue" \
-      "account"; do
+      "account" "phone number" "enter your phone" "use your phone" \
+      "passkey" "qr code" "scan" "another device" "security key" \
+      "try again" "more options" "help" "privacy" "terms" \
+      "learn more" "forgot" "verification" "enter code" \
+      "get a code" "text message" "notification" "check your" \
+      "waiting" "resend" "show password" "not you" \
+      "switch account" "already signed" "new account" "finish" \
+      "agree" "decline" "sync" "backup" "photos" "guest" \
+      "computer" "identifier" "recovery" "confirm" "done" \
+      "yes" "manage" "personal info"; do
     if ui_contains "$label"; then
       found="${found:+$found,}$(echo "$label" | tr ' ' '-')"
     fi
@@ -294,6 +366,50 @@ report_screen() {
   nodes=${nodes//[[:space:]]/}
   clickables=${clickables//[[:space:]]/}
   found="${found:+$found,}nodes-$nodes,clickable-$clickables"
+  # Layout fractions for the WebView/button/clickable nodes and the
+  # focused class suffix, still generic: this distinguishes a
+  # full-screen WebView form from a small embedded surface and
+  # shows where its only action sits, without any UI text.
+  local layout
+  layout=$(python3 - "$tmp/ui.xml" <<'PYEOF'
+import re, sys
+xml = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+nodes = re.findall(r"<node[^>]*>", xml)
+def bounds(node):
+    m = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node)
+    return tuple(map(int, m.groups())) if m else None
+width = height = 0
+for node in nodes:
+    b = bounds(node)
+    if b:
+        width = max(width, b[2]); height = max(height, b[3])
+parts = []
+if width and height:
+    def frac(tag, b):
+        return "%s-%d-%d-%d-%d" % (tag, b[0]*100//width, b[1]*100//height,
+                                   b[2]*100//width, b[3]*100//height)
+    for tag, suffix in (("wv", ".WebView"), ("btn", ".Button")):
+        cands = [bounds(n) for n in nodes
+                 if (re.search(r'class="([^"]*)"', n) or [None, ""])[1].endswith(suffix)]
+        cands = [b for b in cands if b and b[2] > b[0] and b[3] > b[1]]
+        if cands:
+            parts.append(frac(tag, max(cands, key=lambda b: (b[2]-b[0])*(b[3]-b[1]))))
+    clicks = [bounds(n) for n in nodes if 'clickable="true"' in n]
+    clicks = [b for b in clicks if b and b[2] > b[0] and b[3] > b[1]]
+    if len(clicks) == 1:
+        parts.append(frac("clk", clicks[0]))
+for node in nodes:
+    if 'focused="true"' in node:
+        cls = re.search(r'class="([^"]*)"', node)
+        if cls:
+            parts.append("focused-" + cls.group(1).rsplit(".", 1)[-1].lower())
+        break
+if any('password="true"' in n for n in nodes):
+    parts.append("pwdflag")
+print(",".join(parts))
+PYEOF
+)
+  if [[ -n "$layout" ]]; then found="${found:+$found,}$layout"; fi
   echo "PHOTOS_QA_SCREEN=${found:-none-known}"
 }
 
@@ -326,6 +442,9 @@ tap_text "google" || fail sign-in-google-tap
 # known benign entry labels. Challenge/rejected checks run every
 # iteration and stop the run immediately, as before.
 email_screen=""
+email_already_entered=""
+blind_email_typed=""
+webview_fallbacks=0
 retaps=0
 declare -A intermediate_tried=()
 # Run 50614752879: tapping Next advanced past the
@@ -335,14 +454,59 @@ declare -A intermediate_tried=()
 # whose field label/class we do not recognize yet, so recognize
 # the wider benign email-label variants below and wait longer
 # (bounded, well inside the 45-minute job timeout) before failing.
-for _ in $(seq 1 90); do
+for iter in $(seq 1 90); do
   check_challenge
   check_rejected
-  if ui_has_edittext || ui_contains "email or phone" \
+  if [[ -n "$blind_email_typed" ]]; then
+    # The identifier was typed into the focused WebView field; only
+    # a positively detected password screen advances from here, so
+    # the email is never typed twice and the password is never
+    # typed blind.
+    if ui_contains "enter your password" \
+        || ui_contains "forgot password" \
+        || { ui_contains "welcome" && ui_contains "password"; }; then
+      email_screen=1; email_already_entered=1; break
+    fi
+  elif ui_has_edittext || ui_contains "email or phone" \
       || ui_contains "forgot email" || ui_exact "email" \
       || ui_contains "enter your email" \
       || ui_contains "email address"; then
     email_screen=1; break
+  fi
+  # Sparse WebView sign-in surface (run 50674004956): staged,
+  # bounded fallbacks, each at most once, challenge/rejected
+  # checks above still run every iteration. Focus the WebView
+  # field area first; if no field is exposed after that, type the
+  # identifier into the focused field and submit with Enter; if
+  # Enter did not submit, tap the only clickable node (the primary
+  # action on a one-clickable surface) once.
+  if ui_has_webview && ui_contains "sign in"; then
+    if (( iter == 12 && webview_fallbacks == 0 )); then
+      webview_fallbacks=1
+      stage sign-in-webview-tap
+      tap_webview_center || true
+      sleep 2
+      continue
+    fi
+    if (( iter == 25 && webview_fallbacks == 1 )); then
+      webview_fallbacks=2
+      stage sign-in-webview-email-type
+      tap_webview_center || true
+      sleep 1
+      type_secret PHOTOS_QA_EMAIL || true
+      blind_email_typed=1
+      sleep 1
+      a shell input keyevent 66 >/dev/null 2>&1 || true
+      sleep 2
+      continue
+    fi
+    if (( iter == 45 && webview_fallbacks == 2 )); then
+      webview_fallbacks=3
+      stage sign-in-webview-sole-clickable
+      tap_sole_clickable || true
+      sleep 2
+      continue
+    fi
   fi
   # Run 50590116107 timed out on a screen fingerprinted
   # google,sign-in,next with no email field: "sign in" there is the
@@ -383,12 +547,16 @@ if [[ -z "$email_screen" ]]; then
   fail sign-in-email-screen-timeout
 fi
 stage sign-in-email-screen
-tap_edittext || tap_text "email or phone" || tap_text "email" \
-  || fail sign-in-email-field-tap
-type_secret PHOTOS_QA_EMAIL || fail sign-in-email-type
-stage sign-in-email-entered
-hide_keyboard
-tap_text "next" || fail sign-in-email-next-tap
+if [[ -z "$email_already_entered" ]]; then
+  tap_edittext || tap_text "email or phone" || tap_text "email" \
+    || fail sign-in-email-field-tap
+  type_secret PHOTOS_QA_EMAIL || fail sign-in-email-type
+  stage sign-in-email-entered
+  hide_keyboard
+  tap_text "next" || fail sign-in-email-next-tap
+else
+  stage sign-in-email-entered
+fi
 password_screen=""
 for _ in $(seq 1 30); do
   check_challenge
