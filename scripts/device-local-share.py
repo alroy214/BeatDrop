@@ -100,8 +100,8 @@ def tap_bottom_tab(label):
     adb("shell", "input", "tap", str(x), str(y))
 
 
-def find_picker_control(predicate, description):
-    # Scroll only when the shared panel control is not visible.
+def find_settings_control(predicate, description):
+    # Scroll only when the requested Settings control is not visible.
     sizes = re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))
     width, height = map(int, sizes[-1])
     for attempt in range(13):
@@ -118,11 +118,19 @@ def find_picker_control(predicate, description):
             start, end = (bottom, top) if attempt < 6 else (top, bottom)
             adb("shell", "input", "swipe", str(width // 2), str(start),
                 str(width // 2), str(end), "350")
-    raise AssertionError(f"Shared appearance control missing: {description!r}")
+    raise AssertionError(f"Settings control missing: {description!r}")
+
+
+def assert_recording_readiness(video_label, notification_label):
+    for label in ("Before recording", video_label, notification_label):
+        find_settings_control(lambda node: node.get("text") == label, label)
+    assert not nodes(snapshot(), "Cancel")
+    # Leave Settings at its normal entry position for later navigation checks.
+    find_settings_control(lambda node: node.get("text") == "App language", "App language")
 
 
 def tap_picker_control(label):
-    _, x, y = find_picker_control(
+    _, x, y = find_settings_control(
         lambda node: label in (node.get("text"), node.get("content-desc")), label
     )
     adb("shell", "input", "tap", str(x), str(y))
@@ -135,7 +143,7 @@ def exercise_manual_palette_hebrew(package):
         actual = {}
         for role in palette:
             tap_picker_control(role)
-            node, _, _ = find_picker_control(
+            node, _, _ = find_settings_control(
                 lambda node: node.get("class") == "android.widget.EditText"
                 and re.fullmatch(r"#?\s*[0-9A-F]{6}", node.get("text") or ""),
                 "six-digit hex field in the open color editor",
@@ -489,7 +497,7 @@ def exercise_status_import():
             return "browse" if ready_to_browse else None
 
         if until(f"rendered DocumentsUI for {filename}", rendered_picker) == "browse":
-            _, x, y = find_picker_control(roots_control, "DocumentsUI locations")
+            _, x, y = find_settings_control(roots_control, "DocumentsUI locations")
             adb("shell", "input", "tap", str(x), str(y))
             tap("Downloads")
         tap(filename)
@@ -547,11 +555,7 @@ def main():
           lambda: nodes(snapshot(), "To detect new clips, allow access to all videos.")
           and nodes(snapshot(), "Choose video access", attribute=("enabled", "true")))
     tap_bottom_tab("Settings")
-    until("Settings reports actual pre-recording access without showing a permission dialog",
-          lambda: nodes(snapshot(), "Before recording")
-          and nodes(snapshot(), "Full video access needed")
-          and nodes(snapshot(), "BeatDrop notifications turned off")
-          and not nodes(snapshot(), "Cancel"))
+    assert_recording_readiness("Full video access needed", "BeatDrop notifications turned off")
     tap_bottom_tab("Videos")
     until("return to the library after checking Event access", initial_library_controls)
     exercise_status_import()
@@ -561,9 +565,7 @@ def main():
     start_library(package)
     until("unmarked library and disabled sharing", lambda: check_library(0, package))
     tap_bottom_tab("Settings")
-    until("Settings reflects granted video access after returning from system changes",
-          lambda: nodes(snapshot(), "Full video access granted")
-          and not nodes(snapshot(), "Full video access needed"))
+    assert_recording_readiness("Full video access granted", "BeatDrop notifications turned off")
     tap_bottom_tab("Videos")
     until("unmarked library survives the recording readiness check", lambda: check_library(0, package))
     def both_clips_visible():

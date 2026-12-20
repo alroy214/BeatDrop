@@ -38,13 +38,13 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         titleParams.bottomMargin = MaterialUi.dp(requireContext(), 12);
         root.addView(title, titleParams);
         addLanguage(root);
-        addRecordingReadiness(root);
         LinearLayout theme = MaterialUi.column(requireContext());
         LinearLayout.LayoutParams themeParams = new LinearLayout.LayoutParams(-1, -2);
         themeParams.bottomMargin = MaterialUi.dp(requireContext(), 12);
         root.addView(theme, themeParams);
         SharedAppearanceHost.add((AppCompatActivity) requireActivity(), theme, appearance);
         addIntegrationStatus(root);
+        addRecordingReadiness(root);
         if (!(requireActivity() instanceof MainActivity)) {
             MaterialButton back = new MaterialButton(requireActivity(), null,
                     com.google.android.material.R.attr.materialButtonOutlinedStyle);
