@@ -23,10 +23,12 @@ final class EventStartTicket {
         return revision;
     }
 
-    synchronized boolean current(int generation) { return inFlight && revision == generation; }
+    synchronized boolean current(int generation, long now) {
+        return inFlight && revision == generation && now < deadline;
+    }
 
     synchronized void abandon(int generation) {
-        if (current(generation)) invalidate();
+        if (inFlight && revision == generation) invalidate();
     }
 
     synchronized void invalidate() { token = null; inFlight = false; revision++; }
