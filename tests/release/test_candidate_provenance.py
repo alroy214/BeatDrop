@@ -27,6 +27,14 @@ class CandidateProvenanceTest(unittest.TestCase):
     def test_known_candidate(self):
         self.assertEqual((456, "b" * 64), self.verify())
 
+    def test_normal_ci_artifact_is_not_the_trusted_preview_candidate(self):
+        self.artifact["name"] = "beatdrop-candidate"
+        with self.assertRaisesRegex(ValueError, "Expected one candidate"):
+            self.verify()
+        self.response["artifacts"].append(dict(self.artifact, name=gate.CANDIDATE_NAME, id=789))
+        self.response["total_count"] = 2
+        self.assertEqual((789, "b" * 64), self.verify())
+
     def test_wrong_stale_fork_failed_or_rerun(self):
         for key, value in [("head_branch", "topic"), ("head_sha", "c" * 40), ("event", "pull_request"),
                            ("conclusion", "failure"), ("run_attempt", 2), ("workflow_id", 123),

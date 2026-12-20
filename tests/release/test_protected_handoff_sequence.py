@@ -24,6 +24,10 @@ class ProtectedHandoffSequenceTest(unittest.TestCase):
         self.assertEqual(metadata.REPOSITORY, manifest["repository"])
         self.assertEqual(metadata.ANDROID_WORKFLOW_ID, manifest["candidate_workflow_id"])
         self.assertEqual(metadata.CANDIDATE_NAME, manifest["candidate_artifact"])
+        workflow = (ROOT / metadata.ANDROID_WORKFLOW_PATH).read_text()
+        self.assertIn("  " + manifest["candidate_job"] + ":", workflow)
+        self.assertIn("vars." + manifest["candidate_enable_variable"] + " == 'true'", workflow)
+        self.assertIn("name: " + metadata.CANDIDATE_NAME, workflow)
         self.assertEqual(["candidate", "protected_signer", "independent_post_sign"],
                          [phase["id"] for phase in manifest["phases"]])
         self.assertIsNone(manifest["phases"][1]["verifier"])
