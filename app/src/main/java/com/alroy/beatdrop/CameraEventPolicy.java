@@ -19,11 +19,13 @@ public final class CameraEventPolicy {
         }
     }
     public static Area position(Area usable, int width, int height, int gap, List<Area> controls) {
-        int fixedLeft = usable.left + gap;
-        int fixedTop = usable.bottom - gap - height;
-        if (fixedLeft + width > usable.right - gap || fixedTop < usable.top + gap) return null;
-        // Reserve one lower-left slot inside the already inset viewport, opposite the
-        // intended lower-right Settings position. Never fall back to a floating side slot.
+        // Keep one slot between the outer-left and centered controls. Use only the
+        // inset viewport and existing collision checks; never probe for host controls.
+        int fixedLeft = usable.left + (usable.right - usable.left) / 4 - width / 2;
+        int fixedTop = usable.bottom - height - 2 * gap - height / 2;
+        if (fixedLeft < usable.left + gap || fixedLeft + width > usable.right - gap
+                || fixedTop < usable.top + gap || fixedTop + height > usable.bottom - gap)
+            return null;
         Area candidate = new Area(fixedLeft, fixedTop, fixedLeft + width, fixedTop + height);
         Area padded = new Area(fixedLeft-gap, fixedTop-gap, candidate.right+gap, candidate.bottom+gap);
         return controls.stream().noneMatch(padded::overlaps) ? candidate : null;
