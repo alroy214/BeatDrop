@@ -315,16 +315,36 @@ public final class BacklogTab extends androidx.fragment.app.Fragment {
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.backlog_mark_batch, (dialog, which) -> {
-                    MarkStore store = new MarkStore(requireActivity());
-                    VideoSelection selection = store.load();
+                    List<String> selectedIds = new ArrayList<>();
                     for (int index = 0; index < ids.size(); index++) {
-                        if (included[index]) selection.setMarked(ids.get(index), true);
+                        if (included[index]) selectedIds.add(ids.get(index));
                     }
-                    store.save(selection);
-                    clearBatch();
-                    status.setText(R.string.backlog_batch_marked);
+                    if (!selectedIds.isEmpty()) validateAndMarkBatch(ids, selectedIds);
                 })
                 .show();
+    }
+
+    private void validateAndMarkBatch(List<String> reviewedIds, List<String> selectedIds) {
+        long foregroundGeneration = shareForegroundGeneration;
+        Object requestId = operation.begin();
+        worker.execute(() -> {
+            boolean allReadable = selectedIds.stream().allMatch(id -> canReadClip(Uri.parse(id)));
+            postIfCurrent(requestId, () -> {
+                if (foregroundGeneration != shareForegroundGeneration) return;
+                if (!allReadable) {
+                    status.setText(R.string.backlog_batch_unavailable);
+                    return;
+                }
+                MarkStore store = new MarkStore(requireActivity());
+                VideoSelection selection = store.load();
+                for (String id : selectedIds) selection.setMarked(id, true);
+                store.save(selection);
+                // Preserve any rows selected after this review started.
+                for (String id : reviewedIds) batch.remove(id);
+                updateBatchButton();
+                status.setText(R.string.backlog_batch_marked);
+            });
+        });
     }
 
     private void playVideo(Uri uri) {
@@ -366,7 +386,7 @@ public final class BacklogTab extends androidx.fragment.app.Fragment {
         if (!VideoAttachment.isLocalVideo(uri.toString())) return false;
         try (InputStream stream = requireContext().getContentResolver().openInputStream(uri)) {
             return stream != null && stream.read() != -1;
-        } catch (IOException | SecurityException | IllegalArgumentException failure) {
+        } catch (IOException | SecurityException | IllegalArgumentException | IllegalStateException failure) {
             return false;
         }
     }

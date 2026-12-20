@@ -317,6 +317,7 @@
     <string name="backlog_batch_title">אישור סרטונים לסימון</string>
     <string name="backlog_mark_batch">סימון הסרטונים האלה</string>
     <string name="backlog_batch_marked">הסרטונים סומנו בספרייה שלך. שום דבר לא נשלח.</string>
+    <string name="backlog_batch_unavailable">אחד הסרטונים שנבחרו לא זמין. לא סומן דבר.</string>
     <string name="backlog_batch_limit">אפשר לסקור עד %1$d סרטונים בכל פעם.</string>
     <plurals name="backlog_time_matches_hint">
         <item quantity="one">נמצאה התאמה אחת לפי השעה. בדוק את הסרטון לפני השיתוף.</item>
