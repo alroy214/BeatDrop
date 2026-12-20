@@ -131,3 +131,44 @@ jobs:
           BUILD: ${{ needs.candidate.result }}
           DEVICE: ${{ needs.device-smoke.result }}
         run: test "$QUALITY/$BUILD/$DEVICE" = success/success/success
+  trusted-preview-candidate:
+    # Independent official-candidate input only. No signer, secret, or release.
+    if: ${{ github.repository == 'alroy214/BeatDrop' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && vars.BEATDROP_TRUSTED_PREVIEW_CANDIDATE == 'true' }}
+    needs: required-validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '8.9'
+      - uses: android-actions/setup-android@v4
+        with:
+          cmdline-tools-version: '15859902'
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - name: Build Preview package with a non-official CI signature
+        run: |
+          set -euo pipefail
+          gradle --no-daemon :app:lintRelease :app:testReleaseUnitTest :app:assembleRelease \
+            -PbeatDropPreview=true -PbeatDropRun="$GITHUB_RUN_NUMBER" -PbeatDropCandidate=true
+          mkdir -p trusted-preview
+          cp app/build/outputs/apk/release/app-release.apk trusted-preview/BeatDrop-candidate.apk
+          android_tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$android_tools/apksigner" verify trusted-preview/BeatDrop-candidate.apk
+          expected_version=$((100000 + GITHUB_RUN_NUMBER))
+          "$android_tools/aapt" dump badging trusted-preview/BeatDrop-candidate.apk |
+            grep -F "package: name='com.alroy.beatdrop.preview' versionCode='$expected_version'"
+          (cd trusted-preview && sha256sum BeatDrop-candidate.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: beatdrop-trusted-preview-candidate
+          path: trusted-preview/
+          if-no-files-found: error
+          retention-days: 7
