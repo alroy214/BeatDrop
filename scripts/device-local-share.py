@@ -574,6 +574,19 @@ def main():
     assert_recording_readiness("Full video access granted", "BeatDrop notifications turned off")
     tap_bottom_tab("Videos")
     until("unmarked library survives the recording readiness check", lambda: check_library(0, package))
+    tap_bottom_tab("Event")
+    tap("Start an event", button=True)
+    def blocked_start_explains_setup():
+        tree = snapshot()
+        return (nodes(tree, "Enable BeatDrop notifications before starting an event, so you can stop it from the notification.")
+                and nodes(tree, "Start an event", attribute=("enabled", "true"))
+                and nodes(tree, "Allow notifications", attribute=("enabled", "true"))
+                and not nodes(tree, "Cancel"))
+
+    until("start with denied notifications keeps the event inactive and does not prompt",
+          blocked_start_explains_setup)
+    tap_bottom_tab("Videos")
+    until("blocked event start preserves the local library", lambda: check_library(0, package))
     def both_clips_visible():
         root = snapshot()
         return all(nodes(root, name, starts=True) for name in VIDEOS)

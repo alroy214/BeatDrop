@@ -436,6 +436,7 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         if (!hasFullAccess()) { updateStatus(); return; }
+        if (!canStartEventWithNotifications()) return;
         busy = true; updateStatus();
         worker.execute(() -> {
             try {
@@ -443,6 +444,12 @@ public class MainActivity extends AppCompatActivity {
                 runOnUiThread(() -> {
                     if (isDestroyed()) return;
                     if (!hasFullAccess()) { busy = false; updateStatus(); status.setText(R.string.event_full_permission); return; }
+                    if (!EventPermissions.hasEventNotificationsAvailable(this)) {
+                        busy = false;
+                        updateStatus();
+                        eventSummary.setText(R.string.event_notifications_required_to_start);
+                        return;
+                    }
                     List<String> ids = new ArrayList<>();
                     for (LocalMedia.Clip clip : baseline) ids.add(clip.id());
                     events.start(ids); EventTileService.refresh(this); eventOnly = true; allClips = baseline; busy = false;
@@ -456,6 +463,12 @@ public class MainActivity extends AppCompatActivity {
             }
         });
     }
+    private boolean canStartEventWithNotifications() {
+        if (EventPermissions.hasEventNotificationsAvailable(this)) return true;
+        eventSummary.setText(R.string.event_notifications_required_to_start);
+        return false;
+    }
+
     private boolean hasEventNotificationAccess() {
         return EventPermissions.hasNotificationPermission(this);
     }
