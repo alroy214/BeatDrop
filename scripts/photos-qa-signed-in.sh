@@ -300,6 +300,7 @@ tap_text "google" || fail sign-in-google-tap
 # iteration and stop the run immediately, as before.
 email_screen=""
 retaps=0
+declare -A intermediate_tried=()
 for _ in $(seq 1 45); do
   check_challenge
   check_rejected
@@ -307,11 +308,24 @@ for _ in $(seq 1 45); do
       || ui_contains "forgot email"; then
     email_screen=1; break
   fi
+  # Run 50590116107 timed out on a screen fingerprinted
+  # google,sign-in,next with no email field: "sign in" there is the
+  # screen title, not a button, so tapping it forever never advanced.
+  # Prefer the actual Next button in that sign-in context, and tap
+  # each intermediate label at most once so a non-button label cannot
+  # starve the other entry paths or the Google re-tap below.
   intermediate=""
-  for label in "sign in" "get started" "continue"; do
-    if ui_exact "$label"; then intermediate="$label"; break; fi
+  for label in "next" "sign in" "get started" "continue"; do
+    if [[ -n "${intermediate_tried[$label]:-}" ]]; then continue; fi
+    if ! ui_exact "$label"; then continue; fi
+    if [[ "$label" == "next" ]] && ! ui_exact "google" \
+        && ! ui_contains "sign in"; then
+      continue
+    fi
+    intermediate="$label"; break
   done
   if [[ -n "$intermediate" ]]; then
+    intermediate_tried["$intermediate"]=1
     tap_text "$intermediate" || true
   elif ui_exact "google" || ui_exact "add account"; then
     if (( retaps < 3 )); then
