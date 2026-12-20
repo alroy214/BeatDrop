@@ -342,4 +342,9 @@
         <item quantity="other">%1$d time matches. Choose the right clip before sharing.</item>
     </plurals>
     <string name="backlog_options_changed">Matching options changed. Search again to review current matches.</string>
+    <string name="settings_recording_readiness">Before recording</string>
+    <string name="settings_video_access_granted">Full video access granted</string>
+    <string name="settings_video_access_missing">Full video access needed</string>
+    <string name="settings_notification_access_granted">BeatDrop notifications enabled</string>
+    <string name="settings_notification_access_missing">BeatDrop notifications turned off</string>
 </resources>

@@ -546,6 +546,12 @@ def main():
     until("Event tab exposes the full-video access requirement without starting a session",
           lambda: nodes(snapshot(), "To detect new clips, allow access to all videos.")
           and nodes(snapshot(), "Choose video access", attribute=("enabled", "true")))
+    tap_bottom_tab("Settings")
+    until("Settings reports actual pre-recording access without showing a permission dialog",
+          lambda: nodes(snapshot(), "Before recording")
+          and nodes(snapshot(), "Full video access needed")
+          and nodes(snapshot(), "BeatDrop notifications turned off")
+          and not nodes(snapshot(), "Cancel"))
     tap_bottom_tab("Videos")
     until("return to the library after checking Event access", initial_library_controls)
     exercise_status_import()
@@ -554,6 +560,12 @@ def main():
     adb("shell", "am", "force-stop", package)
     start_library(package)
     until("unmarked library and disabled sharing", lambda: check_library(0, package))
+    tap_bottom_tab("Settings")
+    until("Settings reflects granted video access after returning from system changes",
+          lambda: nodes(snapshot(), "Full video access granted")
+          and not nodes(snapshot(), "Full video access needed"))
+    tap_bottom_tab("Videos")
+    until("unmarked library survives the recording readiness check", lambda: check_library(0, package))
     def both_clips_visible():
         root = snapshot()
         return all(nodes(root, name, starts=True) for name in VIDEOS)

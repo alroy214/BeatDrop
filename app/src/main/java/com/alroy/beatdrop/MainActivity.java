@@ -415,9 +415,7 @@ public class MainActivity extends AppCompatActivity {
         });
     }
     private boolean hasFullAccess() {
-        String permission = Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_VIDEO
-                : Manifest.permission.READ_EXTERNAL_STORAGE;
-        return checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED;
+        return EventPermissions.hasFullVideoAccess(this);
     }
     private void toggleEvent() {
         if (events.active()) {
@@ -453,8 +451,7 @@ public class MainActivity extends AppCompatActivity {
         });
     }
     private boolean hasEventNotificationAccess() {
-        return Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-                == PackageManager.PERMISSION_GRANTED;
+        return EventPermissions.hasNotificationPermission(this);
     }
 
     private void enableMonitor() {
