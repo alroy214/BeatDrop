@@ -7,6 +7,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
@@ -50,29 +51,43 @@ public final class CameraEventButton {
         if (binding != null) binding.close();
     }
 
-    // Draw a simple video/event mark without resolving resource IDs in the host context.
+    // BeatDrop's own launcher foreground, in white. No host resource lookup.
     private static final class EventIcon extends Drawable {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        EventIcon() { paint.setColor(Color.WHITE); }
+        private final Path waveform = new Path();
+        private final Path corners = new Path();
+        EventIcon() {
+            paint.setColor(Color.WHITE);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+            waveform.moveTo(9, 25);
+            waveform.lineTo(15, 25);
+            waveform.lineTo(18, 17);
+            waveform.lineTo(23, 32);
+            waveform.lineTo(28, 13);
+            waveform.lineTo(32, 25);
+            waveform.lineTo(39, 25);
+            corners.moveTo(32, 7);
+            corners.lineTo(39, 7);
+            corners.lineTo(39, 14);
+            corners.moveTo(9, 34);
+            corners.lineTo(9, 41);
+            corners.lineTo(16, 41);
+        }
         @Override public void draw(Canvas canvas) {
             Rect bounds = getBounds();
             canvas.save();
             canvas.translate(bounds.left, bounds.top);
-            canvas.scale(bounds.width() / 24f, bounds.height() / 24f);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(2f);
-            paint.setStrokeJoin(Paint.Join.ROUND);
-            canvas.drawRoundRect(3f, 6f, 16f, 18f, 2f, 2f, paint);
-            android.graphics.Path lens = new android.graphics.Path();
-            lens.moveTo(16f, 10f);
-            lens.lineTo(21f, 7f);
-            lens.lineTo(21f, 17f);
-            lens.lineTo(16f, 14f);
-            canvas.drawPath(lens, paint);
+            canvas.scale(bounds.width() / 48f, bounds.height() / 48f);
+            paint.setStrokeWidth(2.7f);
+            canvas.drawPath(waveform, paint);
+            paint.setStrokeWidth(2.1f);
+            canvas.drawPath(corners, paint);
             canvas.restore();
         }
-        @Override public int getIntrinsicWidth() { return 24; }
-        @Override public int getIntrinsicHeight() { return 24; }
+        @Override public int getIntrinsicWidth() { return 48; }
+        @Override public int getIntrinsicHeight() { return 48; }
         @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); invalidateSelf(); }
         @Override public void setColorFilter(ColorFilter filter) { paint.setColorFilter(filter); invalidateSelf(); }
         @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
@@ -144,7 +159,7 @@ public final class CameraEventButton {
                     button.setContentDescription("BeatDrop event mode");
                     button.setImageDrawable(new EventIcon());
                     button.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
-                    button.setPadding(dp(12), dp(12), dp(12), dp(12));
+                    button.setPadding(dp(8), dp(8), dp(8), dp(8));
                     button.setClickable(true);
                     button.setFocusable(true);
                     button.setElevation(dp(8));
