@@ -13,6 +13,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.MediaStore;
 import java.util.ArrayList;
 import java.util.List;
@@ -110,7 +111,7 @@ public final class EventMonitorService extends Service {
     private void finishCapabilityStart(int claim, List<String> ids) {
         pendingCapabilityStart = null;
         if (closed || events.active()) { EventStartCapability.TICKETS.abandon(claim); return; }
-        if (ids == null || !EventStartCapability.TICKETS.current(claim)
+        if (ids == null || !EventStartCapability.TICKETS.current(claim, SystemClock.elapsedRealtime())
                 || !EventStartCapability.ready(this)) {
             EventStartCapability.TICKETS.abandon(claim);
             stopSelf();
