@@ -27,22 +27,4 @@ jobs:
           profile: pixel_9_pro
           arch: x86_64
           disable-animations: true
-          script: |
-            bash -eu -o pipefail -c '
-              package=com.google.android.GoogleCamera
-              sdk=$(adb shell getprop ro.build.version.sdk | tr -d "\r")
-              [[ "$sdk" = 37 ]]
-              paths=$(adb shell pm path "$package" 2>/dev/null | tr -d "\r" || true)
-              activity=$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$package" | tr -d "\r")
-              if [[ "$paths" == package:* ]]; then
-                echo "official_google_camera_present=true"
-                if [[ "$activity" == *"$package/"* ]]; then
-                  echo "official_google_camera_launchable=true"
-                else
-                  echo "official_google_camera_launchable=false"
-                fi
-              else
-                echo "official_google_camera_present=false"
-              fi
-              echo "No test app, third-party APK, account, or physical device used."
-            '
+          script: bash scripts/check-official-google-camera-image.sh
