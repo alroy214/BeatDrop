@@ -219,6 +219,57 @@ wait_for_text() {
   return 1
 }
 
+# The sign-in field label varies across GMS/Android versions (run
+# 50566728465 reached the account list, tapped Google, and then no
+# "email or phone" label ever appeared), so detect and tap the text
+# field itself by class instead of depending on one label wording.
+ui_has_edittext() {
+  grep -q 'class="android.widget.EditText"' "$tmp/ui.xml"
+}
+
+tap_edittext() {
+  dump_ui || return 1
+  python3 - "$tmp/ui.xml" <<'PYEOF' > "$tmp/tap.txt" || return 1
+import re, sys
+xml = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+for node in re.findall(r"<node[^>]*>", xml):
+    if 'class="android.widget.EditText"' not in node:
+        continue
+    bounds = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node)
+    if not bounds:
+        continue
+    x1, y1, x2, y2 = map(int, bounds.groups())
+    if x2 <= x1 or y2 <= y1:
+        continue
+    print((x1 + x2) // 2, (y1 + y2) // 2)
+    break
+else:
+    sys.exit(1)
+PYEOF
+  read -r x y < "$tmp/tap.txt" || return 1
+  a shell input tap "$x" "$y" >/dev/null 2>&1
+}
+
+# Generic screen fingerprint for a timeout: presence of known benign
+# labels only, never free UI text, account data or secrets. This
+# distinguishes "still on the account list" from "an intermediate
+# screen we do not handle" without printing the hierarchy.
+report_screen() {
+  dump_ui || return 0
+  local found=""
+  local label
+  for label in "google" "add account" "sign in" "email or phone" \
+      "use your google account" "forgot email" "create account" \
+      "checking info" "just a sec" "welcome" "get started" \
+      "continue" "next" "password" "forgot password"; do
+    if ui_contains "$label"; then
+      found="${found:+$found,}$(echo "$label" | tr ' ' '-')"
+    fi
+  done
+  if ui_has_edittext; then found="${found:+$found,}edittext"; fi
+  echo "PHOTOS_QA_SCREEN=${found:-none-known}"
+}
+
 # --- Sign in with the disposable test account -------------------------
 # Generic sub-stage markers only, so a failure names the exact step
 # (account list, email screen, password screen, consent) instead of
@@ -242,9 +293,45 @@ done
 [[ -n "$account_list" ]] || fail sign-in-account-list-timeout
 stage sign-in-account-list
 tap_text "google" || fail sign-in-google-tap
-wait_for_text "email or phone" 30 || fail sign-in-email-screen-timeout
+# Wait for the email field itself, not one label wording. If the tap
+# did not leave the account list, re-tap Google a bounded number of
+# times; if an intermediate button-only screen appears, accept only
+# known benign entry labels. Challenge/rejected checks run every
+# iteration and stop the run immediately, as before.
+email_screen=""
+retaps=0
+for _ in $(seq 1 45); do
+  check_challenge
+  check_rejected
+  if ui_has_edittext || ui_contains "email or phone" \
+      || ui_contains "forgot email"; then
+    email_screen=1; break
+  fi
+  intermediate=""
+  for label in "sign in" "get started" "continue"; do
+    if ui_exact "$label"; then intermediate="$label"; break; fi
+  done
+  if [[ -n "$intermediate" ]]; then
+    tap_text "$intermediate" || true
+  elif ui_exact "google" || ui_exact "add account"; then
+    if (( retaps < 3 )); then
+      retaps=$((retaps + 1))
+      sleep 3
+      if ui_exact "add account" && ! ui_exact "google"; then
+        tap_text "add account" || true
+        sleep 2
+      fi
+      tap_text "google" || true
+    fi
+  fi
+  sleep 2
+done
+if [[ -z "$email_screen" ]]; then
+  report_screen
+  fail sign-in-email-screen-timeout
+fi
 stage sign-in-email-screen
-tap_text "email or phone" || fail sign-in-email-field-tap
+tap_edittext || tap_text "email or phone" || fail sign-in-email-field-tap
 type_secret PHOTOS_QA_EMAIL || fail sign-in-email-type
 stage sign-in-email-entered
 hide_keyboard
@@ -253,15 +340,25 @@ password_screen=""
 for _ in $(seq 1 30); do
   check_challenge
   check_rejected
-  if ui_contains "enter your password" || ui_contains "forgot password"; then
+  # A bare EditText counts only with a password/welcome label and
+  # once the email field is gone, so the password is never typed
+  # back into an email field whose label wording merely differs.
+  if ui_contains "enter your password" || ui_contains "forgot password" \
+      || { ui_has_edittext \
+           && { ui_contains "password" || ui_contains "welcome"; } \
+           && ! ui_contains "email or phone" \
+           && ! ui_contains "forgot email"; }; then
     password_screen=1; break
   fi
   sleep 2
 done
-[[ -n "$password_screen" ]] || fail sign-in-password-screen-timeout
+if [[ -z "$password_screen" ]]; then
+  report_screen
+  fail sign-in-password-screen-timeout
+fi
 stage sign-in-password-screen
-tap_text "enter your password" || tap_text "enter password" \
-  || tap_text "password" \
+tap_edittext || tap_text "enter your password" \
+  || tap_text "enter password" || tap_text "password" \
   || fail sign-in-password-field-tap
 type_secret PHOTOS_QA_PASSWORD || fail sign-in-password-type
 stage sign-in-password-entered
