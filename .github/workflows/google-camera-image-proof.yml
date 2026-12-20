@@ -1,0 +1,48 @@
+name: Official emulator Google Camera presence
+on:
+  push:
+    branches: [check/44-google-camera-official-image]
+    paths: [.github/workflows/google-camera-image-proof.yml]
+permissions:
+  contents: read
+jobs:
+  camera-package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: android-actions/setup-android@v4
+        with:
+          cmdline-tools-version: '15859902'
+          packages: 'platform-tools'
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Inspect the existing official Pixel emulator image
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: '37.0'
+          target: google_apis_ps16k
+          profile: pixel_9_pro
+          arch: x86_64
+          disable-animations: true
+          script: |
+            bash -eu -o pipefail -c '
+              package=com.google.android.GoogleCamera
+              sdk=$(adb shell getprop ro.build.version.sdk | tr -d "\r")
+              [[ "$sdk" = 37 ]]
+              paths=$(adb shell pm path "$package" 2>/dev/null | tr -d "\r" || true)
+              activity=$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$package" | tr -d "\r")
+              if [[ "$paths" == package:* ]]; then
+                echo "official_google_camera_present=true"
+                if [[ "$activity" == *"$package/"* ]]; then
+                  echo "official_google_camera_launchable=true"
+                else
+                  echo "official_google_camera_launchable=false"
+                fi
+              else
+                echo "official_google_camera_present=false"
+              fi
+              echo "No test app, third-party APK, account, or physical device used."
+            '
