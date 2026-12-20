@@ -1,6 +1,4 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <permission android:name="${applicationId}.permission.REQUEST_EVENT_START"
-        android:protectionLevel="signature" />
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
     <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
@@ -16,8 +14,8 @@
         <activity android:name=".MainActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
         <activity android:name=".BacklogActivity" android:exported="false" />
         <activity android:name=".SettingsActivity" android:exported="false" />
-        <receiver android:name=".AuthorizedEventStartReceiver" android:exported="true"
-            android:permission="${applicationId}.permission.REQUEST_EVENT_START" />
+        <receiver android:name=".ExternalEventStartReceiver" android:enabled="${externalEventStart}"
+            android:exported="true" />
         <service android:name=".EventMonitorService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-started event session observing newly saved local videos for review" />
         </service>

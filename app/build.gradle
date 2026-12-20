@@ -57,7 +57,8 @@ android {
         if (managedQr) testInstrumentationRunner 'com.alroy.beatdrop.ManagedQrProof'
         versionCode (preview ? 100000 + runNumber : 1)
         versionName '0.1.0'
-        manifestPlaceholders = [appLabel: preview ? 'BeatDrop Preview' : '@string/app_name']
+        manifestPlaceholders = [appLabel: preview ? 'BeatDrop Preview' : '@string/app_name',
+                                externalEventStart: preview.toString()]
     }
     buildTypes {
         release {

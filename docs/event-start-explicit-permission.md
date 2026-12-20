@@ -1,17 +1,20 @@
-# Explicit Event Start agreement
+# BeatDrop Preview: local Event Start API
 
-A separately built, cooperating caller can opt in by requesting the receiving app's
-`<applicationId>.permission.REQUEST_EVENT_START` signature permission. This protects an
-explicit, payload-free event start request, not media or account access. Use separately
-owned components and the platform's normal signer checks; do not alter the camera's
-package identity or add a general foreground-service exception.
+`ExternalEventStartReceiver` accepts an explicit broadcast with the action
+`com.alroy.beatdrop.REQUEST_EVENT_START` from any app, without a custom caller
+permission, signer match, or sender-specific dependency. Address the installed
+BeatDrop Preview package and the receiver explicitly. The action is start-only:
+there are no arguments, return payload, list/read/share/delete operations, or
+access to an existing session. Android must allow the foreground start; this
+API does not change background-start restrictions.
 
-`AuthorizedEventStartReceiver` requests an existing one-shot local start when BeatDrop's
-video and notification prerequisites are already available. It does not launch any
-activity, and the service remains private. Android's foreground-service checks still
-apply, and a rejected request has no launch, permission-dialog, or retry fallback.
+BeatDrop checks its own already-granted video and notification access, ignores
+a request while a session is active, and uses its existing one-shot local
+start and baseline path to monitor only newly appearing videos. The private
+service displays the ongoing notification and its existing Stop action. It
+does not open either app's screen or request new permissions. The caller does
+not receive any media or session data. An installed application may request
+a new session even without the camera button; this is intentional for Preview.
 
-This change does not mount a sender in any camera app or assert a grant for a particular
-ROM. Verify both an approved cooperating caller and rejection of an unrelated app, then
-verify notification Stop and foreground-window retention on the intended image. A
-release requires a separately validated, explicitly authorized sender.
+No Google Camera sender is bound in this change. The ordinary release
+does not enable the Preview integration receiver.
