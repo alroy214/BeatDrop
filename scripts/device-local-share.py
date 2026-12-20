@@ -538,7 +538,11 @@ def main():
     # UiAutomation sometimes has no root immediately after Android reports a
     # successful start. Retain all launch assertions, but wait for a real tree.
     until("initial Local videos, Share marked videos, and Backlog controls", initial_library_controls)
-    tap_bottom_tab("Event")
+    adb("shell", "am", "start", "-W", "-n", f"{package}/com.alroy.beatdrop.MainActivity",
+        "-a", "com.alroy.beatdrop.OPEN_EVENT")
+    until("Event entry chooses the Event tab without a confirmation or permission dialog",
+          lambda: nodes(snapshot(), "To detect new clips, allow access to all videos.")
+          and not nodes(snapshot(), "Cancel"))
     until("Event tab exposes the full-video access requirement without starting a session",
           lambda: nodes(snapshot(), "To detect new clips, allow access to all videos.")
           and nodes(snapshot(), "Choose video access", attribute=("enabled", "true")))

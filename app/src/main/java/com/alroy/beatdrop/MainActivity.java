@@ -61,8 +61,7 @@ public class MainActivity extends AppCompatActivity {
     private boolean busy, loadedFullLibrary;
     private int generation;
     private Object pendingLibraryShare;
-    private boolean cameraAfterPermission;
-    private boolean showEventControls;
+    private static final int EVENT_NOTIFICATION_PERMISSION = 23;
     private LinearLayout libraryPage, eventPage;
     private com.google.android.material.bottomnavigation.BottomNavigationView navigation;
     private TextView pageTitle;
@@ -92,7 +91,8 @@ public class MainActivity extends AppCompatActivity {
             if(pendingDestination==0)pendingDestination=state.getInt("pendingDestination",0);
             pendingEventReview |= state.getBoolean("pendingEventReview");
         }
-        showEventControls = EventTileService.OPEN_EVENT.equals(getIntent().getAction());
+        if (EventTileService.OPEN_EVENT.equals(getIntent().getAction()))
+            pendingDestination = BeatDropNavigation.EVENT;
         getIntent().setAction(null);
         marks = new MarkStore(this);
         recipients = new RecipientStore(this);
@@ -138,7 +138,7 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout notificationsCard=MaterialUi.section(eventPage,R.string.event_notifications_section);
         TextView notificationHelp=new TextView(this); notificationHelp.setText(R.string.event_notifications_help);
         MaterialUi.secondary(notificationHelp); notificationsCard.addView(notificationHelp);
-        eventMonitorButton=outlinedAction(R.string.enable_monitor,() -> enableMonitor(false));
+        eventMonitorButton=outlinedAction(R.string.enable_monitor,this::enableMonitor);
         notificationsCard.addView(eventMonitorButton,MaterialUi.spaced(this,12));
         LinearLayout header = MaterialUi.section(libraryPage,0);
         status = new TextView(this); MaterialUi.secondary(status); header.addView(status);
@@ -327,19 +327,8 @@ public class MainActivity extends AppCompatActivity {
         }
         int target=destination(intent);
         if(target!=0){pendingDestination=target;return;}
-        if (EventTileService.OPEN_EVENT.equals(intent.getAction())) {
-            showEventControls = true;
-            if (!busy) showEventControlsIfRequested();
-        }
-    }
-    private void showEventControlsIfRequested() {
-        if (!showEventControls || busy || isFinishing() || isDestroyed()) return;
-        showEventControls = false;
-        if (events.active()) toggleEvent();
-        else new MaterialAlertDialogBuilder(this).setTitle(R.string.start_event)
-                .setMessage(R.string.tile_start_confirmation)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.start_event, (d, w) -> toggleEvent()).show();
+        if (EventTileService.OPEN_EVENT.equals(intent.getAction()))
+            pendingDestination = BeatDropNavigation.EVENT;
     }
     @Override protected void onResume() {
         super.onResume();
@@ -358,7 +347,7 @@ public class MainActivity extends AppCompatActivity {
         selection = marks.load();
         if (!events.active()) eventOnly = false;
         if (!busy) refreshLibrary();
-        showEventControlsIfRequested();
+       
     }
     @Override protected void onPause() {
         if (cancelPendingLibraryShare()) updateStatus();
@@ -385,10 +374,9 @@ public class MainActivity extends AppCompatActivity {
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] grants) {
         super.onRequestPermissionsResult(code, permissions, grants);
         if (code == VIDEO_PERMISSION) refreshLibrary();
-        if (code == 23 && events.active()) {
-            startMonitor();
-            if (cameraAfterPermission) openCamera();
-            cameraAfterPermission = false;
+        if (code == EVENT_NOTIFICATION_PERMISSION) {
+            updateStatus();
+            if (events.active() && hasFullAccess() && hasEventNotificationAccess()) startMonitor();
         }
     }
     private void refreshLibrary() { refreshLibrary(List.of()); }
@@ -415,13 +403,13 @@ public class MainActivity extends AppCompatActivity {
                         }
                         marks.save(selection);
                     }
-                    busy = false; applyEventFilter(); showEventControlsIfRequested();
+                    busy = false; applyEventFilter();
                 });
             } catch (RuntimeException e) {
                 runOnUiThread(() -> {
                     if (isDestroyed() || request != generation) return;
                     allClips = List.of(); clips = List.of(); busy = false; renderRows(); updateStatus();
-                    status.setText(R.string.library_failed); showEventControlsIfRequested();
+                    status.setText(R.string.library_failed);
                 });
             }
         });
@@ -438,7 +426,7 @@ public class MainActivity extends AppCompatActivity {
                             getString(R.string.open_camera), getString(R.string.enable_monitor), getString(R.string.stop_event)}, (d, which) -> {
                         if (which == 0) { eventOnly = !eventOnly; applyEventFilter(); }
                         else if (which == 1) openCamera();
-                        else if (which == 2) enableMonitor(false);
+                        else if (which == 2) enableMonitor();
                         else { events.stop(); EventTileService.refresh(this); stopService(new Intent(this, EventMonitorService.class)); eventOnly = false; applyEventFilter(); }
                     }).setNegativeButton(android.R.string.cancel, null).show();
             return;
@@ -454,7 +442,7 @@ public class MainActivity extends AppCompatActivity {
                     List<String> ids = new ArrayList<>();
                     for (LocalMedia.Clip clip : baseline) ids.add(clip.id());
                     events.start(ids); EventTileService.refresh(this); eventOnly = true; allClips = baseline; busy = false;
-                    applyEventFilter(); enableMonitor(true);
+                    applyEventFilter(); startMonitor();
                 });
             } catch (RuntimeException e) {
                 runOnUiThread(() -> {
@@ -464,21 +452,24 @@ public class MainActivity extends AppCompatActivity {
             }
         });
     }
-    private void enableMonitor(boolean launchCamera) {
-        if (!hasFullAccess()) { updateStatus(); return; }
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED) {
-            cameraAfterPermission = launchCamera;
-            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 23);
+    private boolean hasEventNotificationAccess() {
+        return Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void enableMonitor() {
+        if (!hasEventNotificationAccess()) {
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, EVENT_NOTIFICATION_PERMISSION);
             return;
         }
-        startMonitor();
-        if (launchCamera) openCamera();
+        if (events.active() && hasFullAccess()) startMonitor();
     }
     private void startMonitor() {
         try {
             startForegroundService(new Intent(this, EventMonitorService.class));
-        } catch (RuntimeException e) { status.setText(R.string.event_monitor_unavailable); }
+        } catch (RuntimeException e) {
+            eventSummary.setText(R.string.event_monitor_unavailable);
+        }
     }
     private void applyEventFilter() {
         hiddenByVideoSearch = Set.of();
@@ -565,7 +556,9 @@ public class MainActivity extends AppCompatActivity {
     private void updateStatus() {
         eventButton.setText(events.active() ? R.string.event_active : R.string.start_event);
         eventButton.setEnabled(!busy);
-        eventMonitorButton.setEnabled(!busy&&events.active());
+        boolean notificationAccess = hasEventNotificationAccess();
+        eventMonitorButton.setText(notificationAccess ? R.string.enable_monitor : R.string.allow_event_notifications);
+        eventMonitorButton.setEnabled(!busy && (!notificationAccess || (events.active() && hasFullAccess())));
         boolean fullVideoAccess = hasFullAccess();
         eventVideoAccess.setVisibility(fullVideoAccess ? View.GONE : View.VISIBLE);
         eventVideoAccess.setEnabled(!busy);
