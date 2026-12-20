@@ -202,6 +202,14 @@ public final class CameraEventButton {
         }
         void open() {
             if (!allowed(activity)) return;
+            if ("com.alroy.beatdrop.preview".equals(owner)) {
+                // The Preview API is public and accepts only a payload-free local START request.
+                Intent start = new Intent("com.alroy.beatdrop.REQUEST_EVENT_START")
+                        .setClassName(owner, "com.alroy.beatdrop.ExternalEventStartReceiver");
+                try { activity.sendBroadcast(start); }
+                catch (SecurityException unavailable) { /* No activity, prompt, or retry fallback. */ }
+                return;
+            }
             Intent i = new Intent("com.alroy.beatdrop.OPEN_EVENT")
                     .setClassName(owner, "com.alroy.beatdrop.MainActivity")
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP
