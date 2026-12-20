@@ -54,5 +54,6 @@ java -cp "$out" com.alroy.beatdrop.CameraEventPolicyTest
 java -cp "$out" com.alroy.beatdrop.PhotosBackupHookTest
 java -cp "$out" com.alroy.beatdrop.PhotosLinkSliceTest
 python3 tests/launcher_anr_test.py
-bash -n scripts/check.sh scripts/device-smoke.sh scripts/xposed-runtime.sh
+bash -n scripts/check.sh scripts/device-smoke.sh scripts/xposed-runtime.sh \
+  scripts/photos-qa-signed-in.sh
 ! grep -q 'android.permission.INTERNET' app/src/main/AndroidManifest.xml
