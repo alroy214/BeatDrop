@@ -19,7 +19,10 @@ public final class BeatDropModule extends XposedModule {
     @Override public void onPackageReady(PackageReadyParam param) {
         String name = param.getPackageName();
         if (!param.isFirstPackage()) return;
-        if (CameraEventPolicy.CAMERA.equals(name)) { installCameraHooks(); return; }
+        if (CameraEventPolicy.supportsModule(name, getModuleApplicationInfo().packageName)) {
+            installCameraHooks();
+            return;
+        }
         if ("com.google.android.apps.photos".equals(name) || "com.whatsapp".equals(name)
                 || "com.whatsapp.w4b".equals(name)) {
             boolean photos = "com.google.android.apps.photos".equals(name);

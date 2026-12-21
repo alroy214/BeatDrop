@@ -3,8 +3,14 @@ package com.alroy.beatdrop;
 import android.app.Activity;
 import android.app.KeyguardManager;
 import android.content.Intent;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorFilter;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PixelFormat;
 import android.graphics.Rect;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.util.Log;
 import android.view.Gravity;
@@ -13,6 +19,7 @@ import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.view.WindowInsets;
 import android.widget.FrameLayout;
+import android.widget.ImageButton;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.util.ArrayList;
@@ -25,14 +32,14 @@ public final class CameraEventButton {
     private static final WeakHashMap<Activity, Binding> ACTIVE = new WeakHashMap<>();
     private CameraEventButton() {}
 
-    private static boolean allowed(Activity a) {
+    private static boolean allowed(Activity a, String owner) {
         KeyguardManager keyguard = a.getSystemService(KeyguardManager.class);
         return keyguard != null && CameraEventPolicy.allowed(a.getPackageName(),
-                a.getIntent() == null ? null : a.getIntent().getAction(), keyguard.isKeyguardLocked());
+                a.getIntent() == null ? null : a.getIntent().getAction(), keyguard.isKeyguardLocked(), owner);
     }
 
     public static void attach(Activity a, String owner) {
-        if (!PhotosSettingsAnchor.owner(owner) || !allowed(a) || a.isFinishing() || a.isDestroyed()
+        if (!PhotosSettingsAnchor.owner(owner) || !allowed(a, owner) || a.isFinishing() || a.isDestroyed()
                 || ACTIVE.containsKey(a)) return;
         Binding binding = new Binding(a, owner);
         ACTIVE.put(a, binding);
@@ -45,12 +52,55 @@ public final class CameraEventButton {
         if (binding != null) binding.close();
     }
 
+    // BeatDrop's own launcher foreground, in white. No host resource lookup.
+    private static final class EventIcon extends Drawable {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path waveform = new Path();
+        private final Path corners = new Path();
+        EventIcon() {
+            paint.setColor(Color.WHITE);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+            waveform.moveTo(9, 25);
+            waveform.lineTo(15, 25);
+            waveform.lineTo(18, 17);
+            waveform.lineTo(23, 32);
+            waveform.lineTo(28, 13);
+            waveform.lineTo(32, 25);
+            waveform.lineTo(39, 25);
+            corners.moveTo(32, 7);
+            corners.lineTo(39, 7);
+            corners.lineTo(39, 14);
+            corners.moveTo(9, 34);
+            corners.lineTo(9, 41);
+            corners.lineTo(16, 41);
+        }
+        @Override public void draw(Canvas canvas) {
+            Rect bounds = getBounds();
+            canvas.save();
+            canvas.translate(bounds.left, bounds.top);
+            canvas.scale(bounds.width() / 48f, bounds.height() / 48f);
+            paint.setStrokeWidth(2.7f);
+            canvas.drawPath(waveform, paint);
+            paint.setStrokeWidth(2.1f);
+            canvas.drawPath(corners, paint);
+            canvas.restore();
+        }
+        @Override public int getIntrinsicWidth() { return 48; }
+        @Override public int getIntrinsicHeight() { return 48; }
+        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); invalidateSelf(); }
+        @Override public void setColorFilter(ColorFilter filter) { paint.setColorFilter(filter); invalidateSelf(); }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+    }
+
     private static final class Binding implements ViewTreeObserver.OnGlobalLayoutListener,
             View.OnAttachStateChangeListener {
         final Activity activity;
         final String owner;
         final View decor;
-        TextView button;
+        View button;
+        boolean preview() { return CameraEventPolicy.PREVIEW.equals(owner); }
         boolean closed, updating;
         String last = "";
         Binding(Activity a, String pkg) { activity = a; owner = pkg; decor = a.getWindow().getDecorView(); }
@@ -75,7 +125,7 @@ public final class CameraEventButton {
             if (closed || updating || !decor.isAttachedToWindow()) return;
             updating = true;
             try {
-                if (!allowed(activity)) { remove(); return; }
+                if (!allowed(activity, owner)) { remove(); return; }
                 View content = activity.findViewById(android.R.id.content);
                 if (!(content instanceof FrameLayout host) || !host.isShown()) {
                     remove(); log("NO_CONTENT_HOST"); return;
@@ -100,24 +150,35 @@ public final class CameraEventButton {
                 if (!usable.intersect(screen)) { remove(); return; }
                 List<CameraEventPolicy.Area> controls = new ArrayList<>();
                 collect(host, host, bounds, controls);
-                CameraEventPolicy.Area area = CameraEventPolicy.position(
-                        new CameraEventPolicy.Area(usable.left-bounds.left, usable.top-bounds.top,
-                                usable.right-bounds.left, usable.bottom-bounds.top),
-                        dp(80), dp(48), dp(8), controls);
+                CameraEventPolicy.Area viewport = new CameraEventPolicy.Area(
+                        usable.left-bounds.left, usable.top-bounds.top,
+                        usable.right-bounds.left, usable.bottom-bounds.top);
+                CameraEventPolicy.Area area = preview()
+                        ? CameraEventPolicy.previewPosition(viewport, dp(48), dp(48), dp(8), controls)
+                        : CameraEventPolicy.position(viewport, dp(80), dp(48), dp(8), controls);
                 if (area == null) { remove(); log("NO_SAFE_SLOT"); return; }
                 if (button != null && button.getParent() != host) remove();
                 if (button == null) {
-                    button = new TextView(activity);
-                    button.setText("BeatDrop");
+                    if (preview()) {
+                        ImageButton image = new ImageButton(activity);
+                        image.setImageDrawable(new EventIcon());
+                        image.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+                        image.setPadding(dp(8), dp(8), dp(8), dp(8));
+                        button = image;
+                    } else {
+                        TextView label = new TextView(activity);
+                        label.setText("BeatDrop");
+                        label.setTextColor(Color.WHITE);
+                        label.setTextSize(13);
+                        label.setGravity(Gravity.CENTER);
+                        button = label;
+                    }
                     button.setContentDescription("BeatDrop event mode");
-                    button.setTextColor(Color.WHITE);
-                    button.setTextSize(13);
-                    button.setGravity(Gravity.CENTER);
                     button.setClickable(true);
                     button.setFocusable(true);
                     button.setElevation(dp(8));
                     GradientDrawable bg = new GradientDrawable();
-                    bg.setColor(0xDC202124);
+                    bg.setColor(preview() ? 0xDC363636 : 0xDC202124);
                     bg.setCornerRadius(dp(24));
                     bg.setStroke(dp(1), 0xAAFFFFFF);
                     button.setBackground(bg);
@@ -154,7 +215,15 @@ public final class CameraEventButton {
                 for (int i=0;i<g.getChildCount();i++) collect(g.getChildAt(i), host, bounds, out);
         }
         void open() {
-            if (!allowed(activity)) return;
+            if (!allowed(activity, owner)) return;
+            if (preview()) {
+                // The Preview API is public and accepts only a payload-free local START request.
+                Intent start = new Intent("com.alroy.beatdrop.REQUEST_EVENT_START")
+                        .setClassName(owner, "com.alroy.beatdrop.ExternalEventStartReceiver");
+                try { activity.sendBroadcast(start); }
+                catch (SecurityException unavailable) { /* No activity, prompt, or retry fallback. */ }
+                return;
+            }
             Intent i = new Intent("com.alroy.beatdrop.OPEN_EVENT")
                     .setClassName(owner, "com.alroy.beatdrop.MainActivity")
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP

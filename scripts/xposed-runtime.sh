@@ -44,7 +44,10 @@ import sys, zipfile
 with zipfile.ZipFile(sys.argv[1]) as z:
     root = "META-INF/xposed/"
     assert z.read(root + "java_init.list").decode().strip() == "com.alroy.beatdrop.xposed.BeatDropModule"
-    assert set(z.read(root + "scope.list").decode().split()) == {"com.alroy.beatdrop", "com.alroy.beatdrop.preview", "com.google.android.apps.photos", "com.google.android.GoogleCamera", "com.whatsapp", "com.whatsapp.w4b"}
+    expected = {"com.alroy.beatdrop", "com.alroy.beatdrop.preview", "com.google.android.apps.photos", "com.google.android.GoogleCamera", "com.whatsapp", "com.whatsapp.w4b"}
+    if sys.argv[2] == "com.alroy.beatdrop.preview":
+        expected.add("com.google.android.apps.cameralite")
+    assert set(z.read(root + "scope.list").decode().split()) == expected
     props = dict(line.split("=", 1) for line in z.read(root + "module.prop").decode().splitlines() if line)
     assert props["minApiVersion"] == props["targetApiVersion"] == "102"
     assert props["staticScope"] == "true"
