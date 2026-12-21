@@ -1,0 +1,163 @@
+name: Camera Go original APK installation only
+on:
+  push:
+    branches: [review/beatdrop-original-camera-go-stock-one-run]
+    paths: [.github/workflows/camera-go-stock-install-only.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  stock-api37-install:
+    if: >-
+      github.repository == 'alroy214/BeatDrop' &&
+      github.ref == 'refs/heads/review/beatdrop-original-camera-go-stock-one-run' &&
+      github.event_name == 'push' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          cmdline-tools-version: '15859902'
+          packages: 'build-tools;37.0.0'
+
+      - name: Fetch exact original once through the ordinary public publisher flow
+        shell: bash
+        timeout-minutes: 4
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import os
+          import sys
+          import tempfile
+          import urllib.error
+          import urllib.parse
+          import urllib.request
+          from html.parser import HTMLParser
+          from pathlib import Path
+          
+          HOST = "www.apkmirror.com"
+          RELEASE = "/apk/google-inc/camera-go/google-camera-go-3-8-482694574_release-release/"
+          LISTING = "https://" + HOST + RELEASE + "google-camera-go-3-8-482694574_release-android-apk-download/"
+          SIZE = 101659757
+          SHA = "d0f2a1f0e412c4866f6dafc42b862568eb826defeca7cecc3833dce708c1a3d0"
+          
+          def allowed(url):
+              p = urllib.parse.urlsplit(url)
+              if (p.scheme != "https" or p.netloc != HOST or p.fragment or
+                      not (p.path.startswith(RELEASE) or p.path.startswith("/wp-content/themes/APKMirror/"))):
+                  raise ValueError("outside approved publisher route")
+              return url
+          
+          class RestrictedRedirect(urllib.request.HTTPRedirectHandler):
+              max_redirections = 3
+              def redirect_request(self, req, fp, code, msg, hdrs, newurl):
+                  return super().redirect_request(req, fp, code, msg, hdrs, allowed(newurl))
+          
+          http = urllib.request.build_opener(RestrictedRedirect())
+          
+          class Anchors(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.links = []
+                  self.link = None
+              def handle_starttag(self, tag, attrs):
+                  if tag == "a":
+                      self.link = [dict(attrs), ""]
+              def handle_data(self, data):
+                  if self.link is not None:
+                      self.link[1] += data
+              def handle_endtag(self, tag):
+                  if tag == "a" and self.link is not None:
+                      self.links.append(self.link)
+                      self.link = None
+          
+          def get(url):
+              return http.open(allowed(url), timeout=35)
+          
+          def visible_link(base, select, expected_path):
+              with get(base) as page:
+                  if page.headers.get_content_type() != "text/html":
+                      raise ValueError("expected publisher HTML")
+                  body = page.read(3 * 1024 * 1024 + 1)
+                  if len(body) > 3 * 1024 * 1024:
+                      raise ValueError("publisher HTML exceeded bound")
+                  parser = Anchors()
+                  parser.feed(body.decode("utf-8", errors="replace"))
+                  links = {urllib.parse.urljoin(page.geturl(), attrs["href"])
+                           for attrs, label in parser.links if attrs.get("href") and select(attrs, label)}
+              if len(links) != 1:
+                  raise ValueError("ordinary publisher link missing or ambiguous")
+              url = allowed(links.pop())
+              if not expected_path(urllib.parse.urlsplit(url).path):
+                  raise ValueError("publisher link changed")
+              return url
+          
+          def main():
+              global stage
+              stage = "listing"
+              download_page = visible_link(LISTING,
+                  lambda attrs, label: "DOWNLOAD APK" in " ".join(label.upper().split()),
+                  lambda path: path == urllib.parse.urlsplit(LISTING).path + "download/")
+              stage = "download page"
+              binary = visible_link(download_page,
+                  lambda attrs, label: attrs.get("id") == "download-link",
+                  lambda path: path.lower().endswith("/download.php"))
+              stage = "binary"
+              dest = Path(os.environ["RUNNER_TEMP"]) / "camera-go-original.apk"
+              with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
+                  part = Path(tmp) / "fixture.apk"
+                  with get(binary) as response, part.open("xb") as out:
+                      if response.headers.get_content_type() not in {
+                              "application/octet-stream", "application/vnd.android.package-archive"}:
+                          raise ValueError("publisher did not return an APK")
+                      h = hashlib.sha256()
+                      size = 0
+                      while chunk := response.read(1024 * 1024):
+                          size += len(chunk)
+                          if size > SIZE:
+                              raise ValueError("original size exceeded")
+                          h.update(chunk)
+                          out.write(chunk)
+                  if size != SIZE or h.hexdigest() != SHA:
+                      raise ValueError("original size or SHA256 differs")
+                  part.rename(dest)
+          
+          stage = "startup"
+          try:
+              main()
+          except urllib.error.HTTPError as exc:
+              print(f"Blocked: public APKMirror {stage} gave HTTP {exc.code}; no retries.", file=sys.stderr)
+              sys.exit(1)
+          except (OSError, ValueError) as exc:
+              print(f"Blocked: public APKMirror {stage} unavailable or unverified ({type(exc).__name__}); no retries.", file=sys.stderr)
+              sys.exit(1)
+          print("Exact original Camera Go download verified; installation not yet tested.")
+          PY
+      - name: Enable this GitHub VM runner to use the existing host KVM device
+        shell: bash
+        run: sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+      - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: '37.0'
+          target: google_apis_ps16k
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
+          script: >-
+            set -eu;
+            BEATDROP_CAMERA_GO_EMULATOR_SERIAL=$("$ANDROID_HOME/platform-tools/adb" devices | awk '$1 ~ /^emulator-[0-9]+$/ && $2 == "device" {print $1}');
+            BEATDROP_CAMERA_GO_FIXTURE="$RUNNER_TEMP/camera-go-original.apk";
+            export BEATDROP_CAMERA_GO_EMULATOR_SERIAL BEATDROP_CAMERA_GO_FIXTURE;
+            bash scripts/camera-go-private-install-preflight.sh
+      - name: Remove runner-local original
+        if: always()
+        shell: bash
+        run: rm -f -- "$RUNNER_TEMP/camera-go-original.apk"
