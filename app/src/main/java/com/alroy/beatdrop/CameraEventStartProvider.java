@@ -1,0 +1,83 @@
+package com.alroy.beatdrop;
+
+import android.app.KeyguardManager;
+import android.app.PendingIntent;
+import android.content.ContentProvider;
+import android.content.ContentValues;
+import android.content.Context;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Binder;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+
+/** No media or session data is exposed; only the one-use start command. */
+public final class CameraEventStartProvider extends ContentProvider {
+    @Override public boolean onCreate() { return true; }
+
+    @Override public Bundle call(String method, String arg, Bundle extras) {
+        Context context = getContext();
+        if (context == null || !CameraEventPolicy.ISSUE_START.equals(method)
+                || arg != null || extras != null || !trusted(context)) return null;
+
+        // Bind the authorization to this Binder caller before moving to the UI
+        // looper. The caller itself sends the command from its visible window.
+        FutureTask<PendingIntent> task = new FutureTask<>(() -> unlocked(context)
+                ? EventStartCapability.issueForLocalStartRequest(context) : null);
+        if (Looper.myLooper() == Looper.getMainLooper()) task.run();
+        else if (!new Handler(Looper.getMainLooper()).post(task)) return null;
+        try {
+            PendingIntent start = task.get(2, TimeUnit.SECONDS);
+            if (start == null) return null;
+            Bundle out = new Bundle();
+            out.putParcelable(CameraEventPolicy.START_COMMAND, start);
+            return out;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            task.cancel(false);
+            return null;
+        } catch (ExecutionException | TimeoutException e) {
+            task.cancel(false);
+            return null;
+        }
+    }
+
+    private boolean trusted(Context context) {
+        String caller = getCallingPackage();
+        if (!CameraEventPolicy.CAMERA.equals(caller)) return false;
+        int uid = Binder.getCallingUid();
+        PackageManager pm = context.getPackageManager();
+        try {
+            ApplicationInfo camera = pm.getApplicationInfo(caller, 0);
+            // Name alone is forgeable on a device without the OEM Camera.
+            // Admit only the beneficiary installed by the platform or its
+            // system-verified update, and never a shared calling UID.
+            int system = ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP;
+            return camera.uid == uid && CameraEventPolicy.isTrustedBrokerCaller(
+                    context.getPackageName(), caller,
+                    pm.getPackagesForUid(uid), (camera.flags & system) != 0,
+                    XposedStatus.isModuleLoaded(), !unlocked(context));
+        } catch (PackageManager.NameNotFoundException | SecurityException e) {
+            return false;
+        }
+    }
+
+    private static boolean unlocked(Context context) {
+        KeyguardManager manager = context.getSystemService(KeyguardManager.class);
+        return manager != null && !manager.isKeyguardLocked();
+    }
+
+    @Override public Cursor query(Uri uri, String[] projection, String selection,
+            String[] selectionArgs, String sortOrder) { return null; }
+    @Override public String getType(Uri uri) { return null; }
+    @Override public Uri insert(Uri uri, ContentValues values) { return null; }
+    @Override public int delete(Uri uri, String selection, String[] args) { return 0; }
+    @Override public int update(Uri uri, ContentValues values, String selection, String[] args) { return 0; }
+}

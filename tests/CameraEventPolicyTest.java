@@ -23,6 +23,16 @@ public final class CameraEventPolicyTest {
         check(CameraEventPolicy.allowed(go, "android.media.action.VIDEO_CAMERA", false));
         check(!CameraEventPolicy.allowed(go, "android.media.action.VIDEO_CAPTURE", false));
         check(!CameraEventPolicy.allowed(go, "android.intent.action.MAIN", true));
+        String stable = "com.alroy.beatdrop";
+        check(CameraEventPolicy.isTrustedBrokerCaller(stable, pkg, new String[]{pkg}, true, true, false));
+        check(!CameraEventPolicy.isTrustedBrokerCaller(stable + ".preview", pkg, new String[]{pkg}, true, true, false));
+        check(!CameraEventPolicy.isTrustedBrokerCaller(stable, go, new String[]{go}, true, true, false));
+        check(!CameraEventPolicy.isTrustedBrokerCaller(stable, "other", new String[]{pkg}, true, true, false));
+        check(!CameraEventPolicy.isTrustedBrokerCaller(stable, pkg, new String[]{pkg, "other"}, true, true, false));
+        check(!CameraEventPolicy.isTrustedBrokerCaller(stable, pkg, null, true, true, false));
+        check(!CameraEventPolicy.isTrustedBrokerCaller(stable, pkg, new String[]{pkg}, false, true, false));
+        check(!CameraEventPolicy.isTrustedBrokerCaller(stable, pkg, new String[]{pkg}, true, false, false));
+        check(!CameraEventPolicy.isTrustedBrokerCaller(stable, pkg, new String[]{pkg}, true, true, true));
         var screen = new CameraEventPolicy.Area(0, 24, 360, 800);
         var first = CameraEventPolicy.position(screen, 48, 48, 8, List.of());
         check(first.equals(new CameraEventPolicy.Area(66,712,114,760)));
