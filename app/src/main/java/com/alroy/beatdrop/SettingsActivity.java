@@ -46,8 +46,42 @@ public class SettingsActivity extends AppCompatActivity {
         TextView details = new TextView(this); details.setText(R.string.mode_details); root.addView(details);
         TextView xposed = new TextView(this); root.addView(xposed);
         xposed.setText(XposedStatus.isModuleLoaded() ? R.string.xposed_loaded : R.string.xposed_inactive);
+        if (CameraStartApproval.available(this)) {
+            addCameraApproval(root, CameraEventPolicy.CAMERA, R.string.camera_start_pixel);
+            addCameraApproval(root, CameraEventPolicy.CAMERA_GO, R.string.camera_start_go);
+        }
         MaterialButton back = new MaterialButton(this); back.setText(R.string.settings_done); root.addView(back);
         back.setOnClickListener(v -> { setResult(RESULT_OK); finish(); });
         appearance.tint(root);
+    }
+
+    private void addCameraApproval(LinearLayout root, String pkg, int nameResource) {
+        String name = getString(nameResource);
+        MaterialButton button = new MaterialButton(this);
+        button.setText(getString(CameraStartApproval.hasApproval(this, pkg)
+                ? R.string.camera_start_manage : R.string.camera_start_allow, name));
+        root.addView(button);
+        button.setOnClickListener(v -> {
+            boolean current = CameraStartApproval.hasApproval(this, pkg);
+            String signer = CameraStartApproval.installedSigner(this, pkg);
+            MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(this)
+                    .setTitle(name).setNegativeButton(android.R.string.cancel, null);
+            if (current) {
+                dialog.setMessage(R.string.camera_start_revoke_message)
+                        .setPositiveButton(R.string.camera_start_revoke, (d, i) -> {
+                            CameraStartApproval.revoke(this, pkg);
+                            recreate();
+                        }).show();
+            } else if (signer == null) {
+                dialog.setMessage(R.string.camera_start_unavailable).show();
+            } else {
+                dialog.setMessage(getString(R.string.camera_start_confirm, name, pkg, signer))
+                        .setPositiveButton(R.string.camera_start_approve, (d, i) -> {
+                            if (CameraStartApproval.approve(this, pkg, signer)) recreate();
+                            else new MaterialAlertDialogBuilder(this).setMessage(R.string.camera_start_unavailable)
+                                    .setPositiveButton(android.R.string.ok, null).show();
+                        }).show();
+            }
+        });
     }
 }

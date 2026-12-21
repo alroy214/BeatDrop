@@ -1,6 +1,7 @@
 package com.alroy.beatdrop;
 
 import android.app.Activity;
+import android.app.BroadcastOptions;
 import android.app.KeyguardManager;
 import android.content.Intent;
 import android.graphics.Canvas;
@@ -12,6 +13,7 @@ import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
@@ -33,6 +35,7 @@ public final class CameraEventButton {
     private CameraEventButton() {}
 
     private static boolean allowed(Activity a, String owner) {
+        if (CameraEventPolicy.PREVIEW.equals(owner) && Build.VERSION.SDK_INT < 34) return false;
         KeyguardManager keyguard = a.getSystemService(KeyguardManager.class);
         return keyguard != null && CameraEventPolicy.allowed(a.getPackageName(),
                 a.getIntent() == null ? null : a.getIntent().getAction(), keyguard.isKeyguardLocked(), owner);
@@ -217,10 +220,14 @@ public final class CameraEventButton {
         void open() {
             if (!allowed(activity, owner)) return;
             if (preview()) {
-                // The Preview API is public and accepts only a payload-free local START request.
+                if (Build.VERSION.SDK_INT < 34) return;
+                // Share caller identity only with the exact BeatDrop component. No caller extra or token.
                 Intent start = new Intent("com.alroy.beatdrop.REQUEST_EVENT_START")
                         .setClassName(owner, "com.alroy.beatdrop.ExternalEventStartReceiver");
-                try { activity.sendBroadcast(start); }
+                try {
+                    activity.sendBroadcast(start, null,
+                            BroadcastOptions.makeBasic().setShareIdentityEnabled(true).toBundle());
+                }
                 catch (SecurityException unavailable) { /* No activity, prompt, or retry fallback. */ }
                 return;
             }

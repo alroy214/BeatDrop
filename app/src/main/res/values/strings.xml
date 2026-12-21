@@ -234,4 +234,13 @@
     <string name="self_forward_open">Open WhatsApp</string>
     <string name="self_forward_launched">WhatsApp opened with the link addressed to you. Send it to yourself, forward it to the recipient, then tap this item and confirm whether you sent it. Delivery is not confirmed.</string>
     <string name="self_forward_save_error">Your number could not be saved on this device. Nothing was opened.</string>
+    <string name="camera_start_pixel">Pixel Camera</string>
+    <string name="camera_start_go">Camera Go</string>
+    <string name="camera_start_allow">Allow %1$s to start events</string>
+    <string name="camera_start_manage">Manage %1$s event access</string>
+    <string name="camera_start_confirm">Allow this installed copy of %1$s to start local BeatDrop events. Only approve a copy you trust. A new signing certificate requires a new approval.\n\nPackage: %2$s\nCertificate: %3$s</string>
+    <string name="camera_start_approve">Allow this camera</string>
+    <string name="camera_start_revoke">Remove camera approval</string>
+    <string name="camera_start_revoke_message">This camera stops being eligible to request new BeatDrop events. Review and stop controls for an existing event are unchanged.</string>
+    <string name="camera_start_unavailable">The installed camera could not be verified. No access was granted.</string>
 </resources>

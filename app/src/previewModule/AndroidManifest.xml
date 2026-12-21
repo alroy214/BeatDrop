@@ -1,0 +1,10 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <queries>
+        <package android:name="com.google.android.GoogleCamera" />
+        <package android:name="com.google.android.apps.cameralite" />
+    </queries>
+    <application>
+        <receiver android:name="com.alroy.beatdrop.ExternalEventStartReceiver"
+            android:enabled="true" android:exported="true" />
+    </application>
+</manifest>

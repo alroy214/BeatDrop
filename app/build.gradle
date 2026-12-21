@@ -10,8 +10,7 @@ android {
         targetSdk 35
         versionCode (preview ? 100000 + runNumber : 1)
         versionName '0.1.0'
-        manifestPlaceholders = [appLabel: preview ? 'BeatDrop Preview' : '@string/app_name',
-                                externalEventStart: preview.toString()]
+        manifestPlaceholders = [appLabel: preview ? 'BeatDrop Preview' : '@string/app_name']
     }
     buildTypes {
         release {
@@ -25,7 +24,11 @@ android {
             release { applicationIdSuffix '.preview'; versionNameSuffix "-preview-${runNumber}" }
         }
     }
-    if (preview) sourceSets.main.resources.srcDir 'src/previewModule/resources'
+    if (preview) {
+        sourceSets.main.resources.srcDir 'src/previewModule/resources'
+        sourceSets.debug.manifest.srcFile 'src/previewModule/AndroidManifest.xml'
+        sourceSets.release.manifest.srcFile 'src/previewModule/AndroidManifest.xml'
+    }
     packaging { resources { merges += 'META-INF/xposed/*' } }
     compileOptions {
         coreLibraryDesugaringEnabled true
