@@ -474,10 +474,26 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
     }
 
     private androidx.appcompat.app.AlertDialog showLinkOptions(String link) {
-        return new MaterialAlertDialogBuilder(this).setTitle(R.string.drive_link_ready)
-                .setMessage(link)
-                .setPositiveButton(R.string.drive_use_for_qr, (d,w) -> confirmQr(link))
-                .setNegativeButton(android.R.string.cancel, null).show();
+        MaterialAlertDialogBuilder options = new MaterialAlertDialogBuilder(this);
+        options.setTitle(R.string.drive_link_ready).setMessage(link)
+                .setPositiveButton(R.string.drive_share_link, (d, w) -> shareReviewedLink(link))
+                .setNegativeButton(android.R.string.cancel, null);
+        if (qrItem != null && !qrItem.isBlank()) {
+            options.setNeutralButton(R.string.drive_use_for_qr, (d, w) -> confirmQr(link));
+        }
+        return options.show();
+    }
+
+    private void shareReviewedLink(String link) {
+        String confirmed = linkState.review.forVideo(video);
+        if (!link.equals(confirmed) || isFinishing() || isDestroyed()) return;
+        Intent shareLink = new Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, confirmed);
+        try {
+            startActivity(Intent.createChooser(shareLink, getString(R.string.drive_share_link)));
+        } catch (ActivityNotFoundException unavailable) {
+            showIdle(R.string.drive_share_link_unavailable);
+        }
     }
 
     private void confirmQr(String link) {

@@ -333,4 +333,6 @@
     <string name="settings_notification_access_granted">התראות ביטדרופ מופעלות</string>
     <string name="settings_notification_access_missing">התראות ביטדרופ כבויות</string>
     <string name="event_notifications_required_to_start">יש להפעיל את התראות ביטדרופ לפני התחלת אירוע, כדי שיהיה אפשר לעצור אותו מההתראה.</string>
+    <string name="drive_share_link">שיתוף קישור</string>
+    <string name="drive_share_link_unavailable">אין אפליקציה שיכולה לשתף את הקישור</string>
 </resources>

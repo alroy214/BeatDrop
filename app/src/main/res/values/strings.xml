@@ -349,4 +349,6 @@
     <string name="settings_notification_access_granted">BeatDrop notifications enabled</string>
     <string name="settings_notification_access_missing">BeatDrop notifications turned off</string>
     <string name="event_notifications_required_to_start">Enable BeatDrop notifications before starting an event, so you can stop it from the notification.</string>
+    <string name="drive_share_link">Share link</string>
+    <string name="drive_share_link_unavailable">No app can share this link</string>
 </resources>
