@@ -2,6 +2,8 @@ package com.alroy.beatdrop;
 
 import android.app.PendingIntent;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.res.AssetFileDescriptor;
 import android.net.Uri;
@@ -416,8 +418,8 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         }
         DriveShareConsent consent = new DriveShareConsent(fileId);
         new MaterialAlertDialogBuilder(this).setTitle(R.string.drive_create_link)
-                .setMessage(linkState.linkAttempt.viewingPermissionConfirmedFor(fileId)
-                        ? R.string.drive_read_link_confirmation : R.string.drive_anyone_confirmation)
+                .setMessage(reviewMessage(getString(linkState.linkAttempt.viewingPermissionConfirmedFor(fileId)
+                        ? R.string.drive_read_link_confirmation : R.string.drive_anyone_confirmation)))
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.drive_create_link, (d, w) ->
                         consent.confirmFor(fileId, this::makeLink))
@@ -475,13 +477,46 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
 
     private androidx.appcompat.app.AlertDialog showLinkOptions(String link) {
         MaterialAlertDialogBuilder options = new MaterialAlertDialogBuilder(this);
-        options.setTitle(R.string.drive_link_ready).setMessage(link)
+        options.setTitle(R.string.drive_link_ready).setMessage(reviewMessage(
+                android.text.BidiFormatter.getInstance().unicodeWrap(link, android.text.TextDirectionHeuristics.LTR)))
                 .setPositiveButton(R.string.drive_share_link, (d, w) -> shareReviewedLink(link))
                 .setNegativeButton(android.R.string.cancel, null);
+        MaterialButton copy = new MaterialButton(this);
+        copy.setText(R.string.drive_copy_link);
+        LinearLayout actions = new LinearLayout(this);
+        int inset = Math.round(24 * getResources().getDisplayMetrics().density);
+        actions.setPaddingRelative(inset, 0, inset, 0);
+        actions.addView(copy);
+        options.setView(actions);
         if (qrItem != null && !qrItem.isBlank()) {
             options.setNeutralButton(R.string.drive_use_for_qr, (d, w) -> confirmQr(link));
         }
-        return options.show();
+        androidx.appcompat.app.AlertDialog dialog = options.show();
+        copy.setOnClickListener(v -> {
+            if (copyReviewedLink(link)) dialog.dismiss();
+        });
+        return dialog;
+    }
+
+    private boolean copyReviewedLink(String link) {
+        String confirmed = linkState.review.forVideo(video);
+        if (!link.equals(confirmed) || isFinishing() || isDestroyed()) return false;
+        ClipboardManager clipboard = getSystemService(ClipboardManager.class);
+        if (clipboard == null) return false;
+        ClipData content = ClipData.newPlainText(getString(R.string.drive_share_link), confirmed);
+        if (android.os.Build.VERSION.SDK_INT >= 24) {
+            android.os.PersistableBundle extras = new android.os.PersistableBundle();
+            extras.putBoolean("android.content.extra.IS_SENSITIVE", true);
+            content.getDescription().setExtras(extras);
+        }
+        clipboard.setPrimaryClip(content);
+        showIdle(R.string.drive_link_copied);
+        return true;
+    }
+
+    private String reviewMessage(String detail) {
+        return getString(R.string.drive_review_video, android.text.BidiFormatter.getInstance().unicodeWrap(label))
+                + "\n\n" + detail;
     }
 
     private void shareReviewedLink(String link) {

@@ -122,7 +122,8 @@ final class DriveProof {
                         "Private upload was incorrectly shown as shared");
                 require(button(replacement, "share").performClick(), "Could not open link consent");
             });
-            require(awaitText(label("drive_anyone_confirmation"), false), "Link consent not rendered");
+            require(awaitText(reviewMessage(intent, label("drive_anyone_confirmation")), false),
+                    "Link consent did not identify the reviewed video");
             require(awaitText(device.getTargetContext().getString(android.R.string.cancel), true), "Link consent not cancellable");
             device.waitForIdleSync();
             onMain(() -> {
@@ -177,6 +178,9 @@ final class DriveProof {
                 require(qr == null || qr.getVisibility() != android.view.View.VISIBLE,
                         "QR was offered without a QR item");
             });
+            require(awaitText(reviewMessage(intent, android.text.BidiFormatter.getInstance()
+                    .unicodeWrap(viewingLink, android.text.TextDirectionHeuristics.LTR)), false),
+                    "Options did not identify the reviewed video and exact viewing link");
             require(awaitText(label("drive_share_link"), true), "Could not tap Share link");
             device.waitForIdleSync();
             Intent payload = chosen.get();
@@ -188,11 +192,29 @@ final class DriveProof {
             onMain(() -> {
                 require(label("drive_link_options").contentEquals(button(screen, "share").getText()),
                         "Leaving share discarded the confirmed link");
+                require(button(screen, "share").performClick(), "Could not reopen link options");
+            });
+            require(awaitText(label("drive_copy_link"), true), "Could not tap Copy link");
+            require(awaitText(label("drive_link_copied"), false), "Copy did not report completion");
+            onMain(() -> {
+                android.content.ClipboardManager clipboard =
+                        screen.getSystemService(android.content.ClipboardManager.class);
+                android.content.ClipData clip = clipboard == null ? null : clipboard.getPrimaryClip();
+                require(clip != null && clip.getItemCount() == 1
+                        && viewingLink.contentEquals(clip.getItemAt(0).getText())
+                        && clip.getItemAt(0).getUri() == null, "Clipboard did not contain only the viewing link");
             });
         } finally {
             device.removeMonitor(monitor);
             onMain(screen::finish);
         }
+    }
+
+    private String reviewMessage(Intent intent, String detail) {
+        Context context = device.getTargetContext();
+        int id = context.getResources().getIdentifier("drive_review_video", "string", context.getPackageName());
+        return context.getString(id, android.text.BidiFormatter.getInstance().unicodeWrap(intent.getStringExtra("label")))
+                + "\n\n" + detail;
     }
 
     private String label(String name) {
