@@ -35,7 +35,7 @@ final class DeliveryHandoffTest {
 
         String status = "{\"version\":1,\"kind\":\"beatdrop-delivery-status\",\"results\":["
                 + "{\"id\":\"" + ready.id() + "\",\"outcome\":\"sent\"},"
-                + "{\"id\":\"" + ready.id() + "\",\"outcome\":\"failed\"},"
+                + "{\"id\":\"" + ready.id() + "\",\"outcome\":\"sent\"},"
                 + "{\"id\":\"" + pending.id() + "\",\"outcome\":\"sent\"},"
                 + "{\"id\":\"123e4567-e89b-42d3-a456-426614174000\","
                 + "\"outcome\":\"sent\"}]}";
@@ -57,6 +57,14 @@ final class DeliveryHandoffTest {
         DeliveryHandoff.ImportResult again = DeliveryHandoff.applyStatus(
                 reviewed.items(), review);
         expect(again.applied() == 0 && again.ignored() == 1);
+
+        String prefix = "{\"version\":1,\"kind\":\"beatdrop-delivery-status\",\"results\":[";
+        String sentRow = "{\"id\":\"" + ready.id() + "\",\"outcome\":\"sent\"}";
+        String failedRow = "{\"id\":\"" + ready.id() + "\",\"outcome\":\"failed\"}";
+        List<DeliveryRequest.Item> original = List.of(ready, pending);
+        reject(() -> DeliveryHandoff.applyStatus(original, prefix + sentRow + "," + failedRow + "]}"));
+        reject(() -> DeliveryHandoff.applyStatus(original, prefix + failedRow + "," + sentRow + "]}"));
+        expect(original.get(0).state() == DeliveryRequest.State.READY && original.get(0).attempts() == 0);
 
         reject(() -> DeliveryHandoff.applyStatus(List.of(ready), "{bad"));
         reject(() -> DeliveryHandoff.applyStatus(List.of(ready),

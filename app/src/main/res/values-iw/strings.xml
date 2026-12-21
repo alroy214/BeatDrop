@@ -34,6 +34,7 @@
     <string name="library_clear_search">ניקוי החיפוש</string>
     <string name="library_marked_only">מסומנים בלבד</string>
     <string name="library_no_marked_matches">אין סרטונים מסומנים בתצוגה הזאת</string>
+    <string name="library_show_matching_videos">הצגת סרטונים תואמים</string>
     <string name="library_mark_search_matches">סימון כל %1$d התוצאות</string>
     <string name="library_unmark_search_matches">ביטול סימון של כל %1$d התוצאות</string>
     <string name="library_no_matches">אין התאמות · מסומנים: %1$d</string>
@@ -50,7 +51,8 @@
     <string name="library_ready_summary">סרטונים: %1$d · מסומנים: %2$d</string>
     <string name="library_empty">לא נמצאו סרטונים במכשיר.</string>
     <string name="library_unavailable_summary">סרטונים: %1$d · מסומנים: %2$d · לא זמינים: %3$d. כדי לשתף, יש לשחזר את הגישה או לנקות סימונים לא זמינים.</string>
-    <string name="library_row">%1$s\n%2$s · %3$d שנ׳</string>
+    <string name="library_row">%1$s\n%2$s · %3$s</string>
+    <string name="library_duration_unknown">משך לא ידוע</string>
     <string name="unknown_date">תאריך לא ידוע</string>
     <string name="clear_unavailable_marks">ניקוי סימונים מסרטונים לא זמינים</string>
     <string name="clear_unavailable_marks_message">לבטל את הסימון רק בסרטונים שאינם זמינים? הסרטונים הזמינים יישארו מסומנים. שום סרטון לא יימחק.</string>
@@ -102,7 +104,7 @@
     <string name="show_event">סרטונים חדשים מהאירוע</string>
     <string name="open_camera">פתיחת מצלמת וידאו</string>
     <string name="camera_unavailable">לא נמצאה מצלמת וידאו. אפשר לפתוח את המצלמה הרגילה בעצמך.</string>
-    <string name="event_full_permission">מצב אירוע צריך גישה מלאה לסרטונים במכשיר כדי לזהות הקלטות חדשות. בחר ברענון או במתן גישה לסרטונים.</string>
+    <string name="event_full_permission">כדי לזהות קליפים חדשים, אפשר גישה לכל הסרטונים.</string>
     <string name="event_summary">סרטונים חדשים באירוע: %1$d · מסומנים בספרייה: %2$d · לא זמינים: %3$d. יש לבדוק ולסמן את הסרטונים לשיתוף.</string>
     <string name="settings_title">הגדרות</string>
     <string name="choose_color">צבע האפליקציה</string>
@@ -111,6 +113,7 @@
     <string name="mode_summary">מצב רגיל, ללא רוט</string>
     <string name="mode_details">המצב הרגיל לא דורש נגישות או LSPosed. פעולות ניסיוניות דרך Xposed דורשות בחירת אפליקציה, אישור ומסך מתאים.</string>
     <string name="enable_monitor">הפעלת התראות באירוע</string>
+    <string name="allow_event_notifications">אפשר התראות</string>
     <string name="event_channel">אירוע פעיל</string>
     <string name="event_channel_description">מציג את מצב המעקב ואת הסרטונים החדשים.</string>
     <string name="event_monitoring">עוקבת אחר סרטונים חדשים במכשיר</string>
@@ -242,6 +245,8 @@
     <string name="nav_backlog">התאמות</string>
     <string name="nav_settings">הגדרות</string>
     <string name="choose_language">שפת האפליקציה</string>
+    <string name="settings_system_language">שפת המכשיר</string>
+    <string name="settings_language_unavailable">הבחירה לא זמינה</string>
     <string name="wallpaper_colors">צבעים מטפט המכשיר</string>
     <string name="wallpaper_colors_unavailable">צבעים מטפט לא זמינים במכשיר הזה. הצבע שבחרת יישאר בשימוש.</string>
     <string-array name="color_choices"><item>סגול</item><item>כחול</item><item>ירוק</item><item>ורוד</item><item>כתום</item><item>צבע מותאם אישית</item></string-array>
@@ -298,7 +303,7 @@
     <string name="integration_module_loaded">מודול LSPosed: נטען בתוך ביטדרופ.</string>
     <string name="integration_module_not_detected">מודול LSPosed: לא זוהה בביטדרופ.</string>
     <string name="integration_providers_unverified">חיבור לאפליקציות אחרות: לא אומת</string>
-    <string name="integration_check_status">בדיקת מצב בביטדרופ</string>
+    <string name="integration_check_status">בדיקת מצב</string>
 
     <string name="backlog_clock_change">לא הוצע סרטון: השעה הזאת חוזרת או מדולגת במעבר השעון באזור הזמן שבחרת.</string>
     <string name="backlog_share_file_confirmation">לשתף את קובץ הסרטון? במסך הבא תבחר לאן. ביטדרופ לא שולחת אותו אוטומטית.</string>
@@ -313,10 +318,21 @@
     <string name="backlog_batch_title">אישור סרטונים לסימון</string>
     <string name="backlog_mark_batch">סימון הסרטונים האלה</string>
     <string name="backlog_batch_marked">הסרטונים סומנו בספרייה שלך. שום דבר לא נשלח.</string>
+    <string name="backlog_batch_unavailable">אחד הסרטונים שנבחרו לא זמין. לא סומן דבר.</string>
     <string name="backlog_batch_limit">אפשר לסקור עד %1$d סרטונים בכל פעם.</string>
     <plurals name="backlog_time_matches_hint">
         <item quantity="one">נמצאה התאמה אחת לפי השעה. בדוק את הסרטון לפני השיתוף.</item>
         <item quantity="two">נמצאו %1$d התאמות לפי השעה. בחר את הסרטון הנכון לפני השיתוף.</item>
         <item quantity="other">נמצאו %1$d התאמות לפי השעה. בחר את הסרטון הנכון לפני השיתוף.</item>
     </plurals>
+    <string name="backlog_options_changed">הגדרות ההתאמה השתנו. חפש שוב כדי לראות את ההתאמות העדכניות.</string>
+    <string name="share_review_changed">הסרטונים המסומנים השתנו או אינם זמינים. יש לבדוק את הבחירה שוב.</string>
+    <string name="settings_recording_readiness">לפני הצילום</string>
+    <string name="settings_video_access_granted">ניתנה גישה לכל הסרטונים</string>
+    <string name="settings_video_access_missing">נדרשת גישה לכל הסרטונים</string>
+    <string name="settings_notification_access_granted">התראות ביטדרופ מופעלות</string>
+    <string name="settings_notification_access_missing">התראות ביטדרופ כבויות</string>
+    <string name="event_notifications_required_to_start">יש להפעיל את התראות ביטדרופ לפני התחלת אירוע, כדי שיהיה אפשר לעצור אותו מההתראה.</string>
+    <string name="drive_share_link">שיתוף קישור</string>
+    <string name="drive_share_link_unavailable">אין אפליקציה שיכולה לשתף את הקישור</string>
 </resources>

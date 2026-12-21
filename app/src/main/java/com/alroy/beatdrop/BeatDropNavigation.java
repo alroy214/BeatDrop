@@ -79,25 +79,4 @@ final class BeatDropNavigation {
         root.addView(bar,new LinearLayout.LayoutParams(-1,height));
     }
 
-    static void showSecondary(AppCompatActivity a,View content,int active) {
-        useFixedTransitions(a);
-        LinearLayout shell=MaterialUi.column(a);
-        insets(shell);
-        shell.addView(content,new LinearLayout.LayoutParams(-1,0,1));
-        mount(shell,bar(a,active,id->{
-            if(id==active)return true;
-            if(a.isFinishing())return false;
-            // Replace the current secondary screen without briefly resuming the library.
-            Intent next;
-            if(id==QUEUE)next=new Intent(a,QueueActivity.class);
-            else if(id==BACKLOG)next=new Intent(a,BacklogActivity.class);
-            else if(id==SETTINGS)next=new Intent(a,SettingsActivity.class);
-            else if(id==VIDEOS||id==EVENT)next=new Intent(a,MainActivity.class).setAction(DESTINATION)
-                    .putExtra(DESTINATION,id).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            else return false;
-            launchTab(a,next,true);
-            return false;
-        }));
-        a.setContentView(shell);
-    }
 }

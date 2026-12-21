@@ -36,6 +36,7 @@
     <string name="library_clear_search">Clear search</string>
     <string name="library_marked_only">Marked only</string>
     <string name="library_no_marked_matches">No marked videos in this view</string>
+    <string name="library_show_matching_videos">Show matching videos</string>
     <string name="library_mark_search_matches">Mark all %1$d matches</string>
     <string name="library_unmark_search_matches">Unmark all %1$d matches</string>
     <plurals name="library_marked_hidden_by_search">
@@ -56,7 +57,8 @@
     <string name="library_ready_summary">Videos: %1$d · Marked: %2$d</string>
     <string name="library_empty">No local videos found.</string>
     <string name="library_unavailable_summary">Videos: %1$d · Marked: %2$d · Unavailable: %3$d. Restore access or clear unavailable marks to share.</string>
-    <string name="library_row">%1$s\n%2$s · %3$d s</string>
+    <string name="library_row">%1$s\n%2$s · %3$s</string>
+    <string name="library_duration_unknown">Unknown duration</string>
     <string name="unknown_date">Unknown date</string>
     <string name="clear_unavailable_marks">Clear unavailable marks</string>
     <string name="clear_unavailable_marks_message">Remove marks from unavailable videos only? Available marks stay selected. No videos will be deleted.</string>
@@ -116,7 +118,7 @@
     <string name="show_event">Show new event videos</string>
     <string name="open_camera">Open video camera</string>
     <string name="camera_unavailable">No video camera app available. Use your regular camera manually.</string>
-    <string name="event_full_permission">Event mode needs full local video access to distinguish new recordings. Use Refresh / allow videos.</string>
+    <string name="event_full_permission">To detect new clips, allow access to all videos.</string>
     <string name="event_summary">%1$d new event videos · %2$d marked across library · %3$d unavailable. Review and mark the recordings you want to share.</string>
     <string name="settings_title">Settings</string>
     <string name="choose_color">App color</string>
@@ -127,6 +129,7 @@
     <string-array name="color_choices"><item>Violet</item><item>Blue</item><item>Green</item><item>Rose</item><item>Orange</item><item>Custom accent</item></string-array>
     <string-array name="theme_choices"><item>Follow system</item><item>Light</item><item>Dark</item></string-array>
     <string name="enable_monitor">Enable event notifications</string>
+    <string name="allow_event_notifications">Allow notifications</string>
     <string name="event_channel">Active event</string>
     <string name="event_channel_description">Shows event monitoring and newly visible videos.</string>
     <string name="event_monitoring">Watching for new local videos</string>
@@ -263,6 +266,8 @@
     <string name="nav_backlog">Backlog</string>
     <string name="nav_settings">Settings</string>
     <string name="choose_language">App language</string>
+    <string name="settings_system_language">System language</string>
+    <string name="settings_language_unavailable">Selection unavailable</string>
     <string name="wallpaper_colors">Use wallpaper colors</string>
     <string name="wallpaper_colors_unavailable">Wallpaper colors are not available on this device. Your selected accent is used instead.</string>
     <string-array name="language_choices"><item>Follow system</item><item>English</item><item>עברית</item><item>Español</item></string-array>
@@ -315,7 +320,7 @@
     <string name="integration_module_loaded">LSPosed module: loaded in BeatDrop.</string>
     <string name="integration_module_not_detected">LSPosed module: not detected.</string>
     <string name="integration_providers_unverified">Integration in other apps: not verified</string>
-    <string name="integration_check_status">Check BeatDrop status</string>
+    <string name="integration_check_status">Check status</string>
 
     <string name="backlog_clock_change">No video suggested: this time is repeated or skipped by a clock change in the selected time zone.</string>
     <string name="backlog_share_file_confirmation">Share this video file? Choose where it goes on the next screen. BeatDrop does not send it automatically.</string>
@@ -330,9 +335,20 @@
     <string name="backlog_batch_title">Confirm videos to mark</string>
     <string name="backlog_mark_batch">Mark these videos</string>
     <string name="backlog_batch_marked">Videos marked in your library. Nothing was sent.</string>
+    <string name="backlog_batch_unavailable">A selected video is unavailable. Nothing was marked.</string>
     <string name="backlog_batch_limit">Review up to %1$d videos at a time.</string>
     <plurals name="backlog_time_matches_hint">
         <item quantity="one">One time match. Review the clip before sharing.</item>
         <item quantity="other">%1$d time matches. Choose the right clip before sharing.</item>
     </plurals>
+    <string name="backlog_options_changed">Matching options changed. Search again to review current matches.</string>
+    <string name="share_review_changed">The marked videos changed or are unavailable. Review the selection again.</string>
+    <string name="settings_recording_readiness">Before recording</string>
+    <string name="settings_video_access_granted">Full video access granted</string>
+    <string name="settings_video_access_missing">Full video access needed</string>
+    <string name="settings_notification_access_granted">BeatDrop notifications enabled</string>
+    <string name="settings_notification_access_missing">BeatDrop notifications turned off</string>
+    <string name="event_notifications_required_to_start">Enable BeatDrop notifications before starting an event, so you can stop it from the notification.</string>
+    <string name="drive_share_link">Share link</string>
+    <string name="drive_share_link_unavailable">No app can share this link</string>
 </resources>
