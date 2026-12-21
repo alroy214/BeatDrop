@@ -1,0 +1,35 @@
+name: BeatDrop exact combined Preview updater compile only
+on:
+  push:
+    branches: [compile/firstparty-preview-updater-89bd2c3]
+permissions:
+  contents: read
+jobs:
+  compile:
+    if: github.repository == 'alroy214/BeatDrop' && github.ref == 'refs/heads/compile/firstparty-preview-updater-89bd2c3'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          ref: 6e22eca3e3a26f0eb745e72000680049fb83d6ab
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '8.9'
+      - uses: android-actions/setup-android@v4
+        with:
+          cmdline-tools-version: '15859902'
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - name: Verify exact combined source tree before stock compile
+        run: test "$(git rev-parse 'HEAD^{tree}')" = bfd6e23a1795dc8ff7672ad7e5b11cfdb9e8a31a
+      - run: bash scripts/bootstrap-shared-preferences.sh
+      - name: Compile Android classes without creating an APK
+        run: >-
+          gradle --no-daemon :app:compileReleaseJavaWithJavac
+          -PbeatDropPreview=true -PbeatDropPreviewDrive=true
+          -PbeatDropFirstPartyPreview=true
