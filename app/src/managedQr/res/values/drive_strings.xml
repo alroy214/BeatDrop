@@ -26,4 +26,6 @@
     <string name="drive_qr_unavailable">There is no unused pending QR for this video. No QR was changed.</string>
     <string name="drive_link_options">Link options</string>
     <string name="drive_review_video">Video: %1$s</string>
+    <string name="drive_copy_link">Copy link</string>
+    <string name="drive_link_copied">Drive link copied</string>
 </resources>

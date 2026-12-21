@@ -192,6 +192,17 @@ final class DriveProof {
             onMain(() -> {
                 require(label("drive_link_options").contentEquals(button(screen, "share").getText()),
                         "Leaving share discarded the confirmed link");
+                require(button(screen, "share").performClick(), "Could not reopen link options");
+            });
+            require(awaitText(label("drive_copy_link"), true), "Could not tap Copy link");
+            require(awaitText(label("drive_link_copied"), false), "Copy did not report completion");
+            onMain(() -> {
+                android.content.ClipboardManager clipboard =
+                        screen.getSystemService(android.content.ClipboardManager.class);
+                android.content.ClipData clip = clipboard == null ? null : clipboard.getPrimaryClip();
+                require(clip != null && clip.getItemCount() == 1
+                        && viewingLink.contentEquals(clip.getItemAt(0).getText())
+                        && clip.getItemAt(0).getUri() == null, "Clipboard did not contain only the viewing link");
             });
         } finally {
             device.removeMonitor(monitor);
