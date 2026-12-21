@@ -332,4 +332,6 @@
     <string name="settings_notification_access_granted">Notificaciones de BeatDrop activadas</string>
     <string name="settings_notification_access_missing">Notificaciones de BeatDrop desactivadas</string>
     <string name="event_notifications_required_to_start">Activa las notificaciones de BeatDrop antes de iniciar un evento para poder detenerlo desde la notificación.</string>
+    <string name="drive_share_link">Compartir enlace</string>
+    <string name="drive_share_link_unavailable">No hay aplicaciones para compartir el enlace</string>
 </resources>

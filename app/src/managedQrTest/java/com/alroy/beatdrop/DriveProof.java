@@ -48,6 +48,7 @@ final class DriveProof {
             verifyAuthorizationAfterRecreation(intent, false);
             verifyAuthorizationAfterRecreation(intent, true);
             verifyPrivateReceiptAfterRecreation(intent);
+            verifyReviewSharesOnlyTheConfirmedLink(intent);
         } finally {
             if (video != null) device.getTargetContext().getContentResolver().delete(video, null, null);
         }
@@ -152,6 +153,45 @@ final class DriveProof {
             });
         } finally {
             onMain(() -> app.unregisterActivityLifecycleCallbacks(observer));
+        }
+    }
+
+    private void verifyReviewSharesOnlyTheConfirmedLink(Intent intent) throws Exception {
+        String viewingLink = "https://drive.google.com/file/d/SyntheticFile/view";
+        Activity screen = device.startActivitySync(intent);
+        AtomicReference<Intent> chosen = new AtomicReference<>();
+        Instrumentation.ActivityMonitor monitor = new Instrumentation.ActivityMonitor() {
+            @Override public Instrumentation.ActivityResult onStartActivity(Intent launch) {
+                if (!Intent.ACTION_CHOOSER.equals(launch.getAction())) return null;
+                chosen.set(launch.getParcelableExtra(Intent.EXTRA_INTENT));
+                return new Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null);
+            }
+        };
+        device.addMonitor(monitor);
+        try {
+            onMain(() -> {
+                Method ready = screen.getClass().getDeclaredMethod("onSharedLinkReady", String.class);
+                ready.setAccessible(true);
+                android.app.Dialog options = (android.app.Dialog) ready.invoke(screen, viewingLink);
+                android.view.View qr = options.findViewById(android.R.id.button3);
+                require(qr == null || qr.getVisibility() != android.view.View.VISIBLE,
+                        "QR was offered without a QR item");
+            });
+            require(awaitText(label("drive_share_link"), true), "Could not tap Share link");
+            device.waitForIdleSync();
+            Intent payload = chosen.get();
+            require(payload != null && Intent.ACTION_SEND.equals(payload.getAction()), "No manual share intent");
+            require("text/plain".equals(payload.getType()) && viewingLink.equals(payload.getStringExtra(Intent.EXTRA_TEXT)),
+                    "Share did not carry the confirmed Drive link");
+            require(!payload.hasExtra(Intent.EXTRA_STREAM) && payload.getClipData() == null,
+                    "Share included the private local video");
+            onMain(() -> {
+                require(label("drive_link_options").contentEquals(button(screen, "share").getText()),
+                        "Leaving share discarded the confirmed link");
+            });
+        } finally {
+            device.removeMonitor(monitor);
+            onMain(screen::finish);
         }
     }
 
