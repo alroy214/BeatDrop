@@ -13,6 +13,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.MediaStore;
 import java.util.ArrayList;
 import java.util.List;
@@ -29,6 +30,7 @@ public final class EventMonitorService extends Service {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private EventStore events;
     private boolean observing;
+    private Integer pendingCapabilityStart;
     private boolean closed;
     private int lastCount = -1;
     private final Runnable refresh = this::scan;
@@ -52,21 +54,96 @@ public final class EventMonitorService extends Service {
         if (intent != null && STOP.equals(intent.getAction())) {
             events.stop(); EventTileService.refresh(this); stopSelf(); return START_NOT_STICKY;
         }
+        if (intent != null && EventStartCapability.ACTION.equals(intent.getAction())) {
+            startByCapability(intent);
+            return START_NOT_STICKY;
+        }
         if (!events.active() || !hasFullAccess()) {
-            stopSelf(); return START_NOT_STICKY;
+            if (pendingCapabilityStart == null) stopSelf();
+            return START_NOT_STICKY;
         }
         try {
-            startForeground(NOTIFICATION, notification(-1));
-            if (!observing) {
-                getContentResolver().registerContentObserver(
-                        MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true, observer);
-                observing = true;
-            }
-            handler.removeCallbacks(refresh);
-            handler.post(refresh);
+            startMonitoring();
         } catch (RuntimeException e) { stopSelf(); }
         return START_NOT_STICKY;
     }
+    private void startMonitoring() {
+        startForeground(NOTIFICATION, notification(-1));
+        if (!observing) {
+            getContentResolver().registerContentObserver(
+                    MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true, observer);
+            observing = true;
+        }
+        handler.removeCallbacks(refresh);
+        handler.post(refresh);
+    }
+
+    private void startByCapability(Intent intent) {
+        if (pendingCapabilityStart != null || events.active()) return;
+        Integer claim = EventStartCapability.claim(intent);
+        if (claim == null || !EventStartCapability.ready(this)) {
+            if (claim != null) EventStartCapability.TICKETS.abandon(claim);
+            stopSelf(); return;
+        }
+        pendingCapabilityStart = claim;
+        try {
+            // Meet Android's foreground-service deadline while reading the same local
+            // baseline as MainActivity, but do not persist an active event yet.
+            startForeground(NOTIFICATION, pendingStartNotification());
+            worker.execute(() -> {
+                List<String> ids = new ArrayList<>();
+                try {
+                    for (LocalMedia.Clip clip : LocalMedia.read(getContentResolver()))
+                        ids.add(clip.id());
+                } catch (RuntimeException unreadable) {
+                    handler.post(() -> finishCapabilityStart(claim, null));
+                    return;
+                }
+                handler.post(() -> finishCapabilityStart(claim, ids));
+            });
+        } catch (RuntimeException rejected) {
+            EventStartCapability.TICKETS.abandon(claim);
+            pendingCapabilityStart = null;
+            stopSelf();
+        }
+    }
+
+    private void finishCapabilityStart(int claim, List<String> ids) {
+        pendingCapabilityStart = null;
+        if (closed || events.active()) { EventStartCapability.TICKETS.abandon(claim); return; }
+        if (ids == null || !EventStartCapability.TICKETS.current(claim, SystemClock.elapsedRealtime())
+                || !EventStartCapability.ready(this)) {
+            EventStartCapability.TICKETS.abandon(claim);
+            stopSelf();
+            return;
+        }
+        events.start(ids);
+        try {
+            startMonitoring();
+            EventTileService.refresh(this);
+        } catch (RuntimeException rejected) {
+            events.stop();
+            stopSelf();
+        }
+    }
+
+    private PendingIntent stopIntent() {
+        return PendingIntent.getService(this, 1,
+                new Intent(this, EventMonitorService.class).setAction(STOP),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    private Notification pendingStartNotification() {
+        return new Notification.Builder(this, CHANNEL)
+                .setSmallIcon(R.drawable.ic_beatdrop)
+                .setContentTitle(getString(R.string.start_event))
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setOngoing(true).setOnlyAlertOnce(true)
+                .addAction(new Notification.Action.Builder(null, getString(R.string.stop_event),
+                        stopIntent()).build())
+                .build();
+    }
+
     private boolean hasFullAccess() {
         return checkSelfPermission(Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_VIDEO
                 : Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
@@ -96,8 +173,7 @@ public final class EventMonitorService extends Service {
         int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class).setAction(REVIEW)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP), flags);
-        PendingIntent stop = PendingIntent.getService(this, 1,
-                new Intent(this, EventMonitorService.class).setAction(STOP), flags);
+        PendingIntent stop = stopIntent();
         return new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.ic_beatdrop)
                 .setContentTitle(getString(R.string.event_active))
@@ -110,6 +186,7 @@ public final class EventMonitorService extends Service {
     }
     @Override public void onDestroy() {
         closed = true;
+        if (pendingCapabilityStart != null) EventStartCapability.TICKETS.abandon(pendingCapabilityStart);
         handler.removeCallbacksAndMessages(null);
         if (observing) getContentResolver().unregisterContentObserver(observer);
         worker.shutdownNow();
