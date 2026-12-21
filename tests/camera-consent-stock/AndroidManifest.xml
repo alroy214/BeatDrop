@@ -1,0 +1,12 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.alroy.eventproof.externalcaller">
+    <uses-sdk android:minSdkVersion="34" android:targetSdkVersion="35" />
+    <application android:allowBackup="false" android:label="Owned camera sender fixture">
+        <activity android:name=".Caller" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
