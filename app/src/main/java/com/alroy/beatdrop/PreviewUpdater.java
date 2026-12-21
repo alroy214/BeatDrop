@@ -93,7 +93,7 @@ final class PreviewUpdater {
         }, "BeatDrop-Preview-update").start();
     }
 
-    private static void finish(SettingsActivity activity, MaterialButton button, String message, File ready) {
+    private static void finish(androidx.fragment.app.FragmentActivity activity, MaterialButton button, String message, File ready) {
         activity.runOnUiThread(() -> {
             if (activity.isFinishing() || activity.isDestroyed() || !button.isAttachedToWindow()) {
                 if (ready != null) ready.delete();
