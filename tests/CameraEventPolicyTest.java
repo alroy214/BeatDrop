@@ -13,6 +13,16 @@ public final class CameraEventPolicyTest {
         check(!CameraEventPolicy.allowed(pkg, "android.media.action.STILL_IMAGE_CAMERA_SECURE", false));
         check(!CameraEventPolicy.allowed(pkg, "android.intent.action.MAIN", true));
         check(!CameraEventPolicy.allowed("com.google.android.apps.photos", null, false));
+        String go = CameraEventPolicy.CAMERA_GO;
+        check(CameraEventPolicy.supportsModule(pkg, "com.alroy.beatdrop.preview"));
+        check(CameraEventPolicy.supportsModule(pkg, "com.alroy.beatdrop"));
+        check(CameraEventPolicy.supportsModule(go, "com.alroy.beatdrop.preview"));
+        check(!CameraEventPolicy.supportsModule(go, "com.alroy.beatdrop"));
+        check(!CameraEventPolicy.supportsModule(go + ".mod", "com.alroy.beatdrop.preview"));
+        check(CameraEventPolicy.allowed(go, "android.intent.action.MAIN", false));
+        check(CameraEventPolicy.allowed(go, "android.media.action.VIDEO_CAMERA", false));
+        check(!CameraEventPolicy.allowed(go, "android.media.action.VIDEO_CAPTURE", false));
+        check(!CameraEventPolicy.allowed(go, "android.intent.action.MAIN", true));
         var screen = new CameraEventPolicy.Area(0, 24, 360, 800);
         var first = CameraEventPolicy.position(screen, 48, 48, 8, List.of());
         check(first.equals(new CameraEventPolicy.Area(66,712,114,760)));
@@ -34,6 +44,6 @@ public final class CameraEventPolicyTest {
                 List.of(new CameraEventPolicy.Area(114,712,122,760))) == null);
         check(CameraEventPolicy.position(screen, 48, 48, 8,
                 List.of(new CameraEventPolicy.Area(122,712,130,760))).equals(first));
-        System.out.println("PASS: 17 camera scope, secure-launch and placement assertions");
+        System.out.println("PASS: Pixel Camera and Camera Go scope, secure-launch and placement assertions");
     }
 }

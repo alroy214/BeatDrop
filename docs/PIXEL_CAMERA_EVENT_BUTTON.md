@@ -20,3 +20,7 @@ normally during an event and verify the existing notification flow.
 Diagnostics: adb logcat -d -s BeatDropCamera (INSERTED, NO_CONTENT_HOST,
 NO_SAFE_SLOT, INSERTION_ERROR). Real Pixel Camera hierarchy is not available in
 the CI emulator, so placement remains subject to device acceptance.
+
+## Camera from Google (Camera Go)
+
+Preview also accepts the original Camera Go package `com.google.android.apps.cameralite` in explicitly selected Xposed scope. Pixel Camera remains available. Both reuse the same collision checks, secure-launch exclusions, and Preview START action. Stable does not attach to Camera Go. Package-policy tests are not a substitute for an installed camera UI test; no Camera Go APK is bundled or fetched by BeatDrop.
