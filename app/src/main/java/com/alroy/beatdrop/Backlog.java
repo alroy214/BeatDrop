@@ -7,6 +7,22 @@ import java.util.regex.*;
 /** Offline-only matching. Never treats a candidate as permission to share. */
 public final class Backlog {
     private Backlog() {}
+
+    /** Main-thread gate for asynchronous import/scan results. */
+    static final class LatestOperation {
+        private Object current;
+
+        Object begin() {
+            current = new Object();
+            return current;
+        }
+
+        void invalidate() { current = null; }
+
+        void completeIfCurrent(Object token, Runnable update) {
+            if (token != null && token == current) update.run();
+        }
+    }
     private static final Pattern HEADER = Pattern.compile("^\\[?(\\d{1,2})[./-](\\d{1,2})[./-](\\d{2,4}),?\\s+(\\d{1,2}):(\\d{2})(?::(\\d{2}))?(?:\\s*(AM|PM))?\\]?\\s*(?:[-–]\\s*)?(.*)$", Pattern.CASE_INSENSITIVE);
     private static final Pattern PHONE = Pattern.compile("(?<![\\p{L}\\d])(?:\\+\\d[\\d ()-]{6,22}\\d|0\\d[\\d ()-]{6,16}\\d)(?!\\d)");
     private static final Pattern EXPLICIT = Pattern.compile("(?<!\\d)([01]?\\d|2[0-3]):([0-5]\\d)(?!\\d)");
@@ -16,7 +32,7 @@ public final class Backlog {
         public Instant end() { return start.plusMillis(Math.max(0, durationMillis)); }
     }
     public record Candidate(Video video, long distanceSeconds) {}
-    public record Match(Entry entry, List<Candidate> candidates) {}
+    public record Match(Entry entry, List<Candidate> candidates, boolean timeNotUnique) {}
     public record ParseResult(List<Entry> entries, int skippedLines) {}
 
     public static ParseResult parse(String input, boolean dayFirst) {
@@ -74,7 +90,14 @@ public final class Backlog {
     public static List<Match> match(List<Entry> entries, List<Video> videos, ZoneId zone, Duration window) {
         List<Match> out = new ArrayList<>();
         for (Entry e : entries) {
-            Instant event = e.matchTime.atZone(zone).toInstant();
+            List<ZoneOffset> offsets = zone.getRules().getValidOffsets(e.matchTime);
+            if (offsets.size() != 1) {
+                // A chat export has no offset. A clock change can make its local time
+                // ambiguous or nonexistent. Keep the entry but do not suggest a clip.
+                out.add(new Match(e, List.of(), true));
+                continue;
+            }
+            Instant event = e.matchTime.toInstant(offsets.get(0));
             List<Candidate> candidates = new ArrayList<>();
             for (Video v : videos) {
                 if (!e.explicitTime && v.start.isAfter(event)) continue;
@@ -82,7 +105,7 @@ public final class Backlog {
                 if (distance <= window.toSeconds()) candidates.add(new Candidate(v, distance));
             }
             candidates.sort(Comparator.comparingLong(Candidate::distanceSeconds).thenComparing(c -> c.video.id));
-            out.add(new Match(e, List.copyOf(candidates)));
+            out.add(new Match(e, List.copyOf(candidates), false));
         }
         return List.copyOf(out);
     }

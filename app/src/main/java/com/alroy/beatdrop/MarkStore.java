@@ -2,19 +2,23 @@ package com.alroy.beatdrop;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import java.util.LinkedHashSet;
 import java.util.Set;
 
 /** Local selection metadata only; never stores or copies video bytes. */
 final class MarkStore {
-    private static final String KEY = "marked_video_uris";
+    private static final String LEGACY_KEY = "marked_video_uris";
+    private static final String ORDERED_KEY = "marked_video_uris_ordered_v1";
     private final SharedPreferences preferences;
     MarkStore(Context context) {
         preferences = context.getSharedPreferences("local_video_marks", Context.MODE_PRIVATE);
     }
-    VideoSelection load() { return new VideoSelection(preferences.getStringSet(KEY, Set.of())); }
+    VideoSelection load() {
+        String ordered = preferences.getString(ORDERED_KEY, null);
+        Set<String> legacy = ordered == null ? preferences.getStringSet(LEGACY_KEY, Set.of()) : Set.of();
+        return VideoSelection.fromStored(ordered, legacy);
+    }
     void save(VideoSelection selection) {
-        preferences.edit().putStringSet(KEY, new LinkedHashSet<>(selection.snapshot())).apply();
+        preferences.edit().putString(ORDERED_KEY, selection.orderedStorage()).apply();
     }
     void mark(String uri) {
         VideoSelection selection = load();

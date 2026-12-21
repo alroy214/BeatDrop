@@ -16,8 +16,12 @@ final class EventStore {
         return new LinkedHashSet<>(preferences.getStringSet("baseline", Set.of()));
     }
     void start(Collection<String> ids) {
+        EventStartCapability.TICKETS.invalidate();
         preferences.edit().putStringSet("baseline", new LinkedHashSet<>(ids))
                 .putBoolean("active", true).apply();
     }
-    void stop() { preferences.edit().clear().apply(); }
+    void stop() {
+        EventStartCapability.TICKETS.invalidate();
+        preferences.edit().clear().apply();
+    }
 }

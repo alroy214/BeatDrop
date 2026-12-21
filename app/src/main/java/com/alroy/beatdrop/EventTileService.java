@@ -8,7 +8,7 @@ import android.os.Build;
 import android.service.quicksettings.Tile;
 import android.service.quicksettings.TileService;
 
-/** The tile opens the event controls; permission and start confirmation stay in the app. */
+/** The tile opens the Event screen; it does not start or stop recording or monitoring. */
 public final class EventTileService extends TileService {
     static final String OPEN_EVENT = "com.alroy.beatdrop.OPEN_EVENT";
     @Override public void onStartListening() {
@@ -19,7 +19,7 @@ public final class EventTileService extends TileService {
         tile.setLabel(getString(R.string.event_tile));
         tile.setState(active ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
         if (Build.VERSION.SDK_INT >= 29)
-            tile.setSubtitle(getString(active ? R.string.event_active : R.string.start_event));
+            tile.setSubtitle(getString(active ? R.string.event_active : R.string.event_tab));
         tile.updateTile();
     }
     @Override public void onClick() {

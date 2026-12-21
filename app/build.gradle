@@ -1,16 +1,68 @@
-plugins { id 'com.android.application' }
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+    id 'org.jetbrains.kotlin.plugin.compose'
+}
 def preview = providers.gradleProperty('beatDropPreview').orNull == 'true'
+def externalEventStart = providers.gradleProperty('beatDropPreviewExternalStart').orNull == 'true'
+def managedQr = providers.gradleProperty('beatDropManagedQr').orNull == 'true'
+def previewDrive = providers.gradleProperty('beatDropPreviewDrive').orNull == 'true'
+if (externalEventStart && (!preview || managedQr)) {
+    throw new GradleException('External event START requires an explicit Preview build')
+}
+if (previewDrive && (!preview || managedQr)) {
+    throw new GradleException('Drive delivery requires an opt-in Preview build, not the managed QR proof build')
+}
 def runNumber = providers.gradleProperty('beatDropRun').orElse('1').get().toInteger()
+def preferencesPin = rootProject.file('shared-preferences.rev').readLines()
+if (preferencesPin.size() != 2 || !(preferencesPin[0] ==~ /[0-9a-f]{40}/) || !(preferencesPin[1] ==~ /[0-9a-f]{64}/)) {
+    throw new GradleException('Invalid shared Android preferences source pin')
+}
+def preferencesSource = rootProject.file(".gradle/beatdrop-preferences/${preferencesPin[0]}")
+def preferencesJava = new File(preferencesSource, 'com/alroy/foundation/preferences/PreferencePolicy.java')
+if (!preferencesJava.isFile() || java.security.MessageDigest.getInstance('SHA-256')
+        .digest(preferencesJava.bytes).encodeHex().toString() != preferencesPin[1]) {
+    throw new GradleException('Shared Android preferences are not provisioned. Run bash scripts/bootstrap-shared-preferences.sh.')
+}
+
+def appearancePin = rootProject.file('shared-appearance.rev').readLines()
+def appearanceSource = rootProject.file(".gradle/beatdrop-appearance/${appearancePin[0]}")
+if (appearancePin.size() != 5 || !(appearancePin[0] ==~ /[0-9a-f]{40}/)) {
+    throw new GradleException('Invalid shared Android appearance pin')
+}
+appearancePin.drop(1).each { entry ->
+    def (hash, name) = entry.split(' ')
+    def source = new File(appearanceSource, "com/alroy/foundation/appearance/$name")
+    if (!source.isFile() || java.security.MessageDigest.getInstance('SHA-256')
+            .digest(source.bytes).encodeHex().toString() != hash) {
+        throw new GradleException('Shared Android appearance is not provisioned. Run bash scripts/bootstrap-shared-preferences.sh.')
+    }
+}
 android {
+    buildFeatures { compose true }
+    sourceSets.main.java.srcDir preferencesSource
+    if (managedQr || previewDrive) {
+        sourceSets.debug.manifest.srcFile 'src/managedQr/AndroidManifest.xml'
+        sourceSets.debug.java.srcDir 'src/managedQr/java'
+        sourceSets.debug.res.srcDir 'src/managedQr/res'
+    }
+    if (managedQr) sourceSets.androidTest.java.srcDir 'src/managedQrTest/java'
+    if (previewDrive) {
+        sourceSets.release.manifest.srcFile 'src/managedQr/AndroidManifest.xml'
+        sourceSets.release.java.srcDir 'src/managedQr/java'
+        sourceSets.release.res.srcDir 'src/managedQr/res'
+    }
     namespace 'com.alroy.beatdrop'
     compileSdk 35
     defaultConfig {
         applicationId 'com.alroy.beatdrop'
         minSdk 26
         targetSdk 35
+        if (managedQr) testInstrumentationRunner 'com.alroy.beatdrop.ManagedQrProof'
         versionCode (preview ? 100000 + runNumber : 1)
         versionName '0.1.0'
-        manifestPlaceholders = [appLabel: preview ? 'BeatDrop Preview' : '@string/app_name']
+        manifestPlaceholders = [appLabel: preview ? 'BeatDrop Preview' : '@string/app_name',
+                                externalEventStart: externalEventStart.toString()]
     }
     buildTypes {
         release {
@@ -24,6 +76,7 @@ android {
             release { applicationIdSuffix '.preview'; versionNameSuffix "-preview-${runNumber}" }
         }
     }
+    if (managedQr) buildTypes.debug.applicationIdSuffix = '.managedqr'
     packaging { resources { merges += 'META-INF/xposed/*' } }
     compileOptions {
         coreLibraryDesugaringEnabled true
@@ -31,7 +84,23 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 }
+kotlin {
+    jvmToolchain(17)
+    sourceSets.named('main') { sourceSet -> sourceSet.kotlin.srcDir(appearanceSource) }
+}
 dependencies {
+    implementation platform('androidx.compose:compose-bom:2025.05.01')
+    implementation 'androidx.compose.ui:ui'
+    implementation 'androidx.compose.material3:material3'
+
+    if (managedQr || previewDrive) {
+        debugImplementation 'com.google.android.gms:play-services-auth:22.0.0'
+        debugImplementation 'androidx.lifecycle:lifecycle-livedata-core:2.8.7'
+    }
+    if (previewDrive) {
+        releaseImplementation 'com.google.android.gms:play-services-auth:22.0.0'
+        releaseImplementation 'androidx.lifecycle:lifecycle-livedata-core:2.8.7'
+    }
     implementation 'com.google.zxing:core:3.5.3'
     compileOnly 'io.github.libxposed:api:102.0.0'
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
