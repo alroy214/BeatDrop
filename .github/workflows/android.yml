@@ -157,6 +157,12 @@ jobs:
         with:
           cmdline-tools-version: '15859902'
           packages: 'platforms;android-35 build-tools;35.0.0'
+      - name: Provision pinned shared Android sources when required
+        run: |
+          set -euo pipefail
+          if [[ -f shared-preferences.rev || -f shared-appearance.rev ]]; then
+            bash scripts/bootstrap-shared-preferences.sh
+          fi
       - name: Build and validate the dedicated unsigned Preview
         run: |
           set -euo pipefail
