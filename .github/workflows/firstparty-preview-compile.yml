@@ -1,0 +1,32 @@
+name: BeatDrop first-party Preview compile only
+on:
+  push:
+    branches: [compile/firstparty-preview-3c0f705]
+permissions:
+  contents: read
+jobs:
+  compile:
+    if: github.repository == 'alroy214/BeatDrop' && github.ref == 'refs/heads/compile/firstparty-preview-3c0f705'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '8.9'
+      - uses: android-actions/setup-android@v4
+        with:
+          cmdline-tools-version: '15859902'
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - run: bash scripts/bootstrap-shared-preferences.sh
+      - name: Compile Android classes without creating an APK
+        run: >-
+          gradle --no-daemon :app:compileReleaseJavaWithJavac
+          -PbeatDropPreview=true -PbeatDropPreviewDrive=true
+          -PbeatDropPreviewExternalStart=true
