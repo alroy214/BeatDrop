@@ -1,4 +1,4 @@
-name: Official emulator Google Camera presence
+name: Camera Go emulator compatibility
 on:
   push:
     branches: [check/44-google-camera-official-image]
@@ -22,7 +22,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Inspect the existing official Pixel emulator image
+      - name: Verify Camera Go ABI in the existing emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: '37.0'
@@ -30,4 +30,4 @@ jobs:
           profile: pixel_9_pro
           arch: x86_64
           disable-animations: true
-          script: bash scripts/check-official-google-camera-image.sh
+          script: bash scripts/check-camera-go-image-abi.sh
