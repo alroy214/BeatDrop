@@ -1,8 +1,10 @@
 # Review: original Camera Go installation preflight
 
-This branch adds an **inert script only**. There is no Actions workflow, new secret,
-credential, APK, installer configuration or trigger. It does not run on push,
-PR, main or a normal BeatDrop build.
+This branch adds an **inert script and review-only workflow template** (outside
+`.github/workflows`). There is no active Actions workflow, secret, credential,
+APK, guest installer configuration or trigger. It does not run on push, PR,
+main or a normal BeatDrop build. The template checks that the fixture is already
+staged before provisioning the emulator; it is not configured to acquire one.
 
 ## Future authorized runner inputs
 
