@@ -288,6 +288,26 @@ PYEOF
   a shell input tap "$x" "$y" >/dev/null 2>&1
 }
 
+# Boolean only, never prints UI text: does an exposed EditText hold
+# an email-shaped value (contains "@")? A placeholder label such as
+# "Email or phone" does not, so this distinguishes "the blind-typed
+# identifier landed in the field" from "it went nowhere" without
+# ever reading the value into the log.
+edittext_has_email() {
+  python3 - "$tmp/ui.xml" <<'PYEOF'
+import re, sys
+xml = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+for node in re.findall(r"<node[^>]*>", xml):
+    if 'class="android.widget.EditText"' not in node \
+            and 'class="android.widget.AutoCompleteTextView"' not in node:
+        continue
+    m = re.search(r'text="([^"]*)"', node)
+    if m and "@" in m.group(1):
+        sys.exit(0)
+sys.exit(1)
+PYEOF
+}
+
 tap_webview_center() {
   dump_ui || return 1
   python3 - "$tmp/ui.xml" <<'PYEOF' > "$tmp/tap.txt" || return 1
@@ -467,6 +487,27 @@ for iter in $(seq 1 90); do
         || { ui_contains "welcome" && ui_contains "password"; }; then
       email_screen=1; email_already_entered=1; break
     fi
+    # Run 50689913788: after the blind type, the real email screen
+    # became exposed (edittext, forgot-email, create-account, next,
+    # clickable-5, focused-webview) but this branch only waited for
+    # a password screen, Enter had not submitted, and the
+    # sole-clickable fallback could not fire with five clickables,
+    # so it timed out on a usable email form. Recover from the
+    # exposed form instead: if the field already holds an
+    # email-shaped value, submit it with Next below; if it does
+    # not, the blind type went nowhere and the normal field entry
+    # below types it exactly once into the tapped field.
+    if ui_has_edittext \
+        && { ui_contains "forgot email" || ui_exact "next"; }; then
+      if edittext_has_email; then
+        stage sign-in-email-field-filled
+        email_screen=1; email_already_entered=1
+      else
+        stage sign-in-email-field-empty
+        email_screen=1; email_already_entered=""
+      fi
+      break
+    fi
   elif ui_has_edittext || ui_contains "email or phone" \
       || ui_contains "forgot email" || ui_exact "email" \
       || ui_contains "enter your email" \
@@ -556,6 +597,17 @@ if [[ -z "$email_already_entered" ]]; then
   tap_text "next" || fail sign-in-email-next-tap
 else
   stage sign-in-email-entered
+  # If we are still on the email form (forgot-email visible), the
+  # identifier is in the field but Enter did not submit it, so tap
+  # Next once. On a password screen there is no forgot-email label
+  # and nothing is tapped here.
+  dump_ui || true
+  if ui_contains "forgot email"; then
+    hide_keyboard
+    tap_text "next" || tap_sole_clickable \
+      || fail sign-in-email-next-tap
+    stage sign-in-email-submitted
+  fi
 fi
 password_screen=""
 for _ in $(seq 1 30); do
