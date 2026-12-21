@@ -6,13 +6,17 @@ import android.content.ContentProvider;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.content.pm.Signature;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Binder;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
@@ -51,7 +55,8 @@ public final class CameraEventStartProvider extends ContentProvider {
 
     private boolean trusted(Context context) {
         String caller = getCallingPackage();
-        if (!CameraEventPolicy.CAMERA.equals(caller)) return false;
+        if (!CameraEventPolicy.CAMERA.equals(caller)
+                && !CameraEventPolicy.CAMERA_GO.equals(caller)) return false;
         int uid = Binder.getCallingUid();
         PackageManager pm = context.getPackageManager();
         try {
@@ -63,8 +68,29 @@ public final class CameraEventStartProvider extends ContentProvider {
             return camera.uid == uid && CameraEventPolicy.isTrustedBrokerCaller(
                     context.getPackageName(), caller,
                     pm.getPackagesForUid(uid), (camera.flags & system) != 0,
+                    googleSigned(pm, caller),
                     XposedStatus.isModuleLoaded(), !unlocked(context));
         } catch (PackageManager.NameNotFoundException | SecurityException e) {
+            return false;
+        }
+    }
+
+    // Camera Go is not always platform-installed, so its identity is the
+    // Google signing certificate, verified against every current signer.
+    private static boolean googleSigned(PackageManager pm, String caller) {
+        try {
+            PackageInfo info = pm.getPackageInfo(caller,
+                    PackageManager.GET_SIGNING_CERTIFICATES);
+            if (info.signingInfo == null) return false;
+            Signature[] signers = info.signingInfo.getApkContentsSigners();
+            if (signers == null || signers.length != 1) return false;
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(signers[0].toByteArray());
+            StringBuilder hex = new StringBuilder(digest.length * 2);
+            for (byte b : digest) hex.append(String.format("%02x", b));
+            return CameraEventPolicy.isGoogleCertificate(hex.toString());
+        } catch (PackageManager.NameNotFoundException | SecurityException
+                | NoSuchAlgorithmException e) {
             return false;
         }
     }
