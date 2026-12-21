@@ -131,3 +131,137 @@ jobs:
           BUILD: ${{ needs.candidate.result }}
           DEVICE: ${{ needs.device-smoke.result }}
         run: test "$QUALITY/$BUILD/$DEVICE" = success/success/success
+
+  # Main-only Preview lane. Pull requests and manually dispatched runs never get signing access.
+  trusted-preview-candidate:
+    if: ${{ github.repository == 'alroy214/BeatDrop' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    needs: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      digest: ${{ steps.prepare.outputs.digest }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
+        with:
+          gradle-version: '8.9'
+          cache-read-only: true
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          cmdline-tools-version: '15859902'
+          packages: 'platforms;android-35 build-tools;35.0.0'
+      - name: Provision pinned shared Android sources when required
+        run: |
+          set -euo pipefail
+          if [[ -f shared-preferences.rev || -f shared-appearance.rev ]]; then
+            bash scripts/bootstrap-shared-preferences.sh
+          fi
+      - name: Build and validate the dedicated unsigned Preview
+        run: |
+          set -euo pipefail
+          gradle --no-daemon :app:lintRelease :app:testDebugUnitTest :app:assembleRelease \
+            -PbeatDropPreview=true -PbeatDropRun="$GITHUB_RUN_NUMBER" -PbeatDropCandidate=false
+      - name: Bind unsigned Preview APK to this run
+        id: prepare
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/release/app-release-unsigned.apk
+          test -s "$apk"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          if "$tools/apksigner" verify "$apk" >/dev/null 2>&1; then
+            echo "::error::Expected an unsigned Preview input."
+            exit 1
+          fi
+          package_line=$("$tools/aapt" dump badging "$apk" | sed -n '1p')
+          [[ "$package_line" == "package: name='com.alroy.beatdrop.preview' versionCode='$((100000 + GITHUB_RUN_NUMBER))' versionName='"*"-preview-${GITHUB_RUN_NUMBER}'"* ]]
+          hash=$(sha256sum "$apk")
+          printf 'digest=%s\n' "${hash%% *}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: beatdrop-trusted-unsigned-preview-${{ github.run_attempt }}
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  sign-official-preview:
+    if: ${{ github.repository == 'alroy214/BeatDrop' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    needs: [required-validation, trusted-preview-candidate]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: beatdrop-preview-signing
+    permissions:
+      contents: read
+    steps:
+      # No checkout or project/build scripts in a job that can read signing credentials.
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          cmdline-tools-version: '15859902'
+          packages: 'build-tools;35.0.0'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: beatdrop-trusted-unsigned-preview-${{ github.run_attempt }}
+          path: unsigned/
+      - name: Recheck exact unsigned input before making credentials available
+        env:
+          EXPECTED_INPUT_SHA256: ${{ needs.trusted-preview-candidate.outputs.digest }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_INPUT_SHA256" =~ ^[a-f0-9]{64}$ ]]
+          apk=unsigned/app-release-unsigned.apk
+          printf '%s  %s\n' "$EXPECTED_INPUT_SHA256" "$apk" | sha256sum -c -
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          package_line=$("$tools/aapt" dump badging "$apk" | sed -n '1p')
+          [[ "$package_line" == "package: name='com.alroy.beatdrop.preview' versionCode='$((100000 + GITHUB_RUN_NUMBER))' versionName='"*"-preview-${GITHUB_RUN_NUMBER}'"* ]]
+          ! "$tools/apksigner" verify "$apk" >/dev/null 2>&1
+      - name: Sign exact APK with the permanent BeatDrop Preview key
+        env:
+          KEYSTORE_B64: ${{ secrets.BEATDROP_PREVIEW_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.BEATDROP_PREVIEW_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$KEYSTORE_B64" || -z "$KEYSTORE_PASSWORD" ]]; then
+            echo "::error::The protected BeatDrop Preview signing credentials are not configured."
+            exit 1
+          fi
+          umask 077
+          key_dir=$(mktemp -d "$RUNNER_TEMP/beatdrop-sign.XXXXXXXX")
+          trap 'rm -rf -- "$key_dir"' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$key_dir/key.p12"
+          unset KEYSTORE_B64
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          mkdir signed
+          "$tools/apksigner" sign --ks "$key_dir/key.p12" --ks-type PKCS12 \
+            --ks-key-alias beatdrop-preview --ks-pass env:KEYSTORE_PASSWORD \
+            --key-pass env:KEYSTORE_PASSWORD --v4-signing-enabled false \
+            --out "signed/BeatDrop.Preview.${GITHUB_RUN_NUMBER}.apk" unsigned/app-release-unsigned.apk
+      - name: Verify official certificate, package, version and digest
+        run: |
+          set -euo pipefail
+          apk="signed/BeatDrop.Preview.${GITHUB_RUN_NUMBER}.apk"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          verification=$("$tools/apksigner" verify --verbose --print-certs "$apk")
+          mapfile -t fingerprints < <(sed -n 's/^Signer #[0-9]\+ certificate SHA-256 digest: //p' <<< "$verification")
+          expected=5720fbe8b8c52345f1cdcf1f05425849c270e0dad5c98d23184b91329607fc7c
+          [[ ${#fingerprints[@]} -eq 1 && "${fingerprints[0]}" == "$expected" ]]
+          grep -Fqx 'Verified using v2 scheme (APK Signature Scheme v2): true' <<< "$verification"
+          package_line=$("$tools/aapt" dump badging "$apk" | sed -n '1p')
+          [[ "$package_line" == "package: name='com.alroy.beatdrop.preview' versionCode='$((100000 + GITHUB_RUN_NUMBER))' versionName='"*"-preview-${GITHUB_RUN_NUMBER}'"* ]]
+          printf 'Verified BeatDrop Preview artifact\n\n' >> "$GITHUB_STEP_SUMMARY"
+          sha256sum "$apk" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: BeatDrop.Preview.${{ github.run_number }}-signed
+          path: signed/BeatDrop.Preview.${{ github.run_number }}.apk
+          if-no-files-found: error
+          retention-days: 30
