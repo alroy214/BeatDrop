@@ -1,0 +1,106 @@
+name: BeatDrop focused camera APK validation
+on:
+  push:
+    branches: [dot/beatdrop-preview-camera-start-port]
+permissions:
+  contents: read
+jobs:
+  check-unsigned-apk:
+    if: ${{ github.repository == 'alroy214/BeatDrop' && github.event_name == 'push' && github.ref == 'refs/heads/dot/beatdrop-preview-camera-start-port' }}
+    name: Check unsigned ${{ matrix.variant }} APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: Preview
+            preview: 'true'
+            package: com.alroy.beatdrop.preview
+          - variant: Stable
+            preview: 'false'
+            package: com.alroy.beatdrop
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Bind this proof to the exact staged camera product commit
+        run: |
+          set -euo pipefail
+          product=f393a5c3fff5d6ddec55fcfd3b723a1c49bfcb24
+          test "$(git rev-parse HEAD^)" = "$product"
+          test "$(git diff --name-only "$product" HEAD)" = '.github/workflows/proof-camera-start-port.yml'
+          printf 'BEATDROP_CAMERA_PRODUCT_SHA=%s\n' "$product"
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c
+        with:
+          gradle-version: '8.9'
+          cache-disabled: true
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          cmdline-tools-version: '15859902'
+          packages: 'platforms;android-35 build-tools;35.0.0'
+      - name: Check sources and build unsigned APK with the stock Android SDK
+        env:
+          PREVIEW: ${{ matrix.preview }}
+        run: |
+          set -euo pipefail
+          bash scripts/check.sh
+          gradle --no-daemon :app:lintRelease :app:testDebugUnitTest :app:assembleRelease \
+            -PbeatDropPreview="$PREVIEW" -PbeatDropRun="$GITHUB_RUN_NUMBER" -PbeatDropCandidate=false
+      - name: Verify package ID, exact camera scope, and START-only manifest boundary
+        env:
+          PREVIEW: ${{ matrix.preview }}
+          EXPECTED_PACKAGE: ${{ matrix.package }}
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/release/app-release-unsigned.apk
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          test -s "$apk"
+          if "$tools/apksigner" verify "$apk" >/dev/null 2>&1; then
+            echo "::error::Proof unexpectedly received a signed APK."
+            exit 1
+          fi
+          python3 - "$apk" "$tools/aapt" "$EXPECTED_PACKAGE" "$PREVIEW" "$GITHUB_RUN_NUMBER" <<'PY'
+          import re, subprocess, sys, zipfile
+          apk, aapt, package, preview, run_number = sys.argv[1:]
+          preview = preview == "true"
+          with zipfile.ZipFile(apk) as z:
+              scope = z.read("META-INF/xposed/scope.list").decode().split()
+          expected = {"com.alroy.beatdrop", "com.alroy.beatdrop.preview",
+                      "com.google.android.apps.photos", "com.google.android.GoogleCamera",
+                      "com.whatsapp", "com.whatsapp.w4b"}
+          if preview:
+              expected.add("com.google.android.apps.cameralite")
+          assert set(scope) == expected and len(scope) == len(expected), scope
+          badging = subprocess.check_output([aapt, "dump", "badging", apk], text=True)
+          match = re.search(r"^package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'", badging, re.M)
+          assert match, badging.splitlines()[:1]
+          assert match[1] == package and int(match[2]) == (100000 + int(run_number) if preview else 1), match.groups()
+          assert match[3].endswith(f"-preview-{run_number}") == preview
+          xml = subprocess.check_output([aapt, "dump", "xmltree", apk, "AndroidManifest.xml"], text=True)
+          def component(kind, short_name):
+              matches = []
+              for node in re.split(r"(?m)^\s*E: ", xml):
+                  if node.startswith(kind + " ") and re.search(r'android:name\([^)]*\)="(?:com\.alroy\.beatdrop)?\.' + short_name + r'"', node):
+                      matches.append(node)
+              assert len(matches) == 1, (kind, short_name, matches)
+              return matches[0]
+          def boolean(node, name, expected):
+              line = next((line for line in node.splitlines() if f"android:{name}(" in line), "")
+              matches = re.search(r"\(type 0x12\)(0x[0-9a-fA-F]+)", line)
+              assert matches and (int(matches[1], 16) != 0) == expected, line
+          receiver = component("receiver", "ExternalEventStartReceiver")
+          service = component("service", "EventMonitorService")
+          boolean(receiver, "enabled", preview)
+          boolean(receiver, "exported", True)
+          boolean(service, "exported", False)
+          print(f"BEATDROP_CAMERA_APK_METADATA_PASS package={package} versionCode={match[2]} "
+                f"cameraGo={preview} startReceiverEnabled={preview} serviceExported=False "
+                "apk=app-release-unsigned.apk")
+          PY
+          sha256sum "$apk"
