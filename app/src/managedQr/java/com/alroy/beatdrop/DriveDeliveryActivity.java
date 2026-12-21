@@ -309,15 +309,19 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         }
         accessToken = result.getAccessToken();
         if (fileId != null) {
-            onPrivateUploadReady(fileId, accessToken);
-            LinkUi last = linkState.linkUi.getValue();
-            if (last != null && video.equals(last.video()) && last.reconnect()) {
-                linkState.linkUi.setValue(new LinkUi(video, false, false, false));
-                showIdle(R.string.drive_uploaded_private);
-            }
+            restorePrivateReceiptAfterAuthorization(accessToken);
             return;
         }
         startUpload(accessToken);
+    }
+
+    private void restorePrivateReceiptAfterAuthorization(String token) {
+        onPrivateUploadReady(fileId, token);
+        LinkUi last = linkState.linkUi.getValue();
+        if (last != null && video.equals(last.video()) && last.reconnect()) {
+            linkState.linkUi.setValue(new LinkUi(video, false, false, false));
+            showIdle(R.string.drive_uploaded_private);
+        }
     }
 
     private void startUpload(String token) {
