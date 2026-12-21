@@ -40,10 +40,11 @@ verify_apk() {
   sign=$("$tools/apksigner" verify --verbose --print-certs \
     --min-sdk-version 37 --max-sdk-version 37 "$input" 2>/dev/null) || return 1
   grep -Fqx 'Number of signers: 1' <<< "$sign" || return 1
-  fingerprint=$(sed -nE 's/^Signer (#[0-9]+|\([^)]*\)) certificate SHA-256 digest: ([0-9a-f]{64})$/\2/p' <<< "$sign") || return 1
+  grep -Fqx 'Verified for SourceStamp: true' <<< "$sign" || return 1
+  fingerprint=$(sed -nE 's/^V3\.1 Signer: \(minSdkVersion=33, maxSdkVersion=[0-9]+\) certificate SHA-256 digest: ([0-9a-f]{64})$/\1/p' <<< "$sign") || return 1
   [[ $fingerprint == "$cert" ]] || return 1
   badging=$("$tools/aapt" dump badging "$input" 2>/dev/null) || return 1
-  grep -Eq "^package: name='$package' versionCode='35448' versionName='3\\.8\\.482694574_release' " <<< "$badging" ||
+  grep -Fq -- "package: name='$package' versionCode='35448' versionName='3.8.482694574_release' " <<< "$badging" ||
     return 1
   grep -Fxq "native-code: 'arm64-v8a'" <<< "$badging"
 }
@@ -60,7 +61,7 @@ case "$present" in
   *) fail 'unexpected package inventory result' ;;
 esac
 location=$(device shell pm path --user 0 "$package" | tr -d '\r') || fail 'installed app location unavailable'
-[[ $location =~ ^package:/data/app/[-._~/[:alnum:]]+/base\.apk$ ]] || fail 'expected one regular installed base APK'
+[[ $location =~ ^package:/data/app/[-._~+/=[:alnum:]]+/base\.apk$ ]] || fail 'expected one regular installed base APK'
 proof=$(mktemp -d "$temp/beatdrop-camera-go-proof.XXXXXXXX") || fail 'could not allocate runner-only verification folder'
 trap 'rm -f -- "$proof/base.apk"; rmdir -- "$proof"' EXIT
 device pull "${location#package:}" "$proof/base.apk" >/dev/null || fail 'could not read back installed app'
