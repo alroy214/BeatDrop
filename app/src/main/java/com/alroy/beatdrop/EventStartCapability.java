@@ -16,8 +16,8 @@ final class EventStartCapability {
 
     private EventStartCapability() {}
 
-    /** For future use after an explicit BeatDrop gesture and verified cooperating holder. */
-    static PendingIntent issueAfterExplicitSetup(Context context) {
+    /** Create an internal, one-shot local session start; the ticket never leaves BeatDrop. */
+    static PendingIntent issueForLocalStartRequest(Context context) {
         if (Looper.myLooper() != Looper.getMainLooper() || new EventStore(context).active()
                 || !ready(context)) return null;
         String token = TICKETS.issue(SystemClock.elapsedRealtime(), VALID_FOR_MS);
