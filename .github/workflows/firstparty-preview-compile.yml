@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-          ref: 6e22eca3e3a26f0eb745e72000680049fb83d6ab
+          ref: d4c05c6a164d7428008de749b84617f553b63780
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -26,7 +26,7 @@ jobs:
           cmdline-tools-version: '15859902'
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
       - name: Verify exact combined source tree before stock compile
-        run: test "$(git rev-parse 'HEAD^{tree}')" = bfd6e23a1795dc8ff7672ad7e5b11cfdb9e8a31a
+        run: test "$(git rev-parse 'HEAD^{tree}')" = 2f81dc3a13c020606b8692700b0f0878c030dbb5
       - run: bash scripts/bootstrap-shared-preferences.sh
       - name: Compile Android classes without creating an APK
         run: >-
