@@ -135,7 +135,7 @@ public final class EventMonitorService extends Service {
 
     private Notification pendingStartNotification() {
         return new Notification.Builder(this, CHANNEL)
-                .setSmallIcon(R.drawable.ic_beatdrop)
+                .setSmallIcon(R.drawable.ic_beatdrop_event)
                 .setContentTitle(getString(R.string.start_event))
                 .setVisibility(Notification.VISIBILITY_PRIVATE)
                 .setOngoing(true).setOnlyAlertOnce(true)
@@ -175,7 +175,7 @@ public final class EventMonitorService extends Service {
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP), flags);
         PendingIntent stop = stopIntent();
         return new Notification.Builder(this, CHANNEL)
-                .setSmallIcon(R.drawable.ic_beatdrop)
+                .setSmallIcon(R.drawable.ic_beatdrop_event)
                 .setContentTitle(getString(R.string.event_active))
                 .setContentText(count < 0 ? getString(R.string.event_monitoring)
                         : getString(R.string.event_notification_count, count))

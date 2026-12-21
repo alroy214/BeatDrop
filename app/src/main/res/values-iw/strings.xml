@@ -335,4 +335,12 @@
     <string name="event_notifications_required_to_start">יש להפעיל את התראות ביטדרופ לפני התחלת אירוע, כדי שיהיה אפשר לעצור אותו מההתראה.</string>
     <string name="drive_share_link">שיתוף קישור</string>
     <string name="drive_share_link_unavailable">אין אפליקציה שיכולה לשתף את הקישור</string>
+    <string name="preview_update_section">עדכוני אפליקציה</string>
+    <string name="preview_update_check">בדיקת עדכונים</string>
+    <string name="preview_update_unofficial">לא ניתן לעדכן את גרסת הבדיקות הזו בלי להתקין מחדש.</string>
+    <string name="preview_update_current">אין גרסת בדיקות חדשה יותר.</string>
+    <string name="preview_update_permission">כדי להתקין עדכונים מאומתים, אפשר לאפשר לביטדרופ לבקש התקנה בהגדרות אנדרואיד ואז לבדוק שוב.</string>
+    <string name="preview_update_settings_unavailable">לא ניתן לפתוח את הגדרות ההתקנה של אנדרואיד.</string>
+    <string name="preview_update_unavailable">אין כרגע עדכון מאומת לגרסת הבדיקות.</string>
+    <string name="preview_update_installer_unavailable">מתקין האפליקציות של אנדרואיד אינו זמין.</string>
 </resources>

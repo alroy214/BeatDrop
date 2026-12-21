@@ -6,6 +6,10 @@ plugins {
 def preview = providers.gradleProperty('beatDropPreview').orNull == 'true'
 def externalEventStart = providers.gradleProperty('beatDropPreviewExternalStart').orNull == 'true'
 def managedQr = providers.gradleProperty('beatDropManagedQr').orNull == 'true'
+def firstPartyPreview = providers.gradleProperty('beatDropFirstPartyPreview').orNull == 'true'
+if (firstPartyPreview && (!preview || managedQr)) {
+    throw new GradleException('First-party packaging requires a non-managed Preview build')
+}
 def previewDrive = providers.gradleProperty('beatDropPreviewDrive').orNull == 'true'
 if (externalEventStart && (!preview || managedQr)) {
     throw new GradleException('External event START requires an explicit Preview build')
@@ -52,6 +56,14 @@ android {
         sourceSets.release.java.srcDir 'src/managedQr/java'
         sourceSets.release.res.srcDir 'src/managedQr/res'
     }
+    // Explicit composition: preserve existing Drive declarations when both first-party features are enabled.
+    if (firstPartyPreview) {
+        ['debug', 'release'].each { channel ->
+            def updaterOverlay = previewDrive ? 'DriveAndroidManifest.xml' : 'AndroidManifest.xml'
+            sourceSets.getByName(channel).manifest.srcFile "src/previewUpdater/${updaterOverlay}"
+            sourceSets.getByName(channel).res.srcDir 'src/previewUpdater/res'
+        }
+    }
     namespace 'com.alroy.beatdrop'
     compileSdk 35
     defaultConfig {
@@ -77,7 +89,12 @@ android {
         }
     }
     if (managedQr) buildTypes.debug.applicationIdSuffix = '.managedqr'
-    packaging { resources { merges += 'META-INF/xposed/*' } }
+    if (firstPartyPreview) {
+        sourceSets.main.java.exclude 'com/alroy/beatdrop/xposed/**'
+        packaging { resources { excludes += 'META-INF/xposed/**' } }
+    } else {
+        packaging { resources { merges += 'META-INF/xposed/*' } }
+    }
     compileOptions {
         coreLibraryDesugaringEnabled true
         sourceCompatibility JavaVersion.VERSION_17
@@ -102,7 +119,7 @@ dependencies {
         releaseImplementation 'androidx.lifecycle:lifecycle-livedata-core:2.8.7'
     }
     implementation 'com.google.zxing:core:3.5.3'
-    compileOnly 'io.github.libxposed:api:102.0.0'
+    if (!firstPartyPreview) compileOnly 'io.github.libxposed:api:102.0.0'
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
     implementation 'com.google.android.material:material:1.12.0'
     implementation 'androidx.appcompat:appcompat:1.7.0'

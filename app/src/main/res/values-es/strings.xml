@@ -334,4 +334,12 @@
     <string name="event_notifications_required_to_start">Activa las notificaciones de BeatDrop antes de iniciar un evento para poder detenerlo desde la notificación.</string>
     <string name="drive_share_link">Compartir enlace</string>
     <string name="drive_share_link_unavailable">No hay aplicaciones para compartir el enlace</string>
+    <string name="preview_update_section">Actualizaciones</string>
+    <string name="preview_update_check">Buscar actualizaciones</string>
+    <string name="preview_update_unofficial">Esta versión preliminar no se puede actualizar directamente.</string>
+    <string name="preview_update_current">No hay una versión preliminar más nueva.</string>
+    <string name="preview_update_permission">Para instalar actualizaciones verificadas, permite que BeatDrop solicite instalaciones en los ajustes de Android y vuelve a buscar.</string>
+    <string name="preview_update_settings_unavailable">Los ajustes de instalación de Android no están disponibles.</string>
+    <string name="preview_update_unavailable">No hay una actualización verificada disponible en este momento.</string>
+    <string name="preview_update_installer_unavailable">El instalador de Android no está disponible.</string>
 </resources>

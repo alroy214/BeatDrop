@@ -359,4 +359,12 @@
     <string name="self_forward_open">Open WhatsApp</string>
     <string name="self_forward_launched">WhatsApp opened with the link addressed to you. Send it to yourself, forward it to the recipient, then tap this item and confirm whether you sent it. Delivery is not confirmed.</string>
     <string name="self_forward_save_error">Your number could not be saved on this device. Nothing was opened.</string>
+    <string name="preview_update_section">App updates</string>
+    <string name="preview_update_check">Check for updates</string>
+    <string name="preview_update_unofficial">This Preview cannot update in place.</string>
+    <string name="preview_update_current">No newer Preview is available.</string>
+    <string name="preview_update_permission">To install verified updates, allow BeatDrop to request installs in Android settings. Then check again.</string>
+    <string name="preview_update_settings_unavailable">Android install settings are unavailable.</string>
+    <string name="preview_update_unavailable">No verified Preview update is available right now.</string>
+    <string name="preview_update_installer_unavailable">Android’s installer is unavailable.</string>
 </resources>

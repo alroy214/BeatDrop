@@ -45,6 +45,15 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         SharedAppearanceHost.add((AppCompatActivity) requireActivity(), theme, appearance);
         addIntegrationStatus(root);
         addRecordingReadiness(root);
+        if (PreviewUpdateGate.PACKAGE.equals(requireContext().getPackageName())
+                && requireContext().getPackageManager().resolveContentProvider(
+                        requireContext().getPackageName() + ".previewupdates", 0) != null) {
+            LinearLayout updateCard = MaterialUi.section(root, R.string.preview_update_section);
+            MaterialButton update = new MaterialButton(requireActivity());
+            update.setText(R.string.preview_update_check);
+            updateCard.addView(update);
+            update.setOnClickListener(v -> PreviewUpdater.check(requireActivity(), update));
+        }
         if (!(requireActivity() instanceof MainActivity)) {
             MaterialButton back = new MaterialButton(requireActivity(), null,
                     com.google.android.material.R.attr.materialButtonOutlinedStyle);
