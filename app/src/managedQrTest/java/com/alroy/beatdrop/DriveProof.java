@@ -150,8 +150,28 @@ final class DriveProof {
                 require(upload != null && "SyntheticFile".equals(upload.fileId()) && upload.token() == null,
                         "Expired access lost upload or kept rejected token");
                 require(state.review.forVideo(uri) == null, "Rejected permission created a share receipt");
-                replacement.finish();
+                Method restore = replacement.getClass()
+                        .getDeclaredMethod("restorePrivateReceiptAfterAuthorization", String.class);
+                restore.setAccessible(true);
+                restore.invoke(replacement, "synthetic-renewed-not-a-credential");
+                PrivateDriveReceipt.Completed renewed = state.privateReceipt.forVideo(uri);
+                require(renewed != null && "SyntheticFile".equals(renewed.fileId())
+                        && "synthetic-renewed-not-a-credential".equals(renewed.token()),
+                        "Renewal did not restore the exact private receipt");
+                require(!button(replacement, "upload").isEnabled(), "Renewal enabled a duplicate upload");
+                require(state.review.forVideo(uri) == null, "Renewal created a public share review");
+                require(label("drive_create_link").contentEquals(button(replacement, "share").getText()),
+                        "Renewal advertised that the private clip had already been shared");
             });
+            device.waitForIdleSync();
+            require(!awaitText(reviewMessage(intent, label("drive_anyone_confirmation")), false),
+                    "Renewal opened public consent automatically");
+            onMain(() -> require(button(replacement, "share").performClick(), "Could not confirm after renewal"));
+            require(awaitText(reviewMessage(intent, label("drive_anyone_confirmation")), false),
+                    "Renewed receipt did not require fresh clip-bound consent");
+            require(awaitText(device.getTargetContext().getString(android.R.string.cancel), true),
+                    "Fresh consent could not be cancelled");
+            onMain(replacement::finish);
         } finally {
             onMain(() -> app.unregisterActivityLifecycleCallbacks(observer));
         }
