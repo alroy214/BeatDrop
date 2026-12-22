@@ -257,4 +257,13 @@
     <string name="nav_queue">Queue</string>
     <string name="nav_backlog">Backlog</string>
     <string name="nav_settings">Settings</string>
+
+    <string name="settings_theme_label">Theme</string>
+    <string name="settings_recording_heading">Recording readiness</string>
+    <string name="settings_video_access">Video access</string>
+    <string name="settings_notifications">Notifications</string>
+    <string name="settings_access_full">Full access</string>
+    <string name="settings_access_selected">Selected videos</string>
+    <string name="settings_access_off">Not enabled</string>
+    <string name="settings_notifications_on">Enabled</string>
 </resources>

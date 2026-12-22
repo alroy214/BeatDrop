@@ -235,6 +235,18 @@ def main():
     tap("Settings")
     until("Settings opens from the filtered library", lambda: is_foreground(
         re.escape(package) + r"/(?:[^ ]*\.)?SettingsActivity\b"))
+    def settings_cards_visible():
+        tree = snapshot()
+        return all(nodes(tree, label) for label in (
+            "Appearance", "Theme", "App color", "Recording readiness", "Video access", "Notifications"))
+
+    until("the first-party Appearance and Recording readiness cards are visible", settings_cards_visible)
+    tap("App color", button=True)
+    until("the existing palette picker opens from the redesigned card",
+          lambda: nodes(snapshot(), "Custom accent") and nodes(snapshot(), "System dynamic colors"))
+    tap("Cancel", button=True, resource_id="android:id/button2")
+    until("cancel returns to the Settings card without changing the palette",
+          lambda: nodes(snapshot(), "Recording readiness") and not nodes(snapshot(), "Custom accent"))
     tap("Queue")
     until("Queue opens directly from Settings", lambda: is_foreground(
         re.escape(package) + r"/(?:[^ ]*\.)?QueueActivity\b"))
