@@ -3,7 +3,6 @@ package com.alroy.beatdrop;
 import android.app.Activity;
 import android.app.KeyguardManager;
 import android.app.PendingIntent;
-import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.graphics.Canvas;
@@ -210,15 +209,7 @@ public final class CameraEventButton {
         boolean starting;
         void open() {
             if (starting || !allowed(activity)) return;
-            if ("com.alroy.beatdrop.preview".equals(owner)) {
-                // The Preview API is public and accepts only a payload-free local START request.
-                Intent start = new Intent("com.alroy.beatdrop.REQUEST_EVENT_START")
-                        .setClassName(owner, "com.alroy.beatdrop.ExternalEventStartReceiver");
-                try { activity.sendBroadcast(start); }
-                catch (SecurityException unavailable) { /* No activity, prompt, or retry fallback. */ }
-                return;
-            }
-            // Stable: ask BeatDrop's trusted broker for its one-use start
+            // Pixel Camera and Camera Go alike: ask BeatDrop's trusted broker for its one-use start
             // command off the UI thread, then send it from this visible
             // window. No Activity launch or permission prompt as a fallback.
             starting = true;

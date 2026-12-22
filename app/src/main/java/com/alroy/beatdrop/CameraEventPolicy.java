@@ -10,19 +10,39 @@ public final class CameraEventPolicy {
     static final String ISSUE_START = "issue-camera-event-start";
     static final String START_COMMAND = "camera-event-start-command";
     private CameraEventPolicy() {}
+    // Google signing certificates (SHA-256) of the stock Camera Go
+    // package, verified on the owner-provided 3.8.482694574_release APK:
+    // the original signer and its API 33+ key-rotation successor, both
+    // CN=Android, O=Google Inc. Package name alone is forgeable on a
+    // device without the original app; the certificate is not.
+    static final String GOOGLE_CERT_SHA256 =
+            "db49f9966730c4175d2c60f854eb3ae3ae3551de371ed0004254a5ecccf4f498";
+    static final String GOOGLE_CERT_SHA256_ROTATED =
+            "d101bcb3ffcc37aba66e3809aa19df8ffe7f1401d289e2628c14e1f618e69876";
     public static boolean supportsModule(String pkg, String owner) {
-        return CAMERA.equals(pkg) || (CAMERA_GO.equals(pkg) && "com.alroy.beatdrop.preview".equals(owner));
+        // Camera Go is equivalent to Pixel Camera for this project, in
+        // both Stable and Preview.
+        return ("com.alroy.beatdrop".equals(owner)
+                || "com.alroy.beatdrop.preview".equals(owner))
+                && (CAMERA.equals(pkg) || CAMERA_GO.equals(pkg));
     }
-    // The stable broker trusts only the platform-installed Pixel Camera as
-    // sole owner of its UID, with the module loaded and the device unlocked.
-    // Camera Go / Preview keep their separate local START receiver path.
+    // The broker trusts only a camera that is sole owner of its UID, with
+    // the module loaded and the device unlocked: Pixel Camera installed by
+    // the platform, or Camera Go signed by Google. A same-named sideload
+    // with any other signer is rejected.
     static boolean isTrustedBrokerCaller(String owner, String callingPackage,
-            String[] packagesForUid, boolean platformInstalled, boolean moduleLoaded,
-            boolean locked) {
-        return "com.alroy.beatdrop".equals(owner) && CAMERA.equals(callingPackage)
+            String[] packagesForUid, boolean platformInstalled, boolean googleSigned,
+            boolean moduleLoaded, boolean locked) {
+        boolean camera = (CAMERA.equals(callingPackage) && platformInstalled)
+                || (CAMERA_GO.equals(callingPackage) && googleSigned);
+        return ("com.alroy.beatdrop".equals(owner)
+                || "com.alroy.beatdrop.preview".equals(owner)) && camera
                 && packagesForUid != null && packagesForUid.length == 1
-                && CAMERA.equals(packagesForUid[0]) && platformInstalled && moduleLoaded
-                && !locked;
+                && callingPackage.equals(packagesForUid[0]) && moduleLoaded && !locked;
+    }
+    static boolean isGoogleCertificate(String sha256Hex) {
+        return GOOGLE_CERT_SHA256.equals(sha256Hex)
+                || GOOGLE_CERT_SHA256_ROTATED.equals(sha256Hex);
     }
     public static boolean allowed(String pkg, String action, boolean locked) {
         return (CAMERA.equals(pkg) || CAMERA_GO.equals(pkg)) && !locked && (action == null

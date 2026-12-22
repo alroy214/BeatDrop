@@ -9,7 +9,8 @@ between the outer-left and centered controls. If that slot is too small or block
 than floating elsewhere. Exact Pixel Camera row alignment still requires a
 physical check.
 Pause/detach removes the view and resume restores it without duplicates.
-The click opens the exact installed stable/Preview BeatDrop package with OPEN_EVENT.
+The click asks the exact installed stable/Preview BeatDrop broker for its
+one-use start command and sends it from the visible camera window.
 
 Manual Pixel acceptance: update Preview, enable the new Pixel Camera scope in
 LSPosed (only one BeatDrop module enabled), force-stop and reopen Pixel Camera.
@@ -23,4 +24,15 @@ the CI emulator, so placement remains subject to device acceptance.
 
 ## Camera from Google (Camera Go)
 
-Preview also accepts the original Camera Go package `com.google.android.apps.cameralite` in explicitly selected Xposed scope. Pixel Camera remains available. Both reuse the same collision checks, secure-launch exclusions, and Preview START action. Stable does not attach to Camera Go. Package-policy tests are not a substitute for an installed camera UI test; no Camera Go APK is bundled or fetched by BeatDrop.
+For this project Camera Go (`com.google.android.apps.cameralite`) is
+equivalent to Pixel Camera, one-to-one: same button, same collision checks,
+same secure-launch exclusions, and the same trusted-broker start command in
+both Stable and Preview. It is the real-path proof gate in the emulator.
+The broker identifies Camera Go by Google's signing certificate
+(SHA-256 `db49f9966730c4175d2c60f854eb3ae3ae3551de371ed0004254a5ecccf4f498`,
+or its API 33+ rotation successor
+`d101bcb3ffcc37aba66e3809aa19df8ffe7f1401d289e2628c14e1f618e69876`, both
+verified on the owner-provided 3.8.482694574_release APK)
+plus sole UID ownership, module loaded, and device unlocked; a same-named
+sideload signed by anyone else is rejected. Pixel Camera is identified by
+platform installation instead. No Camera Go APK is bundled with BeatDrop.

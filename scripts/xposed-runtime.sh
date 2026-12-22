@@ -71,6 +71,67 @@ download() {
   curl --fail --location --retry 2 --max-time 120 --output "$2" "$1"
   printf '%s  %s\n' "$3" "$2" | sha256sum -c -
 }
+# Camera Go is the real-path proof gate, equivalent to Pixel Camera for
+# this project. The APK is owner-provided for development and is never
+# committed; CI supplies it as candidate/camera-go.apk (or $CAMERA_GO_APK)
+# and its identity is pinned before install. Without it the proof is
+# reported skipped, never claimed.
+camera_go_proof() {
+  local apk="${CAMERA_GO_APK:-candidate/camera-go.apk}"
+  if [[ ! -f "$apk" ]]; then
+    echo "CAMERA_GO_PROOF_SKIPPED=no-apk-supplied"
+    return 0
+  fi
+  printf '%s  %s\n' d0f2a1f0e412c4866f6dafc42b862568eb826defeca7cecc3833dce708c1a3d0 "$apk" | sha256sum -c -
+  cli scope set "$PACKAGE" "$PACKAGE/0" "com.google.android.apps.cameralite/0"
+  restart_runtime
+  a install -r "$apk" | tee xposed-evidence/camera-go-install.txt
+  grep -Fq Success xposed-evidence/camera-go-install.txt
+  a shell pm grant com.google.android.apps.cameralite android.permission.CAMERA || true
+  a shell pm grant com.google.android.apps.cameralite android.permission.RECORD_AUDIO || true
+  a shell pm grant "$PACKAGE" android.permission.READ_MEDIA_VIDEO
+  a shell pm grant "$PACKAGE" android.permission.POST_NOTIFICATIONS
+  a logcat -c || true
+  a shell monkey -p com.google.android.apps.cameralite -c android.intent.category.LAUNCHER 1 >/dev/null
+  local tapped=false
+  for attempt in $(seq 1 30); do
+    if a shell uiautomator dump /data/local/tmp/beatdrop-camera-go.xml >/dev/null 2>&1 &&
+       a pull /data/local/tmp/beatdrop-camera-go.xml xposed-evidence/camera-go.xml >/dev/null 2>&1; then
+      local center
+      center="$(python3 - xposed-evidence/camera-go.xml <<'PYEOF'
+import re, sys
+text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+match = re.search(r'content-desc="BeatDrop event mode"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', text)
+if match:
+    x1, y1, x2, y2 = map(int, match.groups())
+    print((x1 + x2) // 2, (y1 + y2) // 2)
+PYEOF
+)"
+      if [[ -n "$center" ]]; then
+        # shellcheck disable=SC2086
+        a shell input tap $center
+        tapped=true
+        break
+      fi
+    fi
+    sleep 2
+  done
+  [[ "$tapped" == true ]]
+  echo "CAMERA_GO_BUTTON_TAPPED=true"
+  local started=false
+  for attempt in $(seq 1 20); do
+    if a shell dumpsys activity services "$PACKAGE" 2>/dev/null | grep -Fq EventMonitorService; then
+      started=true
+      break
+    fi
+    sleep 2
+  done
+  a logcat -d -s BeatDropCamera > xposed-evidence/camera-go-log.txt || true
+  grep -Fq INSERTED xposed-evidence/camera-go-log.txt
+  [[ "$started" == true ]]
+  echo "CAMERA_GO_EVENT_STARTED=true"
+}
+
 ui_status standard "LSPosed module: not detected."
 # Pinned Pointify laboratory versions; no production key or physical boot image.
 download https://github.com/topjohnwu/Magisk/releases/download/v31.1/Magisk-v31.1.apk "$tmp/magisk.apk" 89cefac0a318afa39fb3880c45c87b036c05bc1ebf02a7a715b7f8d7c26ac6e7
@@ -106,6 +167,7 @@ server="$(a shell pidof system_server | tr -d '\r')"
 ui_status active "LSPosed module: loaded in BeatDrop."
 ui_status process_restart "LSPosed module: loaded in BeatDrop."
 [[ "$(a shell pidof system_server | tr -d '\r')" == "$server" ]]
+camera_go_proof
 cli modules disable "$PACKAGE"
 restart_runtime
 ui_status disabled "LSPosed module: not detected."
