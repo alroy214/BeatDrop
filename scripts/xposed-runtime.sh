@@ -106,6 +106,12 @@ camera_go_proof() {
   a shell pm clear "$PACKAGE" >/dev/null || true
   a shell pm grant "$PACKAGE" android.permission.READ_MEDIA_VIDEO
   a shell pm grant "$PACKAGE" android.permission.POST_NOTIFICATIONS
+  # pm clear leaves BeatDrop in the stopped state, where its broker
+  # provider cannot be reached at all (run 51069011845: every click
+  # reached the button, every broker call failed). Launch BeatDrop once,
+  # as a real user would have, to clear the stopped state.
+  a shell am start -W -n "$PACKAGE/.MainActivity" >/dev/null || true
+  sleep 3
   a logcat -c || true
   # Emulator Pixel Launcher / system ANR dialogs repeatedly cover Camera Go
   # and steal window focus (runs 50977158614, 50981880111). Hide error
@@ -177,7 +183,7 @@ PYEOF
   # The launcher ANR dialog can reappear over Camera Go and steal window
   # focus, which makes the button drop its start command fail-closed.
   # Dismiss it and tap again, bounded, until the service actually starts.
-  for attempt in $(seq 1 30); do
+  for attempt in $(seq 1 12); do
     if a shell dumpsys activity services "$PACKAGE" 2>/dev/null | grep -Fq EventMonitorService; then
       started=true
       break
