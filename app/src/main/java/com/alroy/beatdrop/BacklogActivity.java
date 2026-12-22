@@ -47,12 +47,12 @@ public class BacklogActivity extends AppCompatActivity {
         ScrollView scroll = new ScrollView(this);
         LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
         int pad = (int)(20 * getResources().getDisplayMetrics().density);
-        root.setPaddingRelative(pad,pad,pad,pad); scroll.addView(root); setContentView(scroll);
+        root.setPaddingRelative(pad,pad,pad,pad); scroll.addView(root); LocalTabs.mount(this, scroll, LocalTabs.BACKLOG);
         new Appearance(this).tint(root);
         root.setOnApplyWindowInsetsListener((v,insets) -> {
             if (Build.VERSION.SDK_INT >= 30) {
                 android.graphics.Insets bars = insets.getInsets(android.view.WindowInsets.Type.systemBars());
-                v.setPadding(pad + bars.left,pad + bars.top,pad + bars.right,pad + bars.bottom);
+                v.setPadding(pad + bars.left,pad + bars.top,pad + bars.right,pad);
             }
             return insets;
         });

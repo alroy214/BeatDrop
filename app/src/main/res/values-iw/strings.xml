@@ -20,4 +20,8 @@
         <item quantity="two">נמצאו %1$d התאמות לפי השעה. בחר את הסרטון הנכון לפני השיתוף.</item>
         <item quantity="other">נמצאו %1$d התאמות לפי השעה. בחר את הסרטון הנכון לפני השיתוף.</item>
     </plurals>
+    <string name="nav_videos">סרטונים</string>
+    <string name="nav_queue">תור</string>
+    <string name="nav_backlog">התאמות</string>
+    <string name="nav_settings">הגדרות</string>
 </resources>

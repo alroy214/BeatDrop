@@ -57,13 +57,21 @@ public class MainActivity extends AppCompatActivity {
     private Button share, shareByRecipient, clear, clearUnavailable, refresh;
     private boolean busy, loadedFullLibrary;
     private int generation;
-    private boolean cameraAfterPermission;
     private boolean showEventControls;
     private String photosOperationVideo;
     private String photosOperationName;
+    private AppearanceChoice appliedAppearance;
+
+    private record AppearanceChoice(int palette, int night, int custom) {
+        static AppearanceChoice read(Appearance appearance) {
+            return new AppearanceChoice(appearance.palette(), appearance.night(), appearance.custom());
+        }
+    }
 
     @Override public void onCreate(Bundle state) {
-        new Appearance(this).apply(this);
+        Appearance appearance = new Appearance(this);
+        appliedAppearance = AppearanceChoice.read(appearance);
+        appearance.apply(this);
         super.onCreate(state);
         showEventControls = EventTileService.OPEN_EVENT.equals(getIntent().getAction());
         getIntent().setAction(null);
@@ -80,7 +88,7 @@ public class MainActivity extends AppCompatActivity {
         root.setOnApplyWindowInsetsListener((v, insets) -> {
             if (Build.VERSION.SDK_INT >= 30) {
                 android.graphics.Insets bars = insets.getInsets(android.view.WindowInsets.Type.systemBars());
-                v.setPadding(pad + bars.left, pad + bars.top, pad + bars.right, pad + bars.bottom);
+                v.setPadding(pad + bars.left, pad + bars.top, pad + bars.right, pad);
             }
             return insets;
         });
@@ -95,9 +103,6 @@ public class MainActivity extends AppCompatActivity {
         clearUnavailable = button(root, R.string.clear_unavailable_marks, this::confirmClearUnavailable);
         clearUnavailable.setVisibility(View.GONE);
         refresh = button(root, R.string.refresh_library, this::requestOrRefresh);
-        button(root, R.string.queue_title, () -> startActivity(new Intent(this, QueueActivity.class)));
-        button(root, R.string.settings_title, () -> startActivityForResult(new Intent(this, SettingsActivity.class), 22));
-        button(root, R.string.open_backlog, () -> startActivity(new Intent(this, BacklogActivity.class)));
         status = new TextView(this); root.addView(status);
         videoFilter = new android.widget.EditText(this);
         videoFilter.setHint(R.string.library_search);
@@ -157,8 +162,8 @@ public class MainActivity extends AppCompatActivity {
             @Override public void afterTextChanged(android.text.Editable s) {}
         });
         root.setFocusableInTouchMode(true);
-        setContentView(root);
-        new Appearance(this).tint(root);
+        LocalTabs.mount(this, root, LocalTabs.VIDEOS);
+        appearance.tint(root);
         root.requestFocus();
         updateStatus();
     }
@@ -174,7 +179,6 @@ public class MainActivity extends AppCompatActivity {
     }
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request == 22) recreate();
         if (request == XposedProviderActions.PHOTOS_REQUEST) {
             String video = photosOperationVideo, name = photosOperationName;
             photosOperationVideo = null; photosOperationName = null;
@@ -209,6 +213,10 @@ public class MainActivity extends AppCompatActivity {
     }
     @Override protected void onResume() {
         super.onResume();
+        if (!appliedAppearance.equals(AppearanceChoice.read(new Appearance(this)))) {
+            recreate();
+            return;
+        }
         selection = marks.load();
         if (!events.active()) eventOnly = false;
         if (!busy) refreshLibrary();
@@ -235,11 +243,7 @@ public class MainActivity extends AppCompatActivity {
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] grants) {
         super.onRequestPermissionsResult(code, permissions, grants);
         if (code == VIDEO_PERMISSION) refreshLibrary();
-        if (code == 23 && events.active()) {
-            startMonitor();
-            if (cameraAfterPermission) openCamera();
-            cameraAfterPermission = false;
-        }
+        if (code == 23 && events.active()) startMonitor();
     }
     private void refreshLibrary() { refreshLibrary(List.of()); }
     private void refreshLibrary(List<String> confirmedUnavailable) {
@@ -287,7 +291,7 @@ public class MainActivity extends AppCompatActivity {
                             getString(R.string.open_camera), getString(R.string.enable_monitor), getString(R.string.stop_event)}, (d, which) -> {
                         if (which == 0) { eventOnly = !eventOnly; applyEventFilter(); }
                         else if (which == 1) openCamera();
-                        else if (which == 2) enableMonitor(false);
+                        else if (which == 2) enableMonitor();
                         else { events.stop(); EventTileService.refresh(this); stopService(new Intent(this, EventMonitorService.class)); eventOnly = false; applyEventFilter(); }
                     }).setNegativeButton(android.R.string.cancel, null).show();
             return;
@@ -303,7 +307,7 @@ public class MainActivity extends AppCompatActivity {
                     List<String> ids = new ArrayList<>();
                     for (LocalMedia.Clip clip : baseline) ids.add(clip.id());
                     events.start(ids); EventTileService.refresh(this); eventOnly = true; allClips = baseline; busy = false;
-                    applyEventFilter(); enableMonitor(true);
+                    applyEventFilter(); enableMonitor();
                 });
             } catch (RuntimeException e) {
                 runOnUiThread(() -> {
@@ -313,16 +317,14 @@ public class MainActivity extends AppCompatActivity {
             }
         });
     }
-    private void enableMonitor(boolean launchCamera) {
+    private void enableMonitor() {
         if (!hasFullAccess()) { status.setText(R.string.event_full_permission); return; }
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED) {
-            cameraAfterPermission = launchCamera;
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 23);
             return;
         }
         startMonitor();
-        if (launchCamera) openCamera();
     }
     private void startMonitor() {
         try {

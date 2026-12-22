@@ -19,4 +19,8 @@
         <item quantity="one">Una coincidencia por hora. Revisa el vídeo antes de compartirlo.</item>
         <item quantity="other">%1$d coincidencias por hora. Elige el vídeo correcto antes de compartirlo.</item>
     </plurals>
+    <string name="nav_videos">Videos</string>
+    <string name="nav_queue">Cola</string>
+    <string name="nav_backlog">Coincidencias</string>
+    <string name="nav_settings">Ajustes</string>
 </resources>

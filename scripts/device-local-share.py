@@ -232,11 +232,13 @@ def main():
 
     until("case-insensitive search matches terms out of filename order; hidden mark stays shareable",
           search_preserves_hidden_mark)
-    tap("Settings", button=True)
-    until("Settings opens from the filtered library", lambda: nodes(snapshot(), "Done"))
-    tap("Done", button=True)
-    until("returning from Settings restores search and the hidden mark", search_preserves_hidden_mark)
-    tap("Backlog", button=True)
+    tap("Settings")
+    until("Settings opens from the filtered library", lambda: is_foreground(
+        re.escape(package) + r"/(?:[^ ]*\.)?SettingsActivity\b"))
+    tap("Queue")
+    until("Queue opens directly from Settings", lambda: is_foreground(
+        re.escape(package) + r"/(?:[^ ]*\.)?QueueActivity\b"))
+    tap("Backlog")
     until("Backlog opened from the local library", lambda: is_foreground(
         re.escape(package) + r"/(?:[^ ]*\.)?BacklogActivity\b"))
     pasted = "Chat imported. Choose Find matching videos."
@@ -508,6 +510,24 @@ def main():
           lambda: confirmed_filenames(CONFIRMATION, VIDEOS[:1]))
     tap("Cancel", button=True)
     print("PASS: clearing unavailable marks preserves available selections.", flush=True)
+
+    # Owned UI only: a local event starts foreground monitoring without launching Camera.
+    adb("shell", "pm", "grant", package, "android.permission.POST_NOTIFICATIONS")
+    component = package + "/com.alroy.beatdrop.EventMonitorService"
+
+    def monitor_foreground():
+        return bool(re.search(r"\bisForeground=true\b", adb("shell", "dumpsys", "activity", "services", component)))
+
+    tap("Start event", button=True)
+    until("the owned monitor is foreground while the BeatDrop Activity remains visible",
+          lambda: monitor_foreground()
+          and is_foreground(re.escape(package) + r"/(?:[^ ]*\.)?MainActivity\b")
+          and nodes(snapshot(), "Event active"))
+    tap("Event active", button=True)
+    tap("End event")
+    until("ending the local event stops the foreground monitor", lambda: not monitor_foreground()
+          and nodes(snapshot(), "Start event"))
+    print("PASS: local Start event remained in BeatDrop, started monitoring, and ended it.", flush=True)
 
     print("PASS: real MediaStore clips, one mark, confirmation, cancel, Android Sharesheet, "
           "Back, and mark persistence before receiver verification.")

@@ -253,4 +253,8 @@
         <item quantity="one">One time match. Review the clip before sharing.</item>
         <item quantity="other">%1$d time matches. Choose the right clip before sharing.</item>
     </plurals>
+    <string name="nav_videos">Videos</string>
+    <string name="nav_queue">Queue</string>
+    <string name="nav_backlog">Backlog</string>
+    <string name="nav_settings">Settings</string>
 </resources>
