@@ -223,29 +223,27 @@ public final class CameraEventButton {
             Log.i(TAG, "CLICK");
             if (starting) { Log.i(TAG, "CLICK_DROPPED=starting"); return; }
             if (!allowed(activity)) { Log.i(TAG, "CLICK_DROPPED=not-allowed"); return; }
-            // Direct start, no dialog: ask BeatDrop's broker over its local
-            // socket; it verifies this camera and starts the event service.
+            // Direct start, no dialog: BeatDrop's no-display broker activity
+            // verifies this camera from the calling package and starts the
+            // event service, then finishes without showing anything.
             starting = true;
-            new Thread(() -> {
-                boolean started = false;
-                try (android.net.LocalSocket socket = new android.net.LocalSocket()) {
-                    socket.connect(new android.net.LocalSocketAddress(
-                            "beatdrop-camera-event",
-                            android.net.LocalSocketAddress.Namespace.ABSTRACT));
-                    socket.setSoTimeout(5000);
-                    started = socket.getInputStream().read() == 1;
-                } catch (java.io.IOException | RuntimeException e) {
-                    Log.i(TAG, "BROKER_SOCKET_FAILED=" + e.getClass().getSimpleName()
-                            + " msg=" + e.getMessage());
-                }
-                boolean result = started;
-                activity.runOnUiThread(() -> {
+            for (String owner : new String[] {"com.alroy.beatdrop",
+                    "com.alroy.beatdrop.preview"}) {
+                try {
+                    activity.startActivityForResult(new android.content.Intent()
+                            .setClassName(owner,
+                                    "com.alroy.beatdrop.CameraEventStartService"), 44);
+                    Log.i(TAG, "START_SENT owner=" + owner);
                     starting = false;
-                    Log.i(TAG, result ? "START_SENT" : "CLICK_DROPPED=broker-null");
-                    if (!result && !closed && !activity.isFinishing()
-                            && !activity.isDestroyed()) unavailable();
-                });
-            }, "beatdrop-camera-start").start();
+                    return;
+                } catch (RuntimeException e) {
+                    Log.i(TAG, "BROKER_ACTIVITY_FAILED=" + e.getClass().getSimpleName()
+                            + " owner=" + owner);
+                }
+            }
+            starting = false;
+            Log.i(TAG, "CLICK_DROPPED=broker-null");
+            if (!closed && !activity.isFinishing() && !activity.isDestroyed()) unavailable();
         }
         private void unavailable() {
             Toast.makeText(activity, "BeatDrop not ready", Toast.LENGTH_SHORT).show();
