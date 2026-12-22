@@ -104,7 +104,7 @@ camera_go_proof() {
   a shell pm grant "$PACKAGE" android.permission.READ_MEDIA_VIDEO
   a shell pm grant "$PACKAGE" android.permission.POST_NOTIFICATIONS
   a logcat -c || true
-  a shell am start -W -n "$PACKAGE/.MainActivity" >/dev/null || true
+  a shell am start -W -n "$PACKAGE/com.alroy.beatdrop.MainActivity" >/dev/null || true
   sleep 3
   a shell settings put global hide_error_dialogs 1 || true
   a shell monkey -p com.google.android.apps.cameralite -c android.intent.category.LAUNCHER 1 >/dev/null
