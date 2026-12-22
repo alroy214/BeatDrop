@@ -148,6 +148,11 @@ while (( SECONDS < deadline )); do
   if (( ${#devices[@]} > 1 )); then fail multiple-devices; fi
   if [[ -n "$started_emulator" ]] \
       && ! kill -0 "$emulator_pid" 2>/dev/null; then
+    # Generic diagnostic only: emulator ERROR/FATAL lines with host
+    # paths stripped; no account or session data is in this log.
+    grep -iE "error|fatal|cannot|failed" "$tmp/emulator.log" 2>/dev/null \
+      | sed -E "s#(/home|/Users)/[^ /]+#HOME#g" | head -n 10 \
+      | while IFS= read -r line; do echo "PHOTOS_QA_EMULATOR_ERROR=$line"; done
     fail emulator-exited
   fi
   sleep 2
