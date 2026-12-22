@@ -240,6 +240,13 @@ public final class CameraEventButton {
                     try {
                         Uri uri = new Uri.Builder().scheme("content")
                                 .authority(owner + CameraEventPolicy.BROKER_SUFFIX).build();
+                        try {
+                            activity.getContentResolver().takePersistableUriPermission(uri,
+                                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                            | android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                        } catch (SecurityException ignored) {
+                            // No grant yet: the call below fails closed.
+                        }
                         Bundle response = activity.getContentResolver().call(
                                 uri, CameraEventPolicy.ISSUE_START, null, null);
                         if (response != null) {
@@ -250,7 +257,8 @@ public final class CameraEventButton {
                         }
                     } catch (IllegalArgumentException | SecurityException e) {
                         // Broker absent or caller untrusted: fail closed below.
-                        Log.i(TAG, "BROKER_CALL_FAILED=" + e.getClass().getSimpleName());
+                        Log.i(TAG, "BROKER_CALL_FAILED=" + e.getClass().getSimpleName()
+                                + " owner=" + owner + " msg=" + e.getMessage());
                     }
                     PendingIntent issued = command;
                     activity.runOnUiThread(() -> sendWhenFocused(issued, 24));

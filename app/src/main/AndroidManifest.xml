@@ -16,7 +16,7 @@
         <activity android:name=".SettingsActivity" android:exported="false" />
         <provider android:name=".CameraEventStartProvider"
             android:authorities="${applicationId}.camera-event" android:exported="true"
-            android:enabled="${cameraEventBroker}" android:grantUriPermissions="false" />
+            android:enabled="${cameraEventBroker}" android:grantUriPermissions="true" />
         <receiver android:name=".ExternalEventStartReceiver" android:enabled="${externalEventStart}"
             android:exported="true" />
         <service android:name=".EventMonitorService" android:exported="false" android:foregroundServiceType="specialUse">

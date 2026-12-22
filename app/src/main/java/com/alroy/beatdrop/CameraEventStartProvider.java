@@ -27,6 +27,26 @@ import java.util.concurrent.TimeoutException;
 public final class CameraEventStartProvider extends ContentProvider {
     @Override public boolean onCreate() { return true; }
 
+    // Android package visibility hides this provider from the camera apps,
+    // which cannot declare BeatDrop in their <queries>. A URI grant from
+    // BeatDrop itself makes the broker reachable to exactly the two camera
+    // packages; the caller trust check in call() is unchanged. Called when
+    // the owner opens BeatDrop, which explicit setup already requires.
+    static void grantToCameras(Context context) {
+        Uri uri = new Uri.Builder().scheme("content")
+                .authority(context.getPackageName() + CameraEventPolicy.BROKER_SUFFIX).build();
+        int flags = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                | android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                | android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION;
+        for (String camera : new String[]{CameraEventPolicy.CAMERA, CameraEventPolicy.CAMERA_GO}) {
+            try {
+                context.grantUriPermission(camera, uri, flags);
+            } catch (SecurityException ignored) {
+                // Camera absent: nothing to grant, broker stays unreachable.
+            }
+        }
+    }
+
     @Override public Bundle call(String method, String arg, Bundle extras) {
         Context context = getContext();
         if (context == null || !CameraEventPolicy.ISSUE_START.equals(method)
