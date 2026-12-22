@@ -73,12 +73,17 @@ download() {
 }
 # Camera Go is the real-path proof gate, equivalent to Pixel Camera for
 # this project. The APK is owner-provided for development and is never
-# committed; CI supplies it as candidate/camera-go.apk (or $CAMERA_GO_APK)
-# and its identity is pinned before install. Without it the proof is
-# reported skipped, never claimed.
+# committed; CI downloads the owner-approved public release asset pinned
+# by SHA-256 into candidate/camera-go.apk (or $CAMERA_GO_APK) and its
+# identity is pinned again before install. CI sets CAMERA_GO_REQUIRED=1
+# so a missing fixture fails the gate instead of skipping silently.
 camera_go_proof() {
   local apk="${CAMERA_GO_APK:-candidate/camera-go.apk}"
   if [[ ! -f "$apk" ]]; then
+    if [[ "${CAMERA_GO_REQUIRED:-}" == 1 ]]; then
+      echo "CAMERA_GO_PROOF_FAIL=no-apk-supplied"
+      return 1
+    fi
     echo "CAMERA_GO_PROOF_SKIPPED=no-apk-supplied"
     return 0
   fi

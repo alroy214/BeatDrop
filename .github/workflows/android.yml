@@ -122,6 +122,11 @@ jobs:
       - run: bash scripts/bootstrap-shared-preferences.sh
       - name: Build managed QR proof APKs (local to runner)
         run: gradle --no-daemon -PbeatDropManagedQr=true :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Supply pinned Camera Go proof fixture (issue 44)
+        run: |
+          curl --fail --location --retry 2 --max-time 300 --output candidate/camera-go.apk \
+            https://github.com/alroy214/BeatDrop/releases/download/ci-fixture-camera-go-3.8.482694574/camera-go.apk
+          printf '%s  %s\n' d0f2a1f0e412c4866f6dafc42b862568eb826defeca7cecc3833dce708c1a3d0 candidate/camera-go.apk | sha256sum -c -
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -130,6 +135,7 @@ jobs:
       - uses: reactivecircus/android-emulator-runner@v2
         env:
           PACKAGE: ${{ needs.candidate.outputs.package }}
+          CAMERA_GO_REQUIRED: '1'
         with:
           api-level: '37.0'
           target: google_apis_ps16k
