@@ -57,6 +57,7 @@ public class MainActivity extends AppCompatActivity {
                 }
             };
     private Button eventButton;
+    private CameraEnrollment.Control cameraControl;
     private List<LocalMedia.Clip> allClips = List.of();
     private ListView list;
     private android.widget.EditText videoFilter;
@@ -111,6 +112,8 @@ public class MainActivity extends AppCompatActivity {
         TextView hint = new TextView(this);
         hint.setText(R.string.library_hint); root.addView(hint);
         eventButton = button(root, R.string.start_event, this::toggleEvent);
+        cameraControl = new CameraEnrollment.Control(this, this::requestOrRefresh);
+        root.addView(cameraControl);
         share = button(root, R.string.share_marked, this::confirmShare);
         shareByRecipient = button(root, R.string.share_by_recipient, this::chooseRecipient);
         clear = button(root, R.string.clear_marks, this::confirmClear);
@@ -283,7 +286,7 @@ public class MainActivity extends AppCompatActivity {
     }
     @Override public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (hasFocus) CameraEnrollment.maybeOffer(this);
+        if (hasFocus && cameraControl != null) cameraControl.refresh();
     }
     @Override protected void onPause() {
         resumingVideoPreview = false;
@@ -311,6 +314,7 @@ public class MainActivity extends AppCompatActivity {
     }
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] grants) {
         super.onRequestPermissionsResult(code, permissions, grants);
+        if (cameraControl != null) cameraControl.refresh();
         if (code == VIDEO_PERMISSION) refreshLibrary();
     }
     private void refreshLibrary() { refreshLibrary(List.of()); }
