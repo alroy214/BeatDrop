@@ -534,6 +534,10 @@ def main():
         return True
     until("both clips show MediaStore playback length", formatted_durations_visible)
     exercise_backlog_deleted_mark()
+    # The prior scenario intentionally leaves a retained Backlog review. Start a
+    # fresh app session before the independent empty-import/mounted-tab scenario.
+    adb("shell", "am", "force-stop", package)
+    start_library(package)
     until("Backlog leaves the local library unmarked", lambda: check_library(0, package))
 
     tap(VIDEOS[0], starts=True)
