@@ -165,13 +165,20 @@ final class CameraEnrollment {
             cameraSettings.setText(R.string.camera_event_camera_settings);
             cameraSettings.setOnClickListener(v -> {
                 if (!XposedStatus.isModuleLoaded() || installed(activity) == null) return;
-                try {
-                    activity.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                            Uri.parse("package:" + CAMERA)));
-                } catch (android.content.ActivityNotFoundException | SecurityException unavailable) {
-                    android.widget.Toast.makeText(activity, R.string.camera_event_camera_unavailable,
-                            android.widget.Toast.LENGTH_SHORT).show();
-                }
+                new com.google.android.material.dialog.MaterialAlertDialogBuilder(activity)
+                        .setTitle(R.string.camera_event_refresh_title)
+                        .setMessage(R.string.camera_event_refresh_message)
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .setPositiveButton(R.string.camera_event_camera_settings, (dialog, which) -> {
+                            if (!XposedStatus.isModuleLoaded() || installed(activity) == null) return;
+                            try {
+                                activity.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        Uri.parse("package:" + CAMERA)));
+                            } catch (android.content.ActivityNotFoundException | SecurityException unavailable) {
+                                android.widget.Toast.makeText(activity, R.string.camera_event_camera_unavailable,
+                                        android.widget.Toast.LENGTH_SHORT).show();
+                            }
+                        }).show();
             });
             row.addView(cameraSettings, new LayoutParams(-2, -2));
             content.addView(row, new LayoutParams(-1, -2));
