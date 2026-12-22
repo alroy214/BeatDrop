@@ -88,10 +88,14 @@ camera_go_proof() {
     return 0
   fi
   printf '%s  %s\n' d0f2a1f0e412c4866f6dafc42b862568eb826defeca7cecc3833dce708c1a3d0 "$apk" | sha256sum -c -
-  cli scope set "$PACKAGE" "$PACKAGE/0" "com.google.android.apps.cameralite/0"
-  restart_runtime
+  # Install before scoping/restart so the framework registers the scope
+  # for an installed Camera Go, then restart with that scope in place.
   a install -r "$apk" | tee xposed-evidence/camera-go-install.txt
   grep -Fq Success xposed-evidence/camera-go-install.txt
+  cli scope set "$PACKAGE" "$PACKAGE/0" "com.google.android.apps.cameralite/0"
+  cli scope ls "$PACKAGE" | tee xposed-evidence/camera-go-scope.txt
+  grep -Fq "com.google.android.apps.cameralite" xposed-evidence/camera-go-scope.txt
+  restart_runtime
   for permission in CAMERA RECORD_AUDIO READ_MEDIA_IMAGES READ_MEDIA_VIDEO \
       READ_MEDIA_AUDIO ACCESS_MEDIA_LOCATION POST_NOTIFICATIONS \
       READ_EXTERNAL_STORAGE WRITE_EXTERNAL_STORAGE; do
@@ -118,6 +122,12 @@ def center(pattern):
 button = center(r'content-desc="BeatDrop event mode"')
 if button:
     print("button", *button)
+elif "isn’t responding" in text or "isn't responding" in text:
+    # Known emulator Pixel Launcher ANR dialog can cover Camera Go; Wait
+    # keeps the launcher (and the camera behind it) alive.
+    wait = center(r'text="Wait"')
+    if wait:
+        print("dismiss", *wait)
 elif "Allow Camera to access" in text or "to take pictures and record video" in text:
     allow = center(r'text="Allow"')
     if allow:
@@ -136,7 +146,7 @@ PYEOF
         tapped=true
         break
       elif [[ "$action" == dismiss* ]]; then
-        echo "CAMERA_GO_COMPAT_DIALOG_DISMISSED=true"
+        echo "CAMERA_GO_DIALOG_DISMISSED=true"
         # shellcheck disable=SC2086
         a shell input tap ${action#dismiss }
       fi
