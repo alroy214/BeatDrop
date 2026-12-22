@@ -4,6 +4,10 @@ import android.Manifest;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.ResultReceiver;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
@@ -30,6 +34,8 @@ final class LocalEventControl {
     private Action pendingGrant;
     private Action grantedOnResume;
     private boolean readingBaseline;
+    private int revision;
+    private final Handler handler = new Handler(Looper.getMainLooper());
 
     LocalEventControl(AppCompatActivity activity, IntConsumer showError,
             Consumer<List<LocalMedia.Clip>> onStart) {
@@ -82,6 +88,10 @@ final class LocalEventControl {
     void resumeMonitor() { request(Action.RESUME); }
 
     void stop() {
+        revision++;
+        pendingGrant = null;
+        grantedOnResume = null;
+        readingBaseline = false;
         events.stop();
         activity.stopService(new Intent(activity, EventMonitorService.class));
         EventTileService.refresh(activity);
@@ -99,7 +109,8 @@ final class LocalEventControl {
     }
 
     private void request(Action action) {
-        if (!visible() || pendingGrant != null || readingBaseline) return;
+        if (!visible() || pendingGrant != null || readingBaseline
+                || (action == Action.START && events.requested())) return;
         if (!hasFullAccess()) { showError.accept(R.string.event_full_permission); return; }
         if (Build.VERSION.SDK_INT >= 33 && activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED) {
@@ -121,17 +132,19 @@ final class LocalEventControl {
     private void begin(Action action) {
         if (readingBaseline || !ready()) return;
         if (action == Action.RESUME) {
-            if (events.active()) startMonitor();
+            if (events.active()) startMonitor(events.generation(), null);
             return;
         }
-        if (events.active()) return;
+        if (events.requested()) return;
         readingBaseline = true;
+        int requestRevision = ++revision;
         IO.execute(() -> {
             try {
                 List<LocalMedia.Clip> baseline = LocalMedia.read(activity.getContentResolver());
-                activity.runOnUiThread(() -> finishStart(baseline));
+                activity.runOnUiThread(() -> finishStart(requestRevision, baseline));
             } catch (RuntimeException failure) {
                 activity.runOnUiThread(() -> {
+                    if (requestRevision != revision) return;
                     readingBaseline = false;
                     if (visible()) showError.accept(R.string.library_failed);
                 });
@@ -139,27 +152,46 @@ final class LocalEventControl {
         });
     }
 
-    private void finishStart(List<LocalMedia.Clip> baseline) {
+    private void finishStart(int requestRevision, List<LocalMedia.Clip> baseline) {
+        if (requestRevision != revision) return;
         readingBaseline = false;
-        if (!ready() || events.active()) return;
+        if (!ready() || events.requested()) return;
         List<String> ids = new ArrayList<>();
         for (LocalMedia.Clip clip : baseline) ids.add(clip.id());
-        events.start(ids);
-        if (!startMonitor()) {
-            events.stop();
-            EventTileService.refresh(activity);
-            return;
-        }
-        EventTileService.refresh(activity);
-        onStart.accept(baseline);
+        String generation = events.start(ids);
+        if (generation == null) return;
+        ResultReceiver ack = new ResultReceiver(handler) {
+            @Override protected void onReceiveResult(int resultCode, Bundle resultData) {
+                if (requestRevision != revision) return;
+                if (resultCode == 1 && events.isCurrent(generation) && events.active()) {
+                    if (visible()) onStart.accept(baseline);
+                } else if (!events.requested() && visible()) {
+                    showError.accept(R.string.event_monitor_unavailable);
+                }
+            }
+        };
+        if (!startMonitor(generation, ack)) return;
+        handler.postDelayed(() -> {
+            if (events.isCurrent(generation) && !events.active()) {
+                events.stopIfGeneration(generation);
+                activity.stopService(new Intent(activity, EventMonitorService.class));
+                EventTileService.refresh(activity);
+                if (visible()) showError.accept(R.string.event_monitor_unavailable);
+            }
+        }, 10000);
     }
 
-    private boolean startMonitor() {
+    private boolean startMonitor(String generation, ResultReceiver ack) {
+        if (!events.isCurrent(generation)) return false;
         try {
-            activity.startForegroundService(new Intent(activity, EventMonitorService.class));
+            Intent intent = new Intent(activity, EventMonitorService.class)
+                    .putExtra(EventMonitorService.GENERATION, generation);
+            if (ack != null) intent.putExtra(EventMonitorService.ACK, ack);
+            activity.startForegroundService(intent);
             return true;
         } catch (RuntimeException failure) {
-            showError.accept(R.string.event_monitor_unavailable);
+            if (events.stopIfGeneration(generation)) EventTileService.refresh(activity);
+            if (visible()) showError.accept(R.string.event_monitor_unavailable);
             return false;
         }
     }
