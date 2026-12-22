@@ -73,60 +73,108 @@ download() {
 }
 # Camera Go is the real-path proof gate, equivalent to Pixel Camera for
 # this project. The APK is owner-provided for development and is never
-# committed; CI supplies it as candidate/camera-go.apk (or $CAMERA_GO_APK)
-# and its identity is pinned before install. Without it the proof is
-# reported skipped, never claimed.
+# committed; CI downloads the owner-approved public release asset pinned
+# by SHA-256 into candidate/camera-go.apk (or $CAMERA_GO_APK) and its
+# identity is pinned again before install. CI sets CAMERA_GO_REQUIRED=1
+# so a missing fixture fails the gate instead of skipping silently.
 camera_go_proof() {
   local apk="${CAMERA_GO_APK:-candidate/camera-go.apk}"
   if [[ ! -f "$apk" ]]; then
+    if [[ "${CAMERA_GO_REQUIRED:-}" == 1 ]]; then
+      echo "CAMERA_GO_PROOF_FAIL=no-apk-supplied"
+      return 1
+    fi
     echo "CAMERA_GO_PROOF_SKIPPED=no-apk-supplied"
     return 0
   fi
   printf '%s  %s\n' d0f2a1f0e412c4866f6dafc42b862568eb826defeca7cecc3833dce708c1a3d0 "$apk" | sha256sum -c -
-  cli scope set "$PACKAGE" "$PACKAGE/0" "com.google.android.apps.cameralite/0"
-  restart_runtime
   a install -r "$apk" | tee xposed-evidence/camera-go-install.txt
   grep -Fq Success xposed-evidence/camera-go-install.txt
-  a shell pm grant com.google.android.apps.cameralite android.permission.CAMERA || true
-  a shell pm grant com.google.android.apps.cameralite android.permission.RECORD_AUDIO || true
+  cli scope set "$PACKAGE" "$PACKAGE/0" "com.google.android.apps.cameralite/0"
+  cli scope ls "$PACKAGE" | tee xposed-evidence/camera-go-scope.txt
+  grep -Fq "com.google.android.apps.cameralite" xposed-evidence/camera-go-scope.txt
+  restart_runtime
+  for permission in CAMERA RECORD_AUDIO READ_MEDIA_IMAGES READ_MEDIA_VIDEO \
+      READ_MEDIA_AUDIO ACCESS_MEDIA_LOCATION POST_NOTIFICATIONS \
+      READ_EXTERNAL_STORAGE WRITE_EXTERNAL_STORAGE; do
+    a shell pm grant com.google.android.apps.cameralite "android.permission.$permission" || true
+  done
+  # Clean BeatDrop state, re-grant, launch once so it is not stopped.
+  a shell pm clear "$PACKAGE" >/dev/null || true
   a shell pm grant "$PACKAGE" android.permission.READ_MEDIA_VIDEO
   a shell pm grant "$PACKAGE" android.permission.POST_NOTIFICATIONS
   a logcat -c || true
+  a shell am start -W -n "$PACKAGE/com.alroy.beatdrop.MainActivity" >/dev/null || true
+  sleep 3
+  a shell settings put global hide_error_dialogs 1 || true
   a shell monkey -p com.google.android.apps.cameralite -c android.intent.category.LAUNCHER 1 >/dev/null
+  # One clean pass: wait for the button (dismissing only the initial
+  # system dialogs), tap once, then poll for the service. No retaps,
+  # no relaunch rounds: a failure here is the real failure.
   local tapped=false
-  for attempt in $(seq 1 30); do
+  for attempt in $(seq 1 60); do
     if a shell uiautomator dump /data/local/tmp/beatdrop-camera-go.xml >/dev/null 2>&1 &&
        a pull /data/local/tmp/beatdrop-camera-go.xml xposed-evidence/camera-go.xml >/dev/null 2>&1; then
-      local center
-      center="$(python3 - xposed-evidence/camera-go.xml <<'PYEOF'
+      local action
+      action="$(python3 - xposed-evidence/camera-go.xml <<'PYEOF'
 import re, sys
 text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
-match = re.search(r'content-desc="BeatDrop event mode"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', text)
-if match:
-    x1, y1, x2, y2 = map(int, match.groups())
-    print((x1 + x2) // 2, (y1 + y2) // 2)
+def center(pattern):
+    match = re.search(pattern + r'[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', text)
+    if match:
+        x1, y1, x2, y2 = map(int, match.groups())
+        return (x1 + x2) // 2, (y1 + y2) // 2
+    return None
+button = center(r'content-desc="BeatDrop event mode"')
+if button:
+    print("button", *button)
+elif "Android App Compatibility" in text:
+    dismiss = center(r'text="Don.t Show Again"') or center(r'text="OK"')
+    if dismiss:
+        print("dismiss", *dismiss)
+elif "isn’t responding" in text or "isn't responding" in text:
+    wait = center(r'text="Wait"')
+    if wait:
+        print("dismiss", *wait)
 PYEOF
 )"
-      if [[ -n "$center" ]]; then
+      if [[ "$action" == button* ]]; then
         # shellcheck disable=SC2086
-        a shell input tap $center
+        a shell input tap ${action#button }
         tapped=true
         break
+      elif [[ "$action" == dismiss* ]]; then
+        echo "CAMERA_GO_DIALOG_DISMISSED=true"
+        # shellcheck disable=SC2086
+        a shell input tap ${action#dismiss }
       fi
     fi
-    sleep 2
-  done
-  [[ "$tapped" == true ]]
-  echo "CAMERA_GO_BUTTON_TAPPED=true"
-  local started=false
-  for attempt in $(seq 1 20); do
-    if a shell dumpsys activity services "$PACKAGE" 2>/dev/null | grep -Fq EventMonitorService; then
-      started=true
-      break
+    if [[ $attempt -eq 30 ]]; then
+      # Module scope can miss the first Camera Go process after restart;
+      # relaunch the camera once. Still one tap, no rounds.
+      echo "CAMERA_GO_RELAUNCHED=true"
+      a shell am force-stop com.google.android.apps.cameralite || true
+      sleep 2
+      a shell monkey -p com.google.android.apps.cameralite -c android.intent.category.LAUNCHER 1 >/dev/null || true
     fi
     sleep 2
   done
+  local started=false
+  if [[ "$tapped" == true ]]; then
+    echo "CAMERA_GO_BUTTON_TAPPED=true"
+    for attempt in $(seq 1 15); do
+      if a shell dumpsys activity services "$PACKAGE" 2>/dev/null | grep -Fq EventMonitorService; then
+        started=true
+        break
+      fi
+      sleep 2
+    done
+  else
+    echo "CAMERA_GO_PROOF_FAIL=button-not-found"
+  fi
+  a exec-out screencap -p > xposed-evidence/camera-go.png || true
   a logcat -d -s BeatDropCamera > xposed-evidence/camera-go-log.txt || true
+  cat xposed-evidence/camera-go-log.txt || true
   grep -Fq INSERTED xposed-evidence/camera-go-log.txt
   [[ "$started" == true ]]
   echo "CAMERA_GO_EVENT_STARTED=true"

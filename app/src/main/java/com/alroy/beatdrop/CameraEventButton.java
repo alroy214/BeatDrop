@@ -2,9 +2,6 @@ package com.alroy.beatdrop;
 
 import android.app.Activity;
 import android.app.KeyguardManager;
-import android.app.PendingIntent;
-import android.net.Uri;
-import android.os.Bundle;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
@@ -26,14 +23,10 @@ import android.widget.Toast;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.WeakHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.RejectedExecutionException;
 
 /** Small in-process native entry, no camera permissions or capture interception. */
 public final class CameraEventButton {
     private static final String TAG = "BeatDropCamera";
-    private static final ExecutorService EVENTS = Executors.newSingleThreadExecutor();
     private static final WeakHashMap<Activity, Binding> ACTIVE = new WeakHashMap<>();
     private CameraEventButton() {}
 
@@ -105,7 +98,7 @@ public final class CameraEventButton {
         final String owner;
         final View decor;
         ImageButton button;
-        boolean closed, updating;
+        boolean closed, updating, recheckScheduled;
         String last = "";
         Binding(Activity a, String pkg) { activity = a; owner = pkg; decor = a.getWindow().getDecorView(); }
         void log(String msg) {
@@ -116,6 +109,19 @@ public final class CameraEventButton {
         void remove() {
             if (button != null && button.getParent() instanceof ViewGroup parent) parent.removeView(button);
             button = null;
+        }
+        // Transient host states (a zoom/focus control crossing the slot, a
+        // dialog taking the window, the keyguard) must not delete the button
+        // for the rest of the camera session: a static camera UI may never
+        // relayout again. Hide instead and recheck until the slot is free;
+        // detach on pause still ends the binding outright.
+        void hide(String reason) {
+            if (button != null) button.setVisibility(View.INVISIBLE);
+            log(reason);
+            if (!closed && !recheckScheduled) {
+                recheckScheduled = true;
+                decor.postDelayed(() -> { recheckScheduled = false; onGlobalLayout(); }, 1500);
+            }
         }
         void close() {
             closed = true;
@@ -129,15 +135,17 @@ public final class CameraEventButton {
             if (closed || updating || !decor.isAttachedToWindow()) return;
             updating = true;
             try {
-                if (!allowed(activity)) { remove(); return; }
+                if (!allowed(activity)) { hide("NOT_ALLOWED"); return; }
                 View content = activity.findViewById(android.R.id.content);
                 if (!(content instanceof FrameLayout host) || !host.isShown()) {
-                    remove(); log("NO_CONTENT_HOST"); return;
+                    hide("NO_CONTENT_HOST"); return;
                 }
                 Rect bounds = new Rect();
-                if (!host.getGlobalVisibleRect(bounds) || host.getWidth() == 0) return;
+                if (!host.getGlobalVisibleRect(bounds) || host.getWidth() == 0) {
+                    hide("NO_HOST_BOUNDS"); return;
+                }
                 Rect screen = new Rect();
-                if (!decor.getGlobalVisibleRect(screen)) return;
+                if (!decor.getGlobalVisibleRect(screen)) { hide("NO_SCREEN_BOUNDS"); return; }
                 WindowInsets insets = decor.getRootWindowInsets();
                 if (insets != null) {
                     if (android.os.Build.VERSION.SDK_INT >= 30) {
@@ -151,14 +159,14 @@ public final class CameraEventButton {
                     }
                 }
                 Rect usable = new Rect(bounds);
-                if (!usable.intersect(screen)) { remove(); return; }
+                if (!usable.intersect(screen)) { hide("NO_USABLE_AREA"); return; }
                 List<CameraEventPolicy.Area> controls = new ArrayList<>();
                 collect(host, host, bounds, controls);
                 CameraEventPolicy.Area area = CameraEventPolicy.position(
                         new CameraEventPolicy.Area(usable.left-bounds.left, usable.top-bounds.top,
                                 usable.right-bounds.left, usable.bottom-bounds.top),
-                        dp(48), dp(48), dp(8), controls);
-                if (area == null) { remove(); log("NO_SAFE_SLOT"); return; }
+                        dp(48), dp(48), dp(8), controls, activity.getPackageName());
+                if (area == null) { hide("NO_SAFE_SLOT"); return; }
                 if (button != null && button.getParent() != host) remove();
                 if (button == null) {
                     button = new ImageButton(activity);
@@ -181,6 +189,10 @@ public final class CameraEventButton {
                     FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) button.getLayoutParams();
                     if (p.leftMargin != area.left() || p.topMargin != area.top())
                         button.setLayoutParams(params(area));
+                    if (button.getVisibility() != View.VISIBLE) {
+                        button.setVisibility(View.VISIBLE);
+                        log("INSERTED");
+                    }
                     if (host.indexOfChild(button) != host.getChildCount()-1) button.bringToFront();
                 }
             } catch (RuntimeException e) {
@@ -208,47 +220,30 @@ public final class CameraEventButton {
         }
         boolean starting;
         void open() {
-            if (starting || !allowed(activity)) return;
-            // Pixel Camera and Camera Go alike: ask BeatDrop's trusted broker for its one-use start
-            // command off the UI thread, then send it from this visible
-            // window. No Activity launch or permission prompt as a fallback.
+            Log.i(TAG, "CLICK");
+            if (starting) { Log.i(TAG, "CLICK_DROPPED=starting"); return; }
+            if (!allowed(activity)) { Log.i(TAG, "CLICK_DROPPED=not-allowed"); return; }
+            // Direct start, no dialog: BeatDrop's no-display broker activity
+            // verifies this camera from the calling package and starts the
+            // event service, then finishes without showing anything.
             starting = true;
-            try {
-                EVENTS.execute(() -> {
-                    PendingIntent command = null;
-                    try {
-                        Uri uri = new Uri.Builder().scheme("content")
-                                .authority(owner + CameraEventPolicy.BROKER_SUFFIX).build();
-                        Bundle response = activity.getContentResolver().call(
-                                uri, CameraEventPolicy.ISSUE_START, null, null);
-                        if (response != null) {
-                            Object value = response.get(CameraEventPolicy.START_COMMAND);
-                            if (value instanceof PendingIntent candidate
-                                    && owner.equals(candidate.getCreatorPackage()))
-                                command = candidate;
-                        }
-                    } catch (IllegalArgumentException | SecurityException e) {
-                        // Broker absent or caller untrusted: fail closed below.
-                    }
-                    PendingIntent issued = command;
-                    activity.runOnUiThread(() -> {
-                        try {
-                            if (!closed && !activity.isFinishing() && !activity.isDestroyed()
-                                    && activity.hasWindowFocus() && allowed(activity)) {
-                                if (issued == null) unavailable();
-                                else issued.send();
-                            }
-                        } catch (PendingIntent.CanceledException | SecurityException e) {
-                            unavailable();
-                        } finally {
-                            starting = false;
-                        }
-                    });
-                });
-            } catch (RejectedExecutionException e) {
-                starting = false;
-                unavailable();
+            for (String owner : new String[] {"com.alroy.beatdrop",
+                    "com.alroy.beatdrop.preview"}) {
+                try {
+                    activity.startActivityForResult(new android.content.Intent()
+                            .setClassName(owner,
+                                    "com.alroy.beatdrop.CameraEventStartService"), 44);
+                    Log.i(TAG, "START_SENT owner=" + owner);
+                    starting = false;
+                    return;
+                } catch (RuntimeException e) {
+                    Log.i(TAG, "BROKER_ACTIVITY_FAILED=" + e.getClass().getSimpleName()
+                            + " owner=" + owner);
+                }
             }
+            starting = false;
+            Log.i(TAG, "CLICK_DROPPED=broker-null");
+            if (!closed && !activity.isFinishing() && !activity.isDestroyed()) unavailable();
         }
         private void unavailable() {
             Toast.makeText(activity, "BeatDrop not ready", Toast.LENGTH_SHORT).show();

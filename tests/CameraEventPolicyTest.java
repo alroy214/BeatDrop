@@ -70,6 +70,23 @@ public final class CameraEventPolicyTest {
                 List.of(new CameraEventPolicy.Area(114,712,122,760))) == null);
         check(CameraEventPolicy.position(screen, 48, 48, 8,
                 List.of(new CameraEventPolicy.Area(122,712,130,760))).equals(first));
+        // Camera Go layout from the CI emulator hierarchy (1280x2856): switch,
+        // shutter and gallery over the mode tabs leave no Pixel slot, so the
+        // button takes the free left column above the switch control.
+        var goScreen = new CameraEventPolicy.Area(0, 0, 1280, 2856);
+        var goControls = List.of(
+                new CameraEventPolicy.Area(200, 2400, 344, 2544),
+                new CameraEventPolicy.Area(544, 2376, 736, 2568),
+                new CameraEventPolicy.Area(936, 2400, 1080, 2544),
+                new CameraEventPolicy.Area(240, 2628, 508, 2772),
+                new CameraEventPolicy.Area(508, 2628, 772, 2772),
+                new CameraEventPolicy.Area(772, 2628, 1036, 2772),
+                new CameraEventPolicy.Area(568, 2053, 712, 2197));
+        check(CameraEventPolicy.position(goScreen, 192, 192, 32, goControls) == null);
+        check(CameraEventPolicy.position(goScreen, 192, 192, 32, goControls, go)
+                .equals(new CameraEventPolicy.Area(32, 2152, 224, 2344)));
+        check(CameraEventPolicy.position(goScreen, 192, 192, 32,
+                List.of(new CameraEventPolicy.Area(0, 2100, 300, 2400)), go) == null);
         System.out.println("PASS: Pixel Camera and Camera Go scope, secure-launch and placement assertions");
     }
 }

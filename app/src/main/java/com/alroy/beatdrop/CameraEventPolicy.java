@@ -6,9 +6,6 @@ import java.util.List;
 public final class CameraEventPolicy {
     public static final String CAMERA = "com.google.android.GoogleCamera";
     public static final String CAMERA_GO = "com.google.android.apps.cameralite";
-    static final String BROKER_SUFFIX = ".camera-event";
-    static final String ISSUE_START = "issue-camera-event-start";
-    static final String START_COMMAND = "camera-event-start-command";
     private CameraEventPolicy() {}
     // Google signing certificates (SHA-256) of the stock Camera Go
     // package, verified on the owner-provided 3.8.482694574_release APK:
@@ -57,10 +54,19 @@ public final class CameraEventPolicy {
         }
     }
     public static Area position(Area usable, int width, int height, int gap, List<Area> controls) {
+        return position(usable, width, height, gap, controls, CAMERA);
+    }
+    public static Area position(Area usable, int width, int height, int gap, List<Area> controls,
+            String pkg) {
         // Keep one slot between the outer-left and centered controls. Use only the
         // inset viewport and existing collision checks; never probe for host controls.
-        int fixedLeft = usable.left + (usable.right - usable.left) / 4 - width / 2;
-        int fixedTop = usable.bottom - height - 2 * gap - height / 2;
+        // Camera Go's bottom rows (switch/shutter/gallery over mode tabs) leave no
+        // such slot: its free column is the left edge above the switch control, so
+        // the same button sits there instead, under the same collision checks.
+        int fixedLeft = CAMERA_GO.equals(pkg) ? usable.left + gap
+                : usable.left + (usable.right - usable.left) / 4 - width / 2;
+        int fixedTop = CAMERA_GO.equals(pkg) ? usable.bottom - 7 * height / 2 - gap
+                : usable.bottom - height - 2 * gap - height / 2;
         if (fixedLeft < usable.left + gap || fixedLeft + width > usable.right - gap
                 || fixedTop < usable.top + gap || fixedTop + height > usable.bottom - gap)
             return null;
