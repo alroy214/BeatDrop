@@ -1,0 +1,81 @@
+name: Publish reviewed BeatDrop Preview 431
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish only the verified Preview 431 artifact (not Stable)'
+        required: true
+        default: false
+        type: boolean
+permissions: {}
+concurrency:
+  group: beatdrop-preview-431-publish
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: ${{ github.repository == 'alroy214/BeatDrop' && github.ref == 'refs/heads/main' && inputs.publish == true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    env:
+      SOURCE_SHA: 9de928f15ca656d421b500964c145035d5ba22b8
+      SOURCE_RUN: '51047769287'
+      ARTIFACT_ID: '17543398574'
+      ARCHIVE_SHA: 07cc01f35206c467055eadb86f37880854ab35e3c50c99b4fc402e35dd343fa5
+      APK_SHA: 6d14faf8bc2c2f190aeddc33b969b4a4e797c08d9cdb287362be2c116d8f8ee4
+      CERT_SHA: 5720fbe8b8c52345f1cdcf1f05425849c270e0dad5c98d23184b91329607fc7c
+      TAG: preview-431
+      APK: BeatDrop.Preview.431.apk
+    steps:
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          packages: 'build-tools;35.0.0'
+      - name: Verify source run and immutable signed artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" | jq -e --arg source "$SOURCE_SHA" --arg run "$SOURCE_RUN" '.id==($run|tonumber) and .head_sha==$source and .head_branch=="main" and .event=="push" and .status=="completed" and .conclusion=="success" and .run_number==431 and .run_attempt==1' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID" | jq -e --arg run "$SOURCE_RUN" --arg source "$SOURCE_SHA" --arg id "$ARTIFACT_ID" --arg digest "sha256:$ARCHIVE_SHA" '.id==($id|tonumber) and .name=="BeatDrop.Preview.431-signed" and .expired==false and .workflow_run.id==($run|tonumber) and .workflow_run.head_sha==$source and .digest==$digest' >/dev/null
+          mkdir verified
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > signed.zip
+          printf '%s  signed.zip\n' "$ARCHIVE_SHA" | sha256sum -c -
+          [[ "$(unzip -Z1 signed.zip)" == "$APK" ]]
+          unzip -p signed.zip "$APK" > "verified/$APK"
+          cd verified
+          printf '%s  %s\n' "$APK_SHA" "$APK" > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          verification=$("$tools/apksigner" verify --verbose --print-certs "$APK")
+          mapfile -t fingerprints < <(sed -n 's/^Signer #[0-9]\+ certificate SHA-256 digest: //p' <<< "$verification")
+          [[ ${#fingerprints[@]} -eq 1 && "${fingerprints[0]}" == "$CERT_SHA" ]]
+          grep -Fqx 'Verified using v2 scheme (APK Signature Scheme v2): true' <<< "$verification"
+          package_line=$("$tools/aapt" dump badging "$APK" | sed -n '1p')
+          [[ "$package_line" == "package: name='com.alroy.beatdrop.preview' versionCode='100431' versionName='"*"-preview-431'"* ]]
+      - name: Create the one exact Preview release, verify assets, then publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # A 404 is the only accepted missing-ref result. Fail closed on any other response.
+          status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG")
+          [[ "$status" == 404 ]]
+          existing=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100")
+          jq -e --arg tag "$TAG" '[.[][] | select(.tag_name==$tag)] | length==0' <<< "$existing" >/dev/null
+          cd verified
+          sha256sum -c SHA256SUMS
+          gh release create "$TAG" "$APK" SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --title 'BeatDrop Preview 431' --draft --prerelease --latest=false --notes 'Aggregated test Preview: one-time opt-in Camera Event enrollment and revocation, acknowledged foreground start/stop, long/short/double gestures and verified updater. Temporary one-video mode only marks a uniquely attributable newly finalized Camera-owned video after activation; ambiguous association fails closed. Actual Pixel Camera behavior and server installation are not yet verified. No automatic upload or share. This is not a Stable release.'
+          release=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -ce --arg tag "$TAG" '[.[][] | select(.tag_name==$tag)] | if length==1 then .[0] else error("Unexpected release count") end')
+          sums_sha=$(sha256sum SHA256SUMS | cut -d' ' -f1)
+          jq -e --arg sha "$SOURCE_SHA" --arg apk "$APK" --arg apk_digest "sha256:$APK_SHA" --arg sums_digest "sha256:$sums_sha" '.draft and .prerelease and .target_commitish==$sha and (.assets|length)==2 and any(.assets[]; .name==$apk and .state=="uploaded" and .digest==$apk_digest) and any(.assets[]; .name=="SHA256SUMS" and .state=="uploaded" and .digest==$sums_digest)' <<< "$release" >/dev/null
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" | jq -e --arg sha "$SOURCE_SHA" --arg apk "$APK" --arg apk_digest "sha256:$APK_SHA" --arg sums_digest "sha256:$sums_sha" '(.draft|not) and .prerelease and .target_commitish==$sha and (.assets|length)==2 and any(.assets[]; .name==$apk and .digest==$apk_digest) and any(.assets[]; .name=="SHA256SUMS" and .digest==$sums_digest)' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" | jq -e --arg sha "$SOURCE_SHA" '.object.type=="commit" and .object.sha==$sha' >/dev/null
