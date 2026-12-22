@@ -104,9 +104,14 @@ camera_go_proof() {
   a shell pm grant "$PACKAGE" android.permission.READ_MEDIA_VIDEO
   a shell pm grant "$PACKAGE" android.permission.POST_NOTIFICATIONS
   a logcat -c || true
+  # Emulator Pixel Launcher / system ANR dialogs repeatedly cover Camera Go
+  # and steal window focus (runs 50977158614, 50981880111). Hide error
+  # dialogs for this proof phase only; the button, broker and service
+  # assertions below are unchanged.
+  a shell settings put global hide_error_dialogs 1 || true
   a shell monkey -p com.google.android.apps.cameralite -c android.intent.category.LAUNCHER 1 >/dev/null
   local tapped=false
-  for attempt in $(seq 1 45); do
+  for attempt in $(seq 1 90); do
     if a shell uiautomator dump /data/local/tmp/beatdrop-camera-go.xml >/dev/null 2>&1 &&
        a pull /data/local/tmp/beatdrop-camera-go.xml xposed-evidence/camera-go.xml >/dev/null 2>&1; then
       local action
@@ -150,6 +155,10 @@ PYEOF
         # shellcheck disable=SC2086
         a shell input tap ${action#dismiss }
       fi
+    fi
+    if [[ $((attempt % 30)) -eq 0 ]]; then
+      echo "CAMERA_GO_RELAUNCHED=true"
+      a shell monkey -p com.google.android.apps.cameralite -c android.intent.category.LAUNCHER 1 >/dev/null || true
     fi
     sleep 2
   done
