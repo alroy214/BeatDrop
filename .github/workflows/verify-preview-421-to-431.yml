@@ -62,7 +62,8 @@ jobs:
               while time.monotonic() < deadline:
                   try:
                       value = predicate()
-                      if value:
+                      # A matching XML leaf node has no children but is a valid UI target.
+                      if isinstance(value, ET.Element) or value:
                           print(label + ': PASS', flush=True)
                           return value
                   except (subprocess.SubprocessError, ET.ParseError):
