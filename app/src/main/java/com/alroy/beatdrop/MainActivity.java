@@ -44,6 +44,7 @@ public class MainActivity extends AppCompatActivity {
     private RecipientStore recipients;
     private PhotosLinkStore photosLinks;
     private EventStore events;
+    private boolean eventOnly;
     private final android.content.SharedPreferences.OnSharedPreferenceChangeListener eventStateListener =
             (preferences, key) -> {
                 if ((key == null || "active".equals(key)) && !events.active() && eventOnly) {
@@ -52,7 +53,6 @@ public class MainActivity extends AppCompatActivity {
                 }
             };
     private Button eventButton;
-    private boolean eventOnly;
     private List<LocalMedia.Clip> allClips = List.of();
     private ListView list;
     private android.widget.EditText videoFilter;
