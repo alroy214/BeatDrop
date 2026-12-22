@@ -33,7 +33,7 @@ import java.util.concurrent.Executors;
 /** Offline local library. A mark is not a send instruction. */
 public class MainActivity extends AppCompatActivity {
     private static final int VIDEO_PERMISSION = 21;
-    private static final int EVENT_NOTIFICATION_PERMISSION = 23;
+    private LocalEventControl localEvent;
     private static final String VIDEO_FILTER_STATE = "localVideoNameFilter";
     private static final String MARKED_ONLY_STATE = "localVideoMarkedOnly";
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
@@ -170,7 +170,12 @@ public class MainActivity extends AppCompatActivity {
             @Override public void afterTextChanged(android.text.Editable s) {}
         });
         root.setFocusableInTouchMode(true);
-        LocalTabs.mount(this, root, LocalTabs.VIDEOS);
+        localEvent = new LocalEventControl(this, error -> status.setText(error), baseline -> {
+            allClips = baseline;
+            eventOnly = true;
+            applyEventFilter();
+        });
+        LocalTabs.mount(this, root, LocalTabs.VIDEOS, this::toggleEvent);
         appearance.tint(root);
         root.requestFocus();
         updateStatus();
@@ -259,15 +264,6 @@ public class MainActivity extends AppCompatActivity {
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] grants) {
         super.onRequestPermissionsResult(code, permissions, grants);
         if (code == VIDEO_PERMISSION) refreshLibrary();
-        if (code == EVENT_NOTIFICATION_PERMISSION && !isFinishing() && !isDestroyed()) {
-            if (!EventMonitorService.notificationsAvailable(this)) {
-                status.setText(R.string.event_notifications_required);
-            } else if (events.active()) {
-                startMonitor();
-            } else {
-                toggleEvent();
-            }
-        }
     }
     private void refreshLibrary() { refreshLibrary(List.of()); }
     private void refreshLibrary(List<String> confirmedUnavailable) {
@@ -308,12 +304,8 @@ public class MainActivity extends AppCompatActivity {
                 : Manifest.permission.READ_EXTERNAL_STORAGE;
         return checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED;
     }
-    void onLocalEventControl() {
-        if (!busy && !isFinishing() && !isDestroyed()) toggleEvent();
-    }
-
     private void toggleEvent() {
-        if (busy || isFinishing() || isDestroyed()) return;
+        if (isFinishing() || isDestroyed()) return;
         if (events.active()) {
             new MaterialAlertDialogBuilder(this).setTitle(R.string.event_active)
                     .setItems(new CharSequence[]{getString(eventOnly ? R.string.show_all : R.string.show_event),
@@ -321,78 +313,14 @@ public class MainActivity extends AppCompatActivity {
                         if (which == 0) { eventOnly = !eventOnly; applyEventFilter(); }
                         else if (which == 1) openCamera();
                         else if (which == 2) enableMonitor();
-                        else { events.stop(); EventTileService.refresh(this); stopService(new Intent(this, EventMonitorService.class)); eventOnly = false; applyEventFilter(); }
+                        else { localEvent.stop(); eventOnly = false; applyEventFilter(); }
                     }).setNegativeButton(android.R.string.cancel, null).show();
             return;
         }
-        if (!hasFullAccess()) { status.setText(R.string.event_full_permission); return; }
-        if (!allowEventNotifications()) return;
-        busy = true; updateStatus();
-        worker.execute(() -> {
-            try {
-                List<LocalMedia.Clip> baseline = LocalMedia.read(getContentResolver());
-                runOnUiThread(() -> {
-                    if (isDestroyed()) return;
-                    busy = false;
-                    if (isFinishing() || isChangingConfigurations()) {
-                        updateStatus();
-                        return;
-                    }
-                    if (!hasFullAccess()) { updateStatus(); status.setText(R.string.event_full_permission); return; }
-                    if (!EventMonitorService.notificationsAvailable(this)) {
-                        updateStatus();
-                        status.setText(R.string.event_notifications_required);
-                        return;
-                    }
-                    if (events.active()) { applyEventFilter(); return; }
-                    List<String> ids = new ArrayList<>();
-                    for (LocalMedia.Clip clip : baseline) ids.add(clip.id());
-                    events.start(ids);
-                    allClips = baseline;
-                    if (!startMonitor()) {
-                        events.stop();
-                        EventTileService.refresh(this);
-                        eventOnly = false;
-                        applyEventFilter();
-                        status.setText(R.string.event_monitor_unavailable);
-                        return;
-                    }
-                    EventTileService.refresh(this);
-                    eventOnly = true;
-                    applyEventFilter();
-                });
-            } catch (RuntimeException e) {
-                runOnUiThread(() -> {
-                    if (isDestroyed()) return;
-                    busy = false; updateStatus(); status.setText(R.string.library_failed);
-                });
-            }
-        });
+        localEvent.start();
     }
     private void enableMonitor() {
-        if (!hasFullAccess()) { status.setText(R.string.event_full_permission); return; }
-        if (allowEventNotifications()) startMonitor();
-    }
-
-    private boolean allowEventNotifications() {
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, EVENT_NOTIFICATION_PERMISSION);
-            return false;
-        }
-        if (EventMonitorService.notificationsAvailable(this)) return true;
-        status.setText(R.string.event_notifications_required);
-        return false;
-    }
-
-    private boolean startMonitor() {
-        try {
-            startForegroundService(new Intent(this, EventMonitorService.class));
-            return true;
-        } catch (RuntimeException e) {
-            status.setText(R.string.event_monitor_unavailable);
-            return false;
-        }
+        localEvent.resumeMonitor();
     }
     private void applyEventFilter() {
         hiddenByVideoSearch = Set.of();

@@ -529,6 +529,22 @@ def main():
           and nodes(snapshot(), "Start event"))
     print("PASS: the Event bar action remained in BeatDrop, started monitoring, and ended it.", flush=True)
 
+    for title, destination in (("Queue", "QueueActivity"), ("Backlog", "BacklogActivity"),
+                               ("Settings", "SettingsActivity")):
+        tap(title)
+        foreground = re.escape(package) + r"/(?:[^ ]*\.)?" + destination + r"\b"
+        until(f"{title} owns the screen and exposes Event",
+              lambda: is_foreground(foreground) and nodes(snapshot(), "Event"))
+        tap("Event")
+        until(f"{title} remains visible while Event service starts",
+              lambda: is_foreground(foreground) and monitor_foreground())
+        tap("Event")
+        tap("End event")
+        until(f"{title} remains visible after stopping Event",
+              lambda: is_foreground(foreground) and not monitor_foreground())
+    print("PASS: Event started and stopped on Queue, Backlog, and Settings without navigation.",
+          flush=True)
+
     print("PASS: real MediaStore clips, one mark, confirmation, cancel, Android Sharesheet, "
           "Back, and mark persistence before receiver verification.")
 
