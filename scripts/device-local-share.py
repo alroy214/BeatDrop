@@ -78,43 +78,85 @@ def tap(label, *, starts=False, button=False, resource_id=None, hold=False):
         adb("shell", "input", "tap", str(x), str(y))
 
 
+def picker_bounds(node):
+    match = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
+    return tuple(map(int, match.groups())) if match else None
+
+
+def picker_viewport(tree, dialog):
+    if dialog:
+        return None  # The modal has separate window coordinates and its own scroll.
+    scrolls = [picker_bounds(n) for n in tree.iter("node")
+               if n.get("class") == "android.widget.ScrollView" and picker_bounds(n)]
+    bars = [picker_bounds(n) for n in tree.iter("node")
+            if n.get("resource-id", "").endswith(":id/beatdrop_bottom_navigation") and picker_bounds(n)]
+    if not scrolls or not bars:
+        return None
+    left, top, right, bottom = max(scrolls, key=lambda b: (b[2]-b[0])*(b[3]-b[1]))
+    return left, top, right, min(bottom, bars[0][1])
+
+
 def find_scrolling_control(predicate, description, *, dialog=False, deepest=False):
-    # Scroll only when the requested control is not visible.
-    sizes = re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))
-    width, height = map(int, sizes[-1])
+    # Compose accessibility can expose children below the native scroll viewport.
+    # Require the actual target to be fully inside Settings, above the mounted bar.
     for attempt in range(13):
         tree = until(f"screen hierarchy while finding {description!r}", snapshot)
+        viewport = picker_viewport(tree, dialog)
         candidates = list(tree.iter("node"))
         if deepest:
             candidates.reverse()
+            candidates.sort(key=lambda n: n.get("clickable") != "true")
         for node in candidates:
             if not predicate(node):
                 continue
-            bound = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
-            if bound:
-                left, top, right, bottom = map(int, bound.groups())
-                if right > left and bottom > top and node.get("enabled") == "true":
-                    return node, (left + right) // 2, (top + bottom) // 2
-        if attempt < 12:
-            x, top, bottom = width // 2, height // 3, height * 3 // 4
+            bound = picker_bounds(node)
+            if not bound:
+                continue
+            left, top, right, bottom = bound
             if dialog:
-                # Compose's modal has its own scrollable column; do not swipe
-                # the covered Settings screen or the fixed dialog buttons.
+                # Any actual scroll ancestor must also contain the target.
+                parents = {child: parent for parent in tree.iter() for child in parent}
+                ancestor = parents.get(node)
+                inside = True
+                while ancestor is not None:
+                    if ancestor.get("scrollable") == "true" and (area := picker_bounds(ancestor)):
+                        x1, y1, x2, y2 = area
+                        inside = inside and x1 <= left < right <= x2 and y1 <= top < bottom <= y2
+                    ancestor = parents.get(ancestor)
+                if not inside:
+                    continue
+            else:
+                if not viewport:
+                    continue
+                x1, y1, x2, y2 = viewport
+                if not (x1 <= left < right <= x2 and y1 <= top < bottom <= y2):
+                    continue
+            if right > left and bottom > top and node.get("enabled") == "true":
+                return node, (left + right) // 2, (top + bottom) // 2
+        if attempt < 12:
+            if dialog:
                 areas = []
                 for node in tree.iter("node"):
                     if node.get("scrollable") != "true":
                         continue
-                    bound = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
+                    bound = picker_bounds(node)
                     if bound:
-                        left, upper, right, lower = map(int, bound.groups())
+                        left, upper, right, lower = bound
                         if right > left and lower > upper:
-                            areas.append(((right - left) * (lower - upper), left, upper, right, lower))
+                            areas.append(((right-left)*(lower-upper), left, upper, right, lower))
                 if not areas:
                     continue
                 _, left, upper, right, lower = max(areas)
                 x = (left + right) // 2
-                top = upper + (lower - upper) // 4
-                bottom = lower - (lower - upper) // 4
+            else:
+                if not viewport:
+                    continue
+                left, upper, right, lower = viewport
+                # Scroll from the native Settings margin, not from the nested
+                # horizontal palette strip or a Compose control.
+                x = left + (right - left) // 20
+            top = upper + (lower - upper) // 4
+            bottom = lower - (lower - upper) // 4
             start, end = (bottom, top) if attempt < 6 else (top, bottom)
             adb("shell", "input", "swipe", str(x), str(start), str(x), str(end), "350")
     raise AssertionError(f"Settings control missing: {description!r}; visible controls: "
@@ -122,9 +164,12 @@ def find_scrolling_control(predicate, description, *, dialog=False, deepest=Fals
 
 
 def visible_picker_controls(tree):
+    # Include unlabeled semantic ancestors as well as labels. The earlier
+    # diagnostic hid the real actionable parent of Compose text children.
     return [(n.get("class"), n.get("text"), n.get("content-desc"),
-             n.get("clickable"), n.get("scrollable"), n.get("bounds"))
-            for n in tree.iter("node") if n.get("text") or n.get("content-desc")][:70]
+             n.get("clickable"), n.get("scrollable"), n.get("bounds"),
+             n.get("resource-id"), n.get("enabled"))
+            for n in tree.iter("node")][:180]
 
 
 def tap_picker_control(label, *, dialog=False):
@@ -138,14 +183,15 @@ def exercise_shared_appearance(package):
     palette = {"Accent": "3B82F6", "Background": "0F172A", "Text": "CBD5E1"}
 
     def open_color_editor(role):
-        # Target the actionable Compose button, not its decorative label.
-        _, x, y = find_scrolling_control(
-            lambda node: node.get("class") == "android.widget.Button"
-            and node.get("clickable") == "true"
-            and any(role in (child.get("text"), child.get("content-desc"))
-                    for child in node.iter("node")),
-            f"{role} color button", deepest=True,
-        )
+        # OutlinedButton owns this exact role label. Prefer its real clickable
+        # semantic ancestor, with no assumed Android class; if Compose exposes
+        # only its text child, tap that fully visible child inside the button.
+        def role_target(node):
+            exact = lambda child: role in (child.get("text"), child.get("content-desc"))
+            return exact(node) or (node.get("clickable") == "true"
+                                   and any(exact(child) for child in node.iter("node")))
+
+        _, x, y = find_scrolling_control(role_target, f"{role} color button", deepest=True)
         adb("shell", "input", "tap", str(x), str(y))
 
         def dialog_visible():
@@ -202,7 +248,7 @@ def exercise_shared_appearance(package):
     reopen()
     assert_colors("manual colors survive a cold start", palette)
     tap_picker_control("Restore defaults: Theme")
-    tap_picker_control("Restore defaults")
+    tap_picker_control("Restore defaults", dialog=True)
     assert_colors("reset restores all three initial values", defaults)
     reopen()
     assert_colors("color reset survives a cold start", defaults)
@@ -581,6 +627,13 @@ def main():
                 return False
         return True
     until("both clips show MediaStore playback length", formatted_durations_visible)
+    # Exercise the real picker first, reset the palette, then return to the
+    # unmarked library before the independent mounted-window scenarios.
+    tap("Settings")
+    until("initial Settings appearance", lambda: nodes(snapshot(), "Appearance"))
+    exercise_shared_appearance(package)
+    tap("Videos")
+    until("unmarked library after appearance reset", lambda: check_library(0, package))
     exercise_backlog_deleted_mark()
     # The prior scenario intentionally leaves a retained Backlog review. Start a
     # fresh app session before the independent empty-import/mounted-tab scenario.
@@ -1064,7 +1117,6 @@ def main():
 
     tap("Settings")
     until("Settings appearance opens after notification review", lambda: nodes(snapshot(), "Appearance"))
-    exercise_shared_appearance(package)
     exercise_app_language(package)
 
     print("PASS: real MediaStore clips, one mark, confirmation, cancel, Android Sharesheet, "
