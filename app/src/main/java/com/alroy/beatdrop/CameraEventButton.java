@@ -3,9 +3,16 @@ package com.alroy.beatdrop;
 import android.app.Activity;
 import android.app.KeyguardManager;
 import android.content.Intent;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorFilter;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PixelFormat;
 import android.graphics.Rect;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
@@ -43,6 +50,48 @@ public final class CameraEventButton {
     public static void detach(Activity a) {
         Binding binding = ACTIVE.remove(a);
         if (binding != null) binding.close();
+    }
+
+    // BeatDrop's #139 white waveform. It uses no resources from the host application.
+    private static final class EventIcon extends Drawable {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path waveform = new Path();
+        private final Path corners = new Path();
+
+        EventIcon() {
+            paint.setColor(Color.WHITE);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+            waveform.moveTo(9, 25);
+            waveform.lineTo(15, 25);
+            waveform.lineTo(18, 17);
+            waveform.lineTo(23, 32);
+            waveform.lineTo(28, 13);
+            waveform.lineTo(32, 25);
+            waveform.lineTo(39, 25);
+            corners.moveTo(32, 7);
+            corners.lineTo(39, 7);
+            corners.lineTo(39, 14);
+            corners.moveTo(9, 34);
+            corners.lineTo(9, 41);
+            corners.lineTo(16, 41);
+        }
+
+        @Override public void draw(Canvas canvas) {
+            Rect bounds = getBounds();
+            canvas.save();
+            canvas.translate(bounds.left, bounds.top);
+            canvas.scale(bounds.width() / 48f, bounds.height() / 48f);
+            paint.setStrokeWidth(2.7f);
+            canvas.drawPath(waveform, paint);
+            paint.setStrokeWidth(2.1f);
+            canvas.drawPath(corners, paint);
+            canvas.restore();
+        }
+        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); invalidateSelf(); }
+        @Override public void setColorFilter(ColorFilter filter) { paint.setColorFilter(filter); invalidateSelf(); }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 
     private static final class Binding implements ViewTreeObserver.OnGlobalLayoutListener,
@@ -108,11 +157,7 @@ public final class CameraEventButton {
                 if (button != null && button.getParent() != host) remove();
                 if (button == null) {
                     button = new TextView(activity);
-                    button.setText("BeatDrop");
                     button.setContentDescription("BeatDrop event mode");
-                    button.setTextColor(Color.WHITE);
-                    button.setTextSize(13);
-                    button.setGravity(Gravity.CENTER);
                     button.setClickable(true);
                     button.setFocusable(true);
                     button.setElevation(dp(8));
@@ -120,7 +165,10 @@ public final class CameraEventButton {
                     bg.setColor(0xDC202124);
                     bg.setCornerRadius(dp(24));
                     bg.setStroke(dp(1), 0xAAFFFFFF);
-                    button.setBackground(bg);
+                    LayerDrawable artwork = new LayerDrawable(new Drawable[]{bg, new EventIcon()});
+                    artwork.setLayerSize(1, dp(32), dp(32));
+                    artwork.setLayerGravity(1, Gravity.CENTER);
+                    button.setBackground(artwork);
                     button.setOnClickListener(v -> open());
                     host.addView(button, params(area));
                     log("INSERTED");
