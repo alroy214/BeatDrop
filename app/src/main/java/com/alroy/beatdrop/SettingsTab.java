@@ -54,6 +54,8 @@ public final class SettingsTab extends Fragment {
         section(root, R.string.settings_integrations_heading)
                 .addView(diagnostic, new LinearLayout.LayoutParams(-1, -2));
         SharedAppearanceHost.add((androidx.appcompat.app.AppCompatActivity) requireActivity(), section(root, R.string.choose_theme), appearance);
+        if (PreviewUpdates.available(requireActivity()))
+            PreviewUpdates.add(requireActivity(), section(root, R.string.preview_updates));
         if (!(requireActivity() instanceof MainActivity)) {
             MaterialButton done = new MaterialButton(requireActivity(), null,
                     com.google.android.material.R.attr.materialButtonOutlinedStyle);

@@ -305,4 +305,17 @@
     <string name="library_duration_unknown">משך לא ידוע</string>
     <string name="library_show_matching_videos">הצגת סרטונים תואמים</string>
     <string name="backlog_options_changed">הגדרות ההתאמה השתנו. חפש שוב כדי לראות את ההתאמות העדכניות.</string>
+    <string name="preview_updates">עדכונים</string>
+    <string name="preview_update_ready">מותקנת: %1$s</string>
+    <string name="preview_update_check">בדיקת עדכון</string>
+    <string name="preview_update_install">הורדה והתקנה</string>
+    <string name="preview_update_checking">בודק…</string>
+    <string name="preview_update_found">גרסת Preview %1$d זמינה</string>
+    <string name="preview_update_current">הגרסה מעודכנת</string>
+    <string name="preview_update_downloading">מוריד…</string>
+    <string name="preview_update_canceling">מבטל…</string>
+    <string name="preview_update_canceled">בוטל</string>
+    <string name="preview_update_permission">אפשר התקנה ונסה שוב</string>
+    <string name="preview_update_installer">אשר התקנה</string>
+    <string name="preview_update_failed">העדכון נכשל. נסה שוב</string>
 </resources>

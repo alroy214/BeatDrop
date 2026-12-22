@@ -22,6 +22,10 @@ sourcePins.each { line ->
 android {
     buildFeatures { compose true }
     sourceSets.main.java.srcDir new File(pointifyAppearance, 'java')
+    if (preview) {
+        sourceSets.debug.manifest.srcFile 'src/githubPreview/AndroidManifest.xml'
+        sourceSets.release.manifest.srcFile 'src/githubPreview/AndroidManifest.xml'
+    }
     namespace 'com.alroy.beatdrop'
     compileSdk 35
     defaultConfig {
