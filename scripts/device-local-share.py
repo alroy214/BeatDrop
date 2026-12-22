@@ -423,7 +423,7 @@ def exercise_receiver(expected):
     until("Back returns to the BeatDrop library", lambda: nodes(snapshot(), "Local videos"))
 
 
-def exercise_status_import():
+def exercise_status_import(package):
     # Exercise the real DocumentsUI with non-contact synthetic IDs only.
     fixtures = {
         "BeatDrop-smoke-conflict.json": [
@@ -477,9 +477,25 @@ def exercise_status_import():
             tap("Downloads")
         tap(filename)
 
+    main_window = re.escape(package) + r"/(?:[^ ]*\.)?MainActivity\b"
+
+    def queue_start_ready():
+        tree = snapshot()
+        return (bool(nodes(tree, "Local videos"))
+                and bool(nodes(tree, "Queue", attribute=("enabled", "true")))
+                and input_focus_matches(main_window))
+
+    def empty_queue_ready():
+        tree = snapshot()
+        return (bool(nodes(tree, "No queued drafts yet."))
+                and bool(nodes(tree, "Import delivery status"))
+                and input_focus_matches(main_window))
+
     try:
+        # The accessibility tree can exist before the opened window owns taps.
+        until("input-focused BeatDrop library with the Queue control", queue_start_ready)
         tap("Queue")
-        until("initial empty synthetic delivery queue", lambda: nodes(snapshot(), "No queued drafts yet."))
+        until("initial empty synthetic delivery queue", empty_queue_ready)
         open_picker()
         adb("shell", "input", "keyevent", "KEYCODE_BACK")
         until("picker cancellation returns unchanged queue", lambda: nodes(snapshot(), "No queued drafts yet."))
@@ -601,7 +617,7 @@ def main():
     # UiAutomation sometimes has no root immediately after Android reports a
     # successful start. Retain all launch assertions, but wait for a real tree.
     until("initial Local videos, Share marked videos, and Backlog controls", initial_library_controls)
-    exercise_status_import()
+    exercise_status_import(package)
     expected_digests = seed_media()
     adb("shell", "pm", "grant", package, "android.permission.READ_MEDIA_VIDEO")
     adb("shell", "am", "force-stop", package)
