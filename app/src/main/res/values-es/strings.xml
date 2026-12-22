@@ -324,4 +324,13 @@
     <string name="camera_event_single">Un vídeo</string>
     <string name="camera_event_waiting_video">Esperando un vídeo nuevo de Cámara</string>
     <string name="camera_event_unavailable">Evento no disponible</string>
+    <string name="camera_event_switch">Permitir control de eventos desde Cámara</string>
+    <string name="camera_event_switch_scope">Permite iniciar y detener eventos locales. Detener permanece visible.</string>
+    <string name="camera_event_camera_unavailable">Cámara compatible no disponible</string>
+    <string name="camera_event_allow_videos">Permitir todos los vídeos</string>
+    <string name="camera_event_connection_unavailable">Conexión con Cámara no disponible</string>
+    <string name="camera_event_connection_unverified">Botón de Cámara sin verificar</string>
+    <string name="camera_event_camera_settings">Ajustes de Cámara</string>
+    <string name="camera_event_refresh_title">¿Actualizar la conexión con Cámara?</string>
+    <string name="camera_event_refresh_message">Se abrirán los ajustes de Android. Puedes detener Cámara y volver a abrirla.</string>
 </resources>

@@ -325,4 +325,13 @@
     <string name="camera_event_single">סרטון יחיד</string>
     <string name="camera_event_waiting_video">ממתין לסרטון חדש מהמצלמה</string>
     <string name="camera_event_unavailable">האירוע אינו זמין</string>
+    <string name="camera_event_switch">שליטה באירוע מהמצלמה</string>
+    <string name="camera_event_switch_scope">מאפשר למצלמה להתחיל ולעצור אירועים מקומיים. כפתור עצירה יישאר גלוי.</string>
+    <string name="camera_event_camera_unavailable">מצלמה מתאימה אינה זמינה</string>
+    <string name="camera_event_allow_videos">אפשר גישה לכל הסרטונים</string>
+    <string name="camera_event_connection_unavailable">החיבור למצלמה אינו זמין</string>
+    <string name="camera_event_connection_unverified">כפתור המצלמה טרם אומת</string>
+    <string name="camera_event_camera_settings">הגדרות מצלמה</string>
+    <string name="camera_event_refresh_title">לרענן את חיבור המצלמה?</string>
+    <string name="camera_event_refresh_message">הגדרות Android ייפתחו. תוכל לעצור את המצלמה ולפתוח אותה מחדש בעצמך.</string>
 </resources>
