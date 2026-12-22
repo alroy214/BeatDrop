@@ -62,7 +62,15 @@ final class LocalEventControl {
 
     void toggle() {
         if (!visible()) return;
-        if (!events.active()) { start(); return; }
+        if (!events.active()) {
+            new MaterialAlertDialogBuilder(activity)
+                    .setTitle(R.string.start_event)
+                    .setMessage(R.string.tile_start_confirmation)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.start_event, (dialog, which) -> start())
+                    .show();
+            return;
+        }
         new MaterialAlertDialogBuilder(activity)
                 .setTitle(R.string.event_active)
                 .setNegativeButton(android.R.string.cancel, null)

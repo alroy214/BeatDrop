@@ -1074,7 +1074,22 @@ def main():
     def monitor_foreground():
         return bool(re.search(r"\bisForeground=true\b", adb("shell", "dumpsys", "activity", "services", component)))
 
-    tap("Event")
+    def show_start_confirmation():
+        tap("Event")
+        until("explicit start confirmation is shown", lambda: nodes(
+            snapshot(), "Start event", attribute=("resource-id", "android:id/button1")))
+        assert not monitor_foreground(), "Event monitor started before confirmation"
+
+    def confirm_event_start():
+        show_start_confirmation()
+        tap("Start event", button=True, resource_id="android:id/button1")
+
+    show_start_confirmation()
+    tap("Cancel", button=True, resource_id="android:id/button2")
+    until("cancel keeps Videos mounted, inactive, and the foreground monitor stopped",
+          lambda: mounted_screen("Start event") and not monitor_foreground()
+          and not nodes(snapshot(), "Start event", attribute=("resource-id", "android:id/button1")))
+    confirm_event_start()
     until("the owned monitor is foreground while the BeatDrop Activity remains visible",
           lambda: monitor_foreground()
           and is_foreground(re.escape(package) + r"/(?:[^ ]*\.)?MainActivity\b")
@@ -1089,7 +1104,7 @@ def main():
                           ("Settings", "Recording readiness")):
         tap(title)
         until(f"{title} is mounted in the original window", lambda: mounted_screen(marker))
-        tap("Event")
+        confirm_event_start()
         until(f"{title} remains visible while Event service starts",
               lambda: mounted_screen(marker) and monitor_foreground())
         tap("Event")
@@ -1101,7 +1116,7 @@ def main():
 
     # Tap the actual private notification on the synthetic emulator. The one
     # surviving fixture existed before Event; its row must not appear in review.
-    tap("Event")
+    confirm_event_start()
     until("Settings starts a monitored synthetic event", monitor_foreground)
     adb("shell", "cmd", "statusbar", "expand-notifications")
     tap("Event active")
