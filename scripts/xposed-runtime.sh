@@ -143,7 +143,13 @@ PYEOF
     fi
     sleep 2
   done
-  [[ "$tapped" == true ]]
+  if [[ "$tapped" != true ]]; then
+    a exec-out screencap -p > xposed-evidence/camera-go.png || true
+    a logcat -d -s BeatDropCamera > xposed-evidence/camera-go-log.txt || true
+    echo "CAMERA_GO_PROOF_FAIL=button-not-found"
+    cat xposed-evidence/camera-go-log.txt || true
+    return 1
+  fi
   echo "CAMERA_GO_BUTTON_TAPPED=true"
   local started=false
   for attempt in $(seq 1 20); do

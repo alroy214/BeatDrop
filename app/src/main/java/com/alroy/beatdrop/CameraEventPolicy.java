@@ -57,10 +57,19 @@ public final class CameraEventPolicy {
         }
     }
     public static Area position(Area usable, int width, int height, int gap, List<Area> controls) {
+        return position(usable, width, height, gap, controls, CAMERA);
+    }
+    public static Area position(Area usable, int width, int height, int gap, List<Area> controls,
+            String pkg) {
         // Keep one slot between the outer-left and centered controls. Use only the
         // inset viewport and existing collision checks; never probe for host controls.
-        int fixedLeft = usable.left + (usable.right - usable.left) / 4 - width / 2;
-        int fixedTop = usable.bottom - height - 2 * gap - height / 2;
+        // Camera Go's bottom rows (switch/shutter/gallery over mode tabs) leave no
+        // such slot: its free column is the left edge above the switch control, so
+        // the same button sits there instead, under the same collision checks.
+        int fixedLeft = CAMERA_GO.equals(pkg) ? usable.left + gap
+                : usable.left + (usable.right - usable.left) / 4 - width / 2;
+        int fixedTop = CAMERA_GO.equals(pkg) ? usable.bottom - 7 * height / 2 - gap
+                : usable.bottom - height - 2 * gap - height / 2;
         if (fixedLeft < usable.left + gap || fixedLeft + width > usable.right - gap
                 || fixedTop < usable.top + gap || fixedTop + height > usable.bottom - gap)
             return null;

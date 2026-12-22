@@ -157,7 +157,7 @@ public final class CameraEventButton {
                 CameraEventPolicy.Area area = CameraEventPolicy.position(
                         new CameraEventPolicy.Area(usable.left-bounds.left, usable.top-bounds.top,
                                 usable.right-bounds.left, usable.bottom-bounds.top),
-                        dp(48), dp(48), dp(8), controls);
+                        dp(48), dp(48), dp(8), controls, activity.getPackageName());
                 if (area == null) { remove(); log("NO_SAFE_SLOT"); return; }
                 if (button != null && button.getParent() != host) remove();
                 if (button == null) {
