@@ -1006,6 +1006,7 @@ def main():
     tap("Event active")
     until("monitor notification opens the existing event-filtered library",
           lambda: is_foreground(re.escape(package) + r"/(?:[^ ]*\.)?MainActivity\b")
+          and bool(nodes(snapshot(), "Local videos"))
           and bool(nodes(snapshot(), "Event active"))
           and not nodes(snapshot(), VIDEOS[0], starts=True))
     tap("Event active", button=True)
@@ -1013,6 +1014,8 @@ def main():
     until("monitor notification did not make a second event",
           lambda: not monitor_foreground() and bool(nodes(snapshot(), "Start event")))
 
+    tap("Settings")
+    until("Settings appearance opens after notification review", lambda: nodes(snapshot(), "Appearance"))
     exercise_shared_appearance(package)
     exercise_app_language(package)
 
