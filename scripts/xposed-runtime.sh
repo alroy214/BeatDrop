@@ -92,14 +92,16 @@ camera_go_proof() {
   restart_runtime
   a install -r "$apk" | tee xposed-evidence/camera-go-install.txt
   grep -Fq Success xposed-evidence/camera-go-install.txt
-  a shell pm grant com.google.android.apps.cameralite android.permission.CAMERA || true
-  a shell pm grant com.google.android.apps.cameralite android.permission.RECORD_AUDIO || true
+  for permission in CAMERA RECORD_AUDIO READ_MEDIA_IMAGES READ_MEDIA_VIDEO \
+      READ_MEDIA_AUDIO ACCESS_MEDIA_LOCATION POST_NOTIFICATIONS; do
+    a shell pm grant com.google.android.apps.cameralite "android.permission.$permission" || true
+  done
   a shell pm grant "$PACKAGE" android.permission.READ_MEDIA_VIDEO
   a shell pm grant "$PACKAGE" android.permission.POST_NOTIFICATIONS
   a logcat -c || true
   a shell monkey -p com.google.android.apps.cameralite -c android.intent.category.LAUNCHER 1 >/dev/null
   local tapped=false
-  for attempt in $(seq 1 30); do
+  for attempt in $(seq 1 45); do
     if a shell uiautomator dump /data/local/tmp/beatdrop-camera-go.xml >/dev/null 2>&1 &&
        a pull /data/local/tmp/beatdrop-camera-go.xml xposed-evidence/camera-go.xml >/dev/null 2>&1; then
       local action
@@ -115,6 +117,10 @@ def center(pattern):
 button = center(r'content-desc="BeatDrop event mode"')
 if button:
     print("button", *button)
+elif "access photos, videos" in text or "to take pictures and record video" in text:
+    allow = center(r'text="Allow"')
+    if allow:
+        print("dismiss", *allow)
 elif "Android App Compatibility" in text:
     # The ps16k emulator warns that this Camera Go build is not 16 KB
     # aligned and runs it in page-size compatible mode; dismiss once.
