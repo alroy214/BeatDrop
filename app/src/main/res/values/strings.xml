@@ -345,4 +345,11 @@
     <string name="camera_event_single">One video</string>
     <string name="camera_event_waiting_video">Waiting for a new Camera video</string>
     <string name="camera_event_unavailable">Event unavailable</string>
+    <string name="camera_event_switch">Allow Camera event control</string>
+    <string name="camera_event_switch_scope">Allow Camera to start and stop local events. Stop remains visible.</string>
+    <string name="camera_event_camera_unavailable">Compatible Camera unavailable</string>
+    <string name="camera_event_allow_videos">Allow all videos</string>
+    <string name="camera_event_connection_unavailable">Camera connection unavailable</string>
+    <string name="camera_event_connection_unverified">Camera button not verified</string>
+    <string name="camera_event_camera_settings">Camera settings</string>
 </resources>
