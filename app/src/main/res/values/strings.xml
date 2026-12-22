@@ -325,4 +325,17 @@
     <string name="library_duration_unknown">Unknown duration</string>
     <string name="library_show_matching_videos">Show matching videos</string>
     <string name="backlog_options_changed">Matching options changed. Search again to review current matches.</string>
+    <string name="preview_updates">Updates</string>
+    <string name="preview_update_ready">Installed: %1$s</string>
+    <string name="preview_update_check">Check updates</string>
+    <string name="preview_update_install">Download &amp; install</string>
+    <string name="preview_update_checking">Checking…</string>
+    <string name="preview_update_found">Preview %1$d available</string>
+    <string name="preview_update_current">Up to date</string>
+    <string name="preview_update_downloading">Downloading…</string>
+    <string name="preview_update_canceling">Canceling…</string>
+    <string name="preview_update_canceled">Canceled</string>
+    <string name="preview_update_permission">Allow installation, then retry</string>
+    <string name="preview_update_installer">Confirm installation</string>
+    <string name="preview_update_failed">Update failed. Retry</string>
 </resources>

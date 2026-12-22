@@ -5,6 +5,7 @@ out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 python3 scripts/check-app-locales.py
 javac --release 17 -Xlint:all -Werror -d "$out" \
+  app/src/main/java/com/alroy/beatdrop/PreviewUpdateContract.java \
   app/src/main/java/com/alroy/beatdrop/Backlog.java \
   app/src/main/java/com/alroy/beatdrop/VideoAttachment.java \
   app/src/main/java/com/alroy/beatdrop/VideoSelection.java \
@@ -32,7 +33,8 @@ javac --release 17 -Xlint:all -Werror -d "$out" \
   app/src/main/java/com/alroy/beatdrop/PhotosLinkResolver.java \
   app/src/main/java/com/alroy/beatdrop/PhotosLinkAssociation.java \
   app/src/main/java/com/alroy/beatdrop/xposed/PhotosDexScanner.java \
-  tests/CameraEventPolicyTest.java tests/PhotosSettingsAnchorTest.java tests/QrIdentityTest.java tests/ProviderActionPolicyTest.java tests/PhotosHandoffTest.java tests/AccentColorTest.java tests/DeliveryQueueCodecTest.java tests/EventSessionTest.java tests/WhatsAppRecipientTest.java tests/PhotosLinkTest.java tests/BacklogTest.java tests/VideoAttachmentTest.java tests/VideoSelectionTest.java tests/RecipientsTest.java tests/DeliveryChannelTest.java tests/DeliveryLinkTest.java tests/DeliveryHandoffTest.java tests/QrDeliveryTest.java tests/OwnerWhatsAppTest.java tests/PhotosBackupHookTest.java tests/PhotosLinkSliceTest.java
+  tests/PreviewUpdateContractTest.java tests/CameraEventPolicyTest.java tests/PhotosSettingsAnchorTest.java tests/QrIdentityTest.java tests/ProviderActionPolicyTest.java tests/PhotosHandoffTest.java tests/AccentColorTest.java tests/DeliveryQueueCodecTest.java tests/EventSessionTest.java tests/WhatsAppRecipientTest.java tests/PhotosLinkTest.java tests/BacklogTest.java tests/VideoAttachmentTest.java tests/VideoSelectionTest.java tests/RecipientsTest.java tests/DeliveryChannelTest.java tests/DeliveryLinkTest.java tests/DeliveryHandoffTest.java tests/QrDeliveryTest.java tests/OwnerWhatsAppTest.java tests/PhotosBackupHookTest.java tests/PhotosLinkSliceTest.java
+java -cp "$out" com.alroy.beatdrop.PreviewUpdateContractTest
 java -cp "$out" com.alroy.beatdrop.BacklogTest
 java -cp "$out" com.alroy.beatdrop.VideoAttachmentTest
 java -cp "$out" com.alroy.beatdrop.VideoSelectionTest

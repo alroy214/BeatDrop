@@ -304,4 +304,17 @@
     <string name="library_duration_unknown">Duración desconocida</string>
     <string name="library_show_matching_videos">Mostrar vídeos coincidentes</string>
     <string name="backlog_options_changed">Las opciones de búsqueda cambiaron. Vuelve a buscar para revisar las coincidencias actuales.</string>
+    <string name="preview_updates">Actualizaciones</string>
+    <string name="preview_update_ready">Instalada: %1$s</string>
+    <string name="preview_update_check">Buscar actualizaciones</string>
+    <string name="preview_update_install">Descargar e instalar</string>
+    <string name="preview_update_checking">Buscando…</string>
+    <string name="preview_update_found">Preview %1$d disponible</string>
+    <string name="preview_update_current">Al día</string>
+    <string name="preview_update_downloading">Descargando…</string>
+    <string name="preview_update_canceling">Cancelando…</string>
+    <string name="preview_update_canceled">Cancelado</string>
+    <string name="preview_update_permission">Permite la instalación y reintenta</string>
+    <string name="preview_update_installer">Confirma la instalación</string>
+    <string name="preview_update_failed">Error de actualización. Reintenta</string>
 </resources>
