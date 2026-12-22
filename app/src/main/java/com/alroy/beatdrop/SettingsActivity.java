@@ -2,12 +2,9 @@ package com.alroy.beatdrop;
 
 import android.Manifest;
 import android.content.pm.PackageManager;
-import android.content.res.ColorStateList;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
-import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -15,7 +12,6 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import com.google.android.material.button.MaterialButton;
-import com.google.android.material.button.MaterialButtonToggleGroup;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.color.MaterialColors;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
@@ -47,7 +43,7 @@ public class SettingsActivity extends AppCompatActivity {
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(-1, -2);
         titleParams.bottomMargin = dp(12);
         root.addView(title, titleParams);
-        showAppearance(section(root, R.string.choose_theme));
+        addLanguage(section(root, 0));
         LinearLayout recording = section(root, R.string.settings_recording_heading);
         videoStatus = addValueRow(recording, R.string.settings_video_access);
         notificationStatus = addValueRow(recording, R.string.settings_notifications);
@@ -56,7 +52,9 @@ public class SettingsActivity extends AppCompatActivity {
                 com.google.android.material.R.style.TextAppearance_Material3_BodySmall);
         diagnostic.setTextColor(MaterialColors.getColor(diagnostic,
                 com.google.android.material.R.attr.colorOnSurfaceVariant));
-        root.addView(diagnostic, new LinearLayout.LayoutParams(-1, -2));
+        section(root, R.string.settings_integrations_heading)
+                .addView(diagnostic, new LinearLayout.LayoutParams(-1, -2));
+        SharedAppearanceHost.add(this, section(root, R.string.choose_theme), appearance);
         MaterialButton done = new MaterialButton(this, null,
                 com.google.android.material.R.attr.materialButtonOutlinedStyle);
         done.setText(R.string.settings_done);
@@ -65,6 +63,7 @@ public class SettingsActivity extends AppCompatActivity {
         action.gravity = Gravity.END;
         root.addView(done, action);
         done.setOnClickListener(v -> { setResult(RESULT_OK); finish(); });
+        appearance.tint(root);
         LocalTabs.mount(this, scroll, LocalTabs.SETTINGS);
     }
 
@@ -81,76 +80,26 @@ public class SettingsActivity extends AppCompatActivity {
                 ? R.string.settings_notifications_on : R.string.settings_access_off);
     }
 
-    private void showAppearance(LinearLayout card) {
-        card.addView(label(R.string.settings_theme_label,
-                com.google.android.material.R.style.TextAppearance_Material3_BodyMedium));
-        var themes = getResources().getStringArray(R.array.theme_choices);
-        boolean stacked = getResources().getConfiguration().fontScale > 1.3f
-                || getResources().getConfiguration().screenWidthDp < 340;
-        MaterialButtonToggleGroup group = new MaterialButtonToggleGroup(this);
-        group.setOrientation(stacked ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
-        group.setSingleSelection(true);
-        group.setSelectionRequired(true);
-        int[] ids = new int[themes.length];
-        for (int i = 0; i < themes.length; i++) {
-            MaterialButton option = new MaterialButton(this, null,
-                    com.google.android.material.R.attr.materialButtonOutlinedStyle);
-            ids[i] = View.generateViewId();
-            option.setId(ids[i]);
-            option.setText(themes[i]);
-            option.setAllCaps(false);
-            option.setMinHeight(dp(48));
-            option.setPaddingRelative(dp(8), 0, dp(8), 0);
-            group.addView(option, stacked ? new LinearLayout.LayoutParams(-1, -2)
-                    : new LinearLayout.LayoutParams(0, -2, 1f));
-        }
-        group.check(ids[appearance.night()]);
-        group.addOnButtonCheckedListener((g, id, checked) -> {
-            if (!checked) return;
-            for (int i = 0; i < ids.length; i++) if (ids[i] == id && i != appearance.night()) {
-                appearance.saveNight(i);
-                appearanceChanged();
-                return;
-            }
-        });
-        card.addView(group, new LinearLayout.LayoutParams(-1, -2));
-
-        var colors = getResources().getStringArray(R.array.color_choices);
-        MaterialButton color = new MaterialButton(this, null,
-                com.google.android.material.R.attr.materialButtonOutlinedStyle);
-        color.setText(R.string.choose_color);
-        color.setAllCaps(false);
-        int accent = appearance.palette() == 6 ? appearance.custom()
-                : MaterialColors.getColor(color, com.google.android.material.R.attr.colorPrimary);
-        GradientDrawable swatch = new GradientDrawable();
-        swatch.setShape(GradientDrawable.OVAL);
-        swatch.setSize(dp(16), dp(16));
-        swatch.setColor(accent);
-        color.setIcon(swatch);
-        color.setIconTint(ColorStateList.valueOf(accent));
-        color.setOnClickListener(v -> new MaterialAlertDialogBuilder(this).setTitle(R.string.choose_color)
-                .setSingleChoiceItems(colors, appearance.palette(), (d, index) -> {
-                    d.dismiss();
-                    if (index == 6) AccentPicker.show(this, appearance.custom(), chosen -> {
-                        appearance.saveCustom(chosen);
-                        appearanceChanged();
-                    });
-                    else if (index != appearance.palette()) {
-                        appearance.savePalette(index);
-                        appearanceChanged();
-                    }
-                }).setNegativeButton(android.R.string.cancel, null).show());
+    private void addLanguage(LinearLayout card) {
         LinearLayout row = row();
-        row.addView(color, new LinearLayout.LayoutParams(-2, -2));
-        value(row).setText(colors[appearance.palette()]);
-        LinearLayout.LayoutParams colorParams = new LinearLayout.LayoutParams(-1, -2);
-        colorParams.topMargin = dp(8);
-        card.addView(row, colorParams);
-    }
-
-    private void appearanceChanged() {
-        setResult(RESULT_OK);
-        recreate();
+        MaterialButton language = new MaterialButton(this, null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        language.setText(R.string.choose_language);
+        language.setAllCaps(false);
+        row.addView(language, new LinearLayout.LayoutParams(-2, -2));
+        var choices = getResources().getStringArray(R.array.language_choices);
+        int index = AppLanguage.selectedIndex();
+        TextView current = value(row);
+        current.setText(index == 0 ? getString(R.string.settings_system_language)
+                : index > 0 && index < choices.length ? choices[index]
+                : getString(R.string.settings_language_unavailable));
+        language.setOnClickListener(v -> new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.choose_language)
+                .setSingleChoiceItems(choices, AppLanguage.selectedIndex(), (dialog, selection) -> {
+                    dialog.dismiss();
+                    AppLanguage.choose(selection);
+                }).setNegativeButton(android.R.string.cancel, null).show());
+        card.addView(row, new LinearLayout.LayoutParams(-1, -2));
     }
 
     private LinearLayout section(LinearLayout parent, int title) {
@@ -168,11 +117,13 @@ public class SettingsActivity extends AppCompatActivity {
         LinearLayout body = column();
         body.setPadding(dp(16), dp(12), dp(16), dp(12));
         surface.addView(body, new android.widget.FrameLayout.LayoutParams(-1, -2));
-        TextView heading = label(title, com.google.android.material.R.style.TextAppearance_Material3_TitleMedium);
-        ViewCompat.setAccessibilityHeading(heading, true);
-        LinearLayout.LayoutParams headingParams = new LinearLayout.LayoutParams(-1, -2);
-        headingParams.bottomMargin = dp(8);
-        body.addView(heading, headingParams);
+        if (title != 0) {
+            TextView heading = label(title, com.google.android.material.R.style.TextAppearance_Material3_TitleMedium);
+            ViewCompat.setAccessibilityHeading(heading, true);
+            LinearLayout.LayoutParams headingParams = new LinearLayout.LayoutParams(-1, -2);
+            headingParams.bottomMargin = dp(8);
+            body.addView(heading, headingParams);
+        }
         return body;
     }
 

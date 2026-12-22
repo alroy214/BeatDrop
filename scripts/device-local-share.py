@@ -1,6 +1,8 @@
 """Exercise BeatDrop's real marked-video Sharesheet with synthetic emulator media only."""
 import base64
 import hashlib
+import json
+from datetime import datetime, timezone
 from pathlib import Path
 import os
 import re
@@ -8,6 +10,7 @@ import subprocess
 import tempfile
 import time
 import xml.etree.ElementTree as ET
+from zoneinfo import ZoneInfo
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -70,6 +73,137 @@ def tap(label, *, starts=False, button=False, resource_id=None):
 
     x, y = until(f"clickable {label!r}", target)
     adb("shell", "input", "tap", str(x), str(y))
+
+
+def find_settings_control(predicate, description):
+    # Scroll only when the requested Settings control is not visible.
+    sizes = re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))
+    width, height = map(int, sizes[-1])
+    for attempt in range(13):
+        tree = until(f"Settings hierarchy while finding {description!r}", snapshot)
+        for node in tree.iter("node"):
+            if not predicate(node):
+                continue
+            bound = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
+            if bound:
+                left, top, right, bottom = map(int, bound.groups())
+                if right > left and bottom > top and node.get("enabled") == "true":
+                    return node, (left + right) // 2, (top + bottom) // 2
+        if attempt < 12:
+            top, bottom = height // 3, height * 3 // 4
+            start, end = (bottom, top) if attempt < 6 else (top, bottom)
+            adb("shell", "input", "swipe", str(width // 2), str(start),
+                str(width // 2), str(end), "350")
+    raise AssertionError(f"Settings control missing: {description!r}")
+
+
+def tap_picker_control(label):
+    _, x, y = find_settings_control(
+        lambda node: label in (node.get("text"), node.get("content-desc")), label
+    )
+    adb("shell", "input", "tap", str(x), str(y))
+
+
+def exercise_shared_appearance(package):
+    palette = {"Accent": "3B82F6", "Background": "0F172A", "Text": "CBD5E1"}
+
+    def current_colors():
+        actual = {}
+        for role in palette:
+            tap_picker_control(role)
+            node, _, _ = find_settings_control(
+                lambda node: node.get("class") == "android.widget.EditText"
+                and re.fullmatch(r"#?\s*[0-9A-F]{6}", node.get("text") or ""),
+                "six-digit hex field in the open color editor",
+            )
+            actual[role] = node.get("text").lstrip("#").strip()
+            adb("shell", "input", "keyevent", "KEYCODE_BACK")
+            until("color editor dismissed", lambda: not nodes(snapshot(), "Apply color"))
+        return actual
+
+    def assert_colors(description, expected):
+        actual = current_colors()
+        if actual != expected:
+            raise AssertionError(f"{description}: expected {expected!r}, got {actual!r}")
+
+    def reopen():
+        adb("shell", "am", "force-stop", package)
+        start_library(package)
+        tap("Settings")
+        until("Settings appearance is visible after a cold start", lambda: nodes(snapshot(), "Appearance"))
+
+    # The candidate is a release APK: verify the values shown when reopening
+    # each editor rather than attempting to read its private preferences.
+    defaults = current_colors()
+    if any(defaults[role] == color for role, color in palette.items()):
+        raise AssertionError(f"The fixture must change all three default colors: {defaults!r}")
+    tap_picker_control("Wallpaper colors")
+    find_settings_control(
+        lambda node: node.get("text") == "Apply a color to switch from wallpaper colors to your saved custom palette.",
+        "wallpaper precedence before applying a manual color",
+    )
+    for role, hex_color in palette.items():
+        tap_picker_control(role)
+        tap_picker_control("Color #" + hex_color)
+        tap_picker_control("Apply color")
+    assert_colors("all three manual colors applied independently", palette)
+    assert not nodes(snapshot(), "Apply a color to switch from wallpaper colors to your saved custom palette.")
+    reopen()
+    assert_colors("manual colors survive a cold start", palette)
+    tap_picker_control("Restore defaults: Theme")
+    tap_picker_control("Restore defaults")
+    assert_colors("reset restores all three initial values", defaults)
+    reopen()
+    assert_colors("color reset survives a cold start", defaults)
+    reopen()
+    print("PASS: BeatDrop’s shared Pointify picker applies, persists and resets all three manual colors.", flush=True)
+
+
+def exercise_app_language(package):
+    def choose(control, option):
+        tap(control, button=True)
+        tap(option)
+
+    def parse_bounds(node):
+        return tuple(map(int, re.findall(r"\d+", node.get("bounds", ""))))
+
+    def rtl_tab_order():
+        tree = snapshot()
+        def leftmost_in_bottom_tab(label):
+            candidates = [parse_bounds(node) for node in nodes(tree, label)]
+            return max(candidates, key=lambda bounds: bounds[1])[0] if candidates else None
+        videos = leftmost_in_bottom_tab("סרטונים")
+        settings = leftmost_in_bottom_tab("הגדרות")
+        return videos is not None and settings is not None and settings < videos
+
+    def hebrew_clip_date():
+        for row in nodes(snapshot(), VIDEOS[0], starts=True):
+            suffix = row.get("text", "")[len(VIDEOS[0]):]
+            date = suffix.split(" · ", 1)[0]
+            if re.search(r"[\u05d0-\u05ea]", date) and re.search(r"\b\d{4}\b", date):
+                return True
+        return False
+
+    choose("App language", "עברית")
+    until("Hebrew Settings displays the actual selected language",
+          lambda: nodes(snapshot(), "שפת האפליקציה") and nodes(snapshot(), "עברית"))
+    until("Hebrew reverses the bottom tab order", rtl_tab_order)
+    tap("סרטונים")
+    until("a real synthetic clip row shows a Hebrew date and a year", hebrew_clip_date)
+
+    adb("shell", "am", "force-stop", package)
+    start_library(package)
+    tap("הגדרות")
+    until("Hebrew and the chosen App language survive a cold start",
+          lambda: nodes(snapshot(), "שפת האפליקציה") and nodes(snapshot(), "עברית"))
+
+    choose("שפת האפליקציה", "Español")
+    until("Settings displays the selected Spanish locale",
+          lambda: nodes(snapshot(), "Idioma de la aplicación") and nodes(snapshot(), "Español"))
+    choose("Idioma de la aplicación", "Seguir al sistema")
+    until("Settings returns to the fixture’s system English",
+          lambda: nodes(snapshot(), "App language") and nodes(snapshot(), "System language"))
+    print("PASS: Hebrew RTL, localized video date, cold-start language, Spanish, and system reset.", flush=True)
 
 
 def is_foreground(component_pattern):
@@ -192,6 +326,154 @@ def exercise_receiver(expected):
     until("Back returns to the BeatDrop library", lambda: nodes(snapshot(), "Local videos"))
 
 
+def exercise_status_import():
+    # Exercise the real DocumentsUI with non-contact synthetic IDs only.
+    fixtures = {
+        "BeatDrop-smoke-conflict.json": [
+            {"id": "beatdrop-synthetic-status", "outcome": "sent"},
+            {"id": "beatdrop-synthetic-status", "outcome": "failed"},
+        ],
+        "BeatDrop-smoke-valid.json": [
+            {"id": "beatdrop-synthetic-status", "outcome": "sent"},
+        ],
+    }
+    adb("shell", "mkdir", "-p", "/sdcard/Download")
+    with tempfile.TemporaryDirectory(prefix="beatdrop-status-smoke-") as directory:
+        for filename, results in fixtures.items():
+            source = Path(directory) / filename
+            source.write_text(json.dumps({"version": 1, "kind": "beatdrop-delivery-status",
+                                          "results": results}), encoding="utf-8")
+            adb("push", str(source), "/sdcard/Download/" + filename)
+    def open_picker():
+        tap("Import delivery status", button=True)
+        until("system document picker", lambda: input_focus_matches(r"documentsui[^ ]*/"))
+
+    def select_download(filename):
+        def roots_control(node):
+            return node.get("content-desc") in {"Show roots", "Open navigation drawer"} or (
+                node.get("resource-id", "").endswith(":id/toolbar_navigation_button"))
+        def rendered_picker():
+            # Input focus can switch before DocumentsUI has an accessibility root.
+            ready_to_browse = False
+            for node in snapshot().iter("node"):
+                if "documentsui" not in node.get("package", ""):
+                    continue
+                if node.get("text") == filename:
+                    return "file"
+                if roots_control(node) and node.get("enabled") == "true":
+                    ready_to_browse = True
+            return "browse" if ready_to_browse else None
+
+        if until(f"rendered DocumentsUI for {filename}", rendered_picker) == "browse":
+            def roots_position():
+                for node in snapshot().iter("node"):
+                    if "documentsui" not in node.get("package", "") or not roots_control(node):
+                        continue
+                    bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
+                    if bounds and node.get("enabled") == "true":
+                        left, top, right, bottom = map(int, bounds.groups())
+                        if right > left and bottom > top:
+                            return (left + right) // 2, (top + bottom) // 2
+                return None
+            x, y = until("visible DocumentsUI locations control", roots_position)
+            adb("shell", "input", "tap", str(x), str(y))
+            tap("Downloads")
+        tap(filename)
+
+    try:
+        tap("Queue")
+        until("initial empty synthetic delivery queue", lambda: nodes(snapshot(), "No queued drafts yet."))
+        open_picker()
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        until("picker cancellation returns unchanged queue", lambda: nodes(snapshot(), "No queued drafts yet."))
+        open_picker()
+        select_download("BeatDrop-smoke-conflict.json")
+        until("conflicting outcomes rejected by real queue import",
+              lambda: nodes(snapshot(), "Status file could not be read. Nothing was changed."))
+        open_picker()
+        select_download("BeatDrop-smoke-valid.json")
+        until("positive control reached the status importer",
+              lambda: nodes(snapshot(), "Status imported: 0 applied, 1 unknown, 0 ignored."))
+        tap("Videos")
+        until("returned to local library", lambda: nodes(snapshot(), "Local videos"))
+        tap("Queue")
+        until("no delivery was created", lambda: nodes(snapshot(), "No queued drafts yet."))
+        tap("Videos")
+        until("returned to local library", lambda: nodes(snapshot(), "Local videos"))
+        print("PASS: DocumentsUI cancellation, conflicting status rejection and valid unknown status; "
+              "no queue entries created.", flush=True)
+    finally:
+        for filename in fixtures:
+            adb("shell", "rm", "-f", "--", "/sdcard/Download/" + filename)
+
+
+def exercise_backlog_deleted_mark():
+    # The separate disposable clip has a real MP4 movie-header creation date. Check
+    # actual MediaStore indexing before relying on the fixture in the Backlog matcher.
+    source = ROOT / "tests" / "fixtures" / "synthetic-local-share.mp4.b64"
+    clip = bytearray(base64.b64decode(source.read_text().strip(), validate=True))
+    movie_header = clip.index(b"mvhd")
+    assert clip.count(b"mvhd") == 1 and clip[movie_header + 4] == 0
+    epoch = int(datetime(2026, 1, 14, 12, tzinfo=timezone.utc).timestamp())
+    mp4_time = (epoch + 2082844800).to_bytes(4, "big")
+    clip[movie_header + 8:movie_header + 16] = mp4_time * 2
+    filename = "BeatDrop-backlog-availability-smoke.mp4"
+    remote = "/storage/emulated/0/Movies/" + filename
+
+    def scan():
+        adb("shell", "content", "call", "--uri", "content://media/",
+            "--method", "scan_file", "--arg", remote)
+
+    def remove():
+        adb("shell", "rm", "-f", "--", remote)
+        scan()
+
+    query = ('content query --uri content://media/external/video/media '
+             '--projection _display_name:datetaken --where "_display_name=\'' + filename + '\'"')
+    try:
+        with tempfile.TemporaryDirectory(prefix="beatdrop-backlog-availability-") as directory:
+            local = Path(directory) / filename
+            local.write_bytes(clip)
+            adb("push", str(local), remote)
+        scan()
+        until("synthetic Backlog clip indexed with its known creation date",
+              lambda: filename in (row := adb("shell", query))
+              and "datetaken=" + str(epoch * 1000) in row)
+        tap("Backlog")
+        tap("Paste chat text", button=True)
+        tap("Paste text from your chat export")
+        zone = adb("shell", "getprop", "persist.sys.timezone").strip() or "UTC"
+        timestamp = datetime.fromtimestamp(epoch, ZoneInfo(zone)).strftime("%d/%m/%Y, %H:%M").replace(" ", "%s")
+        adb("shell", "input", "text", timestamp + "%s-%sTest:%sSynthetic")
+        tap("Use text", button=True, resource_id="android:id/button1")
+        tap("Find matching videos", button=True)
+        geometry = re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))
+        width, height = map(int, geometry[-1])
+        adb("shell", "input", "swipe", str(width // 2), str(height * 79 // 100),
+            str(width // 2), str(height * 32 // 100), "400")
+        candidate = datetime.fromtimestamp(epoch, ZoneInfo(zone)).strftime("%Y-%m-%d %H:%M:%S")
+        candidate += " · " + filename
+
+        tap(candidate, starts=True)
+        tap("Add to batch review")
+        adb("shell", "input", "swipe", str(width // 2), str(height * 33 // 100),
+            str(width // 2), str(height * 80 // 100), "400")
+        tap("Review selected videos (1)", button=True)
+        remove()
+        until("removed fixture no longer exists in MediaStore",
+              lambda: "No result found" in adb("shell", query))
+        tap("Mark these videos", button=True, resource_id="android:id/button1")
+        until("deleted video prevents a batch mark and preserves the review",
+              lambda: nodes(snapshot(), "A selected video is unavailable. Nothing was marked.")
+              and nodes(snapshot(), "Review selected videos (1)")
+              and not nodes(snapshot(), "Videos marked in your library. Nothing was sent."))
+    finally:
+        remove()
+    tap("Videos")
+    until("return to local library after Backlog proof", lambda: nodes(snapshot(), "Local videos"))
+    print("PASS: disappeared synthetic Backlog clip was not marked; review remains available.", flush=True)
+
+
 def main():
     package = os.environ["PACKAGE"]
     if package not in {"com.alroy.beatdrop", "com.alroy.beatdrop.preview"}:
@@ -205,6 +487,7 @@ def main():
     # UiAutomation sometimes has no root immediately after Android reports a
     # successful start. Retain all launch assertions, but wait for a real tree.
     until("initial Local videos, Share marked videos, and Backlog controls", initial_library_controls)
+    exercise_status_import()
     expected_digests = seed_media()
     adb("shell", "pm", "grant", package, "android.permission.READ_MEDIA_VIDEO")
     adb("shell", "am", "force-stop", package)
@@ -215,6 +498,8 @@ def main():
         return all(nodes(root, name, starts=True) for name in VIDEOS)
 
     until("both synthetic clips in the visible library", both_clips_visible)
+    exercise_backlog_deleted_mark()
+    until("Backlog leaves the local library unmarked", lambda: check_library(0, package))
 
     tap(VIDEOS[0], starts=True)
     until("one available marked clip", lambda: check_library(1, package))
@@ -238,15 +523,9 @@ def main():
     def settings_cards_visible():
         tree = snapshot()
         return all(nodes(tree, label) for label in (
-            "Appearance", "Theme", "App color", "Recording readiness", "Video access", "Notifications"))
+            "Appearance", "Recording readiness", "Video access", "Notifications"))
 
     until("the first-party Appearance and Recording readiness cards are visible", settings_cards_visible)
-    tap("App color", button=True)
-    until("the existing palette picker opens from the redesigned card",
-          lambda: nodes(snapshot(), "Custom accent") and nodes(snapshot(), "System dynamic colors"))
-    tap("Cancel", button=True, resource_id="android:id/button2")
-    until("cancel returns to the Settings card without changing the palette",
-          lambda: nodes(snapshot(), "Recording readiness") and not nodes(snapshot(), "Custom accent"))
     tap("Queue")
     until("Queue opens directly from Settings", lambda: is_foreground(
         re.escape(package) + r"/(?:[^ ]*\.)?QueueActivity\b"))
@@ -477,7 +756,22 @@ def main():
         finally:
             adb("uninstall", "com.alroy.beatdrop.testreceiver")
 
-    # Delete only the known synthetic fixture after both receiver scenarios.
+    # The previous scenarios navigated away and reloaded a persisted set of marks.
+    # Rebuild both marks in this screen so this review has a known attachment order.
+    until("both fixture rows and the existing marks are ready",
+          lambda: both_clips_visible() and check_library(2, package))
+    tap("Clear marks", button=True)
+    until("clear only the synthetic fixture marks", lambda: nodes(snapshot(), clear_message))
+    tap("Clear marks", button=True, resource_id="android:id/button1")
+    until("the fixture's marks have been reset", lambda: check_library(0, package))
+    for index, filename in enumerate(reversed(VIDEOS), start=1):
+        tap(filename, starts=True)
+        until(f"{index} marks for the deletion review", lambda: check_library(index, package))
+
+    # Delete only the known synthetic fixture while its current review is open.
+    tap(LIBRARY_SHARE, button=True)
+    until("review is open before removing a marked fixture", lambda: confirmed_filenames(
+        "Share 2 marked videos?", VIDEOS[::-1]))
     fixture = "/storage/emulated/0/Movies/" + VIDEOS[1]
     adb("shell", "rm", "--", fixture)
     adb("shell", "content", "call", "--uri", "content://media/",
@@ -485,10 +779,12 @@ def main():
     query = ('content query --uri content://media/external/video/media '
              '--projection _id:_display_name --where "_display_name=\'' + VIDEOS[1] + '\'"')
     until("removed synthetic video is no longer indexed", lambda: "No result found" in adb("shell", query))
-    adb("shell", "am", "force-stop", package)
-    start_library(package)
+    tap("Share video", button=True)
     action = "Clear unavailable marks"
-    until("selective clearing appears", lambda: nodes(snapshot(), action))
+    until("failed readability refreshes the library and keeps the unavailable mark",
+          lambda: nodes(snapshot(), action)
+          and nodes(snapshot(), LIBRARY_SHARE, attribute=("enabled", "false"))
+          and not input_focus_matches(r"/[^ ]*ChooserActivity[A-Za-z]*\b"))
     until("unavailable selection explains why sharing is blocked",
           lambda: nodes(snapshot(), "Videos: 1 · Marked: 2 · Unavailable: 1. Restore access or clear unavailable marks to share."))
     # Revoking access must never convert unknown files into removable marks.
@@ -556,6 +852,24 @@ def main():
               lambda: is_foreground(foreground) and not monitor_foreground())
     print("PASS: Event started and stopped on Queue, Backlog, and Settings without navigation.",
           flush=True)
+
+    # Tap the actual private notification on the synthetic emulator. The one
+    # surviving fixture existed before Event; its row must not appear in review.
+    tap("Event")
+    until("Settings starts a monitored synthetic event", monitor_foreground)
+    adb("shell", "cmd", "statusbar", "expand-notifications")
+    tap("Event active")
+    until("monitor notification opens the existing event-filtered library",
+          lambda: is_foreground(re.escape(package) + r"/(?:[^ ]*\.)?MainActivity\b")
+          and bool(nodes(snapshot(), "Event active"))
+          and not nodes(snapshot(), VIDEOS[0], starts=True))
+    tap("Event active", button=True)
+    tap("End event")
+    until("monitor notification did not make a second event",
+          lambda: not monitor_foreground() and bool(nodes(snapshot(), "Start event")))
+
+    exercise_shared_appearance(package)
+    exercise_app_language(package)
 
     print("PASS: real MediaStore clips, one mark, confirmation, cancel, Android Sharesheet, "
           "Back, and mark persistence before receiver verification.")

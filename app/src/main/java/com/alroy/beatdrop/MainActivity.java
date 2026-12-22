@@ -21,6 +21,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.time.format.FormatStyle;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -35,6 +36,8 @@ public class MainActivity extends AppCompatActivity {
     private static final int VIDEO_PERMISSION = 21;
     private LocalEventControl localEvent;
     private static final String VIDEO_FILTER_STATE = "localVideoNameFilter";
+    private static final String EVENT_ONLY_STATE = "localEventOnly";
+    private static final String PENDING_EVENT_REVIEW_STATE = "pendingEventReview";
     private static final String MARKED_ONLY_STATE = "localVideoMarkedOnly";
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private List<LocalMedia.Clip> clips = List.of();
@@ -65,29 +68,28 @@ public class MainActivity extends AppCompatActivity {
     private Button share, shareByRecipient, clear, clearUnavailable, refresh;
     private boolean busy, loadedFullLibrary;
     private int generation;
+    private Object pendingLibraryShare;
+    private boolean pendingEventReview;
     private boolean showEventControls;
     private String photosOperationVideo;
     private String photosOperationName;
-    private AppearanceChoice appliedAppearance;
-
-    private record AppearanceChoice(int palette, int night, int custom) {
-        static AppearanceChoice read(Appearance appearance) {
-            return new AppearanceChoice(appearance.palette(), appearance.night(), appearance.custom());
-        }
-    }
+    private String appliedAppearance;
 
     @Override public void onCreate(Bundle state) {
         Appearance appearance = new Appearance(this);
-        appliedAppearance = AppearanceChoice.read(appearance);
+        appliedAppearance = appearance.key();
         appearance.apply(this);
         super.onCreate(state);
         showEventControls = EventTileService.OPEN_EVENT.equals(getIntent().getAction());
+        pendingEventReview = EventMonitorService.REVIEW.equals(getIntent().getAction())
+                || (state != null && state.getBoolean(PENDING_EVENT_REVIEW_STATE));
         getIntent().setAction(null);
         marks = new MarkStore(this);
         recipients = new RecipientStore(this);
         photosLinks = new PhotosLinkStore(this);
         events = new EventStore(this);
-        eventOnly = events.active();
+        eventOnly = EventSession.restoreEventOnly(events.active(),
+                state == null ? null : state.getBoolean(EVENT_ONLY_STATE, true));
         selection = marks.load();
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -189,6 +191,8 @@ public class MainActivity extends AppCompatActivity {
         super.onSaveInstanceState(state);
         state.putString(VIDEO_FILTER_STATE, videoFilter.getText().toString());
         state.putBoolean(MARKED_ONLY_STATE, markedOnly.isChecked());
+        state.putBoolean(EVENT_ONLY_STATE, eventOnly);
+        state.putBoolean(PENDING_EVENT_REVIEW_STATE, pendingEventReview);
     }
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
@@ -210,6 +214,10 @@ public class MainActivity extends AppCompatActivity {
     }
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (EventMonitorService.REVIEW.equals(intent.getAction())) {
+            pendingEventReview = true;
+            return;
+        }
         if (EventTileService.OPEN_EVENT.equals(intent.getAction())) {
             showEventControls = true;
             if (!busy) showEventControlsIfRequested();
@@ -234,14 +242,20 @@ public class MainActivity extends AppCompatActivity {
     }
     @Override protected void onResume() {
         super.onResume();
-        if (!appliedAppearance.equals(AppearanceChoice.read(new Appearance(this)))) {
+        if (!appliedAppearance.equals(new Appearance(this).key())) {
             recreate();
             return;
         }
         selection = marks.load();
         if (!events.active()) eventOnly = false;
+        else if (pendingEventReview) eventOnly = true;
+        pendingEventReview = false;
         if (!busy) refreshLibrary();
         showEventControlsIfRequested();
+    }
+    @Override protected void onPause() {
+        if (cancelPendingLibraryShare()) updateStatus();
+        super.onPause();
     }
     private boolean hasAccess() {
         String permission = Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_VIDEO
@@ -267,6 +281,10 @@ public class MainActivity extends AppCompatActivity {
     }
     private void refreshLibrary() { refreshLibrary(List.of()); }
     private void refreshLibrary(List<String> confirmedUnavailable) {
+        refreshLibrary(confirmedUnavailable, List.of());
+    }
+    private void refreshLibrary(List<String> confirmedUnavailable, List<String> unreadableReview) {
+        cancelPendingLibraryShare();
         int request = ++generation;
         loadedFullLibrary = false;
         boolean fullAccessAtStart = hasFullAccess();
@@ -289,6 +307,9 @@ public class MainActivity extends AppCompatActivity {
                         marks.save(selection);
                     }
                     busy = false; applyEventFilter(); showEventControlsIfRequested();
+                    if (!unreadableReview.isEmpty() && hasAccess() && available().containsAll(unreadableReview)) {
+                        status.setText(R.string.video_unavailable);
+                    }
                 });
             } catch (RuntimeException e) {
                 runOnUiThread(() -> {
@@ -306,6 +327,7 @@ public class MainActivity extends AppCompatActivity {
     }
     private void toggleEvent() {
         if (isFinishing() || isDestroyed()) return;
+        if (cancelPendingLibraryShare()) updateStatus();
         if (events.active()) {
             new MaterialAlertDialogBuilder(this).setTitle(R.string.event_active)
                     .setItems(new CharSequence[]{getString(eventOnly ? R.string.show_all : R.string.show_event),
@@ -374,7 +396,9 @@ public class MainActivity extends AppCompatActivity {
     }
     private void renderRows() {
         ArrayList<String> labels = new ArrayList<>();
-        DateTimeFormatter format = DateTimeFormatter.ofPattern("dd MMM yyyy HH:mm").withZone(ZoneId.systemDefault());
+        DateTimeFormatter format = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
+                .withLocale(getResources().getConfiguration().getLocales().get(0))
+                .withZone(ZoneId.systemDefault());
         if (markedOnly.isChecked()) {
             List<LocalMedia.Clip> marked = new ArrayList<>();
             for (LocalMedia.Clip clip : clips) if (selection.contains(clip.id())) marked.add(clip);
@@ -742,7 +766,7 @@ public class MainActivity extends AppCompatActivity {
                     new MaterialAlertDialogBuilder(this).setTitle(R.string.share_by_recipient)
                             .setMessage(getString(R.string.recipient_share_confirmation, ids.size(), name))
                             .setNegativeButton(android.R.string.cancel, null)
-                            .setPositiveButton(R.string.share_video, (d, w) -> openShare(ids)).show();
+                            .setPositiveButton(R.string.share_video, (d, w) -> openShare(ids, name)).show();
                 }).setNegativeButton(android.R.string.cancel, null).show();
     }
     private void confirmClearUnavailable() {
@@ -806,8 +830,8 @@ public class MainActivity extends AppCompatActivity {
                 .setNeutralButton(R.string.review_reverse_order, (d, w) -> reverseReviewOrder(ids))
                 .setPositiveButton(R.string.review_preview_video, (d, w) -> chooseVideoToPreview(ids))
                 .setItems(choices, (dialog, which) -> removeReviewedMark(ids, which))
-                .setNegativeButton(R.string.back_to_share_review, (d, w) -> confirmShare())
-                .setOnCancelListener(d -> confirmShare())
+                .setNegativeButton(R.string.back_to_share_review, (d, w) -> resumeShareReview(ids))
+                .setOnCancelListener(d -> resumeShareReview(ids))
                 .show();
     }
     private void chooseVideoToPreview(List<String> ids) {
@@ -815,8 +839,8 @@ public class MainActivity extends AppCompatActivity {
         CharSequence[] names = shareReviewNames(ids, reviewClipsById()).toArray(new CharSequence[0]);
         new MaterialAlertDialogBuilder(this).setTitle(R.string.review_preview_video)
                 .setItems(names, (d, which) -> previewReviewedVideo(ids, which, names[which]))
-                .setNegativeButton(R.string.back_to_share_review, (d, w) -> confirmShare())
-                .setOnCancelListener(d -> confirmShare())
+                .setNegativeButton(R.string.back_to_share_review, (d, w) -> resumeShareReview(ids))
+                .setOnCancelListener(d -> resumeShareReview(ids))
                 .show();
     }
     private void previewReviewedVideo(List<String> ids, int position, CharSequence name) {
@@ -848,7 +872,7 @@ public class MainActivity extends AppCompatActivity {
                 .setNegativeButton(R.string.back_to_share_review, null).create();
         dialog.setOnDismissListener(d -> {
             player.stopPlayback();
-            if (!isFinishing() && !isDestroyed() && shareReviewIsCurrent(ids)) confirmShare();
+            if (!isFinishing() && !isDestroyed()) resumeShareReview(ids);
         });
         player.setOnPreparedListener(media -> {
             playbackStatus.setText(R.string.review_preview_ready);
@@ -883,8 +907,17 @@ public class MainActivity extends AppCompatActivity {
         updateStatus();
         if (ids.size() > 1) confirmShare();
     }
+    private void resumeShareReview(List<String> ids) {
+        if (shareReviewIsCurrent(ids)) confirmShare();
+        else if (!busy) status.setText(R.string.share_review_changed);
+    }
     private boolean shareReviewIsCurrent(List<String> ids) {
-        return !busy && hasAccess() && selection.snapshot().equals(ids) && selection.allAvailable(available());
+        return !busy && hasAccess() && selection.matchesReview(ids, available());
+    }
+    private boolean shareReviewIsCurrent(List<String> ids, String recipient) {
+        if (recipient == null) return shareReviewIsCurrent(ids);
+        return !busy && hasAccess() && !ids.isEmpty() && ids.equals(recipientGroups().get(recipient))
+                && available().containsAll(ids);
     }
     private String shareReviewMessage(List<String> ids) {
         StringBuilder message = new StringBuilder(getResources().getQuantityString(
@@ -930,27 +963,55 @@ public class MainActivity extends AppCompatActivity {
         }
         return names;
     }
-    private void openShare(List<String> ids) {
+    private boolean cancelPendingLibraryShare() {
+        if (pendingLibraryShare == null) return false;
+        pendingLibraryShare = null;
+        busy = false;
+        return true;
+    }
+    private boolean finishLibraryShare(Object request) {
+        if (isFinishing() || isDestroyed() || pendingLibraryShare != request) return false;
+        cancelPendingLibraryShare();
+        updateStatus();
+        return true;
+    }
+    private void openShare(List<String> ids) { openShare(ids, null); }
+    private void openShare(List<String> ids, String recipient) {
+        if (busy || isFinishing() || isDestroyed()) return;
+        if (!shareReviewIsCurrent(ids, recipient)) {
+            status.setText(R.string.share_review_changed);
+            return;
+        }
+        Object request = new Object();
+        pendingLibraryShare = request;
         busy = true; updateStatus();
         worker.execute(() -> {
             try {
                 LocalMedia.verifyReadable(getContentResolver(), ids);
-                Intent send = LocalShare.intent(ids, getString(R.string.share_marked));
+            } catch (java.io.IOException | SecurityException error) {
                 runOnUiThread(() -> {
-                    if (isDestroyed()) return;
-                    busy = false; updateStatus();
-                    try {
-                        startActivity(Intent.createChooser(send, getString(R.string.share_marked)));
-                        status.setText(R.string.share_opened);
-                    } catch (ActivityNotFoundException e) { status.setText(R.string.no_share_app); }
-                    catch (SecurityException e) { status.setText(R.string.video_unavailable); }
+                    if (finishLibraryShare(request)) refreshLibrary(List.of(), ids);
                 });
-            } catch (Exception e) {
+                return;
+            } catch (RuntimeException failure) {
                 runOnUiThread(() -> {
-                    if (isDestroyed()) return;
-                    busy = false; updateStatus(); status.setText(R.string.video_unavailable);
+                    if (finishLibraryShare(request)) status.setText(R.string.video_unavailable);
                 });
+                return;
             }
+            runOnUiThread(() -> {
+                if (!finishLibraryShare(request)) return;
+                if (!shareReviewIsCurrent(ids, recipient)) {
+                    status.setText(R.string.share_review_changed);
+                    return;
+                }
+                try {
+                    Intent send = LocalShare.intent(ids, getString(R.string.share_marked));
+                    startActivity(Intent.createChooser(send, getString(R.string.share_marked)));
+                    status.setText(R.string.share_opened);
+                } catch (ActivityNotFoundException e) { status.setText(R.string.no_share_app); }
+                catch (SecurityException | IllegalArgumentException e) { status.setText(R.string.video_unavailable); }
+            });
         });
     }
     private void play(String id) {

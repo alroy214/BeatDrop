@@ -9,6 +9,11 @@ import java.util.Set;
 /** Event boundaries use a baseline of visible media IDs, not timestamp matching. */
 final class EventSession {
     private EventSession() {}
+    /** An ongoing event defaults to its own clips on a fresh launch, not a recreation. */
+    static boolean restoreEventOnly(boolean active, Boolean savedSelection) {
+        return active && (savedSelection == null || savedSelection);
+    }
+
     static List<String> newVideos(Collection<String> baseline, Collection<String> visible) {
         Set<String> existing = new LinkedHashSet<>(baseline);
         List<String> result = new ArrayList<>();
