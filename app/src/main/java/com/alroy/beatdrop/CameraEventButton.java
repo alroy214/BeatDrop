@@ -240,8 +240,10 @@ public final class CameraEventButton {
                                 service.transact(android.os.IBinder.FIRST_CALL_TRANSACTION,
                                         data, reply, 0);
                                 reply.readException();
-                                command = reply.readParcelable(
-                                        PendingIntent.class.getClassLoader(), PendingIntent.class);
+                                @SuppressWarnings("deprecation")
+                                PendingIntent issued = reply.readParcelable(
+                                        PendingIntent.class.getClassLoader());
+                                command = issued;
                             } catch (android.os.RemoteException | RuntimeException e) {
                                 Log.i(TAG, "BROKER_BIND_FAILED=" + e.getClass().getSimpleName());
                             } finally {
