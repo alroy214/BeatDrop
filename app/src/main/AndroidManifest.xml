@@ -15,7 +15,10 @@
         <activity android:name=".BacklogActivity" android:exported="false" />
         <activity android:name=".SettingsActivity" android:exported="false" />
         <service android:name=".CameraEventStartService"
-            android:enabled="${cameraEventBroker}" android:exported="true" />
+            android:enabled="${cameraEventBroker}" android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Waiting for the owner to start an event from the camera button" />
+        </service>
         <receiver android:name=".ExternalEventStartReceiver" android:enabled="${externalEventStart}"
             android:exported="true" />
         <service android:name=".EventMonitorService" android:exported="false" android:foregroundServiceType="specialUse">

@@ -2,7 +2,6 @@ package com.alroy.beatdrop;
 
 import android.app.Activity;
 import android.app.KeyguardManager;
-import android.app.PendingIntent;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
@@ -224,77 +223,28 @@ public final class CameraEventButton {
             Log.i(TAG, "CLICK");
             if (starting) { Log.i(TAG, "CLICK_DROPPED=starting"); return; }
             if (!allowed(activity)) { Log.i(TAG, "CLICK_DROPPED=not-allowed"); return; }
-            // Direct start, no dialog: bind BeatDrop's broker service, get
-            // its one-use start command, send it from this visible window.
+            // Direct start, no dialog: ask BeatDrop's broker over its local
+            // socket; it verifies this camera and starts the event service.
             starting = true;
-            android.content.Intent request = new android.content.Intent()
-                    .setClassName(owner, "com.alroy.beatdrop.CameraEventStartService");
-            android.content.ServiceConnection connection =
-                    new android.content.ServiceConnection() {
-                        @Override public void onServiceConnected(
-                                android.content.ComponentName name, android.os.IBinder service) {
-                            PendingIntent command = null;
-                            android.os.Parcel data = android.os.Parcel.obtain();
-                            android.os.Parcel reply = android.os.Parcel.obtain();
-                            try {
-                                service.transact(android.os.IBinder.FIRST_CALL_TRANSACTION,
-                                        data, reply, 0);
-                                reply.readException();
-                                @SuppressWarnings("deprecation")
-                                PendingIntent issued = reply.readParcelable(
-                                        PendingIntent.class.getClassLoader());
-                                command = issued;
-                            } catch (android.os.RemoteException | RuntimeException e) {
-                                Log.i(TAG, "BROKER_BIND_FAILED=" + e.getClass().getSimpleName());
-                            } finally {
-                                data.recycle();
-                                reply.recycle();
-                                try { activity.unbindService(this); }
-                                catch (IllegalArgumentException ignored) {}
-                            }
-                            if (command != null && !owner.equals(command.getCreatorPackage()))
-                                command = null;
-                            send(command);
-                        }
-                        @Override public void onServiceDisconnected(
-                                android.content.ComponentName name) {}
-                        @Override public void onBindingDied(
-                                android.content.ComponentName name) {
-                            Log.i(TAG, "BROKER_BIND_DIED");
-                            send(null);
-                        }
-                        @Override public void onNullBinding(
-                                android.content.ComponentName name) {
-                            Log.i(TAG, "BROKER_BIND_NULL");
-                            send(null);
-                        }
-                    };
-            try {
-                if (!activity.bindService(request, connection,
-                        android.content.Context.BIND_AUTO_CREATE)) {
-                    Log.i(TAG, "BROKER_BIND_REFUSED");
-                    send(null);
+            new Thread(() -> {
+                boolean started = false;
+                try (android.net.LocalSocket socket = new android.net.LocalSocket()) {
+                    socket.connect(new android.net.LocalSocketAddress(
+                            "beatdrop-camera-event",
+                            android.net.LocalSocketAddress.Namespace.ABSTRACT));
+                    socket.setSoTimeout(5000);
+                    started = socket.getInputStream().read() == 1;
+                } catch (java.io.IOException | RuntimeException e) {
+                    Log.i(TAG, "BROKER_SOCKET_FAILED=" + e.getClass().getSimpleName());
                 }
-            } catch (SecurityException e) {
-                Log.i(TAG, "BROKER_BIND_FAILED=" + e.getClass().getSimpleName());
-                send(null);
-            }
-        }
-        void send(PendingIntent issued) {
-            starting = false;
-            if (issued == null || closed || activity.isFinishing() || activity.isDestroyed()
-                    || !allowed(activity)) {
-                Log.i(TAG, "CLICK_DROPPED=broker-null");
-                if (!closed && !activity.isFinishing() && !activity.isDestroyed()) unavailable();
-                return;
-            }
-            try {
-                issued.send();
-                Log.i(TAG, "START_SENT");
-            } catch (PendingIntent.CanceledException | SecurityException e) {
-                Log.i(TAG, "CLICK_DROPPED=send-" + e.getClass().getSimpleName());
-                unavailable();
-            }
+                boolean result = started;
+                activity.runOnUiThread(() -> {
+                    starting = false;
+                    Log.i(TAG, result ? "START_SENT" : "CLICK_DROPPED=broker-null");
+                    if (!result && !closed && !activity.isFinishing()
+                            && !activity.isDestroyed()) unavailable();
+                });
+            }, "beatdrop-camera-start").start();
         }
         private void unavailable() {
             Toast.makeText(activity, "BeatDrop not ready", Toast.LENGTH_SHORT).show();
