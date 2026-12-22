@@ -15,6 +15,7 @@ import android.os.Binder;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.concurrent.ExecutionException;
@@ -29,7 +30,10 @@ public final class CameraEventStartProvider extends ContentProvider {
     @Override public Bundle call(String method, String arg, Bundle extras) {
         Context context = getContext();
         if (context == null || !CameraEventPolicy.ISSUE_START.equals(method)
-                || arg != null || extras != null || !trusted(context)) return null;
+                || arg != null || extras != null || !trusted(context)) {
+            Log.i("BeatDropCamera", "BROKER_REJECTED");
+            return null;
+        }
 
         // Bind the authorization to this Binder caller before moving to the UI
         // looper. The caller itself sends the command from its visible window.
@@ -39,7 +43,11 @@ public final class CameraEventStartProvider extends ContentProvider {
         else if (!new Handler(Looper.getMainLooper()).post(task)) return null;
         try {
             PendingIntent start = task.get(2, TimeUnit.SECONDS);
-            if (start == null) return null;
+            if (start == null) {
+                Log.i("BeatDropCamera", "BROKER_NOT_READY");
+                return null;
+            }
+            Log.i("BeatDropCamera", "BROKER_ISSUED");
             Bundle out = new Bundle();
             out.putParcelable(CameraEventPolicy.START_COMMAND, start);
             return out;

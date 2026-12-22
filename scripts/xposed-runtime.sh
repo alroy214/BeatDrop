@@ -101,6 +101,9 @@ camera_go_proof() {
       READ_EXTERNAL_STORAGE WRITE_EXTERNAL_STORAGE; do
     a shell pm grant com.google.android.apps.cameralite "android.permission.$permission" || true
   done
+  # Earlier phases may leave an active event session, which makes the
+  # broker refuse a second start. Reset BeatDrop state, then re-grant.
+  a shell pm clear "$PACKAGE" >/dev/null || true
   a shell pm grant "$PACKAGE" android.permission.READ_MEDIA_VIDEO
   a shell pm grant "$PACKAGE" android.permission.POST_NOTIFICATIONS
   a logcat -c || true
