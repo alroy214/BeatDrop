@@ -332,4 +332,6 @@
     <string name="camera_event_connection_unavailable">החיבור למצלמה אינו זמין</string>
     <string name="camera_event_connection_unverified">כפתור המצלמה טרם אומת</string>
     <string name="camera_event_camera_settings">הגדרות מצלמה</string>
+    <string name="camera_event_refresh_title">לרענן את חיבור המצלמה?</string>
+    <string name="camera_event_refresh_message">הגדרות Android ייפתחו. תוכל לעצור את המצלמה ולפתוח אותה מחדש בעצמך.</string>
 </resources>
