@@ -10,15 +10,14 @@ import java.util.UUID;
 final class EventStore {
     private final SharedPreferences preferences;
     // A process that died cannot prove that its foreground monitor is still running.
-    private static volatile String requestedGeneration;
-    private static volatile String acknowledgedGeneration;
+    private static final EventSession.Generation state = new EventSession.Generation();
     EventStore(Context context) {
         preferences = context.getSharedPreferences("event_session", Context.MODE_PRIVATE);
     }
-    String generation() { return requestedGeneration; }
-    boolean isCurrent(String generation) { return generation != null && generation.equals(requestedGeneration); }
-    boolean requested() { return requestedGeneration != null; }
-    boolean active() { return isCurrent(acknowledgedGeneration); }
+    String generation() { return state.current(); }
+    boolean isCurrent(String generation) { return state.isCurrent(generation); }
+    boolean requested() { return state.current() != null; }
+    boolean active() { return state.active(); }
     void observe(SharedPreferences.OnSharedPreferenceChangeListener listener) {
         preferences.registerOnSharedPreferenceChangeListener(listener);
     }
@@ -32,8 +31,7 @@ final class EventStore {
         synchronized (EventStore.class) {
             if (requested()) return null;
             String next = UUID.randomUUID().toString();
-            requestedGeneration = next;
-            acknowledgedGeneration = null;
+            if (!state.request(next)) return null;
             preferences.edit().putStringSet("baseline", new LinkedHashSet<>(ids))
                     .putBoolean("active", false).apply();
             return next;
@@ -41,17 +39,14 @@ final class EventStore {
     }
     boolean acknowledge(String generation) {
         synchronized (EventStore.class) {
-            if (!isCurrent(generation)) return false;
-            acknowledgedGeneration = generation;
+            if (!state.acknowledge(generation)) return false;
             preferences.edit().putBoolean("active", true).apply();
             return true;
         }
     }
     boolean stopIfGeneration(String generation) {
         synchronized (EventStore.class) {
-            if (!isCurrent(generation)) return false;
-            requestedGeneration = null;
-            acknowledgedGeneration = null;
+            if (!state.stop(generation)) return false;
             preferences.edit().clear().apply();
             return true;
         }
