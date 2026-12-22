@@ -109,7 +109,9 @@
     <string name="whatsapp_normal">WhatsApp</string>
     <string name="whatsapp_opened">WhatsApp opened. Review and send there. Delivery is not confirmed.</string>
     <string name="whatsapp_unavailable">Could not open the selected WhatsApp app. Use Share link instead.</string>
+    <string name="nav_event">Event</string>
     <string name="start_event">Start event</string>
+    <string name="event_notifications_required">Enable BeatDrop’s Active event notifications before starting an event.</string>
     <string name="event_active">Event active</string>
     <string name="stop_event">End event</string>
     <string name="show_all">Show all local videos</string>

@@ -10,7 +10,7 @@ import com.google.android.material.navigation.NavigationBarView;
 
 /** One bottom bar for BeatDrop-owned screens. It does not open providers or start the service. */
 final class LocalTabs {
-    static final int VIDEOS = 101, QUEUE = 103, BACKLOG = 104, SETTINGS = 105;
+    static final int VIDEOS = 101, EVENT = 102, QUEUE = 103, BACKLOG = 104, SETTINGS = 105;
     private LocalTabs() {}
 
     static void mount(AppCompatActivity activity, View content, int active) {
@@ -21,9 +21,11 @@ final class LocalTabs {
         bar.setLabelVisibilityMode(NavigationBarView.LABEL_VISIBILITY_LABELED);
         bar.setItemHorizontalTranslationEnabled(false);
         bar.getMenu().add(0, VIDEOS, 0, R.string.nav_videos).setIcon(R.drawable.ic_nav_videos);
-        bar.getMenu().add(0, QUEUE, 1, R.string.nav_queue).setIcon(R.drawable.ic_nav_queue);
-        bar.getMenu().add(0, BACKLOG, 2, R.string.nav_backlog).setIcon(R.drawable.ic_nav_backlog);
-        bar.getMenu().add(0, SETTINGS, 3, R.string.nav_settings).setIcon(R.drawable.ic_nav_settings);
+        if (activity instanceof MainActivity)
+            bar.getMenu().add(0, EVENT, 1, R.string.nav_event).setIcon(R.drawable.ic_beatdrop_event_waveform);
+        bar.getMenu().add(0, QUEUE, 2, R.string.nav_queue).setIcon(R.drawable.ic_nav_queue);
+        bar.getMenu().add(0, BACKLOG, 3, R.string.nav_backlog).setIcon(R.drawable.ic_nav_backlog);
+        bar.getMenu().add(0, SETTINGS, 4, R.string.nav_settings).setIcon(R.drawable.ic_nav_settings);
         bar.setSelectedItemId(active);
         bar.setOnItemSelectedListener(item -> navigate(activity, active, item.getItemId()));
         shell.addView(bar, new LinearLayout.LayoutParams(-1, -2));
@@ -34,6 +36,10 @@ final class LocalTabs {
     private static boolean navigate(AppCompatActivity activity, int active, int target) {
         if (active == target) return true;
         if (activity.isFinishing()) return false;
+        if (target == EVENT && activity instanceof MainActivity main) {
+            main.onLocalEventControl();
+            return false; // This is a direct event action, not a destination selection.
+        }
         if (target == VIDEOS) {
             Intent library = new Intent(activity, MainActivity.class)
                     .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP
