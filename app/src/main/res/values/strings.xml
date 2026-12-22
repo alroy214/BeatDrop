@@ -352,4 +352,6 @@
     <string name="camera_event_connection_unavailable">Camera connection unavailable</string>
     <string name="camera_event_connection_unverified">Camera button not verified</string>
     <string name="camera_event_camera_settings">Camera settings</string>
+    <string name="camera_event_refresh_title">Refresh the Camera connection?</string>
+    <string name="camera_event_refresh_message">Android settings will open. You can stop Camera and reopen it yourself.</string>
 </resources>
