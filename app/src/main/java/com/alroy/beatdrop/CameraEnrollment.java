@@ -12,6 +12,7 @@ import android.content.pm.Signature;
 import android.os.Build;
 import android.os.Process;
 import android.content.Intent;
+import android.net.Uri;
 import android.provider.Settings;
 import android.view.View;
 import android.widget.LinearLayout;
@@ -133,6 +134,7 @@ final class CameraEnrollment {
         private final Activity activity;
         private final MaterialSwitch enabled;
         private final MaterialButton action;
+        private final MaterialButton cameraSettings;
         private final TextView status;
         private final Runnable videoAccess;
         private boolean rendering;
@@ -145,18 +147,45 @@ final class CameraEnrollment {
             enabled = new MaterialSwitch(activity);
             enabled.setText(R.string.camera_event_switch);
             enabled.setTextSize(14);
-            addView(enabled, new LayoutParams(-1, -2));
+            LinearLayout content = new LinearLayout(activity);
+            content.setOrientation(VERTICAL);
+            int pad = Math.round(8 * getResources().getDisplayMetrics().density);
+            content.setPaddingRelative(pad, 0, pad, pad);
+            com.google.android.material.card.MaterialCardView card = new com.google.android.material.card.MaterialCardView(activity);
+            card.addView(content, new android.widget.FrameLayout.LayoutParams(-1, -2));
+            addView(card, new LayoutParams(-1, -2));
+            LinearLayout row = new LinearLayout(activity);
+            row.setOrientation(HORIZONTAL);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            row.addView(enabled, new LayoutParams(0, -2, 1));
+            cameraSettings = new MaterialButton(activity, null,
+                    com.google.android.material.R.attr.materialButtonOutlinedStyle);
+            cameraSettings.setAllCaps(false);
+            cameraSettings.setTextSize(12);
+            cameraSettings.setText(R.string.camera_event_camera_settings);
+            cameraSettings.setOnClickListener(v -> {
+                if (!XposedStatus.isModuleLoaded() || installed(activity) == null) return;
+                try {
+                    activity.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:" + CAMERA)));
+                } catch (android.content.ActivityNotFoundException | SecurityException unavailable) {
+                    android.widget.Toast.makeText(activity, R.string.camera_event_camera_unavailable,
+                            android.widget.Toast.LENGTH_SHORT).show();
+                }
+            });
+            row.addView(cameraSettings, new LayoutParams(-2, -2));
+            content.addView(row, new LayoutParams(-1, -2));
             status = new TextView(activity);
             status.setTextSize(12);
             status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-            addView(status, new LayoutParams(-1, -2));
+            content.addView(status, new LayoutParams(-1, -2));
             action = new MaterialButton(activity, null,
                     com.google.android.material.R.attr.materialButtonOutlinedStyle);
             action.setAllCaps(false);
             action.setTextSize(12);
-            addView(action, new LayoutParams(-1, -2));
+            content.addView(action, new LayoutParams(-1, -2));
             enabled.setOnCheckedChangeListener((button, checked) -> {
-                if (rendering) return;
+                if (rendering || !XposedStatus.isModuleLoaded() || installed(activity) == null) return;
                 boolean success = checked ? enroll(activity) : revoke(activity);
                 refresh();
                 if (!success) android.widget.Toast.makeText(activity,
@@ -168,9 +197,12 @@ final class CameraEnrollment {
         void refresh() {
             rendering = true;
             boolean supported = installed(activity) != null;
+            boolean integrationActive = XposedStatus.isModuleLoaded();
+            setVisibility(supported && integrationActive ? VISIBLE : GONE);
             boolean consent = enrollment(activity) != null;
             boolean stored = !revokedInProcess && markerMatches(activity, prefs(activity).getString("consent", null));
-            enabled.setEnabled(supported || stored);
+            enabled.setEnabled(supported && integrationActive);
+            cameraSettings.setEnabled(supported && integrationActive);
             enabled.setChecked(stored);
             rendering = false;
             action.setVisibility(GONE);
