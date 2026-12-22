@@ -530,7 +530,7 @@ def main():
     def monitor_foreground():
         return bool(re.search(r"\bisForeground=true\b", adb("shell", "dumpsys", "activity", "services", component)))
 
-    tap("Start event", button=True)
+    tap("Event")
     until("the owned monitor is foreground while the BeatDrop Activity remains visible",
           lambda: monitor_foreground()
           and is_foreground(re.escape(package) + r"/(?:[^ ]*\.)?MainActivity\b")
@@ -539,7 +539,7 @@ def main():
     tap("End event")
     until("ending the local event stops the foreground monitor", lambda: not monitor_foreground()
           and nodes(snapshot(), "Start event"))
-    print("PASS: local Start event remained in BeatDrop, started monitoring, and ended it.", flush=True)
+    print("PASS: the Event bar action remained in BeatDrop, started monitoring, and ended it.", flush=True)
 
     print("PASS: real MediaStore clips, one mark, confirmation, cancel, Android Sharesheet, "
           "Back, and mark persistence before receiver verification.")

@@ -1,7 +1,6 @@
 package com.alroy.beatdrop;
 
 import android.Manifest;
-import android.app.NotificationManager;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.graphics.drawable.GradientDrawable;
@@ -72,8 +71,7 @@ public class SettingsActivity extends AppCompatActivity {
                 Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED;
         videoStatus.setText(fullVideo ? R.string.settings_access_full : selectedVideo
                 ? R.string.settings_access_selected : R.string.settings_access_off);
-        NotificationManager manager = getSystemService(NotificationManager.class);
-        notificationStatus.setText(manager != null && manager.areNotificationsEnabled()
+        notificationStatus.setText(EventMonitorService.notificationsAvailable(this)
                 ? R.string.settings_notifications_on : R.string.settings_access_off);
     }
 
