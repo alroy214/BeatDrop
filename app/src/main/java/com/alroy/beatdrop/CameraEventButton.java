@@ -235,7 +235,8 @@ public final class CameraEventButton {
                     socket.setSoTimeout(5000);
                     started = socket.getInputStream().read() == 1;
                 } catch (java.io.IOException | RuntimeException e) {
-                    Log.i(TAG, "BROKER_SOCKET_FAILED=" + e.getClass().getSimpleName());
+                    Log.i(TAG, "BROKER_SOCKET_FAILED=" + e.getClass().getSimpleName()
+                            + " msg=" + e.getMessage());
                 }
                 boolean result = started;
                 activity.runOnUiThread(() -> {

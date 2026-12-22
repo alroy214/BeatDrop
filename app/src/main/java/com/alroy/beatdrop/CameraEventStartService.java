@@ -35,14 +35,16 @@ public final class CameraEventStartService extends Service {
     static void start(Context context) {
         try {
             context.startForegroundService(new Intent(context, CameraEventStartService.class));
-        } catch (RuntimeException ignored) {
-            // Background start denied: the camera button will fail closed.
+        } catch (RuntimeException e) {
+            Log.i("BeatDropCamera", "BROKER_START_FAILED=" + e.getClass().getSimpleName()
+                    + " msg=" + e.getMessage());
         }
     }
 
     @Override public IBinder onBind(Intent intent) { return null; }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
+        Log.i("BeatDropCamera", "BROKER_SERVICE_STARTED");
         NotificationManager manager = getSystemService(NotificationManager.class);
         manager.createNotificationChannel(new NotificationChannel(CHANNEL,
                 "Camera event start", NotificationManager.IMPORTANCE_LOW));
@@ -62,6 +64,7 @@ public final class CameraEventStartService extends Service {
     private void listen() {
         try {
             server = new LocalServerSocket(SOCKET_NAME);
+            Log.i("BeatDropCamera", "BROKER_SOCKET_LISTENING");
             while (running) {
                 try (LocalSocket peer = server.accept()) {
                     int uid = peer.getPeerCredentials().getUid();
@@ -94,7 +97,7 @@ public final class CameraEventStartService extends Service {
                 }
             }
         } catch (IOException e) {
-            Log.i("BeatDropCamera", "BROKER_SOCKET_UNAVAILABLE");
+            Log.i("BeatDropCamera", "BROKER_SOCKET_UNAVAILABLE msg=" + e.getMessage());
             stopSelf();
         }
     }
