@@ -93,7 +93,8 @@ camera_go_proof() {
   a install -r "$apk" | tee xposed-evidence/camera-go-install.txt
   grep -Fq Success xposed-evidence/camera-go-install.txt
   for permission in CAMERA RECORD_AUDIO READ_MEDIA_IMAGES READ_MEDIA_VIDEO \
-      READ_MEDIA_AUDIO ACCESS_MEDIA_LOCATION POST_NOTIFICATIONS; do
+      READ_MEDIA_AUDIO ACCESS_MEDIA_LOCATION POST_NOTIFICATIONS \
+      READ_EXTERNAL_STORAGE WRITE_EXTERNAL_STORAGE; do
     a shell pm grant com.google.android.apps.cameralite "android.permission.$permission" || true
   done
   a shell pm grant "$PACKAGE" android.permission.READ_MEDIA_VIDEO
@@ -117,7 +118,7 @@ def center(pattern):
 button = center(r'content-desc="BeatDrop event mode"')
 if button:
     print("button", *button)
-elif "access photos, videos" in text or "to take pictures and record video" in text:
+elif "Allow Camera to access" in text or "to take pictures and record video" in text:
     allow = center(r'text="Allow"')
     if allow:
         print("dismiss", *allow)
