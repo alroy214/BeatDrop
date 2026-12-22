@@ -161,11 +161,46 @@ PYEOF
     return 1
   fi
   echo "CAMERA_GO_BUTTON_TAPPED=true"
+  # The launcher ANR dialog can reappear over Camera Go and steal window
+  # focus, which makes the button drop its start command fail-closed.
+  # Dismiss it and tap again, bounded, until the service actually starts.
   local started=false
-  for attempt in $(seq 1 20); do
+  for attempt in $(seq 1 30); do
     if a shell dumpsys activity services "$PACKAGE" 2>/dev/null | grep -Fq EventMonitorService; then
       started=true
       break
+    fi
+    if a shell uiautomator dump /data/local/tmp/beatdrop-camera-go.xml >/dev/null 2>&1 &&
+       a pull /data/local/tmp/beatdrop-camera-go.xml xposed-evidence/camera-go.xml >/dev/null 2>&1; then
+      local retry
+      retry="$(python3 - xposed-evidence/camera-go.xml <<'PYEOF'
+import re, sys
+text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+def center(pattern):
+    match = re.search(pattern + r'[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', text)
+    if match:
+        x1, y1, x2, y2 = map(int, match.groups())
+        return (x1 + x2) // 2, (y1 + y2) // 2
+    return None
+if "isn’t responding" in text or "isn't responding" in text:
+    wait = center(r'text="Wait"')
+    if wait:
+        print("dismiss", *wait)
+else:
+    button = center(r'content-desc="BeatDrop event mode"')
+    if button:
+        print("button", *button)
+PYEOF
+)"
+      if [[ "$retry" == dismiss* ]]; then
+        echo "CAMERA_GO_DIALOG_DISMISSED=true"
+        # shellcheck disable=SC2086
+        a shell input tap ${retry#dismiss }
+      elif [[ "$retry" == button* && $((attempt % 5)) -eq 0 ]]; then
+        echo "CAMERA_GO_BUTTON_RETAPPED=true"
+        # shellcheck disable=SC2086
+        a shell input tap ${retry#button }
+      fi
     fi
     sleep 2
   done
