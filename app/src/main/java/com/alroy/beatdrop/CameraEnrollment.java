@@ -11,7 +11,13 @@ import android.content.pm.PackageManager;
 import android.content.pm.Signature;
 import android.os.Build;
 import android.os.Process;
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import android.content.Intent;
+import android.provider.Settings;
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import com.google.android.material.materialswitch.MaterialSwitch;
+import com.google.android.material.button.MaterialButton;
 import java.security.MessageDigest;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -100,36 +106,101 @@ final class CameraEnrollment {
                     == PackageManager.PERMISSION_GRANTED
                 && EventMonitorService.notificationsAvailable(c);
     }
-    static void maybeOffer(Activity a) {
-        if (!XposedStatus.isModuleLoaded() || installed(a) == null || prefs(a).getBoolean("asked", false)
-                || !a.hasWindowFocus() || a.isFinishing() || a.isDestroyed()) return;
-        if (!prefs(a).edit().putBoolean("asked", true).commit()) return;
-        offer(a, () -> {});
-    }
-    static void offer(Activity a, Runnable onChanged) {
+    /** The Videos switch is itself the explicit, informed enrollment action. */
+    private static boolean enroll(Activity a) {
         Identity offered = installed(a);
-        if (offered == null) return;
-        new MaterialAlertDialogBuilder(a).setTitle(R.string.camera_event_control)
-                .setMessage(a.getString(R.string.camera_event_consent, CAMERA,
-                        offered.signer().substring(offered.signer().length() - 12)))
-                .setNegativeButton(android.R.string.cancel, (d, w) -> onChanged.run())
-                .setPositiveButton(R.string.camera_event_allow, (d, w) -> {
-                    Identity current = installed(a);
-                    String token = UUID.randomUUID().toString();
-                    if (offered.equals(current) && prefs(a).edit().putBoolean("asked", true)
-                            .putInt("uid", current.uid()).putString("signer", current.signer())
-                            .putString("consent", token).commit() && saveMarker(a, token)) {
-                        revokedInProcess = false;
-                        if (Build.VERSION.SDK_INT >= 33 && a.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-                                != PackageManager.PERMISSION_GRANTED)
-                            a.requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 781);
+        if (offered == null) return false;
+        Identity current = installed(a);
+        String token = UUID.randomUUID().toString();
+        if (!offered.equals(current) || !prefs(a).edit().putBoolean("asked", true)
+                .putInt("uid", current.uid()).putString("signer", current.signer())
+                .putString("consent", token).commit() || !saveMarker(a, token)) {
+            revoke(a);
+            return false;
+        }
+        revokedInProcess = false;
+        if (enrollment(a) == null) { revoke(a); return false; }
+        return true;
+    }
+
+    private static boolean fullVideoAccess(Context c) {
+        return c.checkSelfPermission(Build.VERSION.SDK_INT >= 33
+                ? Manifest.permission.READ_MEDIA_VIDEO : Manifest.permission.READ_EXTERNAL_STORAGE)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    static final class Control extends LinearLayout {
+        private final Activity activity;
+        private final MaterialSwitch enabled;
+        private final MaterialButton action;
+        private final TextView status;
+        private final Runnable videoAccess;
+        private boolean rendering;
+
+        Control(Activity activity, Runnable videoAccess) {
+            super(activity);
+            this.activity = activity;
+            this.videoAccess = videoAccess;
+            setOrientation(VERTICAL);
+            enabled = new MaterialSwitch(activity);
+            enabled.setText(R.string.camera_event_switch);
+            enabled.setTextSize(14);
+            addView(enabled, new LayoutParams(-1, -2));
+            status = new TextView(activity);
+            status.setTextSize(12);
+            status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            addView(status, new LayoutParams(-1, -2));
+            action = new MaterialButton(activity, null,
+                    com.google.android.material.R.attr.materialButtonOutlinedStyle);
+            action.setAllCaps(false);
+            action.setTextSize(12);
+            addView(action, new LayoutParams(-1, -2));
+            enabled.setOnCheckedChangeListener((button, checked) -> {
+                if (rendering) return;
+                boolean success = checked ? enroll(activity) : revoke(activity);
+                refresh();
+                if (!success) android.widget.Toast.makeText(activity,
+                        R.string.camera_event_unavailable, android.widget.Toast.LENGTH_SHORT).show();
+            });
+            refresh();
+        }
+
+        void refresh() {
+            rendering = true;
+            boolean supported = installed(activity) != null;
+            boolean consent = enrollment(activity) != null;
+            boolean stored = !revokedInProcess && markerMatches(activity, prefs(activity).getString("consent", null));
+            enabled.setEnabled(supported || stored);
+            enabled.setChecked(stored);
+            rendering = false;
+            action.setVisibility(GONE);
+            action.setOnClickListener(null);
+            status.setVisibility(VISIBLE);
+            if (!supported) status.setText(R.string.camera_event_camera_unavailable);
+            else if (stored && !consent) status.setText(R.string.camera_event_connection_unavailable);
+            else if (!consent) status.setText(R.string.camera_event_switch_scope);
+            else if (!fullVideoAccess(activity)) {
+                status.setVisibility(GONE);
+                action.setText(R.string.camera_event_allow_videos);
+                action.setVisibility(VISIBLE);
+                action.setOnClickListener(v -> videoAccess.run());
+            } else if (!EventMonitorService.notificationsAvailable(activity)) {
+                status.setVisibility(GONE);
+                action.setText(R.string.enable_monitor);
+                action.setVisibility(VISIBLE);
+                action.setOnClickListener(v -> {
+                    if (Build.VERSION.SDK_INT >= 33 && activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                            != PackageManager.PERMISSION_GRANTED) {
+                        activity.requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 781);
                     } else {
-                        revokedInProcess = true;
-                        android.widget.Toast.makeText(a, R.string.camera_event_unavailable,
-                                android.widget.Toast.LENGTH_SHORT).show();
+                        activity.startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                .putExtra(Settings.EXTRA_APP_PACKAGE, activity.getPackageName()));
                     }
-                    onChanged.run();
-                }).show();
+                });
+            } else if (!ready(activity)) status.setText(R.string.camera_event_camera_unavailable);
+            else if (!XposedStatus.isModuleLoaded()) status.setText(R.string.camera_event_connection_unavailable);
+            else status.setText(R.string.camera_event_connection_unverified);
+        }
     }
     static boolean revoke(Context c) {
         revokedInProcess = true;
