@@ -19,6 +19,10 @@ import android.util.Log;
  */
 public final class CameraEventStartReceiver extends BroadcastReceiver {
     @Override public void onReceive(Context context, Intent intent) {
+        Log.i("BeatDropCamera", "BROKER_RECEIVER sdk=" + Build.VERSION.SDK_INT
+                + " action=" + (intent == null ? null : intent.getAction())
+                + " sentFrom=" + (Build.VERSION.SDK_INT >= 34 ? getSentFromPackage() : "n/a")
+                + " sentUid=" + (Build.VERSION.SDK_INT >= 34 ? getSentFromUid() : -1));
         if (intent == null || !CameraEventPolicy.ISSUE_START_ACTION.equals(intent.getAction())
                 || Build.VERSION.SDK_INT < 34
                 || !CameraEventStartProvider.trustedCaller(context,
