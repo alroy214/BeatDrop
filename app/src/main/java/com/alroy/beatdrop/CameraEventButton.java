@@ -105,7 +105,7 @@ public final class CameraEventButton {
         final String owner;
         final View decor;
         ImageButton button;
-        boolean closed, updating;
+        boolean closed, updating, recheckScheduled;
         String last = "";
         Binding(Activity a, String pkg) { activity = a; owner = pkg; decor = a.getWindow().getDecorView(); }
         void log(String msg) {
@@ -116,6 +116,19 @@ public final class CameraEventButton {
         void remove() {
             if (button != null && button.getParent() instanceof ViewGroup parent) parent.removeView(button);
             button = null;
+        }
+        // Transient host states (a zoom/focus control crossing the slot, a
+        // dialog taking the window, the keyguard) must not delete the button
+        // for the rest of the camera session: a static camera UI may never
+        // relayout again. Hide instead and recheck until the slot is free;
+        // detach on pause still ends the binding outright.
+        void hide(String reason) {
+            if (button != null) button.setVisibility(View.INVISIBLE);
+            log(reason);
+            if (!closed && !recheckScheduled) {
+                recheckScheduled = true;
+                decor.postDelayed(() -> { recheckScheduled = false; onGlobalLayout(); }, 1500);
+            }
         }
         void close() {
             closed = true;
@@ -129,15 +142,17 @@ public final class CameraEventButton {
             if (closed || updating || !decor.isAttachedToWindow()) return;
             updating = true;
             try {
-                if (!allowed(activity)) { remove(); return; }
+                if (!allowed(activity)) { hide("NOT_ALLOWED"); return; }
                 View content = activity.findViewById(android.R.id.content);
                 if (!(content instanceof FrameLayout host) || !host.isShown()) {
-                    remove(); log("NO_CONTENT_HOST"); return;
+                    hide("NO_CONTENT_HOST"); return;
                 }
                 Rect bounds = new Rect();
-                if (!host.getGlobalVisibleRect(bounds) || host.getWidth() == 0) return;
+                if (!host.getGlobalVisibleRect(bounds) || host.getWidth() == 0) {
+                    hide("NO_HOST_BOUNDS"); return;
+                }
                 Rect screen = new Rect();
-                if (!decor.getGlobalVisibleRect(screen)) return;
+                if (!decor.getGlobalVisibleRect(screen)) { hide("NO_SCREEN_BOUNDS"); return; }
                 WindowInsets insets = decor.getRootWindowInsets();
                 if (insets != null) {
                     if (android.os.Build.VERSION.SDK_INT >= 30) {
@@ -151,14 +166,14 @@ public final class CameraEventButton {
                     }
                 }
                 Rect usable = new Rect(bounds);
-                if (!usable.intersect(screen)) { remove(); return; }
+                if (!usable.intersect(screen)) { hide("NO_USABLE_AREA"); return; }
                 List<CameraEventPolicy.Area> controls = new ArrayList<>();
                 collect(host, host, bounds, controls);
                 CameraEventPolicy.Area area = CameraEventPolicy.position(
                         new CameraEventPolicy.Area(usable.left-bounds.left, usable.top-bounds.top,
                                 usable.right-bounds.left, usable.bottom-bounds.top),
                         dp(48), dp(48), dp(8), controls, activity.getPackageName());
-                if (area == null) { remove(); log("NO_SAFE_SLOT"); return; }
+                if (area == null) { hide("NO_SAFE_SLOT"); return; }
                 if (button != null && button.getParent() != host) remove();
                 if (button == null) {
                     button = new ImageButton(activity);
@@ -181,6 +196,10 @@ public final class CameraEventButton {
                     FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) button.getLayoutParams();
                     if (p.leftMargin != area.left() || p.topMargin != area.top())
                         button.setLayoutParams(params(area));
+                    if (button.getVisibility() != View.VISIBLE) {
+                        button.setVisibility(View.VISIBLE);
+                        log("INSERTED");
+                    }
                     if (host.indexOfChild(button) != host.getChildCount()-1) button.bringToFront();
                 }
             } catch (RuntimeException e) {
@@ -208,7 +227,9 @@ public final class CameraEventButton {
         }
         boolean starting;
         void open() {
-            if (starting || !allowed(activity)) return;
+            Log.i(TAG, "CLICK");
+            if (starting) { Log.i(TAG, "CLICK_DROPPED=starting"); return; }
+            if (!allowed(activity)) { Log.i(TAG, "CLICK_DROPPED=not-allowed"); return; }
             // Pixel Camera and Camera Go alike: ask BeatDrop's trusted broker for its one-use start
             // command off the UI thread, then send it from this visible
             // window. No Activity launch or permission prompt as a fallback.
@@ -229,25 +250,56 @@ public final class CameraEventButton {
                         }
                     } catch (IllegalArgumentException | SecurityException e) {
                         // Broker absent or caller untrusted: fail closed below.
+                        Log.i(TAG, "BROKER_CALL_FAILED=" + e.getClass().getSimpleName());
                     }
                     PendingIntent issued = command;
-                    activity.runOnUiThread(() -> {
-                        try {
-                            if (!closed && !activity.isFinishing() && !activity.isDestroyed()
-                                    && activity.hasWindowFocus() && allowed(activity)) {
-                                if (issued == null) unavailable();
-                                else issued.send();
-                            }
-                        } catch (PendingIntent.CanceledException | SecurityException e) {
-                            unavailable();
-                        } finally {
-                            starting = false;
-                        }
-                    });
+                    activity.runOnUiThread(() -> sendWhenFocused(issued, 24));
                 });
             } catch (RejectedExecutionException e) {
                 starting = false;
+                Log.i(TAG, "CLICK_DROPPED=executor");
                 unavailable();
+            }
+        }
+        // A system dialog or compat tooltip can hold window focus for a few
+        // seconds around the tap. The issued command is one-use and short
+        // lived, so retry briefly while the camera stays resumed and
+        // allowed, then fail closed exactly as before.
+        void sendWhenFocused(PendingIntent issued, int attemptsLeft) {
+            if (closed || activity.isFinishing() || activity.isDestroyed()) {
+                starting = false;
+                Log.i(TAG, "CLICK_DROPPED=closed");
+                return;
+            }
+            if (!allowed(activity)) {
+                starting = false;
+                Log.i(TAG, "CLICK_DROPPED=not-allowed");
+                return;
+            }
+            if (issued == null) {
+                starting = false;
+                Log.i(TAG, "CLICK_DROPPED=broker-null");
+                unavailable();
+                return;
+            }
+            if (!activity.hasWindowFocus()) {
+                if (attemptsLeft > 0) {
+                    decor.postDelayed(() -> sendWhenFocused(issued, attemptsLeft - 1), 250);
+                } else {
+                    starting = false;
+                    Log.i(TAG, "CLICK_DROPPED=no-focus");
+                    unavailable();
+                }
+                return;
+            }
+            try {
+                issued.send();
+                Log.i(TAG, "START_SENT");
+            } catch (PendingIntent.CanceledException | SecurityException e) {
+                Log.i(TAG, "CLICK_DROPPED=send-" + e.getClass().getSimpleName());
+                unavailable();
+            } finally {
+                starting = false;
             }
         }
         private void unavailable() {

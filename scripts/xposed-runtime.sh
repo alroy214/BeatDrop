@@ -113,6 +113,11 @@ camera_go_proof() {
   # assertions below are unchanged.
   a shell settings put global hide_error_dialogs 1 || true
   a shell monkey -p com.google.android.apps.cameralite -c android.intent.category.LAUNCHER 1 >/dev/null
+  # A tap can land on the preview instead of the button (layout shift while
+  # dialogs dismiss); the zoom control then takes the button's slot and the
+  # button removes itself. Relaunch Camera Go and try again, bounded.
+  local started=false
+  for round in 1 2 3; do
   local tapped=false
   for attempt in $(seq 1 90); do
     if a shell uiautomator dump /data/local/tmp/beatdrop-camera-go.xml >/dev/null 2>&1 &&
@@ -166,17 +171,12 @@ PYEOF
     sleep 2
   done
   if [[ "$tapped" != true ]]; then
-    a exec-out screencap -p > xposed-evidence/camera-go.png || true
-    a logcat -d -s BeatDropCamera > xposed-evidence/camera-go-log.txt || true
     echo "CAMERA_GO_PROOF_FAIL=button-not-found"
-    cat xposed-evidence/camera-go-log.txt || true
-    return 1
-  fi
+  else
   echo "CAMERA_GO_BUTTON_TAPPED=true"
   # The launcher ANR dialog can reappear over Camera Go and steal window
   # focus, which makes the button drop its start command fail-closed.
   # Dismiss it and tap again, bounded, until the service actually starts.
-  local started=false
   for attempt in $(seq 1 30); do
     if a shell dumpsys activity services "$PACKAGE" 2>/dev/null | grep -Fq EventMonitorService; then
       started=true
@@ -215,6 +215,13 @@ PYEOF
       fi
     fi
     sleep 2
+  done
+  fi
+  if [[ "$started" == true ]]; then break; fi
+  echo "CAMERA_GO_ROUND_RETRY=$round"
+  a shell am force-stop com.google.android.apps.cameralite || true
+  sleep 2
+  a shell monkey -p com.google.android.apps.cameralite -c android.intent.category.LAUNCHER 1 >/dev/null || true
   done
   a exec-out screencap -p > xposed-evidence/camera-go.png || true
   a logcat -d -s BeatDropCamera > xposed-evidence/camera-go-log.txt || true
