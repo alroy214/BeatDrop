@@ -1,0 +1,193 @@
+name: Verify signed BeatDrop server upgrade 421 to 431
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Run one disposable no-account Preview 421 to 431 update'
+        default: false
+        required: true
+        type: boolean
+permissions: {}
+concurrency:
+  group: beatdrop-preview-421-to-431-proof
+  cancel-in-progress: false
+jobs:
+  upgrade:
+    if: ${{ github.repository == 'alroy214/BeatDrop' && github.ref == 'refs/heads/main' && inputs.confirm == true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - name: Verify exact public baseline and target checksum contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=https://github.com/alroy214/BeatDrop/releases/download
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --max-time 60 "$base/preview-421/BeatDrop.Preview.421.apk" -o baseline.apk
+          printf '%s  baseline.apk\n' 3847fae6fbdaf5f07c9339107bc0b01f39e37b7c15dc03502a580b3fb5af142b | sha256sum -c -
+          curl --fail --silent --show-error --location --max-time 60 "$base/preview-431/SHA256SUMS" -o target.sha256
+          printf '%s  target.sha256\n' 321d6c8c369773f253083296c999721eee8e5a3ea1ee413ea1e3911d3781e95b | sha256sum -c -
+          printf '%s  BeatDrop.Preview.431.apk\n' 6d14faf8bc2c2f190aeddc33b969b4a4e797c08d9cdb287362be2c116d8f8ee4 | cmp - target.sha256
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          verification=$("$tools/apksigner" verify --verbose --print-certs baseline.apk)
+          mapfile -t certs < <(sed -n 's/^Signer #[0-9]\+ certificate SHA-256 digest: //p' <<< "$verification")
+          [[ ${#certs[@]} -eq 1 && "${certs[0]}" == 5720fbe8b8c52345f1cdcf1f05425849c270e0dad5c98d23184b91329607fc7c ]]
+          grep -Fqx 'Verified using v2 scheme (APK Signature Scheme v2): true' <<< "$verification"
+          package_line=$("$tools/aapt" dump badging baseline.apk | sed -n '1p')
+          [[ "$package_line" == "package: name='com.alroy.beatdrop.preview' versionCode='100421' versionName='0.1.0-preview-421'"* ]]
+      - name: Prepare UI-only synthetic upgrade witness
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/beatdrop-upgrade.py" <<'PY'
+          import os, re, subprocess, time, xml.etree.ElementTree as ET
+
+          PKG = 'com.alroy.beatdrop.preview'
+          ACTIVITY = PKG + '/com.alroy.beatdrop.MainActivity'
+          BEFORE = '3847fae6fbdaf5f07c9339107bc0b01f39e37b7c15dc03502a580b3fb5af142b'
+          AFTER = '6d14faf8bc2c2f190aeddc33b969b4a4e797c08d9cdb287362be2c116d8f8ee4'
+          INSTALLER = {'com.android.packageinstaller', 'com.google.android.packageinstaller', 'com.android.permissioncontroller', 'com.google.android.permissioncontroller'}
+
+          def adb(*args):
+              return subprocess.check_output(['adb', *args], text=True, timeout=35).strip()
+
+          def wait(label, predicate, seconds=45):
+              deadline = time.monotonic() + seconds
+              while time.monotonic() < deadline:
+                  try:
+                      value = predicate()
+                      if value:
+                          print(label + ': PASS', flush=True)
+                          return value
+                  except (subprocess.SubprocessError, ET.ParseError):
+                      pass
+                  time.sleep(1)
+              raise AssertionError(label + ': timed out')
+
+          def tree():
+              adb('shell', 'uiautomator', 'dump', '/sdcard/beatdrop-upgrade-qa.xml')
+              return ET.fromstring(adb('shell', 'cat', '/sdcard/beatdrop-upgrade-qa.xml'))
+
+          def matches(root, label, packages={PKG}):
+              return [n for n in root.iter('node') if label in (n.get('text'), n.get('content-desc'))
+                      and n.get('package') in packages and n.get('enabled') == 'true']
+
+          def tap_node(node):
+              bounds = [int(v) for v in re.findall(r'\d+', node.get('bounds', ''))]
+              if len(bounds) != 4 or bounds[2] <= bounds[0] or bounds[3] <= bounds[1]:
+                  raise AssertionError('Invalid target bounds')
+              adb('shell', 'input', 'tap', str((bounds[0] + bounds[2]) // 2), str((bounds[1] + bounds[3]) // 2))
+
+          def tap(label, packages={PKG}):
+              nodes = wait('Visible ' + label, lambda: matches(tree(), label, packages))
+              if len(nodes) != 1:
+                  raise AssertionError('Ambiguous target ' + label)
+              tap_node(nodes[0])
+
+          def swipe_up():
+              size = adb('shell', 'wm', 'size').splitlines()[-1]
+              width, height = (int(v) for v in re.search(r'(\d+)x(\d+)', size).groups())
+              adb('shell', 'input', 'swipe', str(width // 2), str(height * 4 // 5), str(width // 2), str(height // 3), '350')
+
+          def expose(label):
+              for _ in range(10):
+                  if matches(tree(), label):
+                      return
+                  swipe_up()
+                  time.sleep(.4)
+              raise AssertionError('Settings control not found: ' + label)
+
+          def theme_selected(label):
+              root = tree()
+              parent = {child: node for node in root.iter() for child in node}
+              for node in matches(root, label):
+                  while node is not None and node.tag == 'node':
+                      if node.get('selected') == 'true' or node.get('checked') == 'true':
+                          return True
+                      # Stop at the individual clickable control, not the entire theme group.
+                      if node.get('clickable') == 'true':
+                          break
+                      node = parent.get(node)
+              return False
+
+          def launch_settings():
+              adb('shell', 'am', 'start', '-W', '-n', ACTIVITY)
+              wait('Settings navigation visible', lambda: matches(tree(), 'Settings'))
+              tap('Settings')
+              wait('Appearance card visible', lambda: matches(tree(), 'Appearance'))
+
+          def identity(code, digest):
+              info = adb('shell', 'dumpsys', 'package', PKG)
+              assert re.search(r'\bversionCode=' + str(code) + r'\b', info), 'Wrong installed version'
+              assert 'versionName=0.1.0-preview-' + str(code - 100000) in info
+              uid = re.search(r'\b(?:appId|userId)=(\d+)', info)
+              first = re.search(r'firstInstallTime=([^\r\n]+)', info)
+              assert uid and first, 'Missing package installation identity'
+              paths = adb('shell', 'pm', 'path', PKG).splitlines()
+              assert len(paths) == 1 and paths[0].startswith('package:'), 'Expected monolithic APK'
+              installed_digest = adb('shell', 'sha256sum', paths[0].removeprefix('package:')).split()[0]
+              assert installed_digest == digest, 'Wrong installed APK bytes'
+              return uid.group(1), first.group(1).strip()
+
+          listed = subprocess.run(['adb', 'shell', 'pm', 'list', 'packages', PKG], check=True, capture_output=True, text=True, timeout=35).stdout
+          assert 'package:' + PKG not in listed.splitlines(), 'Fresh emulator required'
+          # Baseline is the ONLY adb install; target must use app + Android installer.
+          assert 'Success' in adb('install', '-g', os.path.join(os.environ['RUNNER_TEMP'], 'baseline.apk'))
+          initial = identity(100421, BEFORE)
+          launch_settings()
+          expose('Dark')
+          assert not theme_selected('Dark'), 'Baseline must start at a different theme'
+          tap('Dark')
+          wait('Dark selection acknowledged', lambda: theme_selected('Dark'))
+          adb('shell', 'am', 'force-stop', PKG)
+          launch_settings()
+          expose('Dark')
+          wait('Synthetic Dark setting survives process restart', lambda: theme_selected('Dark'))
+          expose('Check updates')
+          tap('Check updates')
+          wait('Live exact Preview 431 discovered', lambda: matches(tree(), 'Preview 431 available'), 65)
+          expose('Download & install')
+          # Pregrant only the tested app's installer permission on this disposable emulator.
+          # This does not grant install authority to another app or bypass the OS confirmation.
+          adb('shell', 'appops', 'set', PKG, 'REQUEST_INSTALL_PACKAGES', 'allow')
+          tap('Download & install')
+          def installer_confirmation():
+              root = tree()
+              system_nodes = [n for n in root.iter('node') if n.get('package') in INSTALLER]
+              if not any('update' in n.get('text', '').lower() for n in system_nodes):
+                  return None
+              buttons = matches(root, 'Update', INSTALLER) + matches(root, 'Install', INSTALLER)
+              if len(buttons) != 1:
+                  return None
+              return buttons[0]
+          button = wait('Android update confirmation after app download', installer_confirmation, 90)
+          tap_node(button)
+          wait('Android installed exact 431', lambda: 'versionCode=100431 ' in adb('shell', 'dumpsys', 'package', PKG), 90)
+          assert identity(100431, AFTER) == initial, 'Package identity or first install timestamp changed'
+          launch_settings()
+          expose('Dark')
+          wait('Synthetic Dark setting retained after signed upgrade', lambda: theme_selected('Dark'))
+          expose('Check updates')
+          wait('Settings displays 0.1.0-preview-431', lambda: matches(tree(), 'Installed: 0.1.0-preview-431'))
+          print('PASS: exact signed 421 -> 431 via live in-app updater; unchanged UID, first install time, synthetic theme and installed APK digest.', flush=True)
+          PY
+          python3 -m py_compile "$RUNNER_TEMP/beatdrop-upgrade.py"
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: '37.0'
+          target: google_apis_ps16k
+          profile: pixel_9_pro
+          arch: x86_64
+          disable-animations: true
+          script: python3 "$RUNNER_TEMP/beatdrop-upgrade.py"
