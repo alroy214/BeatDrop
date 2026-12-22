@@ -102,10 +102,19 @@ jobs:
           jq -e --arg tag "$TAG" --argjson number "$NUMBER" '([.[][] | select(.tag_name==$tag)] | length==0) and ([.[][] | select((.draft|not) and .prerelease and (.tag_name|test("^preview-[1-9][0-9]*$"))) | .tag_name|ltrimstr("preview-")|tonumber] | all(. < $number))' <<< "$existing" >/dev/null
           cd verified
           sha256sum -c SHA256SUMS
-          gh release create "$TAG" "$APK" SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --title "BeatDrop Preview $NUMBER" --draft --prerelease --latest=false --notes "Reviewed BeatDrop test Preview from exact main commit $SOURCE_SHA (Android CI run $SOURCE_RUN). Official signing identity and APK checksum verified. Device smoke passed; physical external Camera behavior and installation on your device are not implied. This is not a Stable release."
+          # Atomically claim the unique lightweight tag; a conflicting or ambiguous POST stops.
+          # No automatic cleanup or mutation of an existing ref. External actors with tag-write access
+          # may still change refs, so check again at each boundary.
+          assert_tag() {
+            jq -e --arg ref "refs/tags/$TAG" --arg sha "$SOURCE_SHA" '.ref==$ref and .object.type=="commit" and .object.sha==$sha' >/dev/null
+          }
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$SOURCE_SHA" | assert_tag
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" | assert_tag
+          gh release create "$TAG" "$APK" SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --verify-tag --title "BeatDrop Preview $NUMBER" --draft --prerelease --latest=false --notes "Reviewed BeatDrop test Preview from exact main commit $SOURCE_SHA (Android CI run $SOURCE_RUN). Official signing identity and APK checksum verified. Device smoke passed; physical external Camera behavior and installation on your device are not implied. This is not a Stable release."
           release=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -ce --arg tag "$TAG" '[.[][] | select(.tag_name==$tag)] | if length==1 then .[0] else error("Unexpected release count") end')
           sums_sha=$(sha256sum SHA256SUMS | cut -d' ' -f1)
           jq -e --arg sha "$SOURCE_SHA" --arg apk "$APK" --arg apk_digest "sha256:$APK_SHA" --arg sums_digest "sha256:$sums_sha" '.draft and .prerelease and .target_commitish==$sha and (.assets|length)==2 and any(.assets[]; .name==$apk and .state=="uploaded" and .digest==$apk_digest) and any(.assets[]; .name=="SHA256SUMS" and .state=="uploaded" and .digest==$sums_digest)' <<< "$release" >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" | assert_tag
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" | jq -e --arg sha "$SOURCE_SHA" --arg apk "$APK" --arg apk_digest "sha256:$APK_SHA" --arg sums_digest "sha256:$sums_sha" '(.draft|not) and .prerelease and .target_commitish==$sha and (.assets|length)==2 and any(.assets[]; .name==$apk and .digest==$apk_digest) and any(.assets[]; .name=="SHA256SUMS" and .digest==$sums_digest)' >/dev/null
-          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" | jq -e --arg sha "$SOURCE_SHA" '.object.type=="commit" and .object.sha==$sha' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" | assert_tag
