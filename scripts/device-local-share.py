@@ -236,6 +236,28 @@ def main():
     until("Settings opens from the filtered library", lambda: nodes(snapshot(), "Done"))
     tap("Done", button=True)
     until("returning from Settings restores search and the hidden mark", search_preserves_hidden_mark)
+    tap("Backlog", button=True)
+    until("Backlog opened from the local library", lambda: is_foreground(
+        re.escape(package) + r"/(?:[^ ]*\.)?BacklogActivity\b"))
+    pasted = "Chat imported. Choose Find matching videos."
+    paste_hint = "Paste text from your chat export"
+    until("Backlog starts without imported text", lambda: nodes(snapshot(), "No chat imported"))
+    tap("Paste chat text", button=True)
+    until("the paste dialog shows its text field", lambda: nodes(snapshot(), paste_hint))
+    tap("Cancel", button=True, resource_id="android:id/button2")
+    until("cancel leaves Backlog without imported text",
+          lambda: nodes(snapshot(), "No chat imported") and not nodes(snapshot(), paste_hint))
+    tap("Paste chat text", button=True)
+    tap(paste_hint)
+    adb("shell", "input", "text", "12/12/2026,%s12:00%s-%sTest:%sSynthetic")
+    until("the synthetic line is in the dialog", lambda: any("Test: Synthetic" in node.get("text", "") for node in snapshot().iter("node")
+                 if node.get("class", "").endswith("EditText")))
+    tap("Use text", button=True, resource_id="android:id/button1")
+    until("explicit paste acceptance updates Backlog",
+          lambda: nodes(snapshot(), pasted) and not nodes(snapshot(), paste_hint))
+    print("PASS: Backlog paste canceled without importing, then accepted synthetic chat.", flush=True)
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    until("Backlog returns to the library without changing the hidden mark", search_preserves_hidden_mark)
     tap("UNSELECTED BeatDrop")
     adb("shell", "input", "text", "ZZZZ")
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
