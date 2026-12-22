@@ -232,9 +232,28 @@ def main():
 
     until("case-insensitive search matches terms out of filename order; hidden mark stays shareable",
           search_preserves_hidden_mark)
+    main_component = re.escape(package) + r"/(?:[^ ]*\.)?MainActivity\b"
+
+    def mounted_window_token():
+        return next((m.group(1) for line in input_focus_lines() if re.search(main_component, line)
+                     if (m := re.search(r"Window\{([^ ]+)", line))), None)
+
+    def mounted_nav_bounds(tree):
+        return next((node.get("bounds") for node in tree.iter("node")
+                     if node.get("resource-id", "").endswith(":id/beatdrop_bottom_navigation")), None)
+
+    window_token = mounted_window_token()
+    nav_bounds = mounted_nav_bounds(snapshot())
+    assert window_token and nav_bounds, "Expected a focused MainActivity and its mounted bar"
+
+    def mounted_screen(marker):
+        tree = snapshot()
+        return (bool(nodes(tree, marker)) and mounted_window_token() == window_token
+                and mounted_nav_bounds(tree) == nav_bounds)
+
     tap("Settings")
-    until("Settings opens from the filtered library", lambda: is_foreground(
-        re.escape(package) + r"/(?:[^ ]*\.)?SettingsActivity\b"))
+    until("Settings opens inside the original library window",
+          lambda: mounted_screen("Recording readiness"))
     def settings_cards_visible():
         tree = snapshot()
         return all(nodes(tree, label) for label in (
@@ -248,11 +267,9 @@ def main():
     until("cancel returns to the Settings card without changing the palette",
           lambda: nodes(snapshot(), "Recording readiness") and not nodes(snapshot(), "Custom accent"))
     tap("Queue")
-    until("Queue opens directly from Settings", lambda: is_foreground(
-        re.escape(package) + r"/(?:[^ ]*\.)?QueueActivity\b"))
+    until("Queue opens directly in the same window", lambda: mounted_screen("Sharing queue"))
     tap("Backlog")
-    until("Backlog opened from the local library", lambda: is_foreground(
-        re.escape(package) + r"/(?:[^ ]*\.)?BacklogActivity\b"))
+    until("Backlog opens with the same window and bar", lambda: mounted_screen("No chat imported"))
     pasted = "Chat imported. Choose Find matching videos."
     paste_hint = "Paste text from your chat export"
     until("Backlog starts without imported text", lambda: nodes(snapshot(), "No chat imported"))
@@ -271,7 +288,8 @@ def main():
           lambda: nodes(snapshot(), pasted) and not nodes(snapshot(), paste_hint))
     print("PASS: Backlog paste canceled without importing, then accepted synthetic chat.", flush=True)
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
-    until("Backlog returns to the library without changing the hidden mark", search_preserves_hidden_mark)
+    until("Backlog returns to the same library without changing the hidden mark",
+          lambda: search_preserves_hidden_mark() and mounted_screen("Local videos"))
     tap("UNSELECTED BeatDrop")
     adb("shell", "input", "text", "ZZZZ")
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
@@ -541,19 +559,17 @@ def main():
           and nodes(snapshot(), "Start event"))
     print("PASS: the Event bar action remained in BeatDrop, started monitoring, and ended it.", flush=True)
 
-    for title, destination in (("Queue", "QueueActivity"), ("Backlog", "BacklogActivity"),
-                               ("Settings", "SettingsActivity")):
+    for title, marker in (("Queue", "Sharing queue"), ("Backlog", pasted),
+                          ("Settings", "Recording readiness")):
         tap(title)
-        foreground = re.escape(package) + r"/(?:[^ ]*\.)?" + destination + r"\b"
-        until(f"{title} owns the screen and exposes Event",
-              lambda: is_foreground(foreground) and nodes(snapshot(), "Event"))
+        until(f"{title} is mounted in the original window", lambda: mounted_screen(marker))
         tap("Event")
         until(f"{title} remains visible while Event service starts",
-              lambda: is_foreground(foreground) and monitor_foreground())
+              lambda: mounted_screen(marker) and monitor_foreground())
         tap("Event")
         tap("End event")
         until(f"{title} remains visible after stopping Event",
-              lambda: is_foreground(foreground) and not monitor_foreground())
+              lambda: mounted_screen(marker) and not monitor_foreground())
     print("PASS: Event started and stopped on Queue, Backlog, and Settings without navigation.",
           flush=True)
 

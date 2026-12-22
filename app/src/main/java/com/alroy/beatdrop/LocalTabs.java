@@ -2,6 +2,9 @@ package com.alroy.beatdrop;
 
 import android.app.ActivityOptions;
 import android.content.Intent;
+import android.os.Bundle;
+import android.widget.FrameLayout;
+import androidx.activity.OnBackPressedCallback;
 import android.view.View;
 import android.widget.LinearLayout;
 import androidx.appcompat.app.AppCompatActivity;
@@ -24,7 +27,15 @@ final class LocalTabs {
         LinearLayout shell = new LinearLayout(activity);
         shell.setOrientation(LinearLayout.VERTICAL);
         shell.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
+        shell.addView(bar(activity, active, eventAction, item -> navigate(activity, active, item)),
+                new LinearLayout.LayoutParams(-1, -2));
+        activity.setContentView(shell);
+    }
+
+    private static BottomNavigationView bar(AppCompatActivity activity, int active,
+            Runnable eventAction, java.util.function.IntPredicate tabAction) {
         BottomNavigationView bar = new BottomNavigationView(activity);
+        bar.setId(R.id.beatdrop_bottom_navigation);
         bar.setLabelVisibilityMode(NavigationBarView.LABEL_VISIBILITY_LABELED);
         bar.setItemHorizontalTranslationEnabled(false);
         bar.getMenu().add(0, VIDEOS, 0, R.string.nav_videos).setIcon(R.drawable.ic_nav_videos);
@@ -38,10 +49,68 @@ final class LocalTabs {
                 eventAction.run();
                 return false;
             }
-            return navigate(activity, active, item.getItemId());
+            return tabAction.test(item.getItemId());
         });
-        shell.addView(bar, new LinearLayout.LayoutParams(-1, -2));
-        activity.setContentView(shell);
+        return bar;
+    }
+
+    /** The bar and the Videos view are mounted once. Only the selected secondary tab resumes. */
+    static final class MountedHost {
+        private static final String TAB_KEY = "beatdrop.mountedTab";
+        private final AppCompatActivity activity;
+        private final View videos;
+        private final FrameLayout secondary;
+        private final BottomNavigationView bar;
+        private final Runnable returnToVideos;
+        private final OnBackPressedCallback back;
+        private int active;
+
+        MountedHost(AppCompatActivity activity, View videos, Bundle state, Runnable eventAction,
+                Runnable returnToVideos) {
+            this.activity = activity;
+            this.videos = videos;
+            this.returnToVideos = returnToVideos;
+            int restored = state == null ? VIDEOS : state.getInt(TAB_KEY, VIDEOS);
+            active = TabHost.isSecondary(restored) ? restored : VIDEOS;
+            LinearLayout shell = new LinearLayout(activity);
+            shell.setOrientation(LinearLayout.VERTICAL);
+            FrameLayout destination = new FrameLayout(activity);
+            destination.addView(videos, new FrameLayout.LayoutParams(-1, -1));
+            secondary = new FrameLayout(activity);
+            secondary.setId(R.id.beatdrop_tab_content);
+            destination.addView(secondary, new FrameLayout.LayoutParams(-1, -1));
+            shell.addView(destination, new LinearLayout.LayoutParams(-1, 0, 1));
+            bar = bar(activity, active, eventAction, this::show);
+            shell.addView(bar, new LinearLayout.LayoutParams(-1, -2));
+            activity.setContentView(shell);
+            back = new OnBackPressedCallback(active != VIDEOS) {
+                @Override public void handleOnBackPressed() { select(VIDEOS); }
+            };
+            activity.getOnBackPressedDispatcher().addCallback(activity, back);
+            render();
+        }
+
+        int selected() { return active; }
+        void save(Bundle state) { state.putInt(TAB_KEY, active); }
+        void select(int target) { if (target != active) bar.setSelectedItemId(target); }
+
+        private boolean show(int target) {
+            if (target == active) return true;
+            if (activity.isFinishing() || activity.isDestroyed()
+                    || activity.getSupportFragmentManager().isStateSaved()) return false;
+            if (target != VIDEOS && !TabHost.isSecondary(target)) return false;
+            active = target;
+            render();
+            back.setEnabled(active != VIDEOS);
+            if (active == VIDEOS) returnToVideos.run();
+            return true;
+        }
+
+        private void render() {
+            videos.setVisibility(active == VIDEOS ? View.VISIBLE : View.GONE);
+            secondary.setVisibility(active == VIDEOS ? View.GONE : View.VISIBLE);
+            TabHost.show(activity.getSupportFragmentManager(), active);
+        }
     }
 
     @SuppressWarnings("deprecation")

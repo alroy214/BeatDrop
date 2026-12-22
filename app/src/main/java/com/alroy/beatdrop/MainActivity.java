@@ -34,6 +34,7 @@ import java.util.concurrent.Executors;
 public class MainActivity extends AppCompatActivity {
     private static final int VIDEO_PERMISSION = 21;
     private LocalEventControl localEvent;
+    private LocalTabs.MountedHost navigation;
     private static final String VIDEO_FILTER_STATE = "localVideoNameFilter";
     private static final String MARKED_ONLY_STATE = "localVideoMarkedOnly";
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
@@ -170,16 +171,27 @@ public class MainActivity extends AppCompatActivity {
             @Override public void afterTextChanged(android.text.Editable s) {}
         });
         root.setFocusableInTouchMode(true);
-        localEvent = new LocalEventControl(this, error -> status.setText(error), baseline -> {
+        localEvent = new LocalEventControl(this, error -> {
+            status.setText(error);
+            if (navigation != null && navigation.selected() != LocalTabs.VIDEOS) {
+                android.widget.Toast.makeText(this, error, android.widget.Toast.LENGTH_LONG).show();
+            }
+        }, baseline -> {
             allClips = baseline;
             eventOnly = true;
             applyEventFilter();
         });
-        LocalTabs.mount(this, root, LocalTabs.VIDEOS, this::toggleEvent);
+        navigation = new LocalTabs.MountedHost(this, root, state, localEvent::toggle, () -> {
+            selection = marks.load();
+            renderRows();
+            updateStatus();
+        });
         appearance.tint(root);
         root.requestFocus();
         updateStatus();
     }
+    void returnToVideos() { navigation.select(LocalTabs.VIDEOS); }
+
     private Button button(LinearLayout root, int label, Runnable action) {
         Button button = new MaterialButton(this);
         button.setText(label); root.addView(button);
@@ -187,6 +199,7 @@ public class MainActivity extends AppCompatActivity {
     }
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
+        navigation.save(state);
         state.putString(VIDEO_FILTER_STATE, videoFilter.getText().toString());
         state.putBoolean(MARKED_ONLY_STATE, markedOnly.isChecked());
     }
@@ -580,7 +593,7 @@ public class MainActivity extends AppCompatActivity {
                     DeliveryRequest.capture(video, DeliveryChannel.WHATSAPP_DRAFT, number,
                             System.currentTimeMillis()), link));
             status.setText(added ? R.string.queue_added : R.string.queue_duplicate);
-            startActivity(new Intent(this, QueueActivity.class));
+            navigation.select(LocalTabs.QUEUE);
         } catch (IllegalStateException | IllegalArgumentException e) { status.setText(R.string.queue_error); }
     }
     private void openPhotos() {
