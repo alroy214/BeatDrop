@@ -41,6 +41,7 @@ public class BacklogActivity extends AppCompatActivity {
     private String imported;
     private final Backlog.LatestOperation operation = new Backlog.LatestOperation();
     private boolean reading;
+    private long batchForegroundGeneration;
     @Override public void onCreate(Bundle state) {
         new Appearance(this).apply(this);
         super.onCreate(state);
@@ -288,16 +289,49 @@ public class BacklogActivity extends AppCompatActivity {
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.backlog_mark_batch, (dialog, which) -> {
-                    MarkStore store = new MarkStore(this);
-                    VideoSelection selection = store.load();
+                    List<String> selectedIds = new ArrayList<>();
                     for (int index = 0; index < ids.size(); index++) {
-                        if (included[index]) selection.setMarked(ids.get(index), true);
+                        if (included[index]) selectedIds.add(ids.get(index));
                     }
-                    store.save(selection);
-                    clearBatch();
-                    status.setText(R.string.backlog_batch_marked);
+                    if (!selectedIds.isEmpty()) validateAndMarkBatch(ids, selectedIds);
                 })
                 .show();
+    }
+
+    private void validateAndMarkBatch(List<String> reviewedIds, List<String> selectedIds) {
+        long foreground = batchForegroundGeneration;
+        Object requestId = operation.begin();
+        worker.execute(() -> {
+            boolean allReadable = selectedIds.stream().allMatch(this::canReadBatchClip);
+            postIfCurrent(requestId, () -> {
+                if (foreground != batchForegroundGeneration) return;
+                if (!allReadable) {
+                    status.setText(R.string.backlog_batch_unavailable);
+                    return;
+                }
+                MarkStore store = new MarkStore(this);
+                VideoSelection selection = store.load();
+                for (String id : selectedIds) selection.setMarked(id, true);
+                store.save(selection);
+                for (String id : reviewedIds) batch.remove(id);
+                updateBatchButton();
+                status.setText(R.string.backlog_batch_marked);
+            });
+        });
+    }
+
+    private boolean canReadBatchClip(String id) {
+        if (!VideoAttachment.isLocalVideo(id)) return false;
+        try (InputStream stream = getContentResolver().openInputStream(Uri.parse(id))) {
+            return stream != null && stream.read() != -1;
+        } catch (IOException | RuntimeException failure) {
+            return false;
+        }
+    }
+
+    @Override protected void onPause() {
+        batchForegroundGeneration++;
+        super.onPause();
     }
 
     private void playVideo(Uri uri) {

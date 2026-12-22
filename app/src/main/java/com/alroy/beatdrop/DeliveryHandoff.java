@@ -65,13 +65,18 @@ final class DeliveryHandoff {
                 || !STATUS_KIND.equals(root.get("kind")))
             throw new IllegalArgumentException("Unsupported status file");
         List<String[]> results = new ArrayList<>();
+        Map<String, String> outcomesById = new LinkedHashMap<>();
         for (Object entry : DeliveryQueueCodec.array(root.get("results"), "results")) {
             Map<String, Object> row = DeliveryQueueCodec.object(entry, "status result");
             String outcome = DeliveryQueueCodec.string(row, "outcome");
             if (!outcome.equals("sent") && !outcome.equals("review_required")
                     && !outcome.equals("failed"))
                 throw new IllegalArgumentException("Unknown outcome " + outcome);
-            results.add(new String[]{DeliveryQueueCodec.string(row, "id"), outcome});
+            String id = DeliveryQueueCodec.string(row, "id");
+            String earlier = outcomesById.putIfAbsent(id, outcome);
+            if (earlier != null && !earlier.equals(outcome))
+                throw new IllegalArgumentException("Conflicting outcomes in status file");
+            results.add(new String[]{id, outcome});
         }
 
         List<DeliveryRequest.Item> next = new ArrayList<>(items);

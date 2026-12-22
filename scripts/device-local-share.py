@@ -1,6 +1,8 @@
 """Exercise BeatDrop's real marked-video Sharesheet with synthetic emulator media only."""
 import base64
 import hashlib
+import json
+from datetime import datetime, timezone
 from pathlib import Path
 import os
 import re
@@ -8,6 +10,7 @@ import subprocess
 import tempfile
 import time
 import xml.etree.ElementTree as ET
+from zoneinfo import ZoneInfo
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -192,6 +195,154 @@ def exercise_receiver(expected):
     until("Back returns to the BeatDrop library", lambda: nodes(snapshot(), "Local videos"))
 
 
+def exercise_status_import():
+    # Exercise the real DocumentsUI with non-contact synthetic IDs only.
+    fixtures = {
+        "BeatDrop-smoke-conflict.json": [
+            {"id": "beatdrop-synthetic-status", "outcome": "sent"},
+            {"id": "beatdrop-synthetic-status", "outcome": "failed"},
+        ],
+        "BeatDrop-smoke-valid.json": [
+            {"id": "beatdrop-synthetic-status", "outcome": "sent"},
+        ],
+    }
+    adb("shell", "mkdir", "-p", "/sdcard/Download")
+    with tempfile.TemporaryDirectory(prefix="beatdrop-status-smoke-") as directory:
+        for filename, results in fixtures.items():
+            source = Path(directory) / filename
+            source.write_text(json.dumps({"version": 1, "kind": "beatdrop-delivery-status",
+                                          "results": results}), encoding="utf-8")
+            adb("push", str(source), "/sdcard/Download/" + filename)
+    def open_picker():
+        tap("Import delivery status", button=True)
+        until("system document picker", lambda: input_focus_matches(r"documentsui[^ ]*/"))
+
+    def select_download(filename):
+        def roots_control(node):
+            return node.get("content-desc") in {"Show roots", "Open navigation drawer"} or (
+                node.get("resource-id", "").endswith(":id/toolbar_navigation_button"))
+        def rendered_picker():
+            # Input focus can switch before DocumentsUI has an accessibility root.
+            ready_to_browse = False
+            for node in snapshot().iter("node"):
+                if "documentsui" not in node.get("package", ""):
+                    continue
+                if node.get("text") == filename:
+                    return "file"
+                if roots_control(node) and node.get("enabled") == "true":
+                    ready_to_browse = True
+            return "browse" if ready_to_browse else None
+
+        if until(f"rendered DocumentsUI for {filename}", rendered_picker) == "browse":
+            def roots_position():
+                for node in snapshot().iter("node"):
+                    if "documentsui" not in node.get("package", "") or not roots_control(node):
+                        continue
+                    bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
+                    if bounds and node.get("enabled") == "true":
+                        left, top, right, bottom = map(int, bounds.groups())
+                        if right > left and bottom > top:
+                            return (left + right) // 2, (top + bottom) // 2
+                return None
+            x, y = until("visible DocumentsUI locations control", roots_position)
+            adb("shell", "input", "tap", str(x), str(y))
+            tap("Downloads")
+        tap(filename)
+
+    try:
+        tap("Queue")
+        until("initial empty synthetic delivery queue", lambda: nodes(snapshot(), "No queued drafts yet."))
+        open_picker()
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        until("picker cancellation returns unchanged queue", lambda: nodes(snapshot(), "No queued drafts yet."))
+        open_picker()
+        select_download("BeatDrop-smoke-conflict.json")
+        until("conflicting outcomes rejected by real queue import",
+              lambda: nodes(snapshot(), "Status file could not be read. Nothing was changed."))
+        open_picker()
+        select_download("BeatDrop-smoke-valid.json")
+        until("positive control reached the status importer",
+              lambda: nodes(snapshot(), "Status imported: 0 applied, 1 unknown, 0 ignored."))
+        tap("Videos")
+        until("returned to local library", lambda: nodes(snapshot(), "Local videos"))
+        tap("Queue")
+        until("no delivery was created", lambda: nodes(snapshot(), "No queued drafts yet."))
+        tap("Videos")
+        until("returned to local library", lambda: nodes(snapshot(), "Local videos"))
+        print("PASS: DocumentsUI cancellation, conflicting status rejection and valid unknown status; "
+              "no queue entries created.", flush=True)
+    finally:
+        for filename in fixtures:
+            adb("shell", "rm", "-f", "--", "/sdcard/Download/" + filename)
+
+
+def exercise_backlog_deleted_mark():
+    # The separate disposable clip has a real MP4 movie-header creation date. Check
+    # actual MediaStore indexing before relying on the fixture in the Backlog matcher.
+    source = ROOT / "tests" / "fixtures" / "synthetic-local-share.mp4.b64"
+    clip = bytearray(base64.b64decode(source.read_text().strip(), validate=True))
+    movie_header = clip.index(b"mvhd")
+    assert clip.count(b"mvhd") == 1 and clip[movie_header + 4] == 0
+    epoch = int(datetime(2026, 1, 14, 12, tzinfo=timezone.utc).timestamp())
+    mp4_time = (epoch + 2082844800).to_bytes(4, "big")
+    clip[movie_header + 8:movie_header + 16] = mp4_time * 2
+    filename = "BeatDrop-backlog-availability-smoke.mp4"
+    remote = "/storage/emulated/0/Movies/" + filename
+
+    def scan():
+        adb("shell", "content", "call", "--uri", "content://media/",
+            "--method", "scan_file", "--arg", remote)
+
+    def remove():
+        adb("shell", "rm", "-f", "--", remote)
+        scan()
+
+    query = ('content query --uri content://media/external/video/media '
+             '--projection _display_name:datetaken --where "_display_name=\'' + filename + '\'"')
+    try:
+        with tempfile.TemporaryDirectory(prefix="beatdrop-backlog-availability-") as directory:
+            local = Path(directory) / filename
+            local.write_bytes(clip)
+            adb("push", str(local), remote)
+        scan()
+        until("synthetic Backlog clip indexed with its known creation date",
+              lambda: filename in (row := adb("shell", query))
+              and "datetaken=" + str(epoch * 1000) in row)
+        tap("Backlog")
+        tap("Paste chat text", button=True)
+        tap("Paste text from your chat export")
+        zone = adb("shell", "getprop", "persist.sys.timezone").strip() or "UTC"
+        timestamp = datetime.fromtimestamp(epoch, ZoneInfo(zone)).strftime("%d/%m/%Y, %H:%M").replace(" ", "%s")
+        adb("shell", "input", "text", timestamp + "%s-%sTest:%sSynthetic")
+        tap("Use text", button=True, resource_id="android:id/button1")
+        tap("Find matching videos", button=True)
+        geometry = re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))
+        width, height = map(int, geometry[-1])
+        adb("shell", "input", "swipe", str(width // 2), str(height * 79 // 100),
+            str(width // 2), str(height * 32 // 100), "400")
+        candidate = datetime.fromtimestamp(epoch, ZoneInfo(zone)).strftime("%Y-%m-%d %H:%M:%S")
+        candidate += " · " + filename
+
+        tap(candidate, starts=True)
+        tap("Add to batch review")
+        adb("shell", "input", "swipe", str(width // 2), str(height * 33 // 100),
+            str(width // 2), str(height * 80 // 100), "400")
+        tap("Review selected videos (1)", button=True)
+        remove()
+        until("removed fixture no longer exists in MediaStore",
+              lambda: "No result found" in adb("shell", query))
+        tap("Mark these videos", button=True, resource_id="android:id/button1")
+        until("deleted video prevents a batch mark and preserves the review",
+              lambda: nodes(snapshot(), "A selected video is unavailable. Nothing was marked.")
+              and nodes(snapshot(), "Review selected videos (1)")
+              and not nodes(snapshot(), "Videos marked in your library. Nothing was sent."))
+    finally:
+        remove()
+    tap("Videos")
+    until("return to local library after Backlog proof", lambda: nodes(snapshot(), "Local videos"))
+    print("PASS: disappeared synthetic Backlog clip was not marked; review remains available.", flush=True)
+
+
 def main():
     package = os.environ["PACKAGE"]
     if package not in {"com.alroy.beatdrop", "com.alroy.beatdrop.preview"}:
@@ -205,6 +356,7 @@ def main():
     # UiAutomation sometimes has no root immediately after Android reports a
     # successful start. Retain all launch assertions, but wait for a real tree.
     until("initial Local videos, Share marked videos, and Backlog controls", initial_library_controls)
+    exercise_status_import()
     expected_digests = seed_media()
     adb("shell", "pm", "grant", package, "android.permission.READ_MEDIA_VIDEO")
     adb("shell", "am", "force-stop", package)
@@ -215,6 +367,8 @@ def main():
         return all(nodes(root, name, starts=True) for name in VIDEOS)
 
     until("both synthetic clips in the visible library", both_clips_visible)
+    exercise_backlog_deleted_mark()
+    until("Backlog leaves the local library unmarked", lambda: check_library(0, package))
 
     tap(VIDEOS[0], starts=True)
     until("one available marked clip", lambda: check_library(1, package))
