@@ -152,7 +152,7 @@ public final class QueueTab extends Fragment {
             showImportFeedback(getString(R.string.handoff_import_done, result.applied(),
                     result.unknownIds().size(), result.ignored()));
         } catch (java.io.IOException | RuntimeException e) {
-            status.setText(R.string.handoff_import_error);
+            showImportFeedback(getString(R.string.handoff_import_error));
         }
     }
     private void review(DeliveryRequest.Item item) {
