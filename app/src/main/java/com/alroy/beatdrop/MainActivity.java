@@ -81,7 +81,6 @@ public class MainActivity extends AppCompatActivity {
     @Override public void onCreate(Bundle state) {
         new Appearance(this).apply(this);
         super.onCreate(state);
-        CameraEventStartProvider.grantToCameras(this);
         BeatDropNavigation.useFixedTransitions(this);
         appliedAppearance=appearanceKey();
         pendingDestination=destination(getIntent());

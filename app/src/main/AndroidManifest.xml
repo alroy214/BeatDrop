@@ -14,13 +14,8 @@
         <activity android:name=".MainActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
         <activity android:name=".BacklogActivity" android:exported="false" />
         <activity android:name=".SettingsActivity" android:exported="false" />
-        <provider android:name=".CameraEventStartProvider"
-            android:authorities="${applicationId}.camera-event" android:exported="true"
-            android:enabled="${cameraEventBroker}" android:grantUriPermissions="true" />
-        <receiver android:name=".CameraEventStartReceiver"
-            android:enabled="${cameraEventBroker}" android:exported="true">
-            <intent-filter><action android:name="com.alroy.beatdrop.ISSUE_CAMERA_EVENT_START" /></intent-filter>
-        </receiver>
+        <service android:name=".CameraEventStartService"
+            android:enabled="${cameraEventBroker}" android:exported="true" />
         <receiver android:name=".ExternalEventStartReceiver" android:enabled="${externalEventStart}"
             android:exported="true" />
         <service android:name=".EventMonitorService" android:exported="false" android:foregroundServiceType="specialUse">

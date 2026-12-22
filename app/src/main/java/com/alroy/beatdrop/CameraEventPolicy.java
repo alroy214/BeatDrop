@@ -6,10 +6,6 @@ import java.util.List;
 public final class CameraEventPolicy {
     public static final String CAMERA = "com.google.android.GoogleCamera";
     public static final String CAMERA_GO = "com.google.android.apps.cameralite";
-    static final String BROKER_SUFFIX = ".camera-event";
-    static final String ISSUE_START = "issue-camera-event-start";
-    static final String START_COMMAND = "camera-event-start-command";
-    static final String ISSUE_START_ACTION = "com.alroy.beatdrop.ISSUE_CAMERA_EVENT_START";
     private CameraEventPolicy() {}
     // Google signing certificates (SHA-256) of the stock Camera Go
     // package, verified on the owner-provided 3.8.482694574_release APK:

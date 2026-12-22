@@ -88,8 +88,6 @@ camera_go_proof() {
     return 0
   fi
   printf '%s  %s\n' d0f2a1f0e412c4866f6dafc42b862568eb826defeca7cecc3833dce708c1a3d0 "$apk" | sha256sum -c -
-  # Install before scoping/restart so the framework registers the scope
-  # for an installed Camera Go, then restart with that scope in place.
   a install -r "$apk" | tee xposed-evidence/camera-go-install.txt
   grep -Fq Success xposed-evidence/camera-go-install.txt
   cli scope set "$PACKAGE" "$PACKAGE/0" "com.google.android.apps.cameralite/0"
@@ -101,31 +99,20 @@ camera_go_proof() {
       READ_EXTERNAL_STORAGE WRITE_EXTERNAL_STORAGE; do
     a shell pm grant com.google.android.apps.cameralite "android.permission.$permission" || true
   done
-  # Earlier phases may leave an active event session, which makes the
-  # broker refuse a second start. Reset BeatDrop state, then re-grant.
+  # Clean BeatDrop state, re-grant, launch once so it is not stopped.
   a shell pm clear "$PACKAGE" >/dev/null || true
   a shell pm grant "$PACKAGE" android.permission.READ_MEDIA_VIDEO
   a shell pm grant "$PACKAGE" android.permission.POST_NOTIFICATIONS
-  # pm clear leaves BeatDrop in the stopped state, where its broker
-  # provider cannot be reached at all (run 51069011845: every click
-  # reached the button, every broker call failed). Launch BeatDrop once,
-  # as a real user would have, to clear the stopped state.
   a shell am start -W -n "$PACKAGE/.MainActivity" >/dev/null || true
   sleep 3
   a logcat -c || true
-  # Emulator Pixel Launcher / system ANR dialogs repeatedly cover Camera Go
-  # and steal window focus (runs 50977158614, 50981880111). Hide error
-  # dialogs for this proof phase only; the button, broker and service
-  # assertions below are unchanged.
   a shell settings put global hide_error_dialogs 1 || true
   a shell monkey -p com.google.android.apps.cameralite -c android.intent.category.LAUNCHER 1 >/dev/null
-  # A tap can land on the preview instead of the button (layout shift while
-  # dialogs dismiss); the zoom control then takes the button's slot and the
-  # button removes itself. Relaunch Camera Go and try again, bounded.
-  local started=false
-  for round in 1 2 3; do
+  # One clean pass: wait for the button (dismissing only the initial
+  # system dialogs), tap once, then poll for the service. No retaps,
+  # no relaunch rounds: a failure here is the real failure.
   local tapped=false
-  for attempt in $(seq 1 90); do
+  for attempt in $(seq 1 60); do
     if a shell uiautomator dump /data/local/tmp/beatdrop-camera-go.xml >/dev/null 2>&1 &&
        a pull /data/local/tmp/beatdrop-camera-go.xml xposed-evidence/camera-go.xml >/dev/null 2>&1; then
       local action
@@ -141,22 +128,14 @@ def center(pattern):
 button = center(r'content-desc="BeatDrop event mode"')
 if button:
     print("button", *button)
-elif "isn’t responding" in text or "isn't responding" in text:
-    # Known emulator Pixel Launcher ANR dialog can cover Camera Go; Wait
-    # keeps the launcher (and the camera behind it) alive.
-    wait = center(r'text="Wait"')
-    if wait:
-        print("dismiss", *wait)
-elif "Allow Camera to access" in text or "to take pictures and record video" in text:
-    allow = center(r'text="Allow"')
-    if allow:
-        print("dismiss", *allow)
 elif "Android App Compatibility" in text:
-    # The ps16k emulator warns that this Camera Go build is not 16 KB
-    # aligned and runs it in page-size compatible mode; dismiss once.
     dismiss = center(r'text="Don.t Show Again"') or center(r'text="OK"')
     if dismiss:
         print("dismiss", *dismiss)
+elif "isn’t responding" in text or "isn't responding" in text:
+    wait = center(r'text="Wait"')
+    if wait:
+        print("dismiss", *wait)
 PYEOF
 )"
       if [[ "$action" == button* ]]; then
@@ -170,67 +149,24 @@ PYEOF
         a shell input tap ${action#dismiss }
       fi
     fi
-    if [[ $((attempt % 30)) -eq 0 ]]; then
-      echo "CAMERA_GO_RELAUNCHED=true"
-      a shell monkey -p com.google.android.apps.cameralite -c android.intent.category.LAUNCHER 1 >/dev/null || true
-    fi
     sleep 2
   done
-  if [[ "$tapped" != true ]]; then
-    echo "CAMERA_GO_PROOF_FAIL=button-not-found"
-  else
-  echo "CAMERA_GO_BUTTON_TAPPED=true"
-  # The launcher ANR dialog can reappear over Camera Go and steal window
-  # focus, which makes the button drop its start command fail-closed.
-  # Dismiss it and tap again, bounded, until the service actually starts.
-  for attempt in $(seq 1 12); do
-    if a shell dumpsys activity services "$PACKAGE" 2>/dev/null | grep -Fq EventMonitorService; then
-      started=true
-      break
-    fi
-    if a shell uiautomator dump /data/local/tmp/beatdrop-camera-go.xml >/dev/null 2>&1 &&
-       a pull /data/local/tmp/beatdrop-camera-go.xml xposed-evidence/camera-go.xml >/dev/null 2>&1; then
-      local retry
-      retry="$(python3 - xposed-evidence/camera-go.xml <<'PYEOF'
-import re, sys
-text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
-def center(pattern):
-    match = re.search(pattern + r'[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', text)
-    if match:
-        x1, y1, x2, y2 = map(int, match.groups())
-        return (x1 + x2) // 2, (y1 + y2) // 2
-    return None
-if "isn’t responding" in text or "isn't responding" in text:
-    wait = center(r'text="Wait"')
-    if wait:
-        print("dismiss", *wait)
-else:
-    button = center(r'content-desc="BeatDrop event mode"')
-    if button:
-        print("button", *button)
-PYEOF
-)"
-      if [[ "$retry" == dismiss* ]]; then
-        echo "CAMERA_GO_DIALOG_DISMISSED=true"
-        # shellcheck disable=SC2086
-        a shell input tap ${retry#dismiss }
-      elif [[ "$retry" == button* && $((attempt % 5)) -eq 0 ]]; then
-        echo "CAMERA_GO_BUTTON_RETAPPED=true"
-        # shellcheck disable=SC2086
-        a shell input tap ${retry#button }
+  local started=false
+  if [[ "$tapped" == true ]]; then
+    echo "CAMERA_GO_BUTTON_TAPPED=true"
+    for attempt in $(seq 1 15); do
+      if a shell dumpsys activity services "$PACKAGE" 2>/dev/null | grep -Fq EventMonitorService; then
+        started=true
+        break
       fi
-    fi
-    sleep 2
-  done
+      sleep 2
+    done
+  else
+    echo "CAMERA_GO_PROOF_FAIL=button-not-found"
   fi
-  if [[ "$started" == true ]]; then break; fi
-  echo "CAMERA_GO_ROUND_RETRY=$round"
-  a shell am force-stop com.google.android.apps.cameralite || true
-  sleep 2
-  a shell monkey -p com.google.android.apps.cameralite -c android.intent.category.LAUNCHER 1 >/dev/null || true
-  done
   a exec-out screencap -p > xposed-evidence/camera-go.png || true
   a logcat -d -s BeatDropCamera > xposed-evidence/camera-go-log.txt || true
+  cat xposed-evidence/camera-go-log.txt || true
   grep -Fq INSERTED xposed-evidence/camera-go-log.txt
   [[ "$started" == true ]]
   echo "CAMERA_GO_EVENT_STARTED=true"

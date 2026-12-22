@@ -3,8 +3,6 @@ package com.alroy.beatdrop;
 import android.app.Activity;
 import android.app.KeyguardManager;
 import android.app.PendingIntent;
-import android.net.Uri;
-import android.os.Bundle;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
@@ -26,14 +24,10 @@ import android.widget.Toast;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.WeakHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.RejectedExecutionException;
 
 /** Small in-process native entry, no camera permissions or capture interception. */
 public final class CameraEventButton {
     private static final String TAG = "BeatDropCamera";
-    private static final ExecutorService EVENTS = Executors.newSingleThreadExecutor();
     private static final WeakHashMap<Activity, Binding> ACTIVE = new WeakHashMap<>();
     private CameraEventButton() {}
 
@@ -230,110 +224,66 @@ public final class CameraEventButton {
             Log.i(TAG, "CLICK");
             if (starting) { Log.i(TAG, "CLICK_DROPPED=starting"); return; }
             if (!allowed(activity)) { Log.i(TAG, "CLICK_DROPPED=not-allowed"); return; }
-            // Pixel Camera and Camera Go alike: ask BeatDrop's trusted broker for its one-use start
-            // command off the UI thread, then send it from this visible
-            // window. No Activity launch or permission prompt as a fallback.
+            // Direct start, no dialog: bind BeatDrop's broker service, get
+            // its one-use start command, send it from this visible window.
             starting = true;
-            try {
-                EVENTS.execute(() -> {
-                    PendingIntent command = null;
-                    try {
-                        Uri uri = new Uri.Builder().scheme("content")
-                                .authority(owner + CameraEventPolicy.BROKER_SUFFIX).build();
-                        try {
-                            activity.getContentResolver().takePersistableUriPermission(uri,
-                                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-                                            | android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-                        } catch (SecurityException ignored) {
-                            // No grant yet: the call below fails closed.
-                        }
-                        Bundle response = activity.getContentResolver().call(
-                                uri, CameraEventPolicy.ISSUE_START, null, null);
-                        if (response != null) {
-                            Object value = response.get(CameraEventPolicy.START_COMMAND);
-                            if (value instanceof PendingIntent candidate
-                                    && owner.equals(candidate.getCreatorPackage()))
-                                command = candidate;
-                        }
-                    } catch (IllegalArgumentException | SecurityException e) {
-                        // Broker absent or caller untrusted: fail closed below.
-                        Log.i(TAG, "BROKER_CALL_FAILED=" + e.getClass().getSimpleName()
-                                + " owner=" + owner + " msg=" + e.getMessage());
-                    }
-                    PendingIntent issued = command;
-                    activity.runOnUiThread(() -> {
-                        if (issued != null) sendWhenFocused(issued, 24);
-                        else requestViaBroadcast();
-                    });
-                });
-            } catch (RejectedExecutionException e) {
-                starting = false;
-                Log.i(TAG, "CLICK_DROPPED=executor");
-                unavailable();
-            }
-        }
-        // Package visibility can hide BeatDrop's provider from the camera
-        // process entirely. An explicit ordered broadcast still reaches
-        // BeatDrop's receiver, which verifies the sender the same way and
-        // returns the one-use command in the result extras.
-        void requestViaBroadcast() {
-            android.content.Intent request = new android.content.Intent(
-                    CameraEventPolicy.ISSUE_START_ACTION)
-                    .setClassName(owner, "com.alroy.beatdrop.CameraEventStartReceiver");
-            android.content.BroadcastReceiver result =
-                    new android.content.BroadcastReceiver() {
-                        @Override public void onReceive(android.content.Context context,
-                                android.content.Intent intent) {
+            android.content.Intent request = new android.content.Intent()
+                    .setClassName(owner, "com.alroy.beatdrop.CameraEventStartService");
+            android.content.ServiceConnection connection =
+                    new android.content.ServiceConnection() {
+                        @Override public void onServiceConnected(
+                                android.content.ComponentName name, android.os.IBinder service) {
                             PendingIntent command = null;
-                            Bundle extras = getResultExtras(false);
-                            if (extras != null) {
-                                Object value = extras.get(CameraEventPolicy.START_COMMAND);
-                                if (value instanceof PendingIntent candidate
-                                        && owner.equals(candidate.getCreatorPackage()))
-                                    command = candidate;
+                            android.os.Parcel data = android.os.Parcel.obtain();
+                            android.os.Parcel reply = android.os.Parcel.obtain();
+                            try {
+                                service.transact(android.os.IBinder.FIRST_CALL_TRANSACTION,
+                                        data, reply, 0);
+                                reply.readException();
+                                command = reply.readParcelable(
+                                        PendingIntent.class.getClassLoader(), PendingIntent.class);
+                            } catch (android.os.RemoteException | RuntimeException e) {
+                                Log.i(TAG, "BROKER_BIND_FAILED=" + e.getClass().getSimpleName());
+                            } finally {
+                                data.recycle();
+                                reply.recycle();
+                                try { activity.unbindService(this); }
+                                catch (IllegalArgumentException ignored) {}
                             }
-                            Log.i(TAG, command == null
-                                    ? "BROKER_BROADCAST_EMPTY" : "BROKER_BROADCAST_ISSUED");
-                            sendWhenFocused(command, 24);
+                            if (command != null && !owner.equals(command.getCreatorPackage()))
+                                command = null;
+                            send(command);
+                        }
+                        @Override public void onServiceDisconnected(
+                                android.content.ComponentName name) {}
+                        @Override public void onBindingDied(
+                                android.content.ComponentName name) {
+                            Log.i(TAG, "BROKER_BIND_DIED");
+                            send(null);
+                        }
+                        @Override public void onNullBinding(
+                                android.content.ComponentName name) {
+                            Log.i(TAG, "BROKER_BIND_NULL");
+                            send(null);
                         }
                     };
             try {
-                activity.sendOrderedBroadcast(request, null, result, null,
-                        Activity.RESULT_CANCELED, null, null);
+                if (!activity.bindService(request, connection,
+                        android.content.Context.BIND_AUTO_CREATE)) {
+                    Log.i(TAG, "BROKER_BIND_REFUSED");
+                    send(null);
+                }
             } catch (SecurityException e) {
-                Log.i(TAG, "BROKER_BROADCAST_FAILED=" + e.getClass().getSimpleName());
-                sendWhenFocused(null, 0);
+                Log.i(TAG, "BROKER_BIND_FAILED=" + e.getClass().getSimpleName());
+                send(null);
             }
         }
-        // A system dialog or compat tooltip can hold window focus for a few
-        // seconds around the tap. The issued command is one-use and short
-        // lived, so retry briefly while the camera stays resumed and
-        // allowed, then fail closed exactly as before.
-        void sendWhenFocused(PendingIntent issued, int attemptsLeft) {
-            if (closed || activity.isFinishing() || activity.isDestroyed()) {
-                starting = false;
-                Log.i(TAG, "CLICK_DROPPED=closed");
-                return;
-            }
-            if (!allowed(activity)) {
-                starting = false;
-                Log.i(TAG, "CLICK_DROPPED=not-allowed");
-                return;
-            }
-            if (issued == null) {
-                starting = false;
+        void send(PendingIntent issued) {
+            starting = false;
+            if (issued == null || closed || activity.isFinishing() || activity.isDestroyed()
+                    || !allowed(activity)) {
                 Log.i(TAG, "CLICK_DROPPED=broker-null");
-                unavailable();
-                return;
-            }
-            if (!activity.hasWindowFocus()) {
-                if (attemptsLeft > 0) {
-                    decor.postDelayed(() -> sendWhenFocused(issued, attemptsLeft - 1), 250);
-                } else {
-                    starting = false;
-                    Log.i(TAG, "CLICK_DROPPED=no-focus");
-                    unavailable();
-                }
+                if (!closed && !activity.isFinishing() && !activity.isDestroyed()) unavailable();
                 return;
             }
             try {
@@ -342,8 +292,6 @@ public final class CameraEventButton {
             } catch (PendingIntent.CanceledException | SecurityException e) {
                 Log.i(TAG, "CLICK_DROPPED=send-" + e.getClass().getSimpleName());
                 unavailable();
-            } finally {
-                starting = false;
             }
         }
         private void unavailable() {
