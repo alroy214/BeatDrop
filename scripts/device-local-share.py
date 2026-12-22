@@ -72,6 +72,90 @@ def tap(label, *, starts=False, button=False, resource_id=None):
     adb("shell", "input", "tap", str(x), str(y))
 
 
+def find_settings_control(predicate, description):
+    # Scroll only when the requested Settings control is not visible.
+    sizes = re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))
+    width, height = map(int, sizes[-1])
+    for attempt in range(13):
+        tree = until(f"Settings hierarchy while finding {description!r}", snapshot)
+        for node in tree.iter("node"):
+            if not predicate(node):
+                continue
+            bound = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
+            if bound:
+                left, top, right, bottom = map(int, bound.groups())
+                if right > left and bottom > top and node.get("enabled") == "true":
+                    return node, (left + right) // 2, (top + bottom) // 2
+        if attempt < 12:
+            top, bottom = height // 3, height * 3 // 4
+            start, end = (bottom, top) if attempt < 6 else (top, bottom)
+            adb("shell", "input", "swipe", str(width // 2), str(start),
+                str(width // 2), str(end), "350")
+    raise AssertionError(f"Settings control missing: {description!r}")
+
+
+def tap_picker_control(label):
+    _, x, y = find_settings_control(
+        lambda node: label in (node.get("text"), node.get("content-desc")), label
+    )
+    adb("shell", "input", "tap", str(x), str(y))
+
+
+def exercise_shared_appearance(package):
+    palette = {"Accent": "3B82F6", "Background": "0F172A", "Text": "CBD5E1"}
+
+    def current_colors():
+        actual = {}
+        for role in palette:
+            tap_picker_control(role)
+            node, _, _ = find_settings_control(
+                lambda node: node.get("class") == "android.widget.EditText"
+                and re.fullmatch(r"#?\s*[0-9A-F]{6}", node.get("text") or ""),
+                "six-digit hex field in the open color editor",
+            )
+            actual[role] = node.get("text").lstrip("#").strip()
+            adb("shell", "input", "keyevent", "KEYCODE_BACK")
+            until("color editor dismissed", lambda: not nodes(snapshot(), "Apply color"))
+        return actual
+
+    def assert_colors(description, expected):
+        actual = current_colors()
+        if actual != expected:
+            raise AssertionError(f"{description}: expected {expected!r}, got {actual!r}")
+
+    def reopen():
+        adb("shell", "am", "force-stop", package)
+        start_library(package)
+        tap("Settings")
+        until("Settings appearance is visible after a cold start", lambda: nodes(snapshot(), "Appearance"))
+
+    # The candidate is a release APK: verify the values shown when reopening
+    # each editor rather than attempting to read its private preferences.
+    defaults = current_colors()
+    if any(defaults[role] == color for role, color in palette.items()):
+        raise AssertionError(f"The fixture must change all three default colors: {defaults!r}")
+    tap_picker_control("Wallpaper colors")
+    find_settings_control(
+        lambda node: node.get("text") == "Apply a color to switch from wallpaper colors to your saved custom palette.",
+        "wallpaper precedence before applying a manual color",
+    )
+    for role, hex_color in palette.items():
+        tap_picker_control(role)
+        tap_picker_control("Color #" + hex_color)
+        tap_picker_control("Apply color")
+    assert_colors("all three manual colors applied independently", palette)
+    assert not nodes(snapshot(), "Apply a color to switch from wallpaper colors to your saved custom palette.")
+    reopen()
+    assert_colors("manual colors survive a cold start", palette)
+    tap_picker_control("Restore defaults: Theme")
+    tap_picker_control("Restore defaults")
+    assert_colors("reset restores all three initial values", defaults)
+    reopen()
+    assert_colors("color reset survives a cold start", defaults)
+    reopen()
+    print("PASS: BeatDrop’s shared Pointify picker applies, persists and resets all three manual colors.", flush=True)
+
+
 def is_foreground(component_pattern):
     activities = adb("shell", "dumpsys", "activity", "activities")
     return any(
@@ -238,15 +322,9 @@ def main():
     def settings_cards_visible():
         tree = snapshot()
         return all(nodes(tree, label) for label in (
-            "Appearance", "Theme", "App color", "Recording readiness", "Video access", "Notifications"))
+            "Appearance", "Recording readiness", "Video access", "Notifications"))
 
     until("the first-party Appearance and Recording readiness cards are visible", settings_cards_visible)
-    tap("App color", button=True)
-    until("the existing palette picker opens from the redesigned card",
-          lambda: nodes(snapshot(), "Custom accent") and nodes(snapshot(), "System dynamic colors"))
-    tap("Cancel", button=True, resource_id="android:id/button2")
-    until("cancel returns to the Settings card without changing the palette",
-          lambda: nodes(snapshot(), "Recording readiness") and not nodes(snapshot(), "Custom accent"))
     tap("Queue")
     until("Queue opens directly from Settings", lambda: is_foreground(
         re.escape(package) + r"/(?:[^ ]*\.)?QueueActivity\b"))
@@ -556,6 +634,8 @@ def main():
               lambda: is_foreground(foreground) and not monitor_foreground())
     print("PASS: Event started and stopped on Queue, Backlog, and Settings without navigation.",
           flush=True)
+
+    exercise_shared_appearance(package)
 
     print("PASS: real MediaStore clips, one mark, confirmation, cancel, Android Sharesheet, "
           "Back, and mark persistence before receiver verification.")

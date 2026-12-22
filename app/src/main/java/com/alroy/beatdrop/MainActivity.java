@@ -68,17 +68,11 @@ public class MainActivity extends AppCompatActivity {
     private boolean showEventControls;
     private String photosOperationVideo;
     private String photosOperationName;
-    private AppearanceChoice appliedAppearance;
-
-    private record AppearanceChoice(int palette, int night, int custom) {
-        static AppearanceChoice read(Appearance appearance) {
-            return new AppearanceChoice(appearance.palette(), appearance.night(), appearance.custom());
-        }
-    }
+    private String appliedAppearance;
 
     @Override public void onCreate(Bundle state) {
         Appearance appearance = new Appearance(this);
-        appliedAppearance = AppearanceChoice.read(appearance);
+        appliedAppearance = appearance.key();
         appearance.apply(this);
         super.onCreate(state);
         showEventControls = EventTileService.OPEN_EVENT.equals(getIntent().getAction());
@@ -234,7 +228,7 @@ public class MainActivity extends AppCompatActivity {
     }
     @Override protected void onResume() {
         super.onResume();
-        if (!appliedAppearance.equals(AppearanceChoice.read(new Appearance(this)))) {
+        if (!appliedAppearance.equals(new Appearance(this).key())) {
             recreate();
             return;
         }
