@@ -51,6 +51,12 @@ public class SettingsActivity extends AppCompatActivity {
         LinearLayout recording = section(root, R.string.settings_recording_heading);
         videoStatus = addValueRow(recording, R.string.settings_video_access);
         notificationStatus = addValueRow(recording, R.string.settings_notifications);
+        TextView diagnostic = label(XposedStatus.isModuleLoaded()
+                        ? R.string.settings_local_module_loaded : R.string.settings_local_module_inactive,
+                com.google.android.material.R.style.TextAppearance_Material3_BodySmall);
+        diagnostic.setTextColor(MaterialColors.getColor(diagnostic,
+                com.google.android.material.R.attr.colorOnSurfaceVariant));
+        root.addView(diagnostic, new LinearLayout.LayoutParams(-1, -2));
         MaterialButton done = new MaterialButton(this, null,
                 com.google.android.material.R.attr.materialButtonOutlinedStyle);
         done.setText(R.string.settings_done);

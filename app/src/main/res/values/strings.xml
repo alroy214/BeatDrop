@@ -268,4 +268,6 @@
     <string name="settings_access_selected">Selected videos</string>
     <string name="settings_access_off">Not enabled</string>
     <string name="settings_notifications_on">Enabled</string>
+    <string name="settings_local_module_loaded">LSPosed module: loaded in BeatDrop.</string>
+    <string name="settings_local_module_inactive">LSPosed module: not detected.</string>
 </resources>
