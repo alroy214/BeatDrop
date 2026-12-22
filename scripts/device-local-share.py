@@ -463,7 +463,7 @@ def exercise_backlog_deleted_mark():
 
             # Bound the search to the Backlog; match the exact synthetic filename rather
             # than the rendered timestamp, which can differ with device locale/time zone.
-            node, (x, y) = find_scrolling_control(is_fixture, "exact Backlog fixture candidate")
+            node, x, y = find_scrolling_control(is_fixture, "exact Backlog fixture candidate")
             assert filename in node.get("text", "")
             adb("shell", "input", "tap", str(x), str(y))
 
