@@ -9,13 +9,19 @@ between the outer-left and centered controls. If that slot is too small or block
 than floating elsewhere. Exact Pixel Camera row alignment still requires a
 physical check.
 Pause/detach removes the view and resume restores it without duplicates.
-The click asks the exact installed stable/Preview BeatDrop broker for its
-one-use start command and sends it from the visible camera window.
+The click starts the event directly, with no confirmation dialog: it opens
+BeatDrop's exported no-display broker activity for a result, the broker
+verifies the calling camera (sole UID owner, platform-installed Pixel
+Camera or Google-signed Camera Go, module loaded, device unlocked), issues
+the one-use start command, and finishes without showing anything. Package
+visibility hides BeatDrop's provider and bound service from the camera
+apps, broadcast sender identity is not exposed, and SELinux denies local
+sockets between apps, which is why the broker is an activity.
 
 Manual Pixel acceptance: update Preview, enable the new Pixel Camera scope in
 LSPosed (only one BeatDrop module enabled), force-stop and reopen Pixel Camera.
 Check portrait/landscape and photo/video modes, normal shutter/zoom/settings,
-one BeatDrop button, and opening the event confirmation. Confirm the secure
+one BeatDrop button, and the event service starting directly with no dialog. Confirm the secure
 lockscreen camera and external capture intents have no button. Capture a video
 normally during an event and verify the existing notification flow.
 Diagnostics: adb logcat -d -s BeatDropCamera (INSERTED, NO_CONTENT_HOST,
