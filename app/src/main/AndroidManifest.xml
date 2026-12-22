@@ -17,6 +17,10 @@
         <provider android:name=".CameraEventStartProvider"
             android:authorities="${applicationId}.camera-event" android:exported="true"
             android:enabled="${cameraEventBroker}" android:grantUriPermissions="true" />
+        <receiver android:name=".CameraEventStartReceiver"
+            android:enabled="${cameraEventBroker}" android:exported="true">
+            <intent-filter><action android:name="com.alroy.beatdrop.ISSUE_CAMERA_EVENT_START" /></intent-filter>
+        </receiver>
         <receiver android:name=".ExternalEventStartReceiver" android:enabled="${externalEventStart}"
             android:exported="true" />
         <service android:name=".EventMonitorService" android:exported="false" android:foregroundServiceType="specialUse">

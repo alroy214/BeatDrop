@@ -9,6 +9,7 @@ public final class CameraEventPolicy {
     static final String BROKER_SUFFIX = ".camera-event";
     static final String ISSUE_START = "issue-camera-event-start";
     static final String START_COMMAND = "camera-event-start-command";
+    static final String ISSUE_START_ACTION = "com.alroy.beatdrop.ISSUE_CAMERA_EVENT_START";
     private CameraEventPolicy() {}
     // Google signing certificates (SHA-256) of the stock Camera Go
     // package, verified on the owner-provided 3.8.482694574_release APK:

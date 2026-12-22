@@ -82,10 +82,12 @@ public final class CameraEventStartProvider extends ContentProvider {
     }
 
     private boolean trusted(Context context) {
-        String caller = getCallingPackage();
+        return trustedCaller(context, getCallingPackage(), Binder.getCallingUid());
+    }
+
+    static boolean trustedCaller(Context context, String caller, int uid) {
         if (!CameraEventPolicy.CAMERA.equals(caller)
                 && !CameraEventPolicy.CAMERA_GO.equals(caller)) return false;
-        int uid = Binder.getCallingUid();
         PackageManager pm = context.getPackageManager();
         try {
             ApplicationInfo camera = pm.getApplicationInfo(caller, 0);
@@ -131,7 +133,7 @@ public final class CameraEventStartProvider extends ContentProvider {
         }
     }
 
-    private static boolean unlocked(Context context) {
+    static boolean unlocked(Context context) {
         KeyguardManager manager = context.getSystemService(KeyguardManager.class);
         return manager != null && !manager.isKeyguardLocked();
     }

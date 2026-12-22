@@ -261,12 +261,48 @@ public final class CameraEventButton {
                                 + " owner=" + owner + " msg=" + e.getMessage());
                     }
                     PendingIntent issued = command;
-                    activity.runOnUiThread(() -> sendWhenFocused(issued, 24));
+                    activity.runOnUiThread(() -> {
+                        if (issued != null) sendWhenFocused(issued, 24);
+                        else requestViaBroadcast();
+                    });
                 });
             } catch (RejectedExecutionException e) {
                 starting = false;
                 Log.i(TAG, "CLICK_DROPPED=executor");
                 unavailable();
+            }
+        }
+        // Package visibility can hide BeatDrop's provider from the camera
+        // process entirely. An explicit ordered broadcast still reaches
+        // BeatDrop's receiver, which verifies the sender the same way and
+        // returns the one-use command in the result extras.
+        void requestViaBroadcast() {
+            android.content.Intent request = new android.content.Intent(
+                    CameraEventPolicy.ISSUE_START_ACTION)
+                    .setClassName(owner, "com.alroy.beatdrop.CameraEventStartReceiver");
+            android.content.BroadcastReceiver result =
+                    new android.content.BroadcastReceiver() {
+                        @Override public void onReceive(android.content.Context context,
+                                android.content.Intent intent) {
+                            PendingIntent command = null;
+                            Bundle extras = getResultExtras(false);
+                            if (extras != null) {
+                                Object value = extras.get(CameraEventPolicy.START_COMMAND);
+                                if (value instanceof PendingIntent candidate
+                                        && owner.equals(candidate.getCreatorPackage()))
+                                    command = candidate;
+                            }
+                            Log.i(TAG, command == null
+                                    ? "BROKER_BROADCAST_EMPTY" : "BROKER_BROADCAST_ISSUED");
+                            sendWhenFocused(command, 24);
+                        }
+                    };
+            try {
+                activity.sendOrderedBroadcast(request, null, result, null,
+                        Activity.RESULT_CANCELED, null, null);
+            } catch (SecurityException e) {
+                Log.i(TAG, "BROKER_BROADCAST_FAILED=" + e.getClass().getSimpleName());
+                sendWhenFocused(null, 0);
             }
         }
         // A system dialog or compat tooltip can hold window focus for a few
