@@ -437,250 +437,288 @@ PYEOF
 # Generic sub-stage markers only, so a failure names the exact step
 # (account list, email screen, password screen, consent) instead of
 # stopping at sign-in-start with no diagnosis.
-stage sign-in-start
-a shell input keyevent 224 >/dev/null 2>&1 || true
-a shell wm dismiss-keyguard >/dev/null 2>&1 || true
-a shell am start -a android.settings.ADD_ACCOUNT_SETTINGS >/dev/null 2>&1 \
-  || fail sign-in-intent
-# The intent may land on the accounts list (an "Add account" button)
-# or directly on the account-type list (a "Google" item).
-account_list=""
-for _ in $(seq 1 30); do
-  check_challenge
-  if ui_exact "google"; then account_list=1; break; fi
-  if ui_exact "add account"; then
-    tap_text "add account" || fail sign-in-add-account-tap
-  fi
-  sleep 2
-done
-[[ -n "$account_list" ]] || fail sign-in-account-list-timeout
-stage sign-in-account-list
-tap_text "google" || fail sign-in-google-tap
-# Wait for the email field itself, not one label wording. If the tap
-# did not leave the account list, re-tap Google a bounded number of
-# times; if an intermediate button-only screen appears, accept only
-# known benign entry labels. Challenge/rejected checks run every
-# iteration and stop the run immediately, as before.
-email_screen=""
-email_already_entered=""
-blind_email_typed=""
-webview_fallbacks=0
-retaps=0
-declare -A intermediate_tried=()
-# Run 50614752879: tapping Next advanced past the
-# google,sign-in,next screen to a surface fingerprinted only
-# "sign-in" (no field, button or known label) for the whole wait.
-# That is either a slow-rendering GMS sign-in surface or a form
-# whose field label/class we do not recognize yet, so recognize
-# the wider benign email-label variants below and wait longer
-# (bounded, well inside the 45-minute job timeout) before failing.
-for iter in $(seq 1 90); do
-  check_challenge
-  check_rejected
-  if [[ -n "$blind_email_typed" ]]; then
-    # The identifier was typed into the focused WebView field; only
-    # a positively detected password screen advances from here, so
-    # the email is never typed twice and the password is never
-    # typed blind.
-    if ui_contains "enter your password" \
-        || ui_contains "forgot password" \
-        || { ui_contains "welcome" && ui_contains "password"; }; then
-      email_screen=1; email_already_entered=1; break
-    fi
-    # Run 50689913788: after the blind type, the real email screen
-    # became exposed (edittext, forgot-email, create-account, next,
-    # clickable-5, focused-webview) but this branch only waited for
-    # a password screen, Enter had not submitted, and the
-    # sole-clickable fallback could not fire with five clickables,
-    # so it timed out on a usable email form. Recover from the
-    # exposed form instead: if the field already holds an
-    # email-shaped value, submit it with Next below; if it does
-    # not, the blind type went nowhere and the normal field entry
-    # below types it exactly once into the tapped field.
-    if ui_has_edittext \
-        && { ui_contains "forgot email" || ui_exact "next"; }; then
-      if edittext_has_email; then
-        stage sign-in-email-field-filled
-        email_screen=1; email_already_entered=1
-      else
-        stage sign-in-email-field-empty
-        email_screen=1; email_already_entered=""
-      fi
-      break
-    fi
-  elif ui_has_edittext || ui_contains "email or phone" \
-      || ui_contains "forgot email" || ui_exact "email" \
-      || ui_contains "enter your email" \
-      || ui_contains "email address"; then
-    email_screen=1; break
-  fi
-  # Sparse WebView sign-in surface (run 50674004956): staged,
-  # bounded fallbacks, each at most once, challenge/rejected
-  # checks above still run every iteration. Focus the WebView
-  # field area first; if no field is exposed after that, type the
-  # identifier into the focused field and submit with Enter; if
-  # Enter did not submit, tap the only clickable node (the primary
-  # action on a one-clickable surface) once.
-  if ui_has_webview && ui_contains "sign in"; then
-    if (( iter == 12 && webview_fallbacks == 0 )); then
-      webview_fallbacks=1
-      stage sign-in-webview-tap
-      tap_webview_center || true
-      sleep 2
-      continue
-    fi
-    if (( iter == 25 && webview_fallbacks == 1 )); then
-      webview_fallbacks=2
-      stage sign-in-webview-email-type
-      tap_webview_center || true
-      sleep 1
-      type_secret PHOTOS_QA_EMAIL || true
-      blind_email_typed=1
-      sleep 1
-      a shell input keyevent 66 >/dev/null 2>&1 || true
-      sleep 2
-      continue
-    fi
-    if (( iter == 45 && webview_fallbacks == 2 )); then
-      webview_fallbacks=3
-      stage sign-in-webview-sole-clickable
-      tap_sole_clickable || true
-      sleep 2
-      continue
-    fi
-  fi
-  # Run 50590116107 timed out on a screen fingerprinted
-  # google,sign-in,next with no email field: "sign in" there is the
-  # screen title, not a button, so tapping it forever never advanced.
-  # Prefer the actual Next button in that sign-in context, and tap
-  # each intermediate label at most once so a non-button label cannot
-  # starve the other entry paths or the Google re-tap below.
-  intermediate=""
-  for label in "use another account" "add another account" \
-      "use a different account" "sign in with google" \
-      "next" "sign in" "get started" "continue"; do
-    if [[ -n "${intermediate_tried[$label]:-}" ]]; then continue; fi
-    if ! ui_exact "$label"; then continue; fi
-    if [[ "$label" == "next" ]] && ! ui_exact "google" \
-        && ! ui_contains "sign in"; then
-      continue
-    fi
-    intermediate="$label"; break
-  done
-  if [[ -n "$intermediate" ]]; then
-    intermediate_tried["$intermediate"]=1
-    tap_text "$intermediate" || true
-  elif ui_exact "google" || ui_exact "add account"; then
-    if (( retaps < 3 )); then
-      retaps=$((retaps + 1))
-      sleep 3
-      if ui_exact "add account" && ! ui_exact "google"; then
-        tap_text "add account" || true
-        sleep 2
-      fi
-      tap_text "google" || true
-    fi
-  fi
-  sleep 2
-done
-if [[ -z "$email_screen" ]]; then
-  report_screen
-  fail sign-in-email-screen-timeout
-fi
-stage sign-in-email-screen
-if [[ -z "$email_already_entered" ]]; then
-  tap_edittext || tap_text "email or phone" || tap_text "email" \
-    || fail sign-in-email-field-tap
-  type_secret PHOTOS_QA_EMAIL || fail sign-in-email-type
-  stage sign-in-email-entered
-  hide_keyboard
-  tap_text "next" || fail sign-in-email-next-tap
+# Persistent-AVD hosts keep the Google session between jobs, so
+# credential entry must be skipped when the expected account is
+# already signed in: re-entering credentials on a live session is
+# both pointless and a fresh challenge risk. The comparison happens
+# in memory/temp only -- the account dump is never printed and the
+# expected value is read from the environment by the helper, never
+# placed on a command line. Secrets are still required to be present
+# (checked at the top, fail-closed) even when this skips entry.
+# A present-but-expired session is not detected here; it surfaces
+# generically as a challenge/prompt failure later, without retry.
+account_matches_expected() {
+  a shell dumpsys account >"$tmp/accounts.txt" 2>/dev/null || return 1
+  python3 - "$tmp/accounts.txt" <<'PYEOF'
+import os, re, sys
+expected = os.environ.get("PHOTOS_QA_EMAIL", "").strip().lower()
+if not expected:
+    sys.exit(1)
+dump = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+for name in re.findall(r"Account \{name=([^,]+), type=com\.google\}", dump):
+    if name.strip().lower() == expected:
+        sys.exit(0)
+sys.exit(1)
+PYEOF
+  local status=$?
+  rm -f "$tmp/accounts.txt"
+  return "$status"
+}
+
+if account_matches_expected; then
+  stage sign-in-already-signed-in
+  stage sign-in-done
 else
-  stage sign-in-email-entered
-  # If we are still on the email form (forgot-email visible), the
-  # identifier is in the field but Enter did not submit it, so tap
-  # Next once. On a password screen there is no forgot-email label
-  # and nothing is tapped here.
-  dump_ui || true
-  if ui_contains "forgot email"; then
-    hide_keyboard
-    tap_text "next" || tap_sole_clickable \
-      || fail sign-in-email-next-tap
-    stage sign-in-email-submitted
-  fi
-fi
-password_screen=""
-for _ in $(seq 1 30); do
-  check_challenge
-  check_rejected
-  # A bare EditText counts only with a password/welcome label and
-  # once the email field is gone, so the password is never typed
-  # back into an email field whose label wording merely differs.
-  if ui_contains "enter your password" || ui_contains "forgot password" \
-      || { ui_has_edittext \
-           && { ui_contains "password" || ui_contains "welcome"; } \
-           && ! ui_contains "email or phone" \
-           && ! ui_contains "forgot email"; }; then
-    password_screen=1; break
-  fi
-  sleep 2
-done
-if [[ -z "$password_screen" ]]; then
-  report_screen
-  fail sign-in-password-screen-timeout
-fi
-stage sign-in-password-screen
-tap_edittext || tap_text "enter your password" \
-  || tap_text "enter password" || tap_text "password" \
-  || fail sign-in-password-field-tap
-type_secret PHOTOS_QA_PASSWORD || fail sign-in-password-type
-stage sign-in-password-entered
-hide_keyboard
-tap_text "next" || fail sign-in-password-next-tap
-# Post-sign-in consent/setup screens vary; accept only known benign
-# prompts. Processing spinners mean a prompt may appear seconds
-# later, so require several consecutive prompt-free checks before
-# treating sign-in as settled.
-idle=0
-for _ in $(seq 1 60); do
-  check_challenge
-  check_rejected
-  tapped=""
-  for label in "i agree" "accept" "more" "don't copy" "don’t copy" \
-      "not now" "skip"; do
-    if ui_exact "$label"; then
-      tap_text "$label" || fail sign-in-consent-tap
-      tapped=1
-      break
+  stage sign-in-start
+  a shell input keyevent 224 >/dev/null 2>&1 || true
+  a shell wm dismiss-keyguard >/dev/null 2>&1 || true
+  a shell am start -a android.settings.ADD_ACCOUNT_SETTINGS >/dev/null 2>&1 \
+    || fail sign-in-intent
+  # The intent may land on the accounts list (an "Add account" button)
+  # or directly on the account-type list (a "Google" item).
+  account_list=""
+  for _ in $(seq 1 30); do
+    check_challenge
+    if ui_exact "google"; then account_list=1; break; fi
+    if ui_exact "add account"; then
+      tap_text "add account" || fail sign-in-add-account-tap
     fi
+    sleep 2
   done
-  if [[ -n "$tapped" ]]; then idle=0; continue; fi
-  idle=$((idle + 1))
-  if (( idle >= 8 )); then break; fi
-  sleep 2
-done
-# Confirm a Google account now exists on the device, generically:
-# the account dump is grepped in place and never printed.
-account_present=""
-for _ in $(seq 1 15); do
-  if a shell dumpsys account 2>/dev/null | grep -q 'type=com.google'; then
-    account_present=1; break
+  [[ -n "$account_list" ]] || fail sign-in-account-list-timeout
+  stage sign-in-account-list
+  tap_text "google" || fail sign-in-google-tap
+  # Wait for the email field itself, not one label wording. If the tap
+  # did not leave the account list, re-tap Google a bounded number of
+  # times; if an intermediate button-only screen appears, accept only
+  # known benign entry labels. Challenge/rejected checks run every
+  # iteration and stop the run immediately, as before.
+  email_screen=""
+  email_already_entered=""
+  blind_email_typed=""
+  webview_fallbacks=0
+  retaps=0
+  declare -A intermediate_tried=()
+  # Run 50614752879: tapping Next advanced past the
+  # google,sign-in,next screen to a surface fingerprinted only
+  # "sign-in" (no field, button or known label) for the whole wait.
+  # That is either a slow-rendering GMS sign-in surface or a form
+  # whose field label/class we do not recognize yet, so recognize
+  # the wider benign email-label variants below and wait longer
+  # (bounded, well inside the 45-minute job timeout) before failing.
+  for iter in $(seq 1 90); do
+    check_challenge
+    check_rejected
+    if [[ -n "$blind_email_typed" ]]; then
+      # The identifier was typed into the focused WebView field; only
+      # a positively detected password screen advances from here, so
+      # the email is never typed twice and the password is never
+      # typed blind.
+      if ui_contains "enter your password" \
+          || ui_contains "forgot password" \
+          || { ui_contains "welcome" && ui_contains "password"; }; then
+        email_screen=1; email_already_entered=1; break
+      fi
+      # Run 50689913788: after the blind type, the real email screen
+      # became exposed (edittext, forgot-email, create-account, next,
+      # clickable-5, focused-webview) but this branch only waited for
+      # a password screen, Enter had not submitted, and the
+      # sole-clickable fallback could not fire with five clickables,
+      # so it timed out on a usable email form. Recover from the
+      # exposed form instead: if the field already holds an
+      # email-shaped value, submit it with Next below; if it does
+      # not, the blind type went nowhere and the normal field entry
+      # below types it exactly once into the tapped field.
+      if ui_has_edittext \
+          && { ui_contains "forgot email" || ui_exact "next"; }; then
+        if edittext_has_email; then
+          stage sign-in-email-field-filled
+          email_screen=1; email_already_entered=1
+        else
+          stage sign-in-email-field-empty
+          email_screen=1; email_already_entered=""
+        fi
+        break
+      fi
+    elif ui_has_edittext || ui_contains "email or phone" \
+        || ui_contains "forgot email" || ui_exact "email" \
+        || ui_contains "enter your email" \
+        || ui_contains "email address"; then
+      email_screen=1; break
+    fi
+    # Sparse WebView sign-in surface (run 50674004956): staged,
+    # bounded fallbacks, each at most once, challenge/rejected
+    # checks above still run every iteration. Focus the WebView
+    # field area first; if no field is exposed after that, type the
+    # identifier into the focused field and submit with Enter; if
+    # Enter did not submit, tap the only clickable node (the primary
+    # action on a one-clickable surface) once.
+    if ui_has_webview && ui_contains "sign in"; then
+      if (( iter == 12 && webview_fallbacks == 0 )); then
+        webview_fallbacks=1
+        stage sign-in-webview-tap
+        tap_webview_center || true
+        sleep 2
+        continue
+      fi
+      if (( iter == 25 && webview_fallbacks == 1 )); then
+        webview_fallbacks=2
+        stage sign-in-webview-email-type
+        tap_webview_center || true
+        sleep 1
+        type_secret PHOTOS_QA_EMAIL || true
+        blind_email_typed=1
+        sleep 1
+        a shell input keyevent 66 >/dev/null 2>&1 || true
+        sleep 2
+        continue
+      fi
+      if (( iter == 45 && webview_fallbacks == 2 )); then
+        webview_fallbacks=3
+        stage sign-in-webview-sole-clickable
+        tap_sole_clickable || true
+        sleep 2
+        continue
+      fi
+    fi
+    # Run 50590116107 timed out on a screen fingerprinted
+    # google,sign-in,next with no email field: "sign in" there is the
+    # screen title, not a button, so tapping it forever never advanced.
+    # Prefer the actual Next button in that sign-in context, and tap
+    # each intermediate label at most once so a non-button label cannot
+    # starve the other entry paths or the Google re-tap below.
+    intermediate=""
+    for label in "use another account" "add another account" \
+        "use a different account" "sign in with google" \
+        "next" "sign in" "get started" "continue"; do
+      if [[ -n "${intermediate_tried[$label]:-}" ]]; then continue; fi
+      if ! ui_exact "$label"; then continue; fi
+      if [[ "$label" == "next" ]] && ! ui_exact "google" \
+          && ! ui_contains "sign in"; then
+        continue
+      fi
+      intermediate="$label"; break
+    done
+    if [[ -n "$intermediate" ]]; then
+      intermediate_tried["$intermediate"]=1
+      tap_text "$intermediate" || true
+    elif ui_exact "google" || ui_exact "add account"; then
+      if (( retaps < 3 )); then
+        retaps=$((retaps + 1))
+        sleep 3
+        if ui_exact "add account" && ! ui_exact "google"; then
+          tap_text "add account" || true
+          sleep 2
+        fi
+        tap_text "google" || true
+      fi
+    fi
+    sleep 2
+  done
+  if [[ -z "$email_screen" ]]; then
+    report_screen
+    fail sign-in-email-screen-timeout
   fi
-  sleep 2
-done
-[[ -n "$account_present" ]] || fail sign-in-not-confirmed
-stage sign-in-done
+  stage sign-in-email-screen
+  if [[ -z "$email_already_entered" ]]; then
+    tap_edittext || tap_text "email or phone" || tap_text "email" \
+      || fail sign-in-email-field-tap
+    type_secret PHOTOS_QA_EMAIL || fail sign-in-email-type
+    stage sign-in-email-entered
+    hide_keyboard
+    tap_text "next" || fail sign-in-email-next-tap
+  else
+    stage sign-in-email-entered
+    # If we are still on the email form (forgot-email visible), the
+    # identifier is in the field but Enter did not submit it, so tap
+    # Next once. On a password screen there is no forgot-email label
+    # and nothing is tapped here.
+    dump_ui || true
+    if ui_contains "forgot email"; then
+      hide_keyboard
+      tap_text "next" || tap_sole_clickable \
+        || fail sign-in-email-next-tap
+      stage sign-in-email-submitted
+    fi
+  fi
+  password_screen=""
+  for _ in $(seq 1 30); do
+    check_challenge
+    check_rejected
+    # A bare EditText counts only with a password/welcome label and
+    # once the email field is gone, so the password is never typed
+    # back into an email field whose label wording merely differs.
+    if ui_contains "enter your password" || ui_contains "forgot password" \
+        || { ui_has_edittext \
+             && { ui_contains "password" || ui_contains "welcome"; } \
+             && ! ui_contains "email or phone" \
+             && ! ui_contains "forgot email"; }; then
+      password_screen=1; break
+    fi
+    sleep 2
+  done
+  if [[ -z "$password_screen" ]]; then
+    report_screen
+    fail sign-in-password-screen-timeout
+  fi
+  stage sign-in-password-screen
+  tap_edittext || tap_text "enter your password" \
+    || tap_text "enter password" || tap_text "password" \
+    || fail sign-in-password-field-tap
+  type_secret PHOTOS_QA_PASSWORD || fail sign-in-password-type
+  stage sign-in-password-entered
+  hide_keyboard
+  tap_text "next" || fail sign-in-password-next-tap
+  # Post-sign-in consent/setup screens vary; accept only known benign
+  # prompts. Processing spinners mean a prompt may appear seconds
+  # later, so require several consecutive prompt-free checks before
+  # treating sign-in as settled.
+  idle=0
+  for _ in $(seq 1 60); do
+    check_challenge
+    check_rejected
+    tapped=""
+    for label in "i agree" "accept" "more" "don't copy" "don’t copy" \
+        "not now" "skip"; do
+      if ui_exact "$label"; then
+        tap_text "$label" || fail sign-in-consent-tap
+        tapped=1
+        break
+      fi
+    done
+    if [[ -n "$tapped" ]]; then idle=0; continue; fi
+    idle=$((idle + 1))
+    if (( idle >= 8 )); then break; fi
+    sleep 2
+  done
+  # Confirm a Google account now exists on the device, generically:
+  # the account dump is grepped in place and never printed.
+  account_present=""
+  for _ in $(seq 1 15); do
+    if a shell dumpsys account 2>/dev/null | grep -q 'type=com.google'; then
+      account_present=1; break
+    fi
+    sleep 2
+  done
+  [[ -n "$account_present" ]] || fail sign-in-not-confirmed
+  stage sign-in-done
+fi
 
 # --- Synthetic video in the camera folder -----------------------------
+# Unique name per run: on a persistent AVD a fixed name would resolve
+# to the previous run's already-backed-up file, whose backup-finished
+# hook will never fire again, and screenrecord may refuse to
+# overwrite it. A fresh file gets a fresh media id and backup.
+video_name="beatdrop-qa-$(date +%s)-$$.mp4"
 a shell mkdir -p /sdcard/DCIM/Camera >/dev/null 2>&1 || fail video-dir
-a shell screenrecord --time-limit 3 /sdcard/DCIM/Camera/beatdrop-qa.mp4 \
+a shell screenrecord --time-limit 3 "/sdcard/DCIM/Camera/$video_name" \
   >/dev/null 2>&1 || fail video-record
 a shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE \
-  -d file:///sdcard/DCIM/Camera/beatdrop-qa.mp4 >/dev/null 2>&1
+  -d "file:///sdcard/DCIM/Camera/$video_name" >/dev/null 2>&1
 sleep 3
 media_id="$(a shell content query --uri content://media/external/video/media \
   --projection _id:_display_name 2>/dev/null | tr -d '\r' \
-  | grep 'beatdrop-qa.mp4' | sed -n 's/.*_id=\([0-9]*\).*/\1/p' | head -n 1)"
+  | grep -F "$video_name" | sed -n 's/.*_id=\([0-9]*\).*/\1/p' | head -n 1)"
 [[ "$media_id" =~ ^[0-9]+$ ]] || fail video-media-id
 expected_uri="content://media/external/video/media/$media_id"
 stage video-created
