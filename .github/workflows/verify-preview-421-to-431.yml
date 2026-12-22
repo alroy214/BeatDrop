@@ -84,10 +84,34 @@ jobs:
                   raise AssertionError('Invalid target bounds')
               adb('shell', 'input', 'tap', str((bounds[0] + bounds[2]) // 2), str((bounds[1] + bounds[3]) // 2))
 
-          def tap(label, packages={PKG}):
-              nodes = wait('Visible ' + label, lambda: matches(tree(), label, packages))
+          def clickable_targets(root, label, packages={PKG}, within_navigation=False):
+              parent = {child: node for node in root.iter() for child in node}
+              targets = {}
+              for label_node in matches(root, label, packages):
+                  lineage = []
+                  node = label_node
+                  while node is not None:
+                      lineage.append(node)
+                      node = parent.get(node)
+                  if within_navigation and not any(n.get('resource-id', '').endswith(':id/beatdrop_bottom_navigation')
+                                                   for n in lineage):
+                      continue
+                  # NavigationBarItemView may expose both text and content description.
+                  # Resolve to one physical enabled clickable view, never pick an arbitrary duplicate.
+                  for node in lineage:
+                      if node.get('package') != label_node.get('package'):
+                          continue
+                      if node.get('enabled') != 'true' or node.get('clickable') != 'true':
+                          continue
+                      if node.get('bounds'):
+                          targets[id(node)] = node
+                          break
+              return list(targets.values())
+
+          def tap(label, packages={PKG}, within_navigation=False):
+              nodes = wait('Clickable ' + label, lambda: clickable_targets(tree(), label, packages, within_navigation))
               if len(nodes) != 1:
-                  raise AssertionError('Ambiguous target ' + label)
+                  raise AssertionError('Distinct clickable targets for ' + label + ': ' + str(len(nodes)))
               tap_node(nodes[0])
 
           def swipe_up():
@@ -118,8 +142,7 @@ jobs:
 
           def launch_settings():
               adb('shell', 'am', 'start', '-W', '-n', ACTIVITY)
-              wait('Settings navigation visible', lambda: matches(tree(), 'Settings'))
-              tap('Settings')
+              tap('Settings', within_navigation=True)
               wait('Appearance card visible', lambda: matches(tree(), 'Appearance'))
 
           def identity(code, digest):
