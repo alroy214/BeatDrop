@@ -149,6 +149,14 @@ PYEOF
         a shell input tap ${action#dismiss }
       fi
     fi
+    if [[ $attempt -eq 30 ]]; then
+      # Module scope can miss the first Camera Go process after restart;
+      # relaunch the camera once. Still one tap, no rounds.
+      echo "CAMERA_GO_RELAUNCHED=true"
+      a shell am force-stop com.google.android.apps.cameralite || true
+      sleep 2
+      a shell monkey -p com.google.android.apps.cameralite -c android.intent.category.LAUNCHER 1 >/dev/null || true
+    fi
     sleep 2
   done
   local started=false
