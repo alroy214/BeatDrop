@@ -51,7 +51,7 @@
     <string name="library_ready_summary">סרטונים: %1$d · מסומנים: %2$d</string>
     <string name="library_empty">לא נמצאו סרטונים במכשיר.</string>
     <string name="library_unavailable_summary">סרטונים: %1$d · מסומנים: %2$d · לא זמינים: %3$d. כדי לשתף, יש לשחזר את הגישה או לנקות סימונים לא זמינים.</string>
-    <string name="library_row">%1$s\n%2$s · %3$d שנ׳</string>
+    <string name="library_row">%1$s\n%2$s · %3$s</string>
     <string name="unknown_date">תאריך לא ידוע</string>
     <string name="clear_unavailable_marks">ניקוי סימונים מסרטונים לא זמינים</string>
     <string name="clear_unavailable_marks_message">לבטל את הסימון רק בסרטונים שאינם זמינים? הסרטונים הזמינים יישארו מסומנים. שום סרטון לא יימחק.</string>
@@ -302,4 +302,7 @@
     <string name="settings_integrations_heading">שילובים</string>
     <string name="share_review_changed">הסרטונים שסומנו השתנו או אינם זמינים. יש לבדוק שוב את הבחירה.</string>
     <string name="backlog_batch_unavailable">סרטון שנבחר אינו זמין. לא סומן אף סרטון.</string>
+    <string name="library_duration_unknown">משך לא ידוע</string>
+    <string name="library_show_matching_videos">הצגת סרטונים תואמים</string>
+    <string name="backlog_options_changed">הגדרות ההתאמה השתנו. חפש שוב כדי לראות את ההתאמות העדכניות.</string>
 </resources>
