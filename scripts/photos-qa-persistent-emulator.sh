@@ -90,8 +90,24 @@ shrink_avd_disk_if_fresh() {
   stage avd-disk-6g
 }
 
+# Headless emulator still links X11/xcb libs (observed FATAL:
+# Could not open libX11-xcb.so.1 on Codespaces). Install the small
+# set once via apt when missing; no-op afterwards.
+ensure_emulator_libs() {
+  if ldconfig -p 2>/dev/null | grep -q 'libX11-xcb.so.1'; then
+    return 0
+  fi
+  command -v apt-get >/dev/null 2>&1 || fail emulator-libs-missing
+  sudo apt-get update -qq >/dev/null 2>&1 || fail emulator-libs-install
+  sudo apt-get install -y -qq libx11-xcb1 libxcb1 libxkbcommon0 \
+    libgl1 libegl1 libpulse0 libnss3 >/dev/null 2>&1 \
+    || fail emulator-libs-install
+  stage host-emulator-libs-ready
+}
+
 preflight() {
   ensure_jdk17
+  ensure_emulator_libs
   shrink_avd_disk_if_fresh
   command -v java >/dev/null 2>&1 || fail java-missing
   command -v gradle >/dev/null 2>&1 || fail gradle-missing
