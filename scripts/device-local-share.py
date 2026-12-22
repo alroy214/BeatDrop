@@ -78,13 +78,16 @@ def tap(label, *, starts=False, button=False, resource_id=None, hold=False):
         adb("shell", "input", "tap", str(x), str(y))
 
 
-def find_scrolling_control(predicate, description):
-    # Scroll only when the requested Settings control is not visible.
+def find_scrolling_control(predicate, description, *, dialog=False, deepest=False):
+    # Scroll only when the requested control is not visible.
     sizes = re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))
     width, height = map(int, sizes[-1])
     for attempt in range(13):
         tree = until(f"screen hierarchy while finding {description!r}", snapshot)
-        for node in tree.iter("node"):
+        candidates = list(tree.iter("node"))
+        if deepest:
+            candidates.reverse()
+        for node in candidates:
             if not predicate(node):
                 continue
             bound = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
@@ -93,16 +96,40 @@ def find_scrolling_control(predicate, description):
                 if right > left and bottom > top and node.get("enabled") == "true":
                     return node, (left + right) // 2, (top + bottom) // 2
         if attempt < 12:
-            top, bottom = height // 3, height * 3 // 4
+            x, top, bottom = width // 2, height // 3, height * 3 // 4
+            if dialog:
+                # Compose's modal has its own scrollable column; do not swipe
+                # the covered Settings screen or the fixed dialog buttons.
+                areas = []
+                for node in tree.iter("node"):
+                    if node.get("scrollable") != "true":
+                        continue
+                    bound = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
+                    if bound:
+                        left, upper, right, lower = map(int, bound.groups())
+                        if right > left and lower > upper:
+                            areas.append(((right - left) * (lower - upper), left, upper, right, lower))
+                if not areas:
+                    continue
+                _, left, upper, right, lower = max(areas)
+                x = (left + right) // 2
+                top = upper + (lower - upper) // 4
+                bottom = lower - (lower - upper) // 4
             start, end = (bottom, top) if attempt < 6 else (top, bottom)
-            adb("shell", "input", "swipe", str(width // 2), str(start),
-                str(width // 2), str(end), "350")
-    raise AssertionError(f"Settings control missing: {description!r}")
+            adb("shell", "input", "swipe", str(x), str(start), str(x), str(end), "350")
+    raise AssertionError(f"Settings control missing: {description!r}; visible controls: "
+                         + repr(visible_picker_controls(tree)))
 
 
-def tap_picker_control(label):
+def visible_picker_controls(tree):
+    return [(n.get("class"), n.get("text"), n.get("content-desc"),
+             n.get("clickable"), n.get("scrollable"), n.get("bounds"))
+            for n in tree.iter("node") if n.get("text") or n.get("content-desc")][:70]
+
+
+def tap_picker_control(label, *, dialog=False):
     _, x, y = find_scrolling_control(
-        lambda node: label in (node.get("text"), node.get("content-desc")), label
+        lambda node: label in (node.get("text"), node.get("content-desc")), label, dialog=dialog
     )
     adb("shell", "input", "tap", str(x), str(y))
 
@@ -110,16 +137,37 @@ def tap_picker_control(label):
 def exercise_shared_appearance(package):
     palette = {"Accent": "3B82F6", "Background": "0F172A", "Text": "CBD5E1"}
 
+    def open_color_editor(role):
+        # Target the actionable Compose button, not its decorative label.
+        _, x, y = find_scrolling_control(
+            lambda node: node.get("class") == "android.widget.Button"
+            and node.get("clickable") == "true"
+            and any(role in (child.get("text"), child.get("content-desc"))
+                    for child in node.iter("node")),
+            f"{role} color button", deepest=True,
+        )
+        adb("shell", "input", "tap", str(x), str(y))
+
+        def dialog_visible():
+            tree = snapshot()
+            return nodes(tree, role + " color") and nodes(tree, "Apply color")
+
+        try:
+            until(f"{role} color dialog opens", dialog_visible)
+        except AssertionError as error:
+            raise AssertionError(str(error) + "; visible controls: "
+                                 + repr(visible_picker_controls(snapshot()))) from error
+
     def current_colors():
         actual = {}
         for role in palette:
-            tap_picker_control(role)
+            open_color_editor(role)
             node, _, _ = find_scrolling_control(
                 lambda node: node.get("class") == "android.widget.EditText"
-                and re.fullmatch(r"#?\s*[0-9A-F]{6}", node.get("text") or ""),
-                "six-digit hex field in the open color editor",
+                and re.fullmatch(r"\s*#?\s*[0-9a-fA-F]{6}\s*", node.get("text") or ""),
+                f"six-digit hex field in the open {role} color editor", dialog=True,
             )
-            actual[role] = node.get("text").lstrip("#").strip()
+            actual[role] = node.get("text").strip().lstrip("#").strip().upper()
             adb("shell", "input", "keyevent", "KEYCODE_BACK")
             until("color editor dismissed", lambda: not nodes(snapshot(), "Apply color"))
         return actual
@@ -146,9 +194,9 @@ def exercise_shared_appearance(package):
         "wallpaper precedence before applying a manual color",
     )
     for role, hex_color in palette.items():
-        tap_picker_control(role)
-        tap_picker_control("Color #" + hex_color)
-        tap_picker_control("Apply color")
+        open_color_editor(role)
+        tap_picker_control("Color #" + hex_color, dialog=True)
+        tap_picker_control("Apply color", dialog=True)
     assert_colors("all three manual colors applied independently", palette)
     assert not nodes(snapshot(), "Apply a color to switch from wallpaper colors to your saved custom palette.")
     reopen()
