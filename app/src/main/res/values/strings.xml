@@ -270,4 +270,5 @@
     <string name="settings_notifications_on">Enabled</string>
     <string name="settings_local_module_loaded">LSPosed module: loaded in BeatDrop.</string>
     <string name="settings_local_module_inactive">LSPosed module: not detected.</string>
+    <string name="share_review_changed">The marked videos changed or are unavailable. Review the selection again.</string>
 </resources>

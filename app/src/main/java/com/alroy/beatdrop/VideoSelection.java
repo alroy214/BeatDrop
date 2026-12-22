@@ -20,4 +20,7 @@ final class VideoSelection {
     void clear() { marked.clear(); }
     List<String> snapshot() { return List.copyOf(marked); }
     boolean allAvailable(Collection<String> available) { return available.containsAll(marked); }
+    boolean matchesReview(List<String> reviewed, Collection<String> available) {
+        return !reviewed.isEmpty() && snapshot().equals(reviewed) && allAvailable(available);
+    }
 }
