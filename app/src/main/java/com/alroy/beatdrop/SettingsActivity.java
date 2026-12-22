@@ -22,11 +22,11 @@ public class SettingsActivity extends AppCompatActivity {
         root.setPadding(pad, pad, pad, pad);
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
             androidx.core.graphics.Insets bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars());
-            v.setPadding(pad + bars.left, pad + bars.top, pad + bars.right, pad + bars.bottom);
+            v.setPadding(pad + bars.left, pad + bars.top, pad + bars.right, pad);
             return insets;
         });
         scroll.addView(root, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        setContentView(scroll);
+        LocalTabs.mount(this, scroll, LocalTabs.SETTINGS);
         TextView title = new TextView(this); title.setText(R.string.settings_title); title.setTextSize(26); root.addView(title);
         MaterialButton color = new MaterialButton(this); color.setText(R.string.choose_color); root.addView(color);
         color.setOnClickListener(v -> new MaterialAlertDialogBuilder(this).setTitle(R.string.choose_color)

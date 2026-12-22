@@ -30,7 +30,7 @@ public final class QueueActivity extends AppCompatActivity {
         root.setPadding(pad, pad, pad, pad);
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
             androidx.core.graphics.Insets bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars());
-            v.setPadding(pad + bars.left, pad + bars.top, pad + bars.right, pad + bars.bottom);
+            v.setPadding(pad + bars.left, pad + bars.top, pad + bars.right, pad);
             return insets;
         });
         TextView title = new TextView(this); title.setText(R.string.queue_title); title.setTextSize(26); root.addView(title);
@@ -45,7 +45,7 @@ public final class QueueActivity extends AppCompatActivity {
         importStatus.setOnClickListener(v -> openStatusPicker());
         list = new ListView(this); root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
         list.setOnItemClickListener((p, v, position, id) -> review(items.get(position)));
-        setContentView(root);
+        LocalTabs.mount(this, root, LocalTabs.QUEUE);
         new Appearance(this).tint(root);
     }
     @Override protected void onResume() { super.onResume(); render(); }

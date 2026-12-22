@@ -232,10 +232,34 @@ def main():
 
     until("case-insensitive search matches terms out of filename order; hidden mark stays shareable",
           search_preserves_hidden_mark)
-    tap("Settings", button=True)
-    until("Settings opens from the filtered library", lambda: nodes(snapshot(), "Done"))
-    tap("Done", button=True)
-    until("returning from Settings restores search and the hidden mark", search_preserves_hidden_mark)
+    tap("Settings")
+    until("Settings opens from the filtered library", lambda: is_foreground(
+        re.escape(package) + r"/(?:[^ ]*\.)?SettingsActivity\b"))
+    tap("Queue")
+    until("Queue opens directly from Settings", lambda: is_foreground(
+        re.escape(package) + r"/(?:[^ ]*\.)?QueueActivity\b"))
+    tap("Backlog")
+    until("Backlog opened from the local library", lambda: is_foreground(
+        re.escape(package) + r"/(?:[^ ]*\.)?BacklogActivity\b"))
+    pasted = "Chat imported. Choose Find matching videos."
+    paste_hint = "Paste text from your chat export"
+    until("Backlog starts without imported text", lambda: nodes(snapshot(), "No chat imported"))
+    tap("Paste chat text", button=True)
+    until("the paste dialog shows its text field", lambda: nodes(snapshot(), paste_hint))
+    tap("Cancel", button=True, resource_id="android:id/button2")
+    until("cancel leaves Backlog without imported text",
+          lambda: nodes(snapshot(), "No chat imported") and not nodes(snapshot(), paste_hint))
+    tap("Paste chat text", button=True)
+    tap(paste_hint)
+    adb("shell", "input", "text", "12/12/2026,%s12:00%s-%sTest:%sSynthetic")
+    until("the synthetic line is in the dialog", lambda: any("Test: Synthetic" in node.get("text", "") for node in snapshot().iter("node")
+                 if node.get("class", "").endswith("EditText")))
+    tap("Use text", button=True, resource_id="android:id/button1")
+    until("explicit paste acceptance updates Backlog",
+          lambda: nodes(snapshot(), pasted) and not nodes(snapshot(), paste_hint))
+    print("PASS: Backlog paste canceled without importing, then accepted synthetic chat.", flush=True)
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    until("Backlog returns to the library without changing the hidden mark", search_preserves_hidden_mark)
     tap("UNSELECTED BeatDrop")
     adb("shell", "input", "text", "ZZZZ")
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
@@ -486,6 +510,24 @@ def main():
           lambda: confirmed_filenames(CONFIRMATION, VIDEOS[:1]))
     tap("Cancel", button=True)
     print("PASS: clearing unavailable marks preserves available selections.", flush=True)
+
+    # Owned UI only: a local event starts foreground monitoring without launching Camera.
+    adb("shell", "pm", "grant", package, "android.permission.POST_NOTIFICATIONS")
+    component = package + "/com.alroy.beatdrop.EventMonitorService"
+
+    def monitor_foreground():
+        return bool(re.search(r"\bisForeground=true\b", adb("shell", "dumpsys", "activity", "services", component)))
+
+    tap("Start event", button=True)
+    until("the owned monitor is foreground while the BeatDrop Activity remains visible",
+          lambda: monitor_foreground()
+          and is_foreground(re.escape(package) + r"/(?:[^ ]*\.)?MainActivity\b")
+          and nodes(snapshot(), "Event active"))
+    tap("Event active", button=True)
+    tap("End event")
+    until("ending the local event stops the foreground monitor", lambda: not monitor_foreground()
+          and nodes(snapshot(), "Start event"))
+    print("PASS: local Start event remained in BeatDrop, started monitoring, and ended it.", flush=True)
 
     print("PASS: real MediaStore clips, one mark, confirmation, cancel, Android Sharesheet, "
           "Back, and mark persistence before receiver verification.")
