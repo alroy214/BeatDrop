@@ -79,10 +79,18 @@ public final class CameraEventStartProvider extends ContentProvider {
     // Google signing certificate, verified against every current signer.
     private static boolean googleSigned(PackageManager pm, String caller) {
         try {
-            PackageInfo info = pm.getPackageInfo(caller,
-                    PackageManager.GET_SIGNING_CERTIFICATES);
-            if (info.signingInfo == null) return false;
-            Signature[] signers = info.signingInfo.getApkContentsSigners();
+            Signature[] signers;
+            if (android.os.Build.VERSION.SDK_INT >= 28) {
+                PackageInfo info = pm.getPackageInfo(caller,
+                        PackageManager.GET_SIGNING_CERTIFICATES);
+                if (info.signingInfo == null) return false;
+                signers = info.signingInfo.getApkContentsSigners();
+            } else {
+                @SuppressWarnings("deprecation")
+                PackageInfo info = pm.getPackageInfo(caller,
+                        PackageManager.GET_SIGNATURES);
+                signers = info.signatures;
+            }
             if (signers == null || signers.length != 1) return false;
             byte[] digest = MessageDigest.getInstance("SHA-256")
                     .digest(signers[0].toByteArray());
