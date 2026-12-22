@@ -73,8 +73,26 @@ ensure_jdk17() {
   stage host-jdk17-ready
 }
 
+# Codespaces disk is tight (32 GB, ~10 GB free): the default 12 GB
+# userdata partition does not fit. Before first boot only (no userdata
+# image yet, so nothing persistent is touched), shrink the data
+# partition to 6 GB -- ample for Photos + one test video.
+shrink_avd_disk_if_fresh() {
+  local avd_dir="${ANDROID_AVD_HOME:-$HOME/.android/avd}/$avd_name.avd"
+  local config="$avd_dir/config.ini"
+  [[ -f "$config" ]] || return 0
+  [[ -e "$avd_dir/userdata-qemu.img" ]] && return 0
+  if grep -q '^disk.dataPartition.size' "$config"; then
+    sed -i 's/^disk.dataPartition.size.*/disk.dataPartition.size=6G/' "$config"
+  else
+    echo 'disk.dataPartition.size=6G' >> "$config"
+  fi
+  stage avd-disk-6g
+}
+
 preflight() {
   ensure_jdk17
+  shrink_avd_disk_if_fresh
   command -v java >/dev/null 2>&1 || fail java-missing
   command -v gradle >/dev/null 2>&1 || fail gradle-missing
   # Without KVM the emulator is unusably slow for this proof; fail
