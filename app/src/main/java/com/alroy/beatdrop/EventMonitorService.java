@@ -6,6 +6,7 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.database.ContentObserver;
@@ -51,8 +52,9 @@ public final class EventMonitorService extends Service {
         if (intent != null && STOP.equals(intent.getAction())) {
             events.stop(); EventTileService.refresh(this); stopSelf(); return START_NOT_STICKY;
         }
-        if (!events.active() || !hasFullAccess()) {
-            stopSelf(); return START_NOT_STICKY;
+        if (!events.active()) { stopSelf(); return START_NOT_STICKY; }
+        if (!hasFullAccess() || !notificationsAvailable(this)) {
+            stopUnexpectedly(); return START_NOT_STICKY;
         }
         try {
             startForeground(NOTIFICATION, notification(-1));
@@ -63,15 +65,34 @@ public final class EventMonitorService extends Service {
             }
             handler.removeCallbacks(refresh);
             handler.post(refresh);
-        } catch (RuntimeException e) { stopSelf(); }
+        } catch (RuntimeException e) { stopUnexpectedly(); }
         return START_NOT_STICKY;
     }
+
+    static boolean notificationsAvailable(Context context) {
+        if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) return false;
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        if (!manager.areNotificationsEnabled()) return false;
+        NotificationChannel channel = manager.getNotificationChannel(CHANNEL);
+        return channel == null || channel.getImportance() != NotificationManager.IMPORTANCE_NONE;
+    }
+
+    private void stopUnexpectedly() {
+        if (events.active()) {
+            events.stop();
+            EventTileService.refresh(this);
+        }
+        stopSelf();
+    }
+
     private boolean hasFullAccess() {
         return checkSelfPermission(Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_VIDEO
                 : Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
     }
     private void scan() {
-        if (closed || !events.active() || !hasFullAccess()) { stopSelf(); return; }
+        if (closed || !events.active()) { stopSelf(); return; }
+        if (!hasFullAccess() || !notificationsAvailable(this)) { stopUnexpectedly(); return; }
         worker.execute(() -> {
             try {
                 List<String> ids = new ArrayList<>();
@@ -79,16 +100,14 @@ public final class EventMonitorService extends Service {
                 int count = EventSession.newVideos(events.baseline(), ids).size();
                 handler.post(() -> {
                     if (closed) return;
-                    if (!events.active() || !hasFullAccess()) { stopSelf(); return; }
+                    if (!events.active()) { stopSelf(); return; }
+                    if (!hasFullAccess() || !notificationsAvailable(this)) { stopUnexpectedly(); return; }
                     if (count != lastCount) {
                         lastCount = count;
-                        // Foreground notification is required; runtime denial can hide it from the drawer.
-                        if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-                                == PackageManager.PERMISSION_GRANTED)
-                            getSystemService(NotificationManager.class).notify(NOTIFICATION, notification(count));
+                        getSystemService(NotificationManager.class).notify(NOTIFICATION, notification(count));
                     }
                 });
-            } catch (RuntimeException e) { handler.post(() -> { if (!closed) stopSelf(); }); }
+            } catch (RuntimeException e) { handler.post(() -> { if (!closed) stopUnexpectedly(); }); }
         });
     }
     private Notification notification(int count) {

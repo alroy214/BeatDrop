@@ -8,12 +8,19 @@ import androidx.appcompat.app.AppCompatActivity;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.google.android.material.navigation.NavigationBarView;
 
-/** One bottom bar for BeatDrop-owned screens. It does not open providers or start the service. */
+/** One bottom bar for BeatDrop-owned screens. Event is an action, not a tab. */
 final class LocalTabs {
-    static final int VIDEOS = 101, QUEUE = 103, BACKLOG = 104, SETTINGS = 105;
+    static final int VIDEOS = 101, EVENT = 102, QUEUE = 103, BACKLOG = 104, SETTINGS = 105;
     private LocalTabs() {}
 
     static void mount(AppCompatActivity activity, View content, int active) {
+        LocalEventControl event = new LocalEventControl(activity,
+                error -> android.widget.Toast.makeText(activity, error, android.widget.Toast.LENGTH_LONG).show(),
+                baseline -> {});
+        mount(activity, content, active, event::toggle);
+    }
+
+    static void mount(AppCompatActivity activity, View content, int active, Runnable eventAction) {
         LinearLayout shell = new LinearLayout(activity);
         shell.setOrientation(LinearLayout.VERTICAL);
         shell.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -21,11 +28,18 @@ final class LocalTabs {
         bar.setLabelVisibilityMode(NavigationBarView.LABEL_VISIBILITY_LABELED);
         bar.setItemHorizontalTranslationEnabled(false);
         bar.getMenu().add(0, VIDEOS, 0, R.string.nav_videos).setIcon(R.drawable.ic_nav_videos);
-        bar.getMenu().add(0, QUEUE, 1, R.string.nav_queue).setIcon(R.drawable.ic_nav_queue);
-        bar.getMenu().add(0, BACKLOG, 2, R.string.nav_backlog).setIcon(R.drawable.ic_nav_backlog);
-        bar.getMenu().add(0, SETTINGS, 3, R.string.nav_settings).setIcon(R.drawable.ic_nav_settings);
+        bar.getMenu().add(0, EVENT, 1, R.string.nav_event).setIcon(R.drawable.ic_beatdrop_event_waveform);
+        bar.getMenu().add(0, QUEUE, 2, R.string.nav_queue).setIcon(R.drawable.ic_nav_queue);
+        bar.getMenu().add(0, BACKLOG, 3, R.string.nav_backlog).setIcon(R.drawable.ic_nav_backlog);
+        bar.getMenu().add(0, SETTINGS, 4, R.string.nav_settings).setIcon(R.drawable.ic_nav_settings);
         bar.setSelectedItemId(active);
-        bar.setOnItemSelectedListener(item -> navigate(activity, active, item.getItemId()));
+        bar.setOnItemSelectedListener(item -> {
+            if (item.getItemId() == EVENT) {
+                eventAction.run();
+                return false;
+            }
+            return navigate(activity, active, item.getItemId());
+        });
         shell.addView(bar, new LinearLayout.LayoutParams(-1, -2));
         activity.setContentView(shell);
     }

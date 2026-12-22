@@ -12,6 +12,12 @@ final class EventStore {
         preferences = context.getSharedPreferences("event_session", Context.MODE_PRIVATE);
     }
     boolean active() { return preferences.getBoolean("active", false); }
+    void observe(SharedPreferences.OnSharedPreferenceChangeListener listener) {
+        preferences.registerOnSharedPreferenceChangeListener(listener);
+    }
+    void unobserve(SharedPreferences.OnSharedPreferenceChangeListener listener) {
+        preferences.unregisterOnSharedPreferenceChangeListener(listener);
+    }
     Set<String> baseline() {
         return new LinkedHashSet<>(preferences.getStringSet("baseline", Set.of()));
     }
