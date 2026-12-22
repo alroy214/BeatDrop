@@ -1,0 +1,158 @@
+package com.alroy.beatdrop;
+
+import android.Manifest;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.lifecycle.DefaultLifecycleObserver;
+import androidx.lifecycle.Lifecycle;
+import androidx.lifecycle.LifecycleOwner;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
+import java.util.function.Consumer;
+import java.util.function.IntConsumer;
+
+/** Explicit user actions from a visible BeatDrop screen; no external intent entry point. */
+final class LocalEventControl {
+    private enum Action { START, RESUME }
+    private static final Executor IO = Executors.newSingleThreadExecutor();
+    private final AppCompatActivity activity;
+    private final EventStore events;
+    private final IntConsumer showError;
+    private final Consumer<List<LocalMedia.Clip>> onStart;
+    private final ActivityResultLauncher<String> notificationPermission;
+    private Action pendingGrant;
+    private Action grantedOnResume;
+    private boolean readingBaseline;
+
+    LocalEventControl(AppCompatActivity activity, IntConsumer showError,
+            Consumer<List<LocalMedia.Clip>> onStart) {
+        this.activity = activity;
+        this.events = new EventStore(activity);
+        this.showError = showError;
+        this.onStart = onStart;
+        notificationPermission = activity.registerForActivityResult(
+                new ActivityResultContracts.RequestPermission(), granted -> {
+                    Action action = pendingGrant;
+                    pendingGrant = null;
+                    if (action == null) return;
+                    if (!granted) {
+                        if (!activity.isFinishing() && !activity.isDestroyed())
+                            showError.accept(R.string.event_notifications_required);
+                    } else if (visible()) {
+                        begin(action);
+                    } else {
+                        grantedOnResume = action;
+                    }
+                });
+        activity.getLifecycle().addObserver(new DefaultLifecycleObserver() {
+            @Override public void onResume(LifecycleOwner owner) {
+                Action action = grantedOnResume;
+                grantedOnResume = null;
+                if (action != null) begin(action);
+            }
+        });
+    }
+
+    void toggle() {
+        if (!visible()) return;
+        if (!events.active()) { start(); return; }
+        new MaterialAlertDialogBuilder(activity)
+                .setTitle(R.string.event_active)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.stop_event, (dialog, which) -> stop())
+                .show();
+    }
+
+    void start() { request(Action.START); }
+    void resumeMonitor() { request(Action.RESUME); }
+
+    void stop() {
+        events.stop();
+        activity.stopService(new Intent(activity, EventMonitorService.class));
+        EventTileService.refresh(activity);
+    }
+
+    private boolean visible() {
+        return !activity.isFinishing() && !activity.isDestroyed()
+                && activity.getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED);
+    }
+
+    private boolean hasFullAccess() {
+        String permission = Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_VIDEO
+                : Manifest.permission.READ_EXTERNAL_STORAGE;
+        return activity.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void request(Action action) {
+        if (!visible() || pendingGrant != null || readingBaseline) return;
+        if (!hasFullAccess()) { showError.accept(R.string.event_full_permission); return; }
+        if (Build.VERSION.SDK_INT >= 33 && activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            pendingGrant = action;
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS);
+            return;
+        }
+        begin(action);
+    }
+
+    private boolean ready() {
+        if (!visible()) return false;
+        if (!hasFullAccess()) { showError.accept(R.string.event_full_permission); return false; }
+        if (EventMonitorService.notificationsAvailable(activity)) return true;
+        showError.accept(R.string.event_notifications_required);
+        return false;
+    }
+
+    private void begin(Action action) {
+        if (readingBaseline || !ready()) return;
+        if (action == Action.RESUME) {
+            if (events.active()) startMonitor();
+            return;
+        }
+        if (events.active()) return;
+        readingBaseline = true;
+        IO.execute(() -> {
+            try {
+                List<LocalMedia.Clip> baseline = LocalMedia.read(activity.getContentResolver());
+                activity.runOnUiThread(() -> finishStart(baseline));
+            } catch (RuntimeException failure) {
+                activity.runOnUiThread(() -> {
+                    readingBaseline = false;
+                    if (visible()) showError.accept(R.string.library_failed);
+                });
+            }
+        });
+    }
+
+    private void finishStart(List<LocalMedia.Clip> baseline) {
+        readingBaseline = false;
+        if (!ready() || events.active()) return;
+        List<String> ids = new ArrayList<>();
+        for (LocalMedia.Clip clip : baseline) ids.add(clip.id());
+        events.start(ids);
+        if (!startMonitor()) {
+            events.stop();
+            EventTileService.refresh(activity);
+            return;
+        }
+        EventTileService.refresh(activity);
+        onStart.accept(baseline);
+    }
+
+    private boolean startMonitor() {
+        try {
+            activity.startForegroundService(new Intent(activity, EventMonitorService.class));
+            return true;
+        } catch (RuntimeException failure) {
+            showError.accept(R.string.event_monitor_unavailable);
+            return false;
+        }
+    }
+}
