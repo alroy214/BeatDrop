@@ -102,21 +102,36 @@ camera_go_proof() {
   for attempt in $(seq 1 30); do
     if a shell uiautomator dump /data/local/tmp/beatdrop-camera-go.xml >/dev/null 2>&1 &&
        a pull /data/local/tmp/beatdrop-camera-go.xml xposed-evidence/camera-go.xml >/dev/null 2>&1; then
-      local center
-      center="$(python3 - xposed-evidence/camera-go.xml <<'PYEOF'
+      local action
+      action="$(python3 - xposed-evidence/camera-go.xml <<'PYEOF'
 import re, sys
 text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
-match = re.search(r'content-desc="BeatDrop event mode"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', text)
-if match:
-    x1, y1, x2, y2 = map(int, match.groups())
-    print((x1 + x2) // 2, (y1 + y2) // 2)
+def center(pattern):
+    match = re.search(pattern + r'[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', text)
+    if match:
+        x1, y1, x2, y2 = map(int, match.groups())
+        return (x1 + x2) // 2, (y1 + y2) // 2
+    return None
+button = center(r'content-desc="BeatDrop event mode"')
+if button:
+    print("button", *button)
+elif "Android App Compatibility" in text:
+    # The ps16k emulator warns that this Camera Go build is not 16 KB
+    # aligned and runs it in page-size compatible mode; dismiss once.
+    dismiss = center(r'text="Don.t Show Again"') or center(r'text="OK"')
+    if dismiss:
+        print("dismiss", *dismiss)
 PYEOF
 )"
-      if [[ -n "$center" ]]; then
+      if [[ "$action" == button* ]]; then
         # shellcheck disable=SC2086
-        a shell input tap $center
+        a shell input tap ${action#button }
         tapped=true
         break
+      elif [[ "$action" == dismiss* ]]; then
+        echo "CAMERA_GO_COMPAT_DIALOG_DISMISSED=true"
+        # shellcheck disable=SC2086
+        a shell input tap ${action#dismiss }
       fi
     fi
     sleep 2
@@ -131,6 +146,7 @@ PYEOF
     fi
     sleep 2
   done
+  a exec-out screencap -p > xposed-evidence/camera-go.png || true
   a logcat -d -s BeatDropCamera > xposed-evidence/camera-go-log.txt || true
   grep -Fq INSERTED xposed-evidence/camera-go-log.txt
   [[ "$started" == true ]]
