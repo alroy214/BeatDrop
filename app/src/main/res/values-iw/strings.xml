@@ -301,4 +301,5 @@
     <string name="settings_language_unavailable">הבחירה לא זמינה</string>
     <string name="settings_integrations_heading">שילובים</string>
     <string name="share_review_changed">הסרטונים שסומנו השתנו או אינם זמינים. יש לבדוק שוב את הבחירה.</string>
+    <string name="backlog_batch_unavailable">סרטון שנבחר אינו זמין. לא סומן אף סרטון.</string>
 </resources>

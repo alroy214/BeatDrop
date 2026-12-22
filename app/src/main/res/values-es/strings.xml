@@ -300,4 +300,5 @@
     <string name="settings_language_unavailable">Selección no disponible</string>
     <string name="settings_integrations_heading">Integraciones</string>
     <string name="share_review_changed">Los vídeos marcados cambiaron o no están disponibles. Revisa la selección.</string>
+    <string name="backlog_batch_unavailable">Un vídeo seleccionado no está disponible. No se marcó ningún vídeo.</string>
 </resources>
