@@ -37,7 +37,44 @@ avd_exists() {
     | grep -Fxq "$avd_name"
 }
 
+# Android lint crashes on newer JDKs (observed on the Codespaces host:
+# lintVitalAnalyzeRelease died with the JDK version string as its only
+# message). The build needs JDK 17 exactly, like the GitHub-hosted
+# lane's setup-java. Provision Temurin 17 into a host cache once and
+# export it for later steps via GITHUB_ENV; never print paths with
+# account data beyond the generic stage marker.
+ensure_jdk17() {
+  local major=""
+  if command -v java >/dev/null 2>&1; then
+    major="$(java -version 2>&1 | sed -n 's/.*version "\([0-9]*\).*/\1/p' | head -n 1)"
+  fi
+  [[ "$major" == "17" ]] && return 0
+  local cache="$HOME/.cache/beatdrop-jdk17"
+  if [[ ! -x "$cache/bin/java" ]]; then
+    local tmpdl
+    tmpdl="$(mktemp -d)" || fail jdk17-provision
+    curl -fsSL -o "$tmpdl/jdk.tar.gz" \
+      "https://api.adoptium.net/v3/binary/latest/17/ga/linux/x64/jdk/hotspot/normal/eclipse" \
+      || fail jdk17-provision
+    mkdir -p "$cache"
+    tar -xzf "$tmpdl/jdk.tar.gz" -C "$cache" --strip-components=1 \
+      || fail jdk17-provision
+    rm -rf "$tmpdl"
+  fi
+  [[ -x "$cache/bin/java" ]] || fail jdk17-provision
+  export JAVA_HOME="$cache"
+  export PATH="$cache/bin:$PATH"
+  if [[ -n "${GITHUB_ENV:-}" ]]; then
+    {
+      echo "JAVA_HOME=$cache"
+      echo "PATH=$cache/bin:$PATH"
+    } >> "$GITHUB_ENV"
+  fi
+  stage host-jdk17-ready
+}
+
 preflight() {
+  ensure_jdk17
   command -v java >/dev/null 2>&1 || fail java-missing
   command -v gradle >/dev/null 2>&1 || fail gradle-missing
   # Without KVM the emulator is unusably slow for this proof; fail
