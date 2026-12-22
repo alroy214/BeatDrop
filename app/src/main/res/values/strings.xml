@@ -338,4 +338,11 @@
     <string name="preview_update_permission">Allow installation, then retry</string>
     <string name="preview_update_installer">Confirm installation</string>
     <string name="preview_update_failed">Update failed. Retry</string>
+    <string name="camera_event_control">Connect Camera Event control</string>
+    <string name="camera_event_consent">Allow the enrolled Camera process to request local Event start and stop? A Stop notification remains visible. %1$s • signer %2$s</string>
+    <string name="camera_event_allow">Allow</string>
+    <string name="camera_event_disconnect">Disconnect Camera Event control</string>
+    <string name="camera_event_single">One video</string>
+    <string name="camera_event_waiting_video">Waiting for a new Camera video</string>
+    <string name="camera_event_unavailable">Event unavailable</string>
 </resources>

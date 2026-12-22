@@ -317,4 +317,11 @@
     <string name="preview_update_permission">Permite la instalación y reintenta</string>
     <string name="preview_update_installer">Confirma la instalación</string>
     <string name="preview_update_failed">Error de actualización. Reintenta</string>
+    <string name="camera_event_control">Conectar control de Cámara</string>
+    <string name="camera_event_consent">¿Permitir al proceso de Cámara registrado iniciar y detener eventos locales? La notificación de detención permanece visible. %1$s • firma %2$s</string>
+    <string name="camera_event_allow">Permitir</string>
+    <string name="camera_event_disconnect">Desconectar control de Cámara</string>
+    <string name="camera_event_single">Un vídeo</string>
+    <string name="camera_event_waiting_video">Esperando un vídeo nuevo de Cámara</string>
+    <string name="camera_event_unavailable">Evento no disponible</string>
 </resources>

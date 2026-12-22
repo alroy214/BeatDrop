@@ -281,6 +281,10 @@ public class MainActivity extends AppCompatActivity {
         if (!busy) refreshLibrary();
         showEventControlsIfRequested();
     }
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) CameraEnrollment.maybeOffer(this);
+    }
     @Override protected void onPause() {
         resumingVideoPreview = false;
         if (videoPreviewDialog != null) videoPreviewDialog.dismiss();

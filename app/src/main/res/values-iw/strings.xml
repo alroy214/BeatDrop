@@ -318,4 +318,11 @@
     <string name="preview_update_permission">אפשר התקנה ונסה שוב</string>
     <string name="preview_update_installer">אשר התקנה</string>
     <string name="preview_update_failed">העדכון נכשל. נסה שוב</string>
+    <string name="camera_event_control">חיבור כפתור מצלמה</string>
+    <string name="camera_event_consent">לאפשר לתהליך המצלמה הרשום להפעיל ולכבות אירוע מקומי? התראת עצירה תישאר גלויה. %1$s • חתימה %2$s</string>
+    <string name="camera_event_allow">אפשר</string>
+    <string name="camera_event_disconnect">ניתוק כפתור מצלמה</string>
+    <string name="camera_event_single">סרטון יחיד</string>
+    <string name="camera_event_waiting_video">ממתין לסרטון חדש מהמצלמה</string>
+    <string name="camera_event_unavailable">האירוע אינו זמין</string>
 </resources>
