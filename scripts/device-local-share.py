@@ -156,6 +156,53 @@ def exercise_shared_appearance(package):
     print("PASS: BeatDrop’s shared Pointify picker applies, persists and resets all three manual colors.", flush=True)
 
 
+def exercise_app_language(package):
+    def choose(control, option):
+        tap(control, button=True)
+        tap(option)
+
+    def parse_bounds(node):
+        return tuple(map(int, re.findall(r"\d+", node.get("bounds", ""))))
+
+    def rtl_tab_order():
+        tree = snapshot()
+        def leftmost_in_bottom_tab(label):
+            candidates = [parse_bounds(node) for node in nodes(tree, label)]
+            return max(candidates, key=lambda bounds: bounds[1])[0] if candidates else None
+        videos = leftmost_in_bottom_tab("סרטונים")
+        settings = leftmost_in_bottom_tab("הגדרות")
+        return videos is not None and settings is not None and settings < videos
+
+    def hebrew_clip_date():
+        for row in nodes(snapshot(), VIDEOS[0], starts=True):
+            suffix = row.get("text", "")[len(VIDEOS[0]):]
+            date = suffix.split(" · ", 1)[0]
+            if re.search(r"[\u05d0-\u05ea]", date) and re.search(r"\b\d{4}\b", date):
+                return True
+        return False
+
+    choose("App language", "עברית")
+    until("Hebrew Settings displays the actual selected language",
+          lambda: nodes(snapshot(), "שפת האפליקציה") and nodes(snapshot(), "עברית"))
+    until("Hebrew reverses the bottom tab order", rtl_tab_order)
+    tap("סרטונים")
+    until("a real synthetic clip row shows a Hebrew date and a year", hebrew_clip_date)
+
+    adb("shell", "am", "force-stop", package)
+    start_library(package)
+    tap("הגדרות")
+    until("Hebrew and the chosen App language survive a cold start",
+          lambda: nodes(snapshot(), "שפת האפליקציה") and nodes(snapshot(), "עברית"))
+
+    choose("שפת האפליקציה", "Español")
+    until("Settings displays the selected Spanish locale",
+          lambda: nodes(snapshot(), "Idioma de la aplicación") and nodes(snapshot(), "Español"))
+    choose("Idioma de la aplicación", "Seguir al sistema")
+    until("Settings returns to the fixture’s system English",
+          lambda: nodes(snapshot(), "App language") and nodes(snapshot(), "System language"))
+    print("PASS: Hebrew RTL, localized video date, cold-start language, Spanish, and system reset.", flush=True)
+
+
 def is_foreground(component_pattern):
     activities = adb("shell", "dumpsys", "activity", "activities")
     return any(
@@ -636,6 +683,7 @@ def main():
           flush=True)
 
     exercise_shared_appearance(package)
+    exercise_app_language(package)
 
     print("PASS: real MediaStore clips, one mark, confirmation, cancel, Android Sharesheet, "
           "Back, and mark persistence before receiver verification.")

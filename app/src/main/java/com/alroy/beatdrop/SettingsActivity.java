@@ -14,6 +14,7 @@ import androidx.core.view.WindowInsetsCompat;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.color.MaterialColors;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 public class SettingsActivity extends AppCompatActivity {
     private Appearance appearance;
@@ -42,6 +43,7 @@ public class SettingsActivity extends AppCompatActivity {
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(-1, -2);
         titleParams.bottomMargin = dp(12);
         root.addView(title, titleParams);
+        addLanguage(section(root, 0));
         LinearLayout recording = section(root, R.string.settings_recording_heading);
         videoStatus = addValueRow(recording, R.string.settings_video_access);
         notificationStatus = addValueRow(recording, R.string.settings_notifications);
@@ -77,6 +79,28 @@ public class SettingsActivity extends AppCompatActivity {
                 ? R.string.settings_notifications_on : R.string.settings_access_off);
     }
 
+    private void addLanguage(LinearLayout card) {
+        LinearLayout row = row();
+        MaterialButton language = new MaterialButton(this, null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        language.setText(R.string.choose_language);
+        language.setAllCaps(false);
+        row.addView(language, new LinearLayout.LayoutParams(-2, -2));
+        var choices = getResources().getStringArray(R.array.language_choices);
+        int index = AppLanguage.selectedIndex();
+        TextView current = value(row);
+        current.setText(index == 0 ? getString(R.string.settings_system_language)
+                : index > 0 && index < choices.length ? choices[index]
+                : getString(R.string.settings_language_unavailable));
+        language.setOnClickListener(v -> new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.choose_language)
+                .setSingleChoiceItems(choices, AppLanguage.selectedIndex(), (dialog, selection) -> {
+                    dialog.dismiss();
+                    AppLanguage.choose(selection);
+                }).setNegativeButton(android.R.string.cancel, null).show());
+        card.addView(row, new LinearLayout.LayoutParams(-1, -2));
+    }
+
     private LinearLayout section(LinearLayout parent, int title) {
         MaterialCardView surface = new MaterialCardView(this);
         surface.setRadius(dp(20));
@@ -92,11 +116,13 @@ public class SettingsActivity extends AppCompatActivity {
         LinearLayout body = column();
         body.setPadding(dp(16), dp(12), dp(16), dp(12));
         surface.addView(body, new android.widget.FrameLayout.LayoutParams(-1, -2));
-        TextView heading = label(title, com.google.android.material.R.style.TextAppearance_Material3_TitleMedium);
-        ViewCompat.setAccessibilityHeading(heading, true);
-        LinearLayout.LayoutParams headingParams = new LinearLayout.LayoutParams(-1, -2);
-        headingParams.bottomMargin = dp(8);
-        body.addView(heading, headingParams);
+        if (title != 0) {
+            TextView heading = label(title, com.google.android.material.R.style.TextAppearance_Material3_TitleMedium);
+            ViewCompat.setAccessibilityHeading(heading, true);
+            LinearLayout.LayoutParams headingParams = new LinearLayout.LayoutParams(-1, -2);
+            headingParams.bottomMargin = dp(8);
+            body.addView(heading, headingParams);
+        }
         return body;
     }
 

@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">BeatDrop</string>
+    <string name="app_name" translatable="false">BeatDrop</string>
     <string name="backlog_title">Backlog</string>
     <string name="description">Find your dance videos using the numbers and times you saved. BeatDrop does not upload videos or send them automatically.</string>
     <string name="import_chat">Import chat</string>
@@ -19,7 +19,7 @@
     <string name="summary">%1$d phone entries · %2$d local videos · %3$d entries with candidates · %4$d skipped lines. Suggestions only; review before sharing.</string>
     <string name="explicit">Explicit time</string>
     <string name="message_time">Message time</string>
-    <string name="entry_label">%1$s | %2$s · %3$s</string>
+    <string name="entry_label" translatable="false">%1$s | %2$s · %3$s</string>
     <string name="no_candidate">No local candidate</string>
     <string name="candidate">%1$s · %2$s · %3$d s away</string>
     <string name="no_player">No video player available</string>
@@ -73,13 +73,13 @@
     <string name="review_preview_finished">Preview finished</string>
     <string name="review_remove_only_mark">Unmark this video</string>
     <string name="review_remove_mark_title">Tap a video to unmark it</string>
-    <string name="review_remove_mark_item">%1$d. %2$s</string>
+    <string name="review_remove_mark_item" translatable="false">%1$d. %2$s</string>
     <string name="back_to_share_review">Back to review</string>
     <plurals name="share_marked_message">
         <item quantity="one">Share %1$d marked video? Choose where to share it on the next screen. BeatDrop cannot confirm delivery.</item>
         <item quantity="other">Share %1$d marked videos? Choose where to share them on the next screen. BeatDrop cannot confirm delivery.</item>
     </plurals>
-    <string name="library_review_title">%1$s · %2$s</string>
+    <string name="library_review_title" translatable="false">%1$s · %2$s</string>
     <string name="mark_video">Mark for sharing</string>
     <string name="mark_added">Marked for sharing in Local videos.</string>
     <string name="share_by_recipient">Share by recipient</string>
@@ -95,7 +95,7 @@
     <string name="save_photos_link">Save or remove link</string>
     <string name="share_photos_link">Share link</string>
     <string name="photos_link_saved">Google Photos link saved</string>
-    <string name="photos_link_hint">https://photos.app.goo.gl/…</string>
+    <string name="photos_link_hint" translatable="false">https://photos.app.goo.gl/…</string>
     <string name="photos_link_message">In Google Photos, select this exact video and choose Create link. Paste the link here only after confirming the video. Leave empty to remove it. BeatDrop cannot verify the link or backup status.</string>
     <string name="photos_share_confirmation">Share only the saved link, not the video file? Anyone with the link may be able to view the media. Choose the correct recipient in the next app.</string>
     <string name="photos_unavailable">Google Photos is not available on this device.</string>
@@ -106,7 +106,7 @@
     <string name="whatsapp_number_invalid">Enter a full international phone number starting with + or 00.</string>
     <string name="whatsapp_confirmation">Add a draft for %1$s with the saved Google Photos link? Review it in the queue before opening WhatsApp.</string>
     <string name="whatsapp_business">Business</string>
-    <string name="whatsapp_normal">WhatsApp</string>
+    <string name="whatsapp_normal" translatable="false">WhatsApp</string>
     <string name="whatsapp_opened">WhatsApp opened. Review and send there. Delivery is not confirmed.</string>
     <string name="whatsapp_unavailable">Could not open the selected WhatsApp app. Use Share link instead.</string>
     <string name="nav_event">Event</string>
@@ -157,7 +157,7 @@
     <string name="queue_error">Queue could not be read or saved. No new send was started.</string>
     <string name="custom_color">Custom accent</string>
     <string name="color_preview">Color preview</string>
-    <string name="color_hex">HEX · #RRGGBB</string>
+    <string name="color_hex" translatable="false">HEX · #RRGGBB</string>
     <string name="color_red">Red</string>
     <string name="color_green">Green</string>
     <string name="color_blue">Blue</string>
@@ -195,7 +195,7 @@
     <string name="qr_error">Could not save the identity or generate its QR.</string>
     <string name="delivery_add_recipient">Add delivery recipient</string>
     <string name="delivery_channel_qr">QR code (no contact details)</string>
-    <string name="delivery_channel_instagram">Instagram</string>
+    <string name="delivery_channel_instagram" translatable="false">Instagram</string>
     <string name="delivery_channel_whatsapp">WhatsApp (phone number)</string>
     <string name="delivery_channel_email">Email</string>
     <string name="delivery_capture_message">Ask the recipient how they want this video. Nothing is sent now; the video is queued until its link is ready and you approve sending.</string>
@@ -205,15 +205,15 @@
     <string name="delivery_confirm_message">Queue this video for %1$s via %2$s? Only use details the recipient gave you for this delivery. Nothing is sent now.</string>
     <string name="delivery_qr_confirm_message">Queue this video for QR delivery? No contact details are collected. The recipient scans the code; the link becomes available once you associate it. Nothing is sent now.</string>
     <string name="delivery_added">Delivery queued. Nothing sent yet.</string>
-    <string name="queue_row">%1$s · %2$s\n%3$s</string>
+    <string name="queue_row" translatable="false">%1$s · %2$s\n%3$s</string>
     <string name="queue_associate_link">Associate link</string>
     <string name="delivery_link_message">Paste the Google Drive, Google Photos or resolver link for this exact video. BeatDrop checks the link shape only; it cannot verify the video, backup or sharing. Anyone with a provider link may be able to view the media.</string>
-    <string name="delivery_link_hint">https://drive.google.com/file/d/…</string>
+    <string name="delivery_link_hint" translatable="false">https://drive.google.com/file/d/…</string>
     <string name="delivery_link_invalid">Use a supported Drive, Photos or resolver link.</string>
     <string name="delivery_link_confirm">Associate this %1$s link with the queued video for %2$s?\n%3$s</string>
     <string name="delivery_link_associated">Link associated. Nothing sent yet.</string>
     <string name="delivery_link_kind_photos">Google Photos</string>
-    <string name="delivery_link_kind_drive">Google Drive</string>
+    <string name="delivery_link_kind_drive" translatable="false">Google Drive</string>
     <string name="delivery_link_kind_resolver">resolver</string>
     <string name="handoff_export_queue">Export queue for Muse</string>
     <string name="handoff_import_status">Import delivery status</string>
@@ -314,4 +314,9 @@
     <string name="shared_theme_system">System</string>
     <string name="shared_theme_light">Light</string>
     <string name="shared_theme_dark">Dark</string>
+
+    <string name="choose_language">App language</string>
+    <string-array name="language_choices"><item>Follow system</item><item>English</item><item>עברית</item><item>Español</item></string-array>
+    <string name="settings_system_language">System language</string>
+    <string name="settings_language_unavailable">Selection unavailable</string>
 </resources>

@@ -3,6 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
+python3 scripts/check-app-locales.py
 javac --release 17 -Xlint:all -Werror -d "$out" \
   app/src/main/java/com/alroy/beatdrop/Backlog.java \
   app/src/main/java/com/alroy/beatdrop/VideoAttachment.java \
