@@ -95,6 +95,14 @@ public final class CameraEventStartProvider extends ContentProvider {
             // Admit only the beneficiary installed by the platform or its
             // system-verified update, and never a shared calling UID.
             int system = ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP;
+            Log.i("BeatDropCamera", "BROKER_TRUST caller=" + caller + " uid=" + uid
+                    + " cameraUid=" + camera.uid
+                    + " packages=" + java.util.Arrays.toString(pm.getPackagesForUid(uid))
+                    + " system=" + ((camera.flags & system) != 0)
+                    + " googleSigned=" + googleSigned(pm, caller)
+                    + " moduleLoaded=" + XposedStatus.isModuleLoaded()
+                    + " unlocked=" + unlocked(context)
+                    + " owner=" + context.getPackageName());
             return camera.uid == uid && CameraEventPolicy.isTrustedBrokerCaller(
                     context.getPackageName(), caller,
                     pm.getPackagesForUid(uid), (camera.flags & system) != 0,
