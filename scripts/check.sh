@@ -27,13 +27,14 @@ javac --release 17 -Xlint:all -Werror -d "$out" \
   app/src/main/java/com/alroy/beatdrop/ProviderActionPolicy.java \
   app/src/main/java/com/alroy/beatdrop/PhotosSettingsAnchor.java \
   app/src/main/java/com/alroy/beatdrop/CameraEventPolicy.java \
+  app/src/main/java/com/alroy/beatdrop/CameraEventLease.java \
   app/src/main/java/com/alroy/beatdrop/PhotosBackupEvent.java \
   app/src/main/java/com/alroy/beatdrop/PhotosBackupResolver.java \
   app/src/main/java/com/alroy/beatdrop/PhotosLinkCapture.java \
   app/src/main/java/com/alroy/beatdrop/PhotosLinkResolver.java \
   app/src/main/java/com/alroy/beatdrop/PhotosLinkAssociation.java \
   app/src/main/java/com/alroy/beatdrop/xposed/PhotosDexScanner.java \
-  tests/PreviewUpdateContractTest.java tests/CameraEventPolicyTest.java tests/PhotosSettingsAnchorTest.java tests/QrIdentityTest.java tests/ProviderActionPolicyTest.java tests/PhotosHandoffTest.java tests/AccentColorTest.java tests/DeliveryQueueCodecTest.java tests/EventSessionTest.java tests/WhatsAppRecipientTest.java tests/PhotosLinkTest.java tests/BacklogTest.java tests/VideoAttachmentTest.java tests/VideoSelectionTest.java tests/RecipientsTest.java tests/DeliveryChannelTest.java tests/DeliveryLinkTest.java tests/DeliveryHandoffTest.java tests/QrDeliveryTest.java tests/OwnerWhatsAppTest.java tests/PhotosBackupHookTest.java tests/PhotosLinkSliceTest.java
+  tests/CameraEventLeaseTest.java tests/PreviewUpdateContractTest.java tests/CameraEventPolicyTest.java tests/PhotosSettingsAnchorTest.java tests/QrIdentityTest.java tests/ProviderActionPolicyTest.java tests/PhotosHandoffTest.java tests/AccentColorTest.java tests/DeliveryQueueCodecTest.java tests/EventSessionTest.java tests/WhatsAppRecipientTest.java tests/PhotosLinkTest.java tests/BacklogTest.java tests/VideoAttachmentTest.java tests/VideoSelectionTest.java tests/RecipientsTest.java tests/DeliveryChannelTest.java tests/DeliveryLinkTest.java tests/DeliveryHandoffTest.java tests/QrDeliveryTest.java tests/OwnerWhatsAppTest.java tests/PhotosBackupHookTest.java tests/PhotosLinkSliceTest.java
 java -cp "$out" com.alroy.beatdrop.PreviewUpdateContractTest
 java -cp "$out" com.alroy.beatdrop.BacklogTest
 java -cp "$out" com.alroy.beatdrop.VideoAttachmentTest
@@ -54,6 +55,7 @@ java -cp "$out" com.alroy.beatdrop.ProviderActionPolicyTest
 java -cp "$out" com.alroy.beatdrop.QrIdentityTest
 java -cp "$out" com.alroy.beatdrop.PhotosSettingsAnchorTest
 java -cp "$out" com.alroy.beatdrop.CameraEventPolicyTest
+java -cp "$out" com.alroy.beatdrop.CameraEventLeaseTest
 java -cp "$out" com.alroy.beatdrop.PhotosBackupHookTest
 java -cp "$out" com.alroy.beatdrop.PhotosLinkSliceTest
 python3 tests/launcher_anr_test.py

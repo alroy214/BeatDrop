@@ -20,6 +20,12 @@ final class MarkStore {
     void save(VideoSelection selection) {
         preferences.edit().putString(ORDERED_KEY, selection.orderedStorage()).apply();
     }
+    boolean markConfirmed(String uri) {
+        if (!VideoAttachment.isLocalVideo(uri)) return false;
+        VideoSelection selection = load();
+        selection.setMarked(uri, true);
+        return preferences.edit().putString(ORDERED_KEY, selection.orderedStorage()).commit();
+    }
     void mark(String uri) {
         VideoSelection selection = load();
         selection.setMarked(uri, true);

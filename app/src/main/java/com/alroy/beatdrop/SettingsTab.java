@@ -51,8 +51,27 @@ public final class SettingsTab extends Fragment {
                 com.google.android.material.R.style.TextAppearance_Material3_BodySmall);
         diagnostic.setTextColor(MaterialColors.getColor(diagnostic,
                 com.google.android.material.R.attr.colorOnSurfaceVariant));
-        section(root, R.string.settings_integrations_heading)
-                .addView(diagnostic, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout integrations = section(root, R.string.settings_integrations_heading);
+        integrations.addView(diagnostic, new LinearLayout.LayoutParams(-1, -2));
+        if (CameraEnrollment.installed(requireActivity()) != null) {
+            MaterialButton camera = new MaterialButton(requireActivity(), null,
+                    com.google.android.material.R.attr.materialButtonOutlinedStyle);
+            camera.setAllCaps(false);
+            Runnable update = () -> camera.setText(CameraEnrollment.enrollment(requireActivity()) == null
+                    ? R.string.camera_event_control : R.string.camera_event_disconnect);
+            update.run();
+            camera.setOnClickListener(v -> {
+                if (CameraEnrollment.enrollment(requireActivity()) == null)
+                    CameraEnrollment.offer(requireActivity(), update);
+                else {
+                    boolean saved = CameraEnrollment.revoke(requireActivity());
+                    update.run();
+                    if (!saved) android.widget.Toast.makeText(requireActivity(),
+                            R.string.camera_event_unavailable, android.widget.Toast.LENGTH_SHORT).show();
+                }
+            });
+            integrations.addView(camera, new LinearLayout.LayoutParams(-1, -2));
+        }
         SharedAppearanceHost.add((androidx.appcompat.app.AppCompatActivity) requireActivity(), section(root, R.string.choose_theme), appearance);
         if (PreviewUpdates.available(requireActivity()))
             PreviewUpdates.add(requireActivity(), section(root, R.string.preview_updates));

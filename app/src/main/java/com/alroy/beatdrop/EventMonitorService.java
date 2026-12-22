@@ -38,6 +38,9 @@ public final class EventMonitorService extends Service {
     private boolean observing;
     private boolean closed;
     private int lastCount = -1;
+    private CameraSingleVideo.Candidate lastTemporaryCandidate;
+    private long lastCandidateAt;
+    private Runnable singleTimeout;
     private final Runnable refresh = this::scan;
     private final ContentObserver observer = new ContentObserver(handler) {
         @Override public void onChange(boolean selfChange) {
@@ -57,8 +60,33 @@ public final class EventMonitorService extends Service {
     @Override public IBinder onBind(Intent intent) { return null; }
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         String generation = intent == null ? null : intent.getStringExtra(GENERATION);
+        if (intent != null && CameraEventBroker.START_ACTION.equals(intent.getAction())) {
+            CameraEventBroker.Request command = CameraEventBroker.redeem(this,
+                    intent.getStringExtra(CameraEventBroker.TOKEN));
+            if (command == null) {
+                if (!events.requested()) stopSelf(startId);
+                return START_NOT_STICKY;
+            }
+            if (command.mode() == CameraEventBroker.Mode.STOP) {
+                String stopped = command.generation();
+                if (CameraEventBroker.isCameraGeneration(stopped) && events.stopIfGeneration(stopped)) {
+                    CameraEventBroker.completed(stopped, "stopped");
+                    EventTileService.refresh(this);
+                    stopSelf();
+                } else if (!events.requested()) stopSelf(startId);
+                return START_NOT_STICKY;
+            }
+            if (events.requested()) return START_NOT_STICKY;
+            generation = events.start(command.baseline());
+            if (generation == null) {
+                if (!events.requested()) stopSelf(startId);
+                return START_NOT_STICKY;
+            }
+            CameraEventBroker.started(this, generation, command);
+        }
         if (intent != null && STOP.equals(intent.getAction())) {
             if (events.stopIfGeneration(generation)) {
+                CameraEventBroker.completed(generation, "stopped");
                 EventTileService.refresh(this);
                 stopSelf();
             } else if (!events.requested()) stopSelf(startId);
@@ -70,17 +98,30 @@ public final class EventMonitorService extends Service {
             if (!events.requested()) stopSelf(startId);
             return START_NOT_STICKY;
         }
-        if (!generation.equals(monitorGeneration)) lastCount = -1;
+        if (!generation.equals(monitorGeneration)) {
+            lastCount = -1;
+            lastTemporaryCandidate = null;
+            lastCandidateAt = 0;
+            if (singleTimeout != null) handler.removeCallbacks(singleTimeout);
+            singleTimeout = null;
+        }
         monitorGeneration = generation;
         try {
-            if (!hasFullAccess() || !notificationsAvailable(this)) throw new IllegalStateException();
+            if (!hasFullAccess() || !notificationsAvailable(this)
+                    || !CameraEventBroker.cameraSessionAllowed(this, generation)) throw new IllegalStateException();
             startForeground(NOTIFICATION, notification(-1, generation));
             if (!observing) {
                 getContentResolver().registerContentObserver(
                         MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true, observer);
                 observing = true;
             }
+            if (!CameraEventBroker.activateSingle(this, generation)) throw new IllegalStateException();
             if (!events.acknowledge(generation)) throw new IllegalStateException();
+            if (CameraEventBroker.temporary(generation) != null && singleTimeout == null) {
+                String owner = generation;
+                singleTimeout = () -> finishTemporary(owner, "expired");
+                handler.postDelayed(singleTimeout, 600_000L);
+            }
             EventTileService.refresh(this);
             handler.removeCallbacks(refresh);
             handler.post(refresh);
@@ -103,6 +144,7 @@ public final class EventMonitorService extends Service {
 
     private void stopUnexpectedly(String generation) {
         if (events.stopIfGeneration(generation)) {
+            CameraEventBroker.completed(generation, "unavailable");
             EventTileService.refresh(this);
             stopSelf();
         } else if (!events.requested()) stopSelf();
@@ -118,7 +160,13 @@ public final class EventMonitorService extends Service {
             if (!events.requested()) stopSelf();
             return;
         }
-        if (!hasFullAccess() || !notificationsAvailable(this)) { stopUnexpectedly(generation); return; }
+        if (!hasFullAccess() || !notificationsAvailable(this)
+                || !CameraEventBroker.cameraSessionAllowed(this, generation)) { stopUnexpectedly(generation); return; }
+        CameraSingleVideo single = CameraEventBroker.temporary(generation);
+        if (single != null) {
+            scanTemporary(generation, single);
+            return;
+        }
         Set<String> baseline = events.baseline();
         worker.execute(() -> {
             try {
@@ -127,15 +175,65 @@ public final class EventMonitorService extends Service {
                 int count = EventSession.newVideos(baseline, ids).size();
                 handler.post(() -> {
                     if (closed || !events.isCurrent(generation) || !events.active()) return;
-                    if (!hasFullAccess() || !notificationsAvailable(this)) { stopUnexpectedly(generation); return; }
+                    if (!hasFullAccess() || !notificationsAvailable(this)
+                            || !CameraEventBroker.cameraSessionAllowed(this, generation)) {
+                        stopUnexpectedly(generation); return;
+                    }
                     if (count != lastCount) {
                         lastCount = count;
                         getSystemService(NotificationManager.class).notify(NOTIFICATION, notification(count, generation));
+                    }
+                    if (CameraEventBroker.isCameraGeneration(generation)) {
+                        handler.removeCallbacks(refresh);
+                        handler.postDelayed(refresh, 5000L);
                     }
                 });
             } catch (RuntimeException e) { handler.post(() -> { if (!closed) stopUnexpectedly(generation); }); }
         });
     }
+    private void scanTemporary(String generation, CameraSingleVideo single) {
+        worker.execute(() -> {
+            CameraSingleVideo.Result result;
+            try { result = single.find(this); }
+            catch (RuntimeException failure) { result = new CameraSingleVideo.Result(true, null); }
+            CameraSingleVideo.Result checked = result;
+            handler.post(() -> {
+                if (closed || !events.active() || !events.isCurrent(generation)
+                        || CameraEventBroker.temporary(generation) != single) return;
+                if (!CameraEventBroker.cameraSessionAllowed(this, generation) || checked.unavailable()) {
+                    finishTemporary(generation, "unavailable");
+                    return;
+                }
+                CameraSingleVideo.Candidate candidate = checked.candidate();
+                long now = android.os.SystemClock.elapsedRealtime();
+                if (candidate == null) {
+                    lastTemporaryCandidate = null;
+                    lastCandidateAt = 0;
+                } else if (candidate.equals(lastTemporaryCandidate) && now - lastCandidateAt >= 500) {
+                    // Two separate reads of the same unique finalized row, never an arbitrary latest clip.
+                    if (new MarkStore(this).markConfirmed(candidate.uri()))
+                        finishTemporary(generation, "tagged");
+                    else finishTemporary(generation, "unavailable");
+                    return;
+                } else if (!candidate.equals(lastTemporaryCandidate)) {
+                    lastTemporaryCandidate = candidate;
+                    lastCandidateAt = now;
+                }
+                handler.removeCallbacks(refresh);
+                handler.postDelayed(refresh, 800);
+            });
+        });
+    }
+
+    private void finishTemporary(String generation, String outcome) {
+        if (CameraEventBroker.temporary(generation) == null || !events.isCurrent(generation)) return;
+        if (events.stopIfGeneration(generation)) {
+            CameraEventBroker.completed(generation, outcome);
+            EventTileService.refresh(this);
+            stopSelf();
+        }
+    }
+
     private Notification notification(int count, String generation) {
         int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class).setAction(REVIEW)
@@ -146,8 +244,10 @@ public final class EventMonitorService extends Service {
                         .putExtra(GENERATION, generation), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_ONE_SHOT);
         return new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.ic_beatdrop)
-                .setContentTitle(getString(R.string.event_active))
-                .setContentText(count < 0 ? getString(R.string.event_monitoring)
+                .setContentTitle(getString(CameraEventBroker.isSingle(generation)
+                        ? R.string.camera_event_single : R.string.event_active))
+                .setContentText(count < 0 ? getString(CameraEventBroker.isSingle(generation)
+                        ? R.string.camera_event_waiting_video : R.string.event_monitoring)
                         : getString(R.string.event_notification_count, count))
                 .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true)
                 .setVisibility(Notification.VISIBILITY_PRIVATE)
@@ -159,7 +259,10 @@ public final class EventMonitorService extends Service {
         handler.removeCallbacksAndMessages(null);
         if (observing) getContentResolver().unregisterContentObserver(observer);
         worker.shutdownNow();
-        if (events.stopIfGeneration(monitorGeneration)) EventTileService.refresh(this);
+        if (events.stopIfGeneration(monitorGeneration)) {
+            CameraEventBroker.completed(monitorGeneration, "unavailable");
+            EventTileService.refresh(this);
+        }
         stopForeground(STOP_FOREGROUND_REMOVE);
         super.onDestroy();
     }
