@@ -277,6 +277,13 @@ public final class CameraEventButton {
             // verifies this camera from the calling package and starts the
             // event service, then finishes without showing anything.
             starting = true;
+            // Optimistic visual: the broker result confirms or corrects
+            // this, but the state must show even if the result is lost
+            // when the camera pauses for the broker activity.
+            EventMode previous = mode;
+            mode = EventMode.next(mode, gesture);
+            lastMode = mode;
+            refreshVisual();
             for (String owner : new String[] {"com.alroy.beatdrop",
                     "com.alroy.beatdrop.preview"}) {
                 try {
@@ -293,6 +300,9 @@ public final class CameraEventButton {
                 }
             }
             starting = false;
+            mode = previous;
+            lastMode = mode;
+            refreshVisual();
             Log.i(TAG, "CLICK_DROPPED=broker-null");
             if (!closed && !activity.isFinishing() && !activity.isDestroyed()) unavailable();
         }

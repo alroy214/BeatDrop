@@ -200,13 +200,15 @@ PYEOF
     for attempt in $(seq 1 15); do
       local found
       found="$(button_state || true)"
+      echo "CAMERA_GO_STATE_POLL want=$1/$2 found=${found:-none}" >&2
       if [[ "$found" == "$1 "* ]] && camera_foreground; then
         if [[ "$2" == yes ]] && service_running; then echo "$found"; return 0; fi
         if [[ "$2" == no ]] && ! service_running; then echo "$found"; return 0; fi
       fi
       sleep 2
     done
-    echo "CAMERA_GO_PROOF_FAIL=state-$1-service-$2"
+    echo "CAMERA_GO_PROOF_FAIL=state-$1-service-$2" >&2
+    a logcat -d -s BeatDropCamera >&2 || true
     return 1
   }
   state="$(wait_state "one video" yes)"
