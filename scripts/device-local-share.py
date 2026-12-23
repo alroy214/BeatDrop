@@ -713,17 +713,22 @@ def main():
     until("Event tab exposes the full-video access requirement without starting a session",
           lambda: nodes(snapshot(), "To detect new clips, allow access to all videos.")
           and nodes(snapshot(), "Choose video access", attribute=("enabled", "true")))
-    until("Event tab explains the camera gestures and session controls",
-          lambda: all(nodes(snapshot(), label) for label in (
-              "How the camera button works",
-              "Tap — one video. The next finished video asks for recipients, then the mode turns off.",
-              "Long press — event. Every finished video asks for recipients until you stop.",
-              "Event session", "Your tier", "Permissions",
-              "Allow notifications so each finished video can ask for its recipients."))
-          and nodes(snapshot(), "Start one video", attribute=("enabled", "true"))
-          and nodes(snapshot(), "Start event", attribute=("enabled", "true"))
-          and nodes(snapshot(), "Allow notifications", attribute=("enabled", "true"))
-          and not nodes(snapshot(), "Stop event"))
+    # A ScrollView does not expose every offscreen card in one tree. Check
+    # the same controls in reading order with the bounded visibility helper.
+    for label in ("How the camera button works",
+                  "Tap — one video. The next finished video asks for recipients, then the mode turns off.",
+                  "Long press — event. Every finished video asks for recipients until you stop.",
+                  "Event session"):
+        find_visible(lambda node: node.get("text") == label, label)
+    for label in ("Start one video", "Start event"):
+        find_visible(lambda node: node.get("text") == label
+                     and node.get("enabled") == "true", label)
+    until("session is still off", lambda: not nodes(snapshot(), "Stop event"))
+    for label in ("Your tier", "Permissions",
+                  "Allow notifications so each finished video can ask for its recipients."):
+        find_visible(lambda node: node.get("text") == label, label)
+    find_visible(lambda node: node.get("text") == "Allow notifications"
+                 and node.get("enabled") == "true", "Allow notifications")
     tap_bottom_tab("Settings")
     assert_connected_apps()
     assert_recording_readiness("Full video access needed", "BeatDrop notifications turned off")
