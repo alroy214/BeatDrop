@@ -38,6 +38,8 @@ public class MainActivity extends AppCompatActivity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final ExecutorService thumbnails = Executors.newSingleThreadExecutor();
     private final Map<String, android.graphics.Bitmap> thumbnailCache = new HashMap<>();
+    private final Map<String, List<com.google.android.material.checkbox.MaterialCheckBox>> markViews = new HashMap<>();
+    private boolean synchronizingMarkViews;
     private int thumbnailGeneration;
     private List<LocalMedia.Clip> clips = List.of();
     private List<LocalMedia.Clip> shownClips = List.of();
@@ -616,6 +618,7 @@ public class MainActivity extends AppCompatActivity {
     private void renderRows() {
         if (needsRows == null) return;
         thumbnailGeneration++;
+        markViews.clear();
         Map<String, List<DeliveryRequest.Item>> byVideo = deliveriesByVideo();
         if (markedOnly.isChecked()) {
             List<LocalMedia.Clip> marked = new ArrayList<>();
@@ -701,10 +704,26 @@ public class MainActivity extends AppCompatActivity {
                 new com.google.android.material.checkbox.MaterialCheckBox(this);
         mark.setChecked(selection.contains(clip.id()));
         mark.setContentDescription(getString(R.string.mark_video) + ": " + name);
+        markViews.computeIfAbsent(clip.id(), ignored -> new ArrayList<>()).add(mark);
         mark.setOnCheckedChangeListener((b, checked) -> {
+            if (synchronizingMarkViews) return;
             selection.setMarked(clip.id(), checked);
             marks.save(selection);
-            if (markedOnly.isChecked()) renderRows();
+            if (markedOnly.isChecked()) {
+                renderRows();
+            } else {
+                // The same clip may appear in both Home sections. Keep both
+                // checkboxes in sync without rebuilding or moving the page.
+                synchronizingMarkViews = true;
+                try {
+                    for (com.google.android.material.checkbox.MaterialCheckBox peer
+                            : markViews.getOrDefault(clip.id(), List.of())) {
+                        if (peer != mark && peer.isChecked() != checked) peer.setChecked(checked);
+                    }
+                } finally {
+                    synchronizingMarkViews = false;
+                }
+            }
             updateStatus();
         });
         row.addView(mark);
@@ -955,12 +974,29 @@ public class MainActivity extends AppCompatActivity {
         DeliveryChannel[] channels = DeliveryChannel.values();
         CharSequence[] labels = new CharSequence[channels.length];
         for (int i = 0; i < channels.length; i++) labels[i] = getString(channelLabel(channels[i]));
-        new MaterialAlertDialogBuilder(this).setTitle(R.string.delivery_add_recipient)
-                .setMessage(getString(R.string.delivery_capture_message)
-                        + "\n\n" + linkSourceText()
-                        + "\n" + getString(R.string.tier_instagram_muse))
-                .setItems(labels, (dialog, which) -> captureDelivery(clip, channels[which]))
-                .setNegativeButton(android.R.string.cancel, null).show();
+        // AlertController renders either a message or stock list, not both.
+        // A single custom list keeps the context and the actual options visible.
+        android.widget.ListView options = new android.widget.ListView(this);
+        TextView context = MaterialUi.body(this, 0);
+        context.setText(getString(R.string.delivery_capture_message)
+                + "\n\n" + linkSourceText()
+                + "\n" + getString(R.string.tier_instagram_muse));
+        int pad = MaterialUi.dp(this, 16);
+        context.setPaddingRelative(pad, pad, pad, pad);
+        options.addHeaderView(context, null, false);
+        options.setAdapter(new android.widget.ArrayAdapter<>(this,
+                android.R.layout.simple_list_item_1, labels));
+        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.delivery_add_recipient)
+                .setView(options)
+                .setNegativeButton(android.R.string.cancel, null).create();
+        options.setOnItemClickListener((parent, view, position, id) -> {
+            int index = position - options.getHeaderViewsCount();
+            if (index < 0 || index >= channels.length || !dialog.isShowing()) return;
+            dialog.dismiss();
+            captureDelivery(clip, channels[index]);
+        });
+        dialog.show();
     }
     private int channelLabel(DeliveryChannel channel) {
         return switch (channel) {
