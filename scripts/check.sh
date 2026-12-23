@@ -70,10 +70,17 @@ java -cp "$out" com.alroy.beatdrop.PreviewUpdateContractTest
 java -cp "$out" com.alroy.beatdrop.OwnerWhatsAppTest
 java -cp "$out" com.alroy.beatdrop.PhotosBackupHookTest
 java -cp "$out" com.alroy.beatdrop.PhotosLinkSliceTest
+python3 tests/theme_contrast_test.py
 python3 tests/launcher_anr_test.py
 python3 tests/preview_drive_manifest_test.py
 bash -n scripts/check.sh scripts/device-smoke.sh scripts/xposed-runtime.sh \
   scripts/photos-qa-signed-in.sh scripts/photos-qa-persistent-emulator.sh
 ! grep -q 'android.permission.INTERNET' app/src/main/AndroidManifest.xml
+# Camera button transport must never launch an activity: that paused
+# Pixel Camera and reset filming on the physical device. It reaches
+# BeatDrop over Binder (provider, bound-service fallback) instead.
+! grep -q 'startActivity' app/src/main/java/com/alroy/beatdrop/CameraEventButton.java
+grep -q 'android:authorities="${applicationId}.camera"' app/src/main/AndroidManifest.xml
+grep -q '.CameraEventBrokerService' app/src/main/AndroidManifest.xml
 
 python3 scripts/check-app-locales.py
