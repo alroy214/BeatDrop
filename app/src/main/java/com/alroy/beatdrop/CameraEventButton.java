@@ -35,13 +35,30 @@ public final class CameraEventButton {
     private CameraEventButton() {}
 
     private static boolean allowed(Activity a) {
+        return notAllowedReason(a) == null;
+    }
+
+    // Null when the button may show; otherwise the exact gate that failed,
+    // so a hidden button is diagnosable from the log alone (locked device
+    // vs an intent action outside the whitelist look identical otherwise).
+    private static String notAllowedReason(Activity a) {
         KeyguardManager keyguard = a.getSystemService(KeyguardManager.class);
-        return keyguard != null && CameraEventPolicy.allowed(a.getPackageName(),
-                a.getIntent() == null ? null : a.getIntent().getAction(), keyguard.isKeyguardLocked());
+        boolean locked = keyguard == null || keyguard.isKeyguardLocked();
+        String action = a.getIntent() == null ? null : a.getIntent().getAction();
+        if (CameraEventPolicy.allowed(a.getPackageName(), action, locked)) return null;
+        return "NOT_ALLOWED locked=" + (keyguard == null ? "unknown" : locked)
+                + " action=" + action;
     }
 
     public static void attach(Activity a, String owner) {
-        if (!PhotosSettingsAnchor.owner(owner) || !allowed(a) || a.isFinishing() || a.isDestroyed()
+        // No allowed() gate here: a resume that lands while the device is
+        // momentarily locked (or the intent is mid-transition) must still
+        // create the binding, whose layout pass keeps the button INVISIBLE
+        // and rechecks until allowed. Gating attach instead lost the
+        // button for the rest of the camera session, because attach only
+        // runs on resume and a static camera UI may never pause again.
+        // Visibility and presses stay gated by allowed() exactly as before.
+        if (!PhotosSettingsAnchor.owner(owner) || a.isFinishing() || a.isDestroyed()
                 || ACTIVE.containsKey(a)) return;
         Binding binding = new Binding(a, owner);
         ACTIVE.put(a, binding);
@@ -142,6 +159,9 @@ public final class CameraEventButton {
         void hide(String reason) {
             if (button != null) button.setVisibility(View.INVISIBLE);
             log(reason);
+            scheduleRecheck();
+        }
+        void scheduleRecheck() {
             if (!closed && !recheckScheduled) {
                 recheckScheduled = true;
                 decor.postDelayed(() -> { recheckScheduled = false; onGlobalLayout(); }, 1500);
@@ -156,10 +176,19 @@ public final class CameraEventButton {
         }
         int dp(int n) { return Math.round(n * decor.getResources().getDisplayMetrics().density); }
         @Override public void onGlobalLayout() {
-            if (closed || updating || !decor.isAttachedToWindow()) return;
+            if (closed || updating) return;
+            if (!decor.isAttachedToWindow()) {
+                // A recheck that fires mid window transition must not be
+                // the last one: without rescheduling, a hidden button
+                // stays hidden until some unrelated layout pass, which a
+                // static camera UI may never produce.
+                scheduleRecheck();
+                return;
+            }
             updating = true;
             try {
-                if (!allowed(activity)) { hide("NOT_ALLOWED"); return; }
+                String notAllowed = notAllowedReason(activity);
+                if (notAllowed != null) { hide(notAllowed); return; }
                 View content = activity.findViewById(android.R.id.content);
                 if (!(content instanceof FrameLayout host) || !host.isShown()) {
                     hide("NO_CONTENT_HOST"); return;

@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <item type="id" name="video_name_filter" />
     <item type="id" name="video_preview_surface" />
     <item type="id" name="beatdrop_bottom_navigation" />
+    <item type="id" name="queue_mode_delivery" />
+    <item type="id" name="queue_mode_backlog" />
+    <item type="id" name="queue_backlog_container" />
+    <item type="id" name="delivery_channel_row" />
 </resources>

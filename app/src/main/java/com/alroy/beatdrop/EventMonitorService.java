@@ -24,6 +24,10 @@ import java.util.concurrent.Executors;
 public final class EventMonitorService extends Service {
     static final String CHANNEL = "active_event";
     static final String REVIEW = "com.alroy.beatdrop.REVIEW_ACTIVE_EVENT";
+    static final String OPEN_CLIP = "com.alroy.beatdrop.OPEN_CLIP";
+    static final String CLIP_ID = "clipId";
+    static final String CLIP_NAME = "clipName";
+    private static final String READY_CHANNEL = "video_ready";
     private static final int NOTIFICATION = 4101;
     private static final String STOP = "com.alroy.beatdrop.STOP_EVENT";
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -49,11 +53,15 @@ public final class EventMonitorService extends Service {
                 getString(R.string.event_channel), NotificationManager.IMPORTANCE_LOW);
         channel.setDescription(getString(R.string.event_channel_description));
         manager.createNotificationChannel(channel);
+        NotificationChannel ready = new NotificationChannel(READY_CHANNEL,
+                getString(R.string.video_ready_channel), NotificationManager.IMPORTANCE_DEFAULT);
+        ready.setDescription(getString(R.string.video_ready_channel_description));
+        manager.createNotificationChannel(ready);
     }
     @Override public IBinder onBind(Intent intent) { return null; }
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && STOP.equals(intent.getAction())) {
-            events.stop(); EventTileService.refresh(this); stopSelf(); return START_NOT_STICKY;
+            events.stop(); EventControl.refreshSurfaces(this); stopSelf(); return START_NOT_STICKY;
         }
         if (intent != null && EventStartCapability.ACTION.equals(intent.getAction())) {
             startByCapability(intent);
@@ -94,7 +102,7 @@ public final class EventMonitorService extends Service {
             events.setMode(target);
             try {
                 startMonitoring();
-                EventTileService.refresh(this);
+                EventControl.refreshSurfaces(this);
             } catch (RuntimeException rejected) { stopSelf(); }
             return;
         }
@@ -135,7 +143,7 @@ public final class EventMonitorService extends Service {
         events.start(ids, pendingTarget);
         try {
             startMonitoring();
-            EventTileService.refresh(this);
+            EventControl.refreshSurfaces(this);
         } catch (RuntimeException rejected) {
             events.stop();
             stopSelf();
@@ -175,20 +183,28 @@ public final class EventMonitorService extends Service {
         worker.execute(() -> {
             try {
                 List<String> ids = new ArrayList<>();
-                List<String> finished = new ArrayList<>();
+                List<LocalMedia.Clip> finished = new ArrayList<>();
                 for (LocalMedia.Clip clip : LocalMedia.read(getContentResolver())) {
                     ids.add(clip.id());
-                    if (clip.durationMillis() > 0) finished.add(clip.id());
+                    if (clip.durationMillis() > 0) finished.add(clip);
                 }
                 int count = EventSession.newVideos(events.baseline(), ids).size();
-                boolean nextVideoEnded = !EventSession.newVideos(events.baseline(), finished).isEmpty();
+                List<String> finishedIds = new ArrayList<>();
+                for (LocalMedia.Clip clip : finished) finishedIds.add(clip.id());
+                java.util.Set<String> newFinished =
+                        new java.util.HashSet<>(EventSession.newVideos(events.baseline(), finishedIds));
+                List<LocalMedia.Clip> readyClips = new ArrayList<>();
+                for (LocalMedia.Clip clip : finished)
+                    if (newFinished.contains(clip.id())) readyClips.add(clip);
                 handler.post(() -> {
                     if (closed) return;
                     if (!events.active()) { stopSelf(); return; }
-                    if (events.mode().endsAfterNextVideo() && nextVideoEnded) {
-                        // One-video mode: the next video ended, event is over.
+                    notifyFinished(readyClips);
+                    if (events.mode().endsAfterNextVideo() && !readyClips.isEmpty()) {
+                        // One-video mode: that video ended, event is over. Its
+                        // dedicated notification above stays for recipient capture.
                         events.stop();
-                        EventTileService.refresh(this);
+                        EventControl.refreshSurfaces(this);
                         stopSelf();
                         return;
                     }
@@ -209,6 +225,40 @@ public final class EventMonitorService extends Service {
             }
         });
     }
+
+    /** One notification per finished video, opening recipient capture for that clip. */
+    private void notifyFinished(List<LocalMedia.Clip> clips) {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) return;
+        java.util.Set<String> already = events.notified();
+        List<String> fresh = new ArrayList<>();
+        PhotosLinkStore links = new PhotosLinkStore(this);
+        for (LocalMedia.Clip clip : clips) {
+            if (already.contains(clip.id())) continue;
+            fresh.add(clip.id());
+            int notificationId = 5000 + (clip.id().hashCode() & 0x7fffffff) % 100000;
+            Intent open = new Intent(this, MainActivity.class).setAction(OPEN_CLIP)
+                    .setData(android.net.Uri.parse(clip.id()))
+                    .putExtra(CLIP_ID, clip.id()).putExtra(CLIP_NAME, clip.name())
+                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            PendingIntent pending = PendingIntent.getActivity(this, notificationId, open,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            boolean linkReady = !links.get(clip.id()).isEmpty();
+            Notification notification = new Notification.Builder(this, READY_CHANNEL)
+                    .setSmallIcon(R.drawable.ic_beatdrop)
+                    .setContentTitle(getString(R.string.video_ready_title))
+                    .setContentText(getString(linkReady ? R.string.video_ready_link
+                            : TierDetector.linkSource(this) == CapabilityTier.LinkSource.PHOTOS
+                                    ? R.string.video_ready_pending
+                                    : R.string.video_ready_pending_drive))
+                    .setContentIntent(pending).setAutoCancel(true)
+                    .setVisibility(Notification.VISIBILITY_PRIVATE)
+                    .build();
+            getSystemService(NotificationManager.class).notify(notificationId, notification);
+        }
+        if (!fresh.isEmpty()) events.markNotified(fresh);
+    }
+
     private Notification notification(int count) {
         int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class).setAction(REVIEW)
@@ -232,6 +282,7 @@ public final class EventMonitorService extends Service {
         if (observing) getContentResolver().unregisterContentObserver(observer);
         worker.shutdownNow();
         stopForeground(STOP_FOREGROUND_REMOVE);
+        EventControl.refreshSurfaces(this);
         super.onDestroy();
     }
 }

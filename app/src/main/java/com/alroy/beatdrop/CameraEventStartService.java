@@ -48,7 +48,7 @@ public final class CameraEventStartService extends Activity {
             if (target == EventMode.OFF) {
                 events.stop();
                 stopService(new Intent(this, EventMonitorService.class));
-                EventTileService.refresh(this);
+                EventControl.refreshSurfaces(this);
                 result = EventMode.OFF;
                 applied = true;
             } else {

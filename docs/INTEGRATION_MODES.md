@@ -1,4 +1,30 @@
 # Integration modes and operating rules
+
+## Capability tiers (owner spec 2026-12-23)
+
+Everything is ready and visible in every tier: the same four recipient
+options (QR, phone/WhatsApp, Instagram, email), the same queue, and the
+detected tier shown in Settings and on the Event screen. Tiers only
+change how the event service is prepared and where the link comes from.
+This supersedes the 2026-12-14 "no generic root mode" note below: Root
+is now a visible tier, but it still grants exactly one capability
+(camera restart) and there is still no standalone Magisk module.
+
+| | Normal (no root) | Root | Xposed |
+| --- | --- | --- | --- |
+| Camera button | No — tile/widget instead | No — tile/widget instead | Yes, in Google Camera / Camera Go (tap: one video, long press: persistent event) |
+| Service preparation | Quick Settings tile (taps cycle one video → event → stop; subtitle names mode and next tap) and home-screen widget (state + one video / event / stop buttons), both without opening the app | Same as Normal | Camera button via the broker activity; tile/widget also work |
+| Link source | Google Drive link, pending until captured (existing Drive handoff/link association) | Google Drive, as Normal | Google Photos link after backup finishes (existing Photos capture) |
+| Instagram | Muse handoff from @eitansshots: queued in BeatDrop, sent by Muse only after the link is ready and the owner approves; the app never sends | Same | Same |
+| Extra | Store build stays clean: no Xposed in the normal flow, no INTERNET permission, no new dangerous permissions | Explicit "Check root" in Settings only (passive su/Magisk presence is shown unverified; `su -c id` runs only after the owner's tap, with explanation). With a verified grant, "Restart camera to apply" force-stops Google Camera / Camera Go after confirmation so changed Xposed scope applies | Module-loaded status and scope guidance in Settings (scope: BeatDrop, Google Camera / Camera Go, Google Photos); restart camera or reboot after scope changes |
+
+Detection is honest: module loaded → Xposed; passive root signs or a
+verified/denied grant → Root (status text says which); otherwise
+Normal, with root shown as not checked rather than absent. Recipient
+capture and queue labels name the tier's link source and its
+pending/ready state; Instagram queue items are labeled "Muse handoff
+@eitansshots" with their approval state.
+
 One APK, one library/queue/theme, replaceable provider adapters. Standard is always available; user can opt into Accessibility-assisted or LSPosed Enabler only after their capability checks pass. No mandatory root or Accessibility, and neither is silently enabled.
 - Standard: MediaStore, regular camera, Android Sharesheet, Photos manual link association and WhatsApp prefilled drafts. Event-scoped background observation is shared by all modes.
 - Accessibility-assisted: explicitly enable service, restrict package/event scope to Photos/WhatsApp; user-visible operations, explicit recipient/link verification, stop on ambiguity or version mismatch. Never collect unrelated chats or credentials. POC and distribution-policy review required; not implemented.
@@ -9,7 +35,7 @@ One APK, one library/queue/theme, replaceable provider adapters. Standard is alw
 
 Owner decision 2026-12-14: no separate generic root mode or standalone Magisk module. Magisk/KernelSU may host LSPosed on the owner's device but grant no standalone BeatDrop capability. Standard, Accessibility and LSPosed Enabler are the only three planned modes. PR implements event foreground observation and ongoing notification with open/stop action; notification updates show counts, not recipient details. No boot restart, no automatic send. Quick Settings tile and separate new-clip/queue/error alerts remain pending.
 
-Quick Settings implementation: active/inactive session status, lockscreen unlock and Android 14+ PendingIntent launch. Opens event controls for explicit start/end; no capture or privileged action in the tile. Physical tile validation pending.
+Quick Settings implementation (updated 2026-12-23): the tile prepares the event service directly — taps cycle one video → persistent event → stop because the tile API has no long-press callback, and the subtitle names the current mode and next tap. The home-screen widget shows state with one video / event / stop buttons. Both refresh on every mode change (service start/stop, one-video auto-end, camera button, in-app controls). If a start cannot be issued from tile/widget, the Event screen opens instead of failing silently. Physical tile/widget validation pending.
 
 Owner decision: embed the LSPosed module in BeatDrop itself, no separate Enabler APK. Modern libxposed API 102, compile-only, fixed self-only scope for both stable and preview application IDs, no system_server or other app scopes. R8 preserves the diagnostic ABI and module entry. Standard remains the active operational mode even when the self-test reports loaded. Real-device framework activation and provider feasibility are separate gates.
 

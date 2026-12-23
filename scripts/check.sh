@@ -32,7 +32,8 @@ javac --release 17 -Xlint:all -Werror -d "$out" \
   app/src/main/java/com/alroy/beatdrop/ProviderActionPolicy.java \
   app/src/main/java/com/alroy/beatdrop/PhotosSettingsAnchor.java \
   app/src/main/java/com/alroy/beatdrop/CameraEventPolicy.java \
-  tests/CameraEventPolicyTest.java tests/PhotosSettingsAnchorTest.java tests/QrIdentityTest.java tests/ProviderActionPolicyTest.java tests/PhotosHandoffTest.java tests/AccentColorTest.java tests/DeliveryQueueCodecTest.java tests/EventSessionTest.java tests/EventModeTest.java tests/EventStartTicketTest.java tests/WhatsAppRecipientTest.java tests/PhotosLinkTest.java tests/BacklogTest.java tests/VideoAttachmentTest.java tests/VideoSelectionTest.java tests/RecipientsTest.java tests/DeliveryChannelTest.java tests/DeliveryLinkTest.java tests/DeliveryHandoffTest.java tests/QrDeliveryTest.java tests/ManagedQrTest.java tests/ManagedDriveHandoffTest.java tests/DriveLinkAttemptTest.java
+  app/src/main/java/com/alroy/beatdrop/CapabilityTier.java \
+  tests/CameraEventPolicyTest.java tests/CapabilityTierTest.java tests/PhotosSettingsAnchorTest.java tests/QrIdentityTest.java tests/ProviderActionPolicyTest.java tests/PhotosHandoffTest.java tests/AccentColorTest.java tests/DeliveryQueueCodecTest.java tests/EventSessionTest.java tests/EventModeTest.java tests/EventStartTicketTest.java tests/WhatsAppRecipientTest.java tests/PhotosLinkTest.java tests/BacklogTest.java tests/VideoAttachmentTest.java tests/VideoSelectionTest.java tests/RecipientsTest.java tests/DeliveryChannelTest.java tests/DeliveryLinkTest.java tests/DeliveryHandoffTest.java tests/QrDeliveryTest.java tests/ManagedQrTest.java tests/ManagedDriveHandoffTest.java tests/DriveLinkAttemptTest.java
 java -cp "$out" com.alroy.beatdrop.BacklogTest
 java -cp "$out" com.alroy.beatdrop.VideoAttachmentTest
 java -cp "$out" com.alroy.beatdrop.VideoSelectionTest
@@ -56,6 +57,7 @@ java -cp "$out" com.alroy.beatdrop.ProviderActionPolicyTest
 java -cp "$out" com.alroy.beatdrop.QrIdentityTest
 java -cp "$out" com.alroy.beatdrop.PhotosSettingsAnchorTest
 java -cp "$out" com.alroy.beatdrop.CameraEventPolicyTest
+java -cp "$out" com.alroy.beatdrop.CapabilityTierTest
 ! grep -q 'android.permission.INTERNET' app/src/main/AndroidManifest.xml
 
 python3 scripts/check-app-locales.py
