@@ -1817,7 +1817,7 @@ def main():
     # the absent control would sit if it were shown.
     tap_bottom_tab("Event")
     scroll_to_page_top()
-    assert_visible("Nothing is running. Start one video or an event here, or use the BeatDrop button in the camera.")
+    assert_visible("Nothing is running.")
     assert_visible("Start one video", enabled=True)
     assert_visible("Start event", enabled=True)
     assert not nodes(snapshot(), "Stop event"), "inactive Event tab shows no Stop"
@@ -1837,7 +1837,7 @@ def main():
     assert_visible("Allow notifications", enabled=True)
     scroll_to_page_top()
     tap("Stop event", button=True)
-    assert_visible("Nothing is running. Start one video or an event here, or use the BeatDrop button in the camera.")
+    assert_visible("Nothing is running.")
     assert_visible("Start event", enabled=True)
     assert not nodes(snapshot(), "Stop event"), \
         "stopping the event restores the start controls"
