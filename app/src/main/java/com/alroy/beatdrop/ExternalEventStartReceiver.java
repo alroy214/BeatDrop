@@ -15,7 +15,7 @@ public final class ExternalEventStartReceiver extends BroadcastReceiver {
             return;
         }
         // Do not read extras, URI, sender-provided tokens, or any media reference.
-        PendingIntent request = EventStartCapability.issueForLocalStartRequest(context);
+        PendingIntent request = EventStartCapability.issueForLocalStartRequest(context, EventMode.PERSISTENT);
         if (request == null) {
             return;
         }

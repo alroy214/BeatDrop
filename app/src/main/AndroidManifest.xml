@@ -17,7 +17,8 @@
         <activity android:name=".CameraEventStartService"
             android:enabled="${cameraEventBroker}" android:exported="true"
             android:excludeFromRecents="true" android:taskAffinity=""
-            android:theme="@android:style/Theme.NoDisplay" />
+            android:noHistory="true" android:finishOnTaskLaunch="true"
+            android:theme="@style/Theme.BeatDrop.InvisibleBroker" />
         <receiver android:name=".ExternalEventStartReceiver" android:enabled="${externalEventStart}"
             android:exported="true" />
         <service android:name=".EventMonitorService" android:exported="false" android:foregroundServiceType="specialUse">

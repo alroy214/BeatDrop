@@ -125,7 +125,7 @@ def center(pattern):
         x1, y1, x2, y2 = map(int, match.groups())
         return (x1 + x2) // 2, (y1 + y2) // 2
     return None
-button = center(r'content-desc="BeatDrop event mode"')
+button = center(r'content-desc="BeatDrop event mode[^"]*"')
 if button:
     print("button", *button)
 elif "Android App Compatibility" in text:
@@ -172,12 +172,66 @@ PYEOF
   else
     echo "CAMERA_GO_PROOF_FAIL=button-not-found"
   fi
+  [[ "$started" == true ]]
+  echo "CAMERA_GO_EVENT_STARTED=true"
+  # Gestures and state, one clean pass each: the camera must stay
+  # foreground after every press (no BeatDrop pop, filming untouched),
+  # short tap toggles one-video then stop, long press is persistent.
+  button_state() {
+    a shell uiautomator dump /data/local/tmp/beatdrop-camera-go.xml >/dev/null 2>&1 || return 1
+    a pull /data/local/tmp/beatdrop-camera-go.xml xposed-evidence/camera-go.xml >/dev/null 2>&1 || return 1
+    python3 - xposed-evidence/camera-go.xml <<'PYEOF'
+import re, sys
+text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+match = re.search(r'content-desc="BeatDrop event mode: ([^"]*)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', text)
+if match:
+    x1, y1, x2, y2 = map(int, match.groups()[1:])
+    print(match.group(1), (x1 + x2) // 2, (y1 + y2) // 2)
+PYEOF
+  }
+  camera_foreground() {
+    a shell dumpsys activity activities 2>/dev/null | grep -E 'topResumedActivity|mResumedActivity' \
+      | grep -Fq com.google.android.apps.cameralite
+  }
+  service_running() {
+    a shell dumpsys activity services "$PACKAGE" 2>/dev/null | grep -Fq EventMonitorService
+  }
+  wait_state() {  # $1 = expected button state text, $2 = service yes/no
+    for attempt in $(seq 1 15); do
+      local found
+      found="$(button_state || true)"
+      echo "CAMERA_GO_STATE_POLL want=$1/$2 found=${found:-none}" >&2
+      if [[ "$found" == "$1 "* ]] && camera_foreground; then
+        if [[ "$2" == yes ]] && service_running; then echo "$found"; return 0; fi
+        if [[ "$2" == no ]] && ! service_running; then echo "$found"; return 0; fi
+      fi
+      sleep 2
+    done
+    echo "CAMERA_GO_PROOF_FAIL=state-$1-service-$2" >&2
+    a logcat -d -s BeatDropCamera >&2 || true
+    return 1
+  }
+  state="$(wait_state "one video" yes)"
+  echo "CAMERA_GO_ONE_VIDEO=true camera_foreground=true"
+  # shellcheck disable=SC2086
+  a shell input tap ${state#one video }
+  state="$(wait_state "off" no)"
+  echo "CAMERA_GO_TAP_STOPPED=true camera_foreground=true"
+  # shellcheck disable=SC2086
+  a shell input swipe ${state#off } ${state#off } 900
+  state="$(wait_state "persistent" yes)"
+  echo "CAMERA_GO_LONG_PRESS_PERSISTENT=true camera_foreground=true"
+  # shellcheck disable=SC2086
+  a shell input tap ${state#persistent }
+  wait_state "off" no >/dev/null
+  echo "CAMERA_GO_GESTURES_OK=true"
   a exec-out screencap -p > xposed-evidence/camera-go.png || true
   a logcat -d -s BeatDropCamera > xposed-evidence/camera-go-log.txt || true
   cat xposed-evidence/camera-go-log.txt || true
   grep -Fq INSERTED xposed-evidence/camera-go-log.txt
-  [[ "$started" == true ]]
-  echo "CAMERA_GO_EVENT_STARTED=true"
+  grep -Fq "BROKER_ISSUED mode=ONE" xposed-evidence/camera-go-log.txt
+  grep -Fq "BROKER_ISSUED mode=PERSISTENT" xposed-evidence/camera-go-log.txt
+  grep -Fq "BROKER_ISSUED mode=OFF" xposed-evidence/camera-go-log.txt
 }
 
 ui_status standard "LSPosed module: not detected."

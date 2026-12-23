@@ -99,6 +99,7 @@
     <string name="whatsapp_unavailable">לא ניתן לפתוח את ווטסאפ שנבחרה. אפשר להשתמש בשיתוף קישור.</string>
     <string name="start_event">התחלת אירוע</string>
     <string name="event_active">אירוע פעיל</string>
+    <string name="event_one_video">סרטון אחד</string>
     <string name="stop_event">סיום אירוע</string>
     <string name="show_all">כל הסרטונים במכשיר</string>
     <string name="show_event">סרטונים חדשים מהאירוע</string>
