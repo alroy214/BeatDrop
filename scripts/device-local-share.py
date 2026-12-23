@@ -100,13 +100,15 @@ def swipe_page(width, nav_top, delta, x=None):
 
 
 def dialog_open(tree):
-    # Material/AppCompat dialog layouts carry alertTitle/parentPanel in
-    # the app namespace, not android:id, so match those by suffix.
+    # Material/AppCompat dialog layouts carry alertTitle/parentPanel and
+    # the select-dialog list in the app namespace, not android:id, so
+    # match those by suffix.
     return any(node.get("resource-id") in (
         "android:id/list", "android:id/button1", "android:id/button2",
         "android:id/button3")
         or node.get("resource-id", "").endswith(
-            (":id/alertTitle", ":id/parentPanel"))
+            (":id/alertTitle", ":id/parentPanel",
+             ":id/select_dialog_listview"))
         for node in tree.iter("node"))
 
 
@@ -504,15 +506,25 @@ def tap_card(name, *, hold=False):
 
 
 def dialog_list(tree):
+    # The Material/AppCompat select-dialog ListView is
+    # @+id/select_dialog_listview in the app namespace, not
+    # android:id/list (the same trap as alertTitle in round 8).
+    # Round 9: tap_card recognised the recipient dialog by title and
+    # message, then the stricter wait requiring this list timed out
+    # with the dialog on screen, because no node ever carries
+    # android:id/list. Framework dialogs do, so accept either, still
+    # exactly one.
     lists = [node for node in tree.iter("node")
-             if node.get("resource-id") == "android:id/list"]
+             if node.get("resource-id") == "android:id/list"
+             or node.get("resource-id", "").endswith(
+                 ":id/select_dialog_listview")]
     return lists[0] if len(lists) == 1 else None
 
 
 def dialog_items(tree):
     """The materialised rows of the open dialog's list, in display order.
 
-    Only rows inside android:id/list count: the page behind the dialog is
+    Only rows inside the dialog list count: the page behind the dialog is
     also in the hierarchy and can carry the same label (the selected
     language in Settings, a filename on Home), and tapping that copy
     would land outside the dialog and dismiss it.
@@ -1433,13 +1445,36 @@ def main():
     # gets part of the dialog height and the last rows are absent from
     # any single hierarchy dump. Check title/message/Cancel in one
     # snapshot, then collect the rows scrolling the list itself.
+    def recipient_capture_parts(tree):
+        return (("title", bool(nodes(tree, "Who gets this video?"))),
+                ("capture message",
+                 bool(nodes(tree, "Ask how they want it:", starts=True))),
+                ("enabled Cancel",
+                 bool(nodes(tree, "Cancel", attribute=("enabled", "true")))),
+                ("dialog list", dialog_list(tree) is not None))
+
+    last_capture_tree = None
+
     def recipient_capture_open():
-        tree = snapshot()
-        return (nodes(tree, "Who gets this video?")
-                and nodes(tree, "Ask how they want it:", starts=True)
-                and nodes(tree, "Cancel", attribute=("enabled", "true"))
-                and dialog_list(tree) is not None)
-    until("recipient capture dialog opens", recipient_capture_open)
+        nonlocal last_capture_tree
+        last_capture_tree = snapshot()
+        return all(present for _, present
+                   in recipient_capture_parts(last_capture_tree))
+
+    try:
+        until("recipient capture dialog opens", recipient_capture_open)
+    except AssertionError:
+        # tap_card already recognised this dialog by title and message,
+        # so a timeout here means a stricter part never materialised in
+        # the same snapshot; name which, with what was on screen.
+        if last_capture_tree is not None:
+            dump_visible("recipient capture dialog opens", last_capture_tree)
+            missing = [name for name, present
+                       in recipient_capture_parts(last_capture_tree)
+                       if not present]
+            print(f"device smoke: recipient capture missing parts: "
+                  f"{missing!r}", file=sys.stderr, flush=True)
+        raise
     assert_dialog_items(
         ("QR code — they scan and register", "Instagram",
          "WhatsApp — phone number", "Email"),
