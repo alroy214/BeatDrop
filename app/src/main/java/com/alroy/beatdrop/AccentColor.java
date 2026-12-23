@@ -17,10 +17,45 @@ final class AccentColor {
             throw new IllegalArgumentException("RGB range");
         return 0xff000000 | (r << 16) | (g << 8) | b;
     }
-    static int text(int color) {
-        double luminance = 0.2126 * linear((color >> 16) & 255)
+    static double luminance(int color) {
+        return 0.2126 * linear((color >> 16) & 255)
                 + 0.7152 * linear((color >> 8) & 255) + 0.0722 * linear(color & 255);
-        return luminance > 0.179 ? 0xff000000 : 0xffffffff;
+    }
+    static double contrast(int first, int second) {
+        double high = Math.max(luminance(first), luminance(second));
+        double low = Math.min(luminance(first), luminance(second));
+        return (high + 0.05) / (low + 0.05);
+    }
+    /** Black or white on this color; the 0.179 crossover keeps both >= 4.5:1. */
+    static int text(int color) {
+        return luminance(color) > 0.179 ? 0xff000000 : 0xffffffff;
+    }
+    /**
+     * This accent as text/stroke on the given backgrounds (outlined buttons
+     * sit on both the surface and the hero primaryContainer). Blends toward
+     * black on light backgrounds or white on dark ones until every pair is
+     * >= 4.5:1, keeping as much of the chosen hue as readability allows.
+     */
+    static int readableOn(int color, int... backgrounds) {
+        int target = backgrounds.length == 0 || luminance(backgrounds[0]) > 0.179
+                ? 0x000000 : 0xffffff;
+        for (int step = 0; step <= 100; step++) {
+            int candidate = blend(color, target, step / 100.0);
+            boolean readable = true;
+            for (int background : backgrounds)
+                if (contrast(candidate, background) < 4.5) readable = false;
+            if (readable) return candidate;
+        }
+        return 0xff000000 | target;
+    }
+    private static int blend(int color, int target, double amount) {
+        int r = channel((color >> 16) & 255, (target >> 16) & 255, amount);
+        int g = channel((color >> 8) & 255, (target >> 8) & 255, amount);
+        int b = channel(color & 255, target & 255, amount);
+        return 0xff000000 | (r << 16) | (g << 8) | b;
+    }
+    private static int channel(int from, int to, double amount) {
+        return (int) Math.round(from + (to - from) * amount);
     }
     private static double linear(int value) {
         double x = value / 255.0;
