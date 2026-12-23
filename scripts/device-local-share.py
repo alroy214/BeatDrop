@@ -67,14 +67,50 @@ def node_bounds(node):
     return tuple(map(int, bounds.groups())) if bounds else None
 
 
+def bottom_nav_top(tree, height):
+    bars = [node for node in tree.iter("node")
+            if node.get("resource-id", "").endswith(":id/beatdrop_bottom_navigation")]
+    if bars:
+        bounds = node_bounds(bars[0])
+        if bounds and 0 < bounds[1] < height:
+            return bounds[1]
+    return height
+
+
+def swipe_page(width, nav_top, delta):
+    """Scroll the page by `delta` px (positive reveals content below).
+
+    The swipe stays inside the area above the bottom navigation bar and
+    is clamped to half that area: the old fixed three-quarter-to-third
+    swipe could start under the bar and overshoot a target just below
+    the fold clean off the top of the screen.
+    """
+    distance = max(48, min(abs(delta), max(48, nav_top // 2)))
+    centre = nav_top // 2
+    start = centre + distance // 2 if delta > 0 else centre - distance // 2
+    end = centre - distance // 2 if delta > 0 else centre + distance // 2
+    adb("shell", "input", "swipe", str(width // 2), str(start),
+        str(width // 2), str(end), "350")
+
+
+def dialog_open(tree):
+    return any(node.get("resource-id") in (
+        "android:id/list", "android:id/button1", "android:id/button2",
+        "android:id/alertTitle") for node in tree.iter("node"))
+
+
 def find_visible(predicate, description):
-    """Find a matching node whose centre is actually on screen, scrolling to it.
+    """Find a matching node fully on screen, scrolling to it.
 
     The redesigned Home/Queue/Settings pages are taller than the viewport:
     a matching node in the hierarchy may sit below the fold (or under the
     bottom navigation bar), where a raw tap at its centre would hit the
-    navigation bar or nothing at all. Only a centre inside the viewport and
-    above the bottom bar counts as tappable; otherwise swipe towards it.
+    navigation bar or nothing at all. A centre barely above the bar is
+    not enough either: a half-clipped control can take the tap on a
+    neighbouring element once the page settles, so the whole node must
+    sit inside the viewport above the bar (a node taller than the
+    viewport itself only needs its centre there). Otherwise swipe
+    towards the copy nearest the viewport, by just enough to reveal it.
     """
     width, height = screen_size()
     absent_polls = 0
@@ -95,32 +131,42 @@ def find_visible(predicate, description):
             search_down = not search_down
         swiped = False
         last_signature = signature
-        bars = [node for node in tree.iter("node")
-                if node.get("resource-id", "").endswith(":id/beatdrop_bottom_navigation")]
-        nav_top = height
-        if bars:
-            bounds = node_bounds(bars[0])
-            if bounds and 0 < bounds[1] < height:
-                nav_top = bounds[1]
+        nav_top = bottom_nav_top(tree, height)
         matches = [node for node in tree.iter("node") if predicate(node)]
-        for node in matches:
-            bounds = node_bounds(node)
-            if not bounds:
-                continue
+        placed = [(node, node_bounds(node)) for node in matches]
+        placed = [(node, bounds) for node, bounds in placed if bounds]
+        # A dialog window can extend over the bottom bar's area, and
+        # swiping to reveal its buttons would swipe the page behind it
+        # and dismiss it; inside a dialog a centre on screen is enough
+        # and waiting replaces scrolling.
+        in_dialog = dialog_open(tree)
+        for node, bounds in placed:
             left, top, right, bottom = bounds
             x, y = (left + right) // 2, (top + bottom) // 2
-            if right > left and bottom > top and 0 <= x < width and 0 < y < nav_top:
+            if right <= left or bottom <= top or not 0 <= x < width:
+                continue
+            if (0 <= top and bottom <= nav_top) or (
+                    bottom - top > nav_top and 0 < y < nav_top) or (
+                    in_dialog and 0 < y < height):
                 return node, x, y
-        if matches:
-            # Scroll towards the first match: below the bar means swipe the
-            # content up, above the top means swipe it back down.
-            bounds = node_bounds(matches[0])
-            if bounds and bounds[3] <= 0:
-                start, end = height // 3, height * 3 // 4
+        if in_dialog:
+            time.sleep(0.6)
+        elif placed:
+            # Scroll towards the copy nearest the viewport (the same clip
+            # can sit under both Needs recipients and Recent videos), by
+            # just enough to bring it fully above the bar or below the
+            # top edge instead of flinging it past the other side.
+            def distance(bounds):
+                return max(0, bounds[1] - nav_top, -bounds[3])
+
+            _, bounds = min(placed, key=lambda item: distance(item[1]))
+            if bounds[3] > nav_top:
+                delta = bounds[3] - nav_top + 24
+            elif bounds[1] < 0:
+                delta = bounds[1] - 24
             else:
-                start, end = height * 3 // 4, height // 3
-            adb("shell", "input", "swipe", str(width // 2), str(start),
-                str(width // 2), str(end), "350")
+                delta = (bounds[1] + bounds[3]) // 2 - nav_top // 2 or 48
+            swipe_page(width, nav_top, delta)
             absent_polls = 0
             swiped = True
         elif absent_polls < 10:
@@ -129,10 +175,8 @@ def find_visible(predicate, description):
             absent_polls += 1
             time.sleep(0.6)
         else:
-            start, end = ((height * 3 // 4, height // 3) if search_down
-                          else (height // 3, height * 3 // 4))
-            adb("shell", "input", "swipe", str(width // 2), str(start),
-                str(width // 2), str(end), "350")
+            swipe_page(width, nav_top,
+                       height // 3 if search_down else -height // 3)
             swiped = True
     raise AssertionError(f"Visible control missing: {description!r}")
 
@@ -167,10 +211,139 @@ def tap_mark(name):
     adb("shell", "input", "tap", str(x), str(y))
 
 
+def card_title_point(tree, name, width, nav_top):
+    """A safe tap point on a clip card's title, or None if none is usable.
+
+    MainActivity wires the click/long-click to the whole MaterialCardView
+    (content description "<name>. <state>"); the title TextView is not
+    clickable itself and the mark checkbox is a separate clickable child
+    at the end of the row. A title centre is therefore only a card tap
+    when the title is fully above the bottom bar, the point lies inside
+    its card, and no other clickable node (above all that checkbox)
+    covers the point. The same clip can appear under both Needs
+    recipients and Recent videos; either copy opens the same dialog, so
+    take the topmost usable one.
+    """
+    checkboxes = [node_bounds(node) for node in tree.iter("node")
+                  if node.get("content-desc") == "Mark for sharing: " + name]
+    cards = [node_bounds(node) for node in tree.iter("node")
+             if node.get("clickable") == "true"
+             and node.get("content-desc", "").startswith(name + ". ")]
+    clickables = [(node, node_bounds(node)) for node in tree.iter("node")
+                  if node.get("clickable") == "true"
+                  and node.get("enabled") == "true"]
+    points = []
+    for node in tree.iter("node"):
+        if (node.get("text") != name or node.get("enabled") != "true"
+                or not node.get("class", "").endswith("TextView")
+                or node.get("resource-id") == "android:id/text1"):
+            continue
+        bounds = node_bounds(node)
+        if not bounds:
+            continue
+        left, top, right, bottom = bounds
+        if right <= left or bottom <= top or top < 8 or bottom > nav_top - 8:
+            continue
+        y = (top + bottom) // 2
+        for x in ((left + right) // 2, left + (right - left) // 4):
+            if not 0 <= x < width:
+                continue
+            if any(box and box[0] - 8 <= x < box[2] + 8
+                   and box[1] - 8 <= y < box[3] + 8 for box in checkboxes):
+                continue
+            if cards and not any(card and card[0] <= x < card[2]
+                                 and card[1] <= y < card[3] for card in cards):
+                continue
+            if any(box and box[0] <= x < box[2] and box[1] <= y < box[3]
+                   and not other.get("content-desc", "").startswith(name + ". ")
+                   for other, box in clickables):
+                continue
+            points.append((top, x, y, bounds))
+            break
+    return min(points) if points else None
+
+
+def find_card_title(name):
+    """Scroll a clip card's title fully into view and return its tap point.
+
+    The point is only trusted once a fresh hierarchy, taken after a
+    settle pause, shows the same title at the same bounds: the checks
+    before a card tap (library scan, Share-button lookup) leave the tall
+    Home page at its bottom, possibly still flinging, and coordinates
+    from a moving page land on whatever slid underneath them.
+    """
+    width, height = screen_size()
+    absent_polls = 0
+    search_down = True
+    last_signature = None
+    swiped = False
+    for _ in range(48):
+        tree = until(f"hierarchy while finding card {name!r}", snapshot)
+        signature = frozenset(
+            (node.get("text", ""), node.get("content-desc", ""), node.get("bounds", ""))
+            for node in tree.iter("node"))
+        if swiped and signature == last_signature:
+            search_down = not search_down
+        swiped = False
+        last_signature = signature
+        nav_top = bottom_nav_top(tree, height)
+        point = card_title_point(tree, name, width, nav_top)
+        if point:
+            time.sleep(0.5)
+            fresh = until(f"fresh hierarchy while finding card {name!r}", snapshot)
+            settled = card_title_point(
+                fresh, name, width, bottom_nav_top(fresh, height))
+            if settled and settled[3] == point[3]:
+                return settled[1], settled[2]
+            continue
+        titles = [node_bounds(node) for node in tree.iter("node")
+                  if node.get("text") == name
+                  and node.get("resource-id") != "android:id/text1"]
+        titles = [bounds for bounds in titles if bounds]
+        if titles:
+            # Centre the copy nearest the viewport: that clears both the
+            # bottom bar and the top edge, and moves a title out from
+            # under any overlapping clickable instead of tapping through.
+            bounds = min(titles, key=lambda box: max(0, box[1] - nav_top, -box[3]))
+            delta = (bounds[1] + bounds[3]) // 2 - nav_top // 2 or 48
+            swipe_page(width, nav_top, delta)
+            absent_polls = 0
+            swiped = True
+        elif absent_polls < 10:
+            absent_polls += 1
+            time.sleep(0.6)
+        else:
+            swipe_page(width, nav_top,
+                       height // 3 if search_down else -height // 3)
+            swiped = True
+    raise AssertionError(f"Visible card title missing: {name!r}")
+
+
 def tap_card(name, *, hold=False):
     # The card title is the exact filename; tapping it opens recipient
-    # capture, long-pressing opens the review menu.
-    tap(name, hold=hold)
+    # capture, long-pressing opens the review menu. Both open a dialog
+    # list, so verify that outcome and retry once from a fresh hierarchy
+    # if the first tap produced none (a tap swallowed by a still-settling
+    # page must not read as a broken dialog). The retry cannot mask a
+    # wrong-element tap: if the first tap had toggled the mark checkbox,
+    # the caller's following library assertion still sees the changed
+    # mark, and a wrong dialog still fails its exact-items assertion.
+    for attempt in range(2):
+        x, y = find_card_title(name)
+        if hold:
+            adb("shell", "input", "swipe", str(x), str(y), str(x), str(y), "800")
+        else:
+            adb("shell", "input", "tap", str(x), str(y))
+        try:
+            until(f"dialog opens after {'long-pressing' if hold else 'tapping'} "
+                  f"card {name!r}",
+                  lambda: dialog_list(snapshot()) is not None, seconds=10)
+            return
+        except AssertionError:
+            if attempt:
+                raise AssertionError(
+                    f"{'Long-pressing' if hold else 'Tapping'} card {name!r} "
+                    "opened no dialog after one retry with a fresh hierarchy")
 
 
 def dialog_list(tree):
@@ -757,7 +930,7 @@ def exercise_backlog_deleted_clip(package):
 
         def open_confirmation():
             tap(candidate, starts=True)
-            tap("Share video")
+            tap_dialog_item("Share video")
             until("affirmative Backlog share option", lambda: nodes(snapshot(), "Open share menu"))
 
         open_confirmation()
@@ -783,7 +956,7 @@ def exercise_backlog_deleted_clip(package):
         assert not input_focus_matches(r"/[^ ]*ChooserActivity[A-Za-z]*\b"), \
             "deleted Backlog clip must not open a chooser"
         tap(candidate, starts=True)
-        tap("Add to batch review")
+        tap_dialog_item("Add to batch review")
         adb("shell", "input", "swipe", str(width // 2), str(height * 33 // 100),
             str(width // 2), str(height * 80 // 100), "400")
         tap("Review selected videos (1)", button=True)
