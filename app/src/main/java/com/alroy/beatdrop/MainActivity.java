@@ -309,6 +309,8 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout session=MaterialUi.section(eventPage,R.string.event_session_section);
         eventSummary=new TextView(this); MaterialUi.secondary(eventSummary);
         session.addView(eventSummary);
+        eventVideoAccess=outlinedAction(R.string.choose_library_access,this::requestOrRefresh);
+        session.addView(eventVideoAccess,MaterialUi.spaced(this,8));
         LinearLayout row=new LinearLayout(this); session.addView(row,MaterialUi.spaced(this,12));
         eventOne=actionButton(R.string.start_one_video_full,()->startEvent(EventMode.ONE));
         eventPersistent=outlinedAction(R.string.start_persistent_full,()->startEvent(EventMode.PERSISTENT));
@@ -325,8 +327,6 @@ public class MainActivity extends AppCompatActivity {
         permissions.addView(eventNotificationState);
         eventNotificationButton=actionButton(R.string.allow_event_notifications,this::requestNotifications);
         permissions.addView(eventNotificationButton,MaterialUi.spaced(this,12));
-        eventVideoAccess=outlinedAction(R.string.choose_library_access,this::requestOrRefresh);
-        permissions.addView(eventVideoAccess,MaterialUi.spaced(this,8));
     }
 
     private Button outlinedAction(int label,Runnable action) {
