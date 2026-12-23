@@ -94,6 +94,37 @@ final class MaterialUi {
         card.addView(text,spaced(c,6));
         return card;
     }
+
+    /**
+     * Collapsed-by-default detail block: summary stays visible in the
+     * parent, excess explanation hides behind a Show/Hide details toggle.
+     * Returns the container to fill with detail views.
+     */
+    static LinearLayout expandableDetails(LinearLayout parent) {
+        Context c=parent.getContext();
+        LinearLayout details=column(c);
+        details.setVisibility(View.GONE);
+        com.google.android.material.button.MaterialButton toggle=
+                new com.google.android.material.button.MaterialButton(c,null,
+                        com.google.android.material.R.attr.materialButtonTextStyle);
+        toggle.setAllCaps(false);
+        toggle.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+        toggle.setText(R.string.show_details);
+        toggle.setContentDescription(c.getString(R.string.show_details));
+        parent.setLayoutTransition(new android.animation.LayoutTransition());
+        toggle.setOnClickListener(v -> {
+            boolean expand=details.getVisibility()!=View.VISIBLE;
+            details.setVisibility(expand?View.VISIBLE:View.GONE);
+            toggle.setText(expand?R.string.hide_details:R.string.show_details);
+            toggle.setContentDescription(c.getString(
+                    expand?R.string.hide_details:R.string.show_details));
+            androidx.core.view.ViewCompat.setStateDescription(toggle,
+                    c.getString(expand?R.string.hide_details:R.string.show_details));
+        });
+        parent.addView(toggle,spaced(c,4));
+        parent.addView(details);
+        return details;
+    }
     static void weighted(LinearLayout row,View v) {
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);
         p.topMargin=dp(row.getContext(),8);

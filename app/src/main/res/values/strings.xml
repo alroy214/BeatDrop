@@ -103,6 +103,8 @@
     <string name="event_one_video">One video</string>
     <string name="stop_event">Stop event</string>
     <string name="show_all">Show all local videos</string>
+    <string name="show_details">Show details</string>
+    <string name="hide_details">Hide details</string>
     <string name="show_event">Show new event videos</string>
     <string name="open_camera">Open video camera</string>
     <string name="camera_unavailable">No video camera app available. Use your regular camera manually.</string>
