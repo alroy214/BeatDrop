@@ -1,0 +1,5 @@
+<resources>
+    <string name="drive_review_video">Vídeo: %1$s</string>
+    <string name="drive_copy_link">Copiar enlace</string>
+    <string name="drive_link_copied">Se copió el enlace de Drive</string>
+</resources>

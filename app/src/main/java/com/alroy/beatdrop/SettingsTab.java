@@ -1,176 +1,287 @@
 package com.alroy.beatdrop;
 
-import android.Manifest;
-import android.content.pm.PackageManager;
-import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
+import android.view.View;
+import android.graphics.drawable.GradientDrawable;
+import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import androidx.fragment.app.Fragment;
-import androidx.core.view.ViewCompat;
-import androidx.core.view.WindowInsetsCompat;
+import androidx.appcompat.app.AppCompatActivity;
 import com.google.android.material.button.MaterialButton;
-import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.color.MaterialColors;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
-public final class SettingsTab extends Fragment {
+public final class SettingsTab extends androidx.fragment.app.Fragment {
     private Appearance appearance;
-    private TextView videoStatus;
-    private TextView notificationStatus;
-
+    private TextView videoAccess;
+    private TextView notificationAccess;
+    private TextView tierCurrent;
+    private TextView tierNormal;
+    private TextView tierRoot;
+    private TextView tierXposed;
+    private TextView tierLink;
+    private android.widget.Button tierRestart;
     @Override public android.view.View onCreateView(android.view.LayoutInflater inflater,
             android.view.ViewGroup container, Bundle state) {
-        appearance = new Appearance(requireActivity());
+        appearance = new Appearance(requireContext());
         ScrollView scroll = new ScrollView(requireActivity());
-        scroll.setFillViewport(true);
-        LinearLayout root = column();
-        int pad = dp(20);
+        LinearLayout root = new LinearLayout(requireActivity());
+        root.setOrientation(LinearLayout.VERTICAL);
+        int pad = (int)(20 * getResources().getDisplayMetrics().density);
         root.setPadding(pad, pad, pad, pad);
-        ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
-            var bars = insets.getInsets(WindowInsetsCompat.Type.systemBars()
-                    | WindowInsetsCompat.Type.displayCutout());
-            v.setPadding(pad + bars.left, pad + bars.top, pad + bars.right, pad);
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
+            androidx.core.graphics.Insets bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars());
+            v.setPadding(pad + bars.left, pad + bars.top, pad + bars.right, pad + bars.bottom);
             return insets;
         });
-        scroll.addView(root, new ScrollView.LayoutParams(-1, -2));
-        TextView title = label(R.string.settings_title,
-                com.google.android.material.R.style.TextAppearance_Material3_HeadlineSmall);
-        ViewCompat.setAccessibilityHeading(title, true);
+        scroll.addView(root, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        TextView title = new TextView(requireActivity());
+        title.setText(R.string.settings_title);
+        MaterialUi.header(title);
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(-1, -2);
-        titleParams.bottomMargin = dp(12);
+        titleParams.bottomMargin = MaterialUi.dp(requireContext(), 12);
         root.addView(title, titleParams);
-        addLanguage(section(root, 0));
-        LinearLayout recording = section(root, R.string.settings_recording_heading);
-        videoStatus = addValueRow(recording, R.string.settings_video_access);
-        notificationStatus = addValueRow(recording, R.string.settings_notifications);
-        TextView diagnostic = label(XposedStatus.isModuleLoaded()
-                        ? R.string.settings_local_module_loaded : R.string.settings_local_module_inactive,
-                com.google.android.material.R.style.TextAppearance_Material3_BodySmall);
-        diagnostic.setTextColor(MaterialColors.getColor(diagnostic,
-                com.google.android.material.R.attr.colorOnSurfaceVariant));
-        LinearLayout integrations = section(root, R.string.settings_integrations_heading);
-        integrations.addView(diagnostic, new LinearLayout.LayoutParams(-1, -2));
-        SharedAppearanceHost.add((androidx.appcompat.app.AppCompatActivity) requireActivity(), section(root, R.string.choose_theme), appearance);
+        addLanguage(root);
+        LinearLayout theme = MaterialUi.section(root, R.string.choose_theme);
+        androidx.core.view.ViewCompat.setAccessibilityHeading(theme.getChildAt(0), true);
+        SharedAppearanceHost.add((AppCompatActivity) requireActivity(), theme, appearance);
+        addIntegrationStatus(root);
+        addRecordingReadiness(root);
+        // Official Preview updater (main): only present in Preview builds.
         if (PreviewUpdates.available(requireActivity()))
-            PreviewUpdates.add(requireActivity(), section(root, R.string.preview_updates));
+            PreviewUpdates.add(requireActivity(),
+                    MaterialUi.section(root, R.string.preview_updates));
         if (!(requireActivity() instanceof MainActivity)) {
-            MaterialButton done = new MaterialButton(requireActivity(), null,
+            MaterialButton back = new MaterialButton(requireActivity(), null,
                     com.google.android.material.R.attr.materialButtonOutlinedStyle);
-            done.setText(R.string.settings_done);
-            done.setAllCaps(false);
-            LinearLayout.LayoutParams action = new LinearLayout.LayoutParams(-2, -2);
-            action.gravity = Gravity.END;
-            root.addView(done, action);
-            done.setOnClickListener(v -> TabHost.done(this, true));
+            back.setText(R.string.settings_done);
+            root.addView(back);
+            back.setOnClickListener(v -> TabHost.done(this));
         }
         appearance.tint(root);
         return scroll;
     }
 
-    @Override public void onResume() {
-        super.onResume();
-        String videoPermission = Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_VIDEO
-                : Manifest.permission.READ_EXTERNAL_STORAGE;
-        boolean fullVideo = requireActivity().checkSelfPermission(videoPermission) == PackageManager.PERMISSION_GRANTED;
-        boolean selectedVideo = Build.VERSION.SDK_INT >= 34 && requireActivity().checkSelfPermission(
-                Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED;
-        videoStatus.setText(fullVideo ? R.string.settings_access_full : selectedVideo
-                ? R.string.settings_access_selected : R.string.settings_access_off);
-        notificationStatus.setText(EventMonitorService.notificationsAvailable(requireActivity())
-                ? R.string.settings_notifications_on : R.string.settings_access_off);
-    }
-
-    private void addLanguage(LinearLayout card) {
-        LinearLayout row = row();
-        MaterialButton language = new MaterialButton(requireActivity(), null,
-                com.google.android.material.R.attr.materialButtonOutlinedStyle);
-        language.setText(R.string.choose_language);
-        language.setAllCaps(false);
-        row.addView(language, new LinearLayout.LayoutParams(-2, -2));
-        var choices = getResources().getStringArray(R.array.language_choices);
-        int index = AppLanguage.selectedIndex();
-        TextView current = value(row);
-        current.setText(index == 0 ? getString(R.string.settings_system_language)
-                : index > 0 && index < choices.length ? choices[index]
-                : getString(R.string.settings_language_unavailable));
-        language.setOnClickListener(v -> new MaterialAlertDialogBuilder(requireActivity())
-                .setTitle(R.string.choose_language)
-                .setSingleChoiceItems(choices, AppLanguage.selectedIndex(), (dialog, selection) -> {
-                    dialog.dismiss();
-                    AppLanguage.choose(selection);
-                }).setNegativeButton(android.R.string.cancel, null).show());
-        card.addView(row, new LinearLayout.LayoutParams(-1, -2));
-    }
-
-    private LinearLayout section(LinearLayout parent, int title) {
-        MaterialCardView surface = new MaterialCardView(requireActivity());
-        surface.setRadius(dp(20));
-        surface.setCardElevation(0);
-        surface.setStrokeWidth(dp(1));
-        surface.setStrokeColor(MaterialColors.getColor(surface,
-                com.google.android.material.R.attr.colorOutlineVariant));
-        surface.setCardBackgroundColor(MaterialColors.getColor(surface,
-                com.google.android.material.R.attr.colorSurfaceContainerLow));
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.bottomMargin = dp(12);
-        parent.addView(surface, params);
-        LinearLayout body = column();
-        body.setPadding(dp(16), dp(12), dp(16), dp(12));
-        surface.addView(body, new android.widget.FrameLayout.LayoutParams(-1, -2));
-        if (title != 0) {
-            TextView heading = label(title, com.google.android.material.R.style.TextAppearance_Material3_TitleMedium);
-            ViewCompat.setAccessibilityHeading(heading, true);
-            LinearLayout.LayoutParams headingParams = new LinearLayout.LayoutParams(-1, -2);
-            headingParams.bottomMargin = dp(8);
-            body.addView(heading, headingParams);
-        }
-        return body;
-    }
-
-    private TextView addValueRow(LinearLayout card, int name) {
-        LinearLayout row = row();
-        row.setMinimumHeight(dp(36));
-        row.addView(label(name, com.google.android.material.R.style.TextAppearance_Material3_BodyMedium),
-                new LinearLayout.LayoutParams(-2, -2));
-        TextView result = value(row);
-        card.addView(row, new LinearLayout.LayoutParams(-1, -2));
-        return result;
-    }
-
-    private TextView value(LinearLayout row) {
-        TextView value = new TextView(requireActivity());
-        value.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyMedium);
-        value.setTextColor(MaterialColors.getColor(value, com.google.android.material.R.attr.colorOnSurfaceVariant));
-        value.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1f);
-        params.setMarginStart(dp(12));
-        row.addView(value, params);
-        return value;
-    }
-
-    private TextView label(int text, int style) {
-        TextView label = new TextView(requireActivity());
-        label.setText(text);
-        label.setTextAppearance(style);
-        return label;
-    }
-
-    private LinearLayout column() {
-        LinearLayout column = new LinearLayout(requireActivity());
-        column.setOrientation(LinearLayout.VERTICAL);
-        return column;
-    }
-
-    private LinearLayout row() {
+    private void addLanguage(LinearLayout root) {
+        LinearLayout card = MaterialUi.section(root, 0);
         LinearLayout row = new LinearLayout(requireActivity());
         row.setGravity(Gravity.CENTER_VERTICAL);
-        return row;
+        card.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        android.widget.Button language = new android.widget.Button(requireActivity(), null,
+                android.R.attr.borderlessButtonStyle);
+        language.setText(R.string.choose_language);
+        language.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        language.setPaddingRelative(0, 0, MaterialUi.dp(requireContext(), 8), 0);
+        language.setAllCaps(false);
+        row.addView(language, new LinearLayout.LayoutParams(0, -2, 3));
+        TextView selected = new TextView(requireActivity());
+        MaterialUi.secondary(selected);
+        selected.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        String[] choices = getResources().getStringArray(R.array.language_choices);
+        int index = AppLanguage.selectedIndex();
+        selected.setText(index == 0 ? getString(R.string.settings_system_language)
+                : index > 0 && index < choices.length ? choices[index]
+                : getString(R.string.settings_language_unavailable));
+        row.addView(selected, new LinearLayout.LayoutParams(0, -2, 2));
+        language.setOnClickListener(v -> new MaterialAlertDialogBuilder(requireActivity())
+                .setTitle(R.string.choose_language)
+                .setSingleChoiceItems(choices, AppLanguage.selectedIndex(), (d, i) -> {
+                    d.dismiss();
+                    AppLanguage.choose(i);
+                }).setNegativeButton(android.R.string.cancel, null).show());
     }
 
-    private int dp(int value) {
-        return Math.round(value * getResources().getDisplayMetrics().density);
+    @Override public void onResume() {
+        super.onResume();
+        refreshRecordingReadiness();
+        refreshTier();
     }
+
+    @Override public void onDestroyView() {
+        videoAccess = null;
+        notificationAccess = null;
+        tierCurrent = null;
+        tierNormal = null;
+        tierRoot = null;
+        tierXposed = null;
+        tierLink = null;
+        tierRestart = null;
+        super.onDestroyView();
+    }
+
+    private void addRecordingReadiness(LinearLayout root) {
+        LinearLayout card = MaterialUi.section(root, R.string.settings_recording_readiness);
+        androidx.core.view.ViewCompat.setAccessibilityHeading(card.getChildAt(0), true);
+        videoAccess = addStatusLine(card, R.string.settings_video_access_missing, false);
+        notificationAccess = addStatusLine(card, R.string.settings_notification_access_missing, false);
+        refreshRecordingReadiness();
+    }
+
+    private void refreshRecordingReadiness() {
+        if (videoAccess == null || notificationAccess == null) return;
+        boolean videos = EventPermissions.hasFullVideoAccess(requireContext());
+        boolean notifications = EventPermissions.hasNotificationsAvailable(requireContext());
+        setStatusLine(videoAccess, videos ? R.string.settings_video_access_granted
+                : R.string.settings_video_access_missing, videos);
+        setStatusLine(notificationAccess, notifications ? R.string.settings_notification_access_granted
+                : R.string.settings_notification_access_missing, notifications);
+    }
+
+    private void setStatusLine(TextView line, int status, boolean enabled) {
+        line.setText(status);
+        setStatusIndicator(((LinearLayout) line.getParent()).getChildAt(0), enabled);
+    }
+
+    /**
+     * Capability tiers, honestly: what is detected, what each tier enables,
+     * and the link source that follows from it. Root is only ever probed
+     * from the explicit check button below, never on opening Settings.
+     */
+    private void addIntegrationStatus(LinearLayout root) {
+        LinearLayout card = MaterialUi.section(root, R.string.tier_heading);
+        androidx.core.view.ViewCompat.setAccessibilityHeading(card.getChildAt(0), true);
+        tierCurrent = new TextView(requireActivity());
+        tierCurrent.setTextAppearance(
+                com.google.android.material.R.style.TextAppearance_Material3_TitleMedium);
+        card.addView(tierCurrent);
+        tierNormal = addStatusLine(card, R.string.tier_normal_title, true);
+        addBodyLine(card, R.string.tier_normal_body);
+        tierRoot = addStatusLine(card, R.string.tier_root_not_checked, false);
+        addBodyLine(card, R.string.tier_root_body);
+        LinearLayout rootActions = new LinearLayout(requireActivity());
+        rootActions.setOrientation(LinearLayout.VERTICAL);
+        rootActions.setGravity(Gravity.START);
+        card.addView(rootActions, MaterialUi.spaced(requireContext(), 4));
+        android.widget.Button checkRoot = tierAction(R.string.tier_root_check);
+        rootActions.addView(checkRoot);
+        tierRestart = tierAction(R.string.tier_restart_camera);
+        rootActions.addView(tierRestart);
+        checkRoot.setOnClickListener(v -> confirmRootCheck());
+        tierRestart.setOnClickListener(v -> confirmRestartCamera());
+        tierXposed = addStatusLine(card, R.string.integration_module_not_detected, false);
+        addBodyLine(card, R.string.tier_xposed_body);
+        addBodyLine(card, R.string.tier_scope_guidance);
+        tierLink = addStatusLine(card, R.string.tier_link_drive, true);
+        addStatusLine(card, R.string.integration_whatsapp, true);
+        addBodyLine(card, R.string.tier_instagram_muse);
+        addBodyLine(card, R.string.event_tile_widget_hint);
+        refreshTier();
+    }
+
+    private android.widget.Button tierAction(int label) {
+        android.widget.Button button = new android.widget.Button(requireActivity(), null,
+                android.R.attr.borderlessButtonStyle);
+        button.setText(label);
+        button.setAllCaps(false);
+        return button;
+    }
+
+    private void addBodyLine(LinearLayout card, int text) {
+        TextView body = MaterialUi.body(requireContext(), text);
+        card.addView(body, MaterialUi.spaced(requireContext(), 2));
+    }
+
+    private void refreshTier() {
+        if (tierCurrent == null) return;
+        android.content.Context context = requireContext();
+        CapabilityTier.Tier tier = TierDetector.tier(context);
+        CapabilityTier.RootState root = TierDetector.rootState(context);
+        boolean loaded = TierDetector.moduleLoaded();
+        tierCurrent.setText(switch (tier) {
+            case NORMAL -> R.string.tier_current_normal;
+            case ROOT -> R.string.tier_current_root;
+            case XPOSED -> R.string.tier_current_xposed;
+        });
+        setStatusLine(tierNormal, R.string.tier_normal_title, true);
+        setStatusLine(tierRoot, switch (root) {
+            case NOT_CHECKED -> R.string.tier_root_not_checked;
+            case NOT_FOUND -> R.string.tier_root_not_found;
+            case PRESENT -> R.string.tier_root_present;
+            case GRANTED -> R.string.tier_root_granted;
+            case DENIED -> R.string.tier_root_denied;
+        }, root == CapabilityTier.RootState.GRANTED);
+        setStatusLine(tierXposed, loaded
+                ? R.string.integration_module_loaded
+                : R.string.integration_module_not_detected, loaded);
+        setStatusLine(tierLink, CapabilityTier.linkSource(tier)
+                == CapabilityTier.LinkSource.PHOTOS
+                ? R.string.tier_link_photos : R.string.tier_link_drive, true);
+        tierRestart.setEnabled(CapabilityTier.canRestartCamera(root));
+    }
+
+    private void confirmRootCheck() {
+        new MaterialAlertDialogBuilder(requireActivity())
+                .setTitle(R.string.tier_root_check_title)
+                .setMessage(R.string.tier_root_check_message)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.tier_root_check, (d, w) -> {
+                    android.widget.Toast.makeText(requireActivity(),
+                            R.string.tier_root_checking, android.widget.Toast.LENGTH_SHORT).show();
+                    RootActions.checkRoot(requireContext(), (granted, detail) -> {
+                        if (!isAdded()) return;
+                        refreshTier();
+                        android.widget.Toast.makeText(requireActivity(),
+                                switch (TierDetector.rootState(requireContext())) {
+                                    case GRANTED -> R.string.tier_root_granted;
+                                    case NOT_FOUND -> R.string.tier_root_not_found;
+                                    case PRESENT -> R.string.tier_root_present;
+                                    case NOT_CHECKED -> R.string.tier_root_not_checked;
+                                    case DENIED -> R.string.tier_root_denied;
+                                },
+                                android.widget.Toast.LENGTH_LONG).show();
+                        // Verified root plus a loaded module: offer the
+                        // restart that applies changed Xposed scope.
+                        if (granted && TierDetector.moduleLoaded()) confirmRestartCamera();
+                    });
+                }).show();
+    }
+
+    private void confirmRestartCamera() {
+        new MaterialAlertDialogBuilder(requireActivity())
+                .setTitle(R.string.tier_restart_title)
+                .setMessage(R.string.tier_restart_message)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.tier_restart_camera, (d, w) ->
+                        RootActions.restartCameras(requireContext(), (ok, stopped) -> {
+                            if (!isAdded()) return;
+                            android.widget.Toast.makeText(requireActivity(), ok
+                                    ? R.string.tier_restart_done
+                                    : R.string.tier_restart_failed,
+                                    android.widget.Toast.LENGTH_LONG).show();
+                        })).show();
+    }
+
+    private TextView addStatusLine(LinearLayout root, int label, boolean active) {
+        LinearLayout row = new LinearLayout(requireActivity());
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPaddingRelative(0, MaterialUi.dp(requireContext(), 4), 0, MaterialUi.dp(requireContext(), 4));
+        root.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        View indicator = new View(requireActivity());
+        indicator.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        int size = MaterialUi.dp(requireContext(), 8);
+        LinearLayout.LayoutParams indicatorParams = new LinearLayout.LayoutParams(size, size);
+        indicatorParams.setMarginEnd(MaterialUi.dp(requireContext(), 12));
+        row.addView(indicator, indicatorParams);
+        setStatusIndicator(indicator, active);
+        TextView view = new TextView(requireActivity());
+        view.setText(label);
+        MaterialUi.secondary(view);
+        row.addView(view, new LinearLayout.LayoutParams(0, -2, 1));
+        return view;
+    }
+
+    private void setStatusIndicator(View indicator, boolean active) {
+        GradientDrawable dot = new GradientDrawable();
+        dot.setShape(GradientDrawable.OVAL);
+        if (active) {
+            dot.setColor(MaterialColors.getColor(indicator, com.google.android.material.R.attr.colorPrimary));
+        } else {
+            dot.setStroke(MaterialUi.dp(requireContext(), 1),
+                    MaterialColors.getColor(indicator, com.google.android.material.R.attr.colorOutline));
+        }
+        indicator.setBackground(dot);
+    }
+
 }

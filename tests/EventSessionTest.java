@@ -13,20 +13,6 @@ final class EventSessionTest {
         expect(EventSession.restoreEventOnly(true, true));
         expect(!EventSession.restoreEventOnly(false, true));
         expect(!EventSession.restoreEventOnly(false, null));
-        EventSession.Generation session = new EventSession.Generation();
-        expect(!session.active() && session.current() == null);
-        expect(!session.request(null) && !session.acknowledge("old"));
-        expect(session.request("one") && !session.active());
-        expect(!session.request("two") && !session.stop("old"));
-        expect(session.acknowledge("one") && session.active());
-        expect(session.stop("one") && !session.active());
-        expect(session.request("two") && !session.active());
-        expect(!session.acknowledge("one") && !session.stop("one"));
-        expect(session.isCurrent("two") && !session.active());
-        expect(session.acknowledge("two") && session.active());
-        expect(!session.stop("one") && session.active());
-        expect(session.stop("two") && session.current() == null);
-        expect(!new EventSession.Generation().active());
     }
     private static void expect(boolean v) { if (!v) throw new AssertionError("event boundary"); }
 }

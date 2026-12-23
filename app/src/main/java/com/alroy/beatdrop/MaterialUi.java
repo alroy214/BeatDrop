@@ -1,0 +1,103 @@
+package com.alroy.beatdrop;
+
+import android.content.Context;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import com.google.android.material.card.MaterialCardView;
+import com.google.android.material.color.MaterialColors;
+
+final class MaterialUi {
+    private MaterialUi() {}
+    static int dp(Context c,int value) { return Math.round(value*c.getResources().getDisplayMetrics().density); }
+    static LinearLayout column(Context c) {
+        LinearLayout v=new LinearLayout(c); v.setOrientation(LinearLayout.VERTICAL); return v;
+    }
+    static MaterialCardView card(Context c) {
+        MaterialCardView card=new MaterialCardView(c);
+        card.setRadius(dp(c,20)); card.setCardElevation(0);
+        card.setStrokeWidth(dp(c,1));
+        card.setStrokeColor(MaterialColors.getColor(card,com.google.android.material.R.attr.colorOutlineVariant));
+        card.setCardBackgroundColor(MaterialColors.getColor(card,com.google.android.material.R.attr.colorSurfaceContainerLow));
+        return card;
+    }
+    static LinearLayout section(LinearLayout parent,int title) {
+        Context c=parent.getContext(); MaterialCardView card=card(c);
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2); p.bottomMargin=dp(c,12);
+        parent.addView(card,p); LinearLayout body=column(c);
+        int pad=dp(c,16); body.setPadding(pad,pad,pad,pad); card.addView(body);
+        if(title!=0) { TextView text=new TextView(c); text.setText(title);
+            text.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleMedium);
+            LinearLayout.LayoutParams titleParams=new LinearLayout.LayoutParams(-1,-2);
+            titleParams.bottomMargin=dp(c,8);body.addView(text,titleParams); }
+        return body;
+    }
+    static LinearLayout.LayoutParams spaced(Context c,int top) {
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);
+        p.topMargin=dp(c,top);return p;
+    }
+    static void header(TextView view) {
+        view.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_HeadlineSmall);
+    }
+    static void secondary(TextView view) {
+        view.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyMedium);
+        view.setTextColor(MaterialColors.getColor(view,com.google.android.material.R.attr.colorOnSurfaceVariant));
+    }
+    /** Expressive hero surface: primary container, same 20dp shape as cards. */
+    static LinearLayout hero(LinearLayout parent) {
+        Context c=parent.getContext(); MaterialCardView card=card(c);
+        card.setStrokeWidth(0);
+        card.setCardBackgroundColor(MaterialColors.getColor(card,
+                com.google.android.material.R.attr.colorPrimaryContainer));
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2); p.bottomMargin=dp(c,16);
+        parent.addView(card,p); LinearLayout body=column(c);
+        int pad=dp(c,20); body.setPadding(pad,pad,pad,pad); card.addView(body);
+        return body;
+    }
+    static TextView title(Context c,int text) {
+        TextView view=new TextView(c); view.setText(text);
+        view.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleLarge);
+        return view;
+    }
+    static TextView sectionTitle(Context c,int text) {
+        TextView view=new TextView(c); view.setText(text);
+        view.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleMedium);
+        androidx.core.view.ViewCompat.setAccessibilityHeading(view,true);
+        return view;
+    }
+    static TextView body(Context c,int text) {
+        TextView view=new TextView(c); if(text!=0)view.setText(text); secondary(view); return view;
+    }
+    /** Small state pill; text carries the meaning, color only supports it. */
+    static TextView chip(Context c,String text,boolean ready) {
+        TextView view=new TextView(c); view.setText(text);
+        view.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_LabelMedium);
+        int padH=dp(c,10),padV=dp(c,4); view.setPaddingRelative(padH,padV,padH,padV);
+        GradientDrawable pill=new GradientDrawable(); pill.setShape(GradientDrawable.RECTANGLE);
+        pill.setCornerRadius(dp(c,999));
+        pill.setColor(MaterialColors.getColor(view, ready
+                ? com.google.android.material.R.attr.colorSecondaryContainer
+                : com.google.android.material.R.attr.colorSurfaceContainerHighest));
+        view.setBackground(pill);
+        view.setTextColor(MaterialColors.getColor(view, ready
+                ? com.google.android.material.R.attr.colorOnSecondaryContainer
+                : com.google.android.material.R.attr.colorOnSurfaceVariant));
+        return view;
+    }
+    static LinearLayout emptyState(LinearLayout parent,int title,int body) {
+        Context c=parent.getContext(); LinearLayout card=section(parent,0);
+        TextView heading=title(c,title); heading.setGravity(Gravity.CENTER);
+        card.addView(heading);
+        TextView text=body(c,body); text.setGravity(Gravity.CENTER);
+        card.addView(text,spaced(c,6));
+        return card;
+    }
+    static void weighted(LinearLayout row,View v) {
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);
+        p.topMargin=dp(row.getContext(),8);
+        if(row.getChildCount()>0)p.setMarginStart(dp(row.getContext(),8));
+        row.addView(v,p);
+    }
+}

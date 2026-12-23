@@ -2,7 +2,7 @@ package com.alroy.beatdrop;
 
 import android.Manifest;
 import androidx.appcompat.app.AlertDialog;
-import androidx.fragment.app.Fragment;
+import androidx.appcompat.app.AppCompatActivity;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.button.MaterialButton;
 import android.content.*;
@@ -23,7 +23,7 @@ import java.util.*;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
 
-public final class BacklogTab extends Fragment {
+public final class BacklogTab extends androidx.fragment.app.Fragment {
     private static final int PICK = 10, PERMISSION = 11;
     private static final int MAX_CHAT_BYTES = 20 * 1024 * 1024;
     private static final int THUMBNAIL_LIMIT = 12, BATCH_LIMIT = 12;
@@ -32,7 +32,6 @@ public final class BacklogTab extends Fragment {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final ExecutorService thumbnailWorker = Executors.newSingleThreadExecutor();
     private CancellationSignal thumbnailRequest;
-    private ContentResolver resolver;
     private TextView status;
     private LinearLayout results;
     private Button batchReview;
@@ -43,24 +42,28 @@ public final class BacklogTab extends Fragment {
     private final Backlog.LatestOperation operation = new Backlog.LatestOperation();
     private boolean reading;
     private boolean matchingContextActive;
-    private long batchForegroundGeneration;
+    private long shareForegroundGeneration;
     @Override public android.view.View onCreateView(android.view.LayoutInflater inflater,
             android.view.ViewGroup container, Bundle state) {
-        resolver = requireContext().getContentResolver();
         ScrollView scroll = new ScrollView(requireActivity());
         LinearLayout root = new LinearLayout(requireActivity()); root.setOrientation(LinearLayout.VERTICAL);
-        int pad = (int)(20 * getResources().getDisplayMetrics().density);
+        // Embedded in Queue, the host owns title, padding and insets.
+        boolean embedded = getParentFragment() != null;
+        int pad = embedded ? 0 : (int)(20 * getResources().getDisplayMetrics().density);
         root.setPaddingRelative(pad,pad,pad,pad); scroll.addView(root);
         new Appearance(requireActivity()).tint(root);
-        root.setOnApplyWindowInsetsListener((v,insets) -> {
+        if (!embedded) root.setOnApplyWindowInsetsListener((v,insets) -> {
             if (Build.VERSION.SDK_INT >= 30) {
                 android.graphics.Insets bars = insets.getInsets(android.view.WindowInsets.Type.systemBars());
-                v.setPadding(pad + bars.left,pad + bars.top,pad + bars.right,pad);
+                v.setPadding(pad + bars.left,pad + bars.top,pad + bars.right,pad + bars.bottom);
             }
             return insets;
         });
-        TextView title = new TextView(requireActivity()); title.setText(R.string.backlog_title); title.setTextSize(26); root.addView(title);
-        TextView description = new TextView(requireActivity()); description.setText(R.string.description); root.addView(description); description.setPaddingRelative(0,pad/2,0,pad);
+        if (!embedded) {
+            TextView title = new TextView(requireActivity());
+            title.setText(R.string.backlog_title); MaterialUi.header(title); root.addView(title);
+        }
+        TextView description = new TextView(requireActivity()); description.setText(R.string.description); root.addView(description); description.setPaddingRelative(0,MaterialUi.dp(requireContext(),8),0,MaterialUi.dp(requireContext(),16)); MaterialUi.secondary(description);
         LinearLayout input=root;
         Button load = new MaterialButton(requireActivity()); load.setText(R.string.import_chat); input.addView(load);
         load.setOnClickListener(v -> { Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("text/plain").addCategory(Intent.CATEGORY_OPENABLE); startActivityForResult(i,PICK); });
@@ -79,7 +82,7 @@ public final class BacklogTab extends Fragment {
         updateBatchButton();
         results = new LinearLayout(requireActivity()); results.setOrientation(LinearLayout.VERTICAL); root.addView(results);
         new Appearance(requireActivity()).tint(root);
-        android.text.TextWatcher watcher = new android.text.TextWatcher() {
+        android.text.TextWatcher optionsWatcher = new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
                 invalidateMatchOptions();
@@ -87,8 +90,8 @@ public final class BacklogTab extends Fragment {
             @Override public void afterTextChanged(android.text.Editable value) {}
         };
         dayFirst.setOnCheckedChangeListener((button, checked) -> invalidateMatchOptions());
-        zone.addTextChangedListener(watcher);
-        minutes.addTextChangedListener(watcher);
+        zone.addTextChangedListener(optionsWatcher);
+        minutes.addTextChangedListener(optionsWatcher);
         return scroll;
     }
 
@@ -151,7 +154,7 @@ public final class BacklogTab extends Fragment {
         clearBatch();
         results.removeAllViews(); status.setText(R.string.reading);
         worker.execute(() -> {
-            try (InputStream stream = resolver.openInputStream(uri)) {
+            try (InputStream stream = requireContext().getContentResolver().openInputStream(uri)) {
                 if (stream == null) throw new IOException("Cannot open export");
                 ByteArrayOutputStream buffer = new ByteArrayOutputStream(); byte[] chunk = new byte[8192]; int n;
                 while ((n = stream.read(chunk)) != -1) { if (buffer.size() + n > MAX_CHAT_BYTES) throw new IOException("Export exceeds 20 MB"); buffer.write(chunk,0,n); }
@@ -164,7 +167,7 @@ public final class BacklogTab extends Fragment {
         if (reading) return;
         if (imported == null) { status.setText(R.string.import_first); return; }
         String permission = Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_VIDEO : Manifest.permission.READ_EXTERNAL_STORAGE;
-        if (requireActivity().checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED && !(Build.VERSION.SDK_INT >= 34 && requireActivity().checkSelfPermission(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED)) {
+        if (requireContext().checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED && !(Build.VERSION.SDK_INT >= 34 && requireContext().checkSelfPermission(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED)) {
             requestPermissions(Build.VERSION.SDK_INT >= 34 ? new String[]{permission, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED} : new String[]{permission},PERMISSION); return;
         }
         final String text = imported; final boolean dmy = dayFirst.isChecked(); final ZoneId tz; final int window;
@@ -192,7 +195,7 @@ public final class BacklogTab extends Fragment {
         Uri base = MediaStore.Video.Media.EXTERNAL_CONTENT_URI;
         String[] fields = {"_id","_display_name","datetaken","duration"};
         List<Backlog.Video> videos = new ArrayList<>();
-        try (Cursor c = resolver.query(base,fields,"datetaken > 0",null,"datetaken DESC")) {
+        try (Cursor c = requireContext().getContentResolver().query(base,fields,"datetaken > 0",null,"datetaken DESC")) {
             if (c != null) while(c.moveToNext()) videos.add(new Backlog.Video(ContentUris.withAppendedId(base,c.getLong(0)).toString(),c.getString(1),Instant.ofEpochMilli(c.getLong(2)),c.getLong(3)));
         }
         return videos;
@@ -241,7 +244,7 @@ public final class BacklogTab extends Fragment {
                 if (request.isCanceled() || Thread.currentThread().isInterrupted()) return;
                 Bitmap thumbnail;
                 try {
-                    thumbnail = resolver.loadThumbnail(Uri.parse(target.getKey()), new Size(144, 144), request);
+                    thumbnail = requireContext().getContentResolver().loadThumbnail(Uri.parse(target.getKey()), new Size(144, 144), request);
                 } catch (IOException | RuntimeException unavailable) {
                     // This candidate still remains reviewable if the provider cannot supply a preview.
                     continue;
@@ -327,12 +330,12 @@ public final class BacklogTab extends Fragment {
     }
 
     private void validateAndMarkBatch(List<String> reviewedIds, List<String> selectedIds) {
-        long foreground = batchForegroundGeneration;
+        long foregroundGeneration = shareForegroundGeneration;
         Object requestId = operation.begin();
         worker.execute(() -> {
-            boolean allReadable = selectedIds.stream().allMatch(this::canReadBatchClip);
+            boolean allReadable = selectedIds.stream().allMatch(id -> canReadClip(Uri.parse(id)));
             postIfCurrent(requestId, () -> {
-                if (foreground != batchForegroundGeneration) return;
+                if (foregroundGeneration != shareForegroundGeneration) return;
                 if (!allReadable) {
                     status.setText(R.string.backlog_batch_unavailable);
                     return;
@@ -341,25 +344,12 @@ public final class BacklogTab extends Fragment {
                 VideoSelection selection = store.load();
                 for (String id : selectedIds) selection.setMarked(id, true);
                 store.save(selection);
+                // Preserve any rows selected after this review started.
                 for (String id : reviewedIds) batch.remove(id);
                 updateBatchButton();
                 status.setText(R.string.backlog_batch_marked);
             });
         });
-    }
-
-    private boolean canReadBatchClip(String id) {
-        if (!VideoAttachment.isLocalVideo(id)) return false;
-        try (InputStream stream = resolver.openInputStream(Uri.parse(id))) {
-            return stream != null && stream.read() != -1;
-        } catch (IOException | RuntimeException failure) {
-            return false;
-        }
-    }
-
-    @Override public void onPause() {
-        batchForegroundGeneration++;
-        super.onPause();
     }
 
     private void playVideo(Uri uri) {
@@ -384,16 +374,26 @@ public final class BacklogTab extends Fragment {
     }
 
     private void shareVideo(Uri uri) {
-        long foreground = batchForegroundGeneration;
+        // A MediaStore row can go stale after matching or while confirmation is open.
+        long foregroundGeneration = shareForegroundGeneration;
         Object requestId = operation.begin();
         worker.execute(() -> {
-            boolean readable = canReadBatchClip(uri.toString());
+            boolean readable = canReadClip(uri);
             postIfCurrent(requestId, () -> {
-                if (foreground != batchForegroundGeneration) return;
+                if (foregroundGeneration != shareForegroundGeneration) return;
                 if (readable) openShareChooser(uri);
                 else status.setText(R.string.video_unavailable);
             });
         });
+    }
+
+    private boolean canReadClip(Uri uri) {
+        if (!VideoAttachment.isLocalVideo(uri.toString())) return false;
+        try (InputStream stream = requireContext().getContentResolver().openInputStream(uri)) {
+            return stream != null && stream.read() != -1;
+        } catch (IOException | SecurityException | IllegalArgumentException | IllegalStateException failure) {
+            return false;
+        }
     }
 
     private void openShareChooser(Uri uri) {
@@ -411,12 +411,14 @@ public final class BacklogTab extends Fragment {
     }
 
     private void postIfCurrent(Object requestId, Runnable update) {
-        var activity = getActivity();
-        if (activity == null) return;
-        activity.runOnUiThread(() -> {
-            if (getActivity() == activity && !activity.isFinishing() && !activity.isDestroyed())
-                operation.completeIfCurrent(requestId, update);
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+            if (isAdded() && getView() != null) operation.completeIfCurrent(requestId, update);
         });
+    }
+
+    @Override public void onPause() {
+        shareForegroundGeneration++;
+        super.onPause();
     }
 
     @Override public void onDestroy() { operation.invalidate(); worker.shutdownNow();
