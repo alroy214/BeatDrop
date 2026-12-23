@@ -7,6 +7,7 @@ from pathlib import Path
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import time
 import xml.etree.ElementTree as ET
@@ -77,70 +78,197 @@ def bottom_nav_top(tree, height):
     return height
 
 
-def swipe_page(width, nav_top, delta):
+def swipe_page(width, nav_top, delta, x=None):
     """Scroll the page by `delta` px (positive reveals content below).
 
     The swipe stays inside the area above the bottom navigation bar and
     is clamped to half that area: the old fixed three-quarter-to-third
     swipe could start under the bar and overshoot a target just below
-    the fold clean off the top of the screen.
+    the fold clean off the top of the screen. It is a slow drag, not a
+    fling, and settles before returning: a fast swipe keeps scrolling
+    after the hierarchy dump, so the next snapshot (and any tap point
+    taken from it) describes a page that has already moved, and a
+    target can be flung clean past the viewport between snapshots.
     """
     distance = max(48, min(abs(delta), max(48, nav_top // 2)))
     centre = nav_top // 2
     start = centre + distance // 2 if delta > 0 else centre - distance // 2
     end = centre - distance // 2 if delta > 0 else centre + distance // 2
-    adb("shell", "input", "swipe", str(width // 2), str(start),
-        str(width // 2), str(end), "350")
+    adb("shell", "input", "swipe", str(width // 2 if x is None else x), str(start),
+        str(width // 2 if x is None else x), str(end), "650")
+    time.sleep(0.5)
 
 
 def dialog_open(tree):
     return any(node.get("resource-id") in (
         "android:id/list", "android:id/button1", "android:id/button2",
-        "android:id/alertTitle") for node in tree.iter("node"))
+        "android:id/button3", "android:id/alertTitle",
+        "android:id/parentPanel") for node in tree.iter("node"))
+
+
+def tree_signature(tree):
+    return frozenset(
+        (node.get("text", ""), node.get("content-desc", ""), node.get("bounds", ""))
+        for node in tree.iter("node"))
+
+
+def dump_visible(description, tree):
+    """Visible labels to stderr, so a missing-target failure is diagnosable
+    from the CI log alone (which page/dialog was actually on screen)."""
+    texts = []
+    for node in tree.iter("node"):
+        for value in (node.get("text", ""), node.get("content-desc", "")):
+            if value and value not in texts:
+                texts.append(value[:120])
+    print(f"device smoke: {description} not found; "
+          f"visible texts: {texts[:80]!r}", file=sys.stderr, flush=True)
+
+
+def search_page(description, extract, failure):
+    """Find a target on a page taller than the viewport, exhaustively.
+
+    `extract(tree, width, nav_top)` returns (result, hints): result is
+    (value, identity_bounds) for a usable on-screen copy, hints are the
+    bounds of matching copies that exist but are not usable yet (below
+    the fold, half-clipped under the bottom bar, covered).
+
+    Earlier rounds searched in one direction from wherever the previous
+    step left the page scrolled, flipping only when a swipe happened to
+    leave the hierarchy byte-identical -- so a target above the current
+    scroll position (the usual case: library scans and Share lookups
+    leave Home at its bottom, card titles sit above) was found only if
+    the flip heuristic fired, and a still-flinging page defeated it.
+    This search makes no assumption about scroll position or direction:
+    check here, scroll to the very top checking every settled position,
+    then sweep to the very bottom in overlapping steps, and repeat the
+    whole sweep once (a target that renders asynchronously mid-sweep,
+    behind the sweep position, is caught by the second pass). Top and
+    bottom are where a settled swipe no longer moves the page. A hinted
+    copy is scrolled straight to instead, unless that stops moving the
+    page, in which case the sweep takes over. Inside a dialog it only
+    waits: swiping would scroll/dismiss the page behind it. A found
+    target is only trusted once a fresh hierarchy after a settle pause
+    shows it at identical bounds, so tap points never come from a
+    moving page.
+    """
+    width, height = screen_size()
+    deadline = time.monotonic() + 150
+    tree = None
+    last_tree = None
+    for pass_no in range(2):
+        phase = "wait"
+        wait_polls = 0
+        dialog_polls = 0
+        top_swipes = down_swipes = 0
+        direct_disabled = False
+        direct_stalls = 0
+        pre_swipe_signature = None
+        swipe_kind = None
+        while time.monotonic() < deadline:
+            if tree is None:
+                tree = until(f"hierarchy while finding {description!r}", snapshot)
+            last_tree = tree
+            nav_top = bottom_nav_top(tree, height)
+            result, hints = extract(tree, width, nav_top)
+            if result is not None:
+                value, identity = result
+                time.sleep(0.4)
+                fresh = until(f"fresh hierarchy while finding {description!r}",
+                              snapshot)
+                last_tree = fresh
+                settled, _ = extract(fresh, width, bottom_nav_top(fresh, height))
+                if settled is not None and settled[1] == identity:
+                    return settled[0]
+                tree = fresh
+                pre_swipe_signature = swipe_kind = None
+                continue
+            signature = tree_signature(tree)
+            moved = pre_swipe_signature is None or signature != pre_swipe_signature
+            kind = swipe_kind
+            pre_swipe_signature = swipe_kind = None
+            tree = None
+            if dialog_open(last_tree):
+                dialog_polls += 1
+                if dialog_polls > 40:
+                    dump_visible(description, last_tree)
+                    raise AssertionError(failure)
+                time.sleep(0.6)
+                continue
+            # Alternate the swipe column so a nested scroller or dead
+            # strip at screen centre cannot stall the whole search.
+            x = width // 2 if (top_swipes + down_swipes) % 2 == 0 else width // 3
+            if hints and not direct_disabled:
+                bounds = min(hints, key=lambda box: max(
+                    0, box[1] - nav_top, -box[3]))
+                delta = (bounds[1] + bounds[3]) // 2 - nav_top // 2
+                if kind == "direct" and not moved:
+                    direct_stalls += 1
+                elif moved:
+                    direct_stalls = 0
+                if abs(delta) < 24 or direct_stalls >= 2:
+                    # Centred but still unusable (covered), or the page
+                    # will not scroll it into reach: let the sweep cover
+                    # the whole page instead of swiping in place.
+                    direct_disabled = True
+                else:
+                    swipe_page(width, nav_top, delta, x=x)
+                    pre_swipe_signature, swipe_kind = signature, "direct"
+                    continue
+            if phase == "wait":
+                if wait_polls < (3 if pass_no == 0 else 6):
+                    # The target may simply not have rendered yet (tab
+                    # switch, async refresh); wait before scrolling.
+                    wait_polls += 1
+                    time.sleep(0.6)
+                    continue
+                phase = "top"
+            if phase == "top":
+                if (kind == "top" and not moved) or top_swipes >= 16:
+                    phase = "down"
+                else:
+                    swipe_page(width, nav_top, -nav_top // 2, x=x)
+                    top_swipes += 1
+                    pre_swipe_signature, swipe_kind = signature, "top"
+                    continue
+            if phase == "down":
+                if (kind == "down" and not moved) or down_swipes >= 32:
+                    break
+                # Overlapping steps: a target cannot jump from below the
+                # fold to above the top edge between two snapshots.
+                swipe_page(width, nav_top, nav_top // 3, x=x)
+                down_swipes += 1
+                pre_swipe_signature, swipe_kind = signature, "down"
+                continue
+    if last_tree is not None:
+        dump_visible(description, last_tree)
+    raise AssertionError(failure)
 
 
 def find_visible(predicate, description):
     """Find a matching node fully on screen, scrolling to it.
 
-    The redesigned Home/Queue/Settings pages are taller than the viewport:
-    a matching node in the hierarchy may sit below the fold (or under the
-    bottom navigation bar), where a raw tap at its centre would hit the
-    navigation bar or nothing at all. A centre barely above the bar is
-    not enough either: a half-clipped control can take the tap on a
-    neighbouring element once the page settles, so the whole node must
-    sit inside the viewport above the bar (a node taller than the
-    viewport itself only needs its centre there). Otherwise swipe
-    towards the copy nearest the viewport, by just enough to reveal it.
+    A centre barely above the bottom navigation bar is not enough: a
+    half-clipped control can take the tap on a neighbouring element
+    once the page settles, so the whole node must sit inside the
+    viewport above the bar (a node taller than the viewport itself
+    only needs its centre there). A dialog window can extend over the
+    bar's area, and swiping to reveal its buttons would swipe the page
+    behind it and dismiss it; inside a dialog a centre on screen is
+    enough and waiting replaces scrolling. The scrolling itself is
+    search_page's exhaustive top-then-down sweep, so callers never
+    depend on where a previous step left the page scrolled.
     """
-    width, height = screen_size()
-    absent_polls = 0
-    # Off-fold children are absent from the hierarchy, so an absent target
-    # may sit far below (or above) the current scroll position on a tall
-    # page. Search downwards first; a swipe that does not move the page
-    # means that end is reached, so flip and search the other way instead
-    # of swiping in place until the attempts run out.
-    search_down = True
-    last_signature = None
-    swiped = False
-    for attempt in range(48):
-        tree = until(f"hierarchy while finding {description!r}", snapshot)
-        signature = frozenset(
-            (node.get("text", ""), node.get("content-desc", ""), node.get("bounds", ""))
-            for node in tree.iter("node"))
-        if swiped and signature == last_signature:
-            search_down = not search_down
-        swiped = False
-        last_signature = signature
-        nav_top = bottom_nav_top(tree, height)
-        matches = [node for node in tree.iter("node") if predicate(node)]
-        placed = [(node, node_bounds(node)) for node in matches]
-        placed = [(node, bounds) for node, bounds in placed if bounds]
-        # A dialog window can extend over the bottom bar's area, and
-        # swiping to reveal its buttons would swipe the page behind it
-        # and dismiss it; inside a dialog a centre on screen is enough
-        # and waiting replaces scrolling.
+    _, height = screen_size()
+
+    def extract(tree, width, nav_top):
         in_dialog = dialog_open(tree)
-        for node, bounds in placed:
+        hints = []
+        for node in tree.iter("node"):
+            if not predicate(node):
+                continue
+            bounds = node_bounds(node)
+            if not bounds:
+                continue
             left, top, right, bottom = bounds
             x, y = (left + right) // 2, (top + bottom) // 2
             if right <= left or bottom <= top or not 0 <= x < width:
@@ -148,37 +276,12 @@ def find_visible(predicate, description):
             if (0 <= top and bottom <= nav_top) or (
                     bottom - top > nav_top and 0 < y < nav_top) or (
                     in_dialog and 0 < y < height):
-                return node, x, y
-        if in_dialog:
-            time.sleep(0.6)
-        elif placed:
-            # Scroll towards the copy nearest the viewport (the same clip
-            # can sit under both Needs recipients and Recent videos), by
-            # just enough to bring it fully above the bar or below the
-            # top edge instead of flinging it past the other side.
-            def distance(bounds):
-                return max(0, bounds[1] - nav_top, -bounds[3])
+                return ((node, x, y), bounds), hints
+            hints.append(bounds)
+        return None, hints
 
-            _, bounds = min(placed, key=lambda item: distance(item[1]))
-            if bounds[3] > nav_top:
-                delta = bounds[3] - nav_top + 24
-            elif bounds[1] < 0:
-                delta = bounds[1] - 24
-            else:
-                delta = (bounds[1] + bounds[3]) // 2 - nav_top // 2 or 48
-            swipe_page(width, nav_top, delta)
-            absent_polls = 0
-            swiped = True
-        elif absent_polls < 10:
-            # The target may simply not have rendered yet (dialog opening,
-            # async refresh); wait before assuming it needs scrolling to.
-            absent_polls += 1
-            time.sleep(0.6)
-        else:
-            swipe_page(width, nav_top,
-                       height // 3 if search_down else -height // 3)
-            swiped = True
-    raise AssertionError(f"Visible control missing: {description!r}")
+    return search_page(description, extract,
+                       f"Visible control missing: {description!r}")
 
 
 def tap(label, *, starts=False, button=False, resource_id=None, hold=False):
@@ -236,7 +339,8 @@ def card_title_point(tree, name, width, nav_top):
     for node in tree.iter("node"):
         if (node.get("text") != name or node.get("enabled") != "true"
                 or not node.get("class", "").endswith("TextView")
-                or node.get("resource-id") == "android:id/text1"):
+                or node.get("resource-id") in ("android:id/text1",
+                                               "android:id/alertTitle")):
             continue
         bounds = node_bounds(node)
         if not bounds:
@@ -266,57 +370,27 @@ def card_title_point(tree, name, width, nav_top):
 def find_card_title(name):
     """Scroll a clip card's title fully into view and return its tap point.
 
-    The point is only trusted once a fresh hierarchy, taken after a
-    settle pause, shows the same title at the same bounds: the checks
-    before a card tap (library scan, Share-button lookup) leave the tall
-    Home page at its bottom, possibly still flinging, and coordinates
-    from a moving page land on whatever slid underneath them.
+    Uses search_page's exhaustive sweep: the checks before a card tap
+    (library scan, Share-button lookup) leave the tall Home page at its
+    bottom, so the title is usually above the viewport and absent from
+    the hierarchy -- searching downwards from there, as earlier rounds
+    did, only finds it if a direction-flip heuristic happens to fire.
     """
-    width, height = screen_size()
-    absent_polls = 0
-    search_down = True
-    last_signature = None
-    swiped = False
-    for _ in range(48):
-        tree = until(f"hierarchy while finding card {name!r}", snapshot)
-        signature = frozenset(
-            (node.get("text", ""), node.get("content-desc", ""), node.get("bounds", ""))
-            for node in tree.iter("node"))
-        if swiped and signature == last_signature:
-            search_down = not search_down
-        swiped = False
-        last_signature = signature
-        nav_top = bottom_nav_top(tree, height)
+    def extract(tree, width, nav_top):
+        if dialog_open(tree):
+            # A dialog title can carry the filename; it is not the card.
+            return None, []
         point = card_title_point(tree, name, width, nav_top)
         if point:
-            time.sleep(0.5)
-            fresh = until(f"fresh hierarchy while finding card {name!r}", snapshot)
-            settled = card_title_point(
-                fresh, name, width, bottom_nav_top(fresh, height))
-            if settled and settled[3] == point[3]:
-                return settled[1], settled[2]
-            continue
-        titles = [node_bounds(node) for node in tree.iter("node")
-                  if node.get("text") == name
-                  and node.get("resource-id") != "android:id/text1"]
-        titles = [bounds for bounds in titles if bounds]
-        if titles:
-            # Centre the copy nearest the viewport: that clears both the
-            # bottom bar and the top edge, and moves a title out from
-            # under any overlapping clickable instead of tapping through.
-            bounds = min(titles, key=lambda box: max(0, box[1] - nav_top, -box[3]))
-            delta = (bounds[1] + bounds[3]) // 2 - nav_top // 2 or 48
-            swipe_page(width, nav_top, delta)
-            absent_polls = 0
-            swiped = True
-        elif absent_polls < 10:
-            absent_polls += 1
-            time.sleep(0.6)
-        else:
-            swipe_page(width, nav_top,
-                       height // 3 if search_down else -height // 3)
-            swiped = True
-    raise AssertionError(f"Visible card title missing: {name!r}")
+            return ((point[1], point[2]), point[3]), []
+        hints = [node_bounds(node) for node in tree.iter("node")
+                 if node.get("text") == name
+                 and node.get("resource-id") not in (
+                     "android:id/text1", "android:id/alertTitle")]
+        return None, [bounds for bounds in hints if bounds]
+
+    return search_page(f"card title {name!r}", extract,
+                       f"Visible card title missing: {name!r}")
 
 
 def tap_card(name, *, hold=False):
@@ -395,35 +469,47 @@ def swipe_dialog_list(tree, *, down):
 def assert_dialog_items(labels, description):
     """Assert the dialog list offers exactly `labels`, scrolling it.
 
-    Rows below the list's fold do not exist in the hierarchy, so collect
-    them across scroll positions (the same reason scan_page exists for
-    tall pages) instead of demanding every label in one snapshot. The
-    collected set must match exactly: a missing channel and an extra
-    unexpected row both fail.
+    Rows outside the list's fold do not exist in the hierarchy, so
+    collect them across scroll positions (the same reason scan_page
+    exists for tall pages) instead of demanding every label in one
+    snapshot. Scroll to the list top first, then sweep down, so the
+    result does not depend on where the list was left; each swipe
+    settles before the next snapshot. The collected set must match
+    exactly: a missing channel and an extra unexpected row both fail.
     """
     expected = list(labels)
     seen = []
-    last_signature = None
-    for _ in range(24):
-        tree = until(f"hierarchy while checking {description}", snapshot)
-        if dialog_list(tree) is None:
-            # Dialog still opening; never swipe the page behind it.
-            time.sleep(0.6)
-            continue
-        rows = dialog_items(tree)
-        for node in rows:
-            text = node.get("text", "")
-            if text not in seen:
-                seen.append(text)
-        if set(seen) == set(expected):
-            return
-        signature = tuple((node.get("text", ""), node.get("bounds", ""))
-                            for node in rows)
-        if signature == last_signature:
-            break
-        last_signature = signature
-        if not swipe_dialog_list(tree, down=True):
-            break
+    opening_polls = 0
+    last_tree = None
+    for down in (False, True):
+        last_signature = None
+        for _ in range(24):
+            tree = until(f"hierarchy while checking {description}", snapshot)
+            last_tree = tree
+            if dialog_list(tree) is None:
+                # Dialog still opening; never swipe the page behind it.
+                opening_polls += 1
+                if opening_polls > 10:
+                    break
+                time.sleep(0.6)
+                continue
+            rows = dialog_items(tree)
+            for node in rows:
+                text = node.get("text", "")
+                if text not in seen:
+                    seen.append(text)
+            if set(seen) == set(expected):
+                return
+            signature = tuple((node.get("text", ""), node.get("bounds", ""))
+                                for node in rows)
+            if signature == last_signature:
+                break
+            last_signature = signature
+            if not swipe_dialog_list(tree, down=down):
+                break
+            time.sleep(0.5)
+    if last_tree is not None:
+        dump_visible(description, last_tree)
     raise AssertionError(
         f"{description}: dialog items {seen!r}, expected exactly {expected!r}")
 
@@ -434,7 +520,7 @@ def tap_dialog_item(label):
     search_down = True
     last_signature = None
     swiped = False
-    for _ in range(24):
+    for _ in range(32):
         tree = until(f"hierarchy while finding dialog item {label!r}", snapshot)
         rows = dialog_items(tree)
         signature = tuple((node.get("text", ""), node.get("bounds", ""))
@@ -471,7 +557,9 @@ def tap_dialog_item(label):
         if not swipe_dialog_list(tree, down=search_down):
             time.sleep(0.6)
             continue
+        time.sleep(0.5)
         swiped = True
+    dump_visible(f"dialog item {label!r}", tree)
     raise AssertionError(f"Dialog item missing: {label!r}")
 
 
@@ -491,13 +579,22 @@ def assert_visible(label, *, enabled=False, starts=False):
 
 
 def scroll_to_page_top():
-    # Explicit swipes back to the top of a tall page, so the next
-    # top-of-page assertion does not pay find_visible's absent-target
-    # search (which assumes the target is below and only reverses late).
+    # Scroll until a settled swipe no longer moves the page: that, not
+    # a fixed swipe count, is the top of a tall page. (Four unverified
+    # swipes silently stopped short whenever the page was longer, a
+    # swipe was swallowed, or fling carried it back down.) Never swipe
+    # behind an open dialog.
     width, height = screen_size()
-    for _ in range(4):
-        adb("shell", "input", "swipe", str(width // 2), str(height // 3),
-            str(width // 2), str(height * 3 // 4), "350")
+    tree = until("hierarchy while scrolling to page top", snapshot)
+    for _ in range(16):
+        if dialog_open(tree):
+            return
+        signature = tree_signature(tree)
+        nav_top = bottom_nav_top(tree, height)
+        swipe_page(width, nav_top, -nav_top // 2)
+        tree = until("hierarchy while scrolling to page top", snapshot)
+        if tree_signature(tree) == signature:
+            return
 
 
 def assert_share_enabled(expected):
@@ -727,7 +824,7 @@ def scan_page():
     width, height = screen_size()
     texts, checked, share_states, statuses = set(), set(), set(), set()
     last_signature = None
-    for _ in range(30):
+    for _ in range(40):
         tree = until("hierarchy while scanning page", snapshot)
         signature = frozenset(
             (node.get("text", ""), node.get("content-desc", ""), node.get("bounds", ""))
@@ -747,8 +844,10 @@ def scan_page():
         if signature == last_signature:
             break
         last_signature = signature
-        adb("shell", "input", "swipe", str(width // 2), str(height * 13 // 20),
-            str(width // 2), str(height * 3 // 10), "350")
+        # Overlapping settled steps, so no card can be flung past the
+        # viewport between snapshots and missed by the scan.
+        nav_top = bottom_nav_top(tree, height)
+        swipe_page(width, nav_top, nav_top // 3)
     return texts, checked, share_states, statuses
 
 
