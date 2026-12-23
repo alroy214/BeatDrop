@@ -19,7 +19,7 @@
         <item name="colorOnSurface">#1C1B1F</item>
         <item name="colorSurfaceVariant">#E7E0EC</item>
         <item name="colorOnSurfaceVariant">#49454F</item>
-        <item name="colorBackground">#FFFBFE</item>
+        <item name="android:colorBackground">#FFFBFE</item>
         <item name="colorOnBackground">#1C1B1F</item>
         <item name="colorError">#BA1A1A</item>
         <item name="colorOnError">#FFFFFF</item>
