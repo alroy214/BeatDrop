@@ -322,8 +322,7 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout tier=MaterialUi.section(eventPage,R.string.event_tier_section);
         eventTier=new TextView(this); MaterialUi.secondary(eventTier);
         tier.addView(eventTier);
-        MaterialUi.expandableDetails(tier)
-                .addView(MaterialUi.body(this,R.string.event_tile_widget_hint),MaterialUi.spaced(this,8));
+        howDetails.addView(MaterialUi.body(this,R.string.event_tile_widget_hint),MaterialUi.spaced(this,8));
         LinearLayout permissions=MaterialUi.section(eventPage,R.string.event_permissions_title);
         eventNotificationState=MaterialUi.body(this,R.string.event_notifications_help);
         permissions.addView(eventNotificationState);
