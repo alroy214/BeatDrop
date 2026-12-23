@@ -147,9 +147,7 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
                 com.google.android.material.R.style.TextAppearance_Material3_TitleMedium);
         card.addView(tierCurrent);
         tierNormal = addStatusLine(card, R.string.tier_normal_title, true);
-        addBodyLine(card, R.string.tier_normal_body);
         tierRoot = addStatusLine(card, R.string.tier_root_not_checked, false);
-        addBodyLine(card, R.string.tier_root_body);
         LinearLayout rootActions = new LinearLayout(requireActivity());
         rootActions.setOrientation(LinearLayout.VERTICAL);
         rootActions.setGravity(Gravity.START);
@@ -161,12 +159,16 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         checkRoot.setOnClickListener(v -> confirmRootCheck());
         tierRestart.setOnClickListener(v -> confirmRestartCamera());
         tierXposed = addStatusLine(card, R.string.integration_module_not_detected, false);
-        addBodyLine(card, R.string.tier_xposed_body);
-        addBodyLine(card, R.string.tier_scope_guidance);
         tierLink = addStatusLine(card, R.string.tier_link_drive, true);
         addStatusLine(card, R.string.integration_whatsapp, true);
-        addBodyLine(card, R.string.tier_instagram_muse);
-        addBodyLine(card, R.string.event_tile_widget_hint);
+        // Summary only by default; the explanation wall expands on tap.
+        LinearLayout details = MaterialUi.expandableDetails(card);
+        addBodyLine(details, R.string.tier_normal_body);
+        addBodyLine(details, R.string.tier_root_body);
+        addBodyLine(details, R.string.tier_xposed_body);
+        addBodyLine(details, R.string.tier_scope_guidance);
+        addBodyLine(details, R.string.tier_instagram_muse);
+        addBodyLine(details, R.string.event_tile_widget_hint);
         refreshTier();
     }
 
