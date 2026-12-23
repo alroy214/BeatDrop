@@ -427,6 +427,7 @@
     <string name="preview_update_current">Up to date</string>
     <string name="preview_update_downloading">Downloading…</string>
     <string name="preview_update_failed">Update failed. Retry</string>
+    <string name="preview_update_reinstall">This Preview is not official-signed. Uninstall it, then install the latest Preview.</string>
     <string name="preview_update_found">Preview %1$d available</string>
     <string name="preview_update_install">Download &amp; install</string>
     <string name="preview_update_installer">Confirm installation</string>
