@@ -329,7 +329,10 @@ def tap_mark(name):
     # Tapping a Home card opens recipient capture; marking is the card's
     # checkbox, labelled "Mark for sharing: <name>" for accessibility. The
     # same clip can appear under both Needs recipients and Recent videos;
-    # find_visible taps the first on-screen copy.
+    # find_visible taps the first on-screen copy. Either copy is a valid
+    # toggle only because the app syncs both copies (round 12: it did
+    # not, so the untouched copy went stale) and assert_library now
+    # requires every copy to agree after each toggle.
     label = "Mark for sharing: " + name
     _, x, y = find_visible(
         lambda node: node.get("content-desc") == label and node.get("enabled") == "true",
@@ -979,11 +982,18 @@ def scan_page():
     line, every card's mark checkbox and the Share button together.
     Scanning the whole page sees each of them where it actually sits.
     Returns (texts, checked mark filenames, Share enabled states,
-    library status lines).
+    library status lines, mark checkbox states by filename). The last
+    keeps every card copy's state, not just checked ones: the same
+    clip appears under both Needs recipients and Recent videos, and
+    counting distinct checked filenames alone masked a stale copy --
+    marking in one section left the other unchecked (invisible), then
+    unmarking left it checked, so the library showed both clips
+    checked while the status said Marked: 1 (round 12).
     """
     scroll_to_page_top()
     width, height = screen_size()
     texts, checked, share_states, statuses = set(), set(), set(), set()
+    mark_states = {}
     last_signature = None
     for _ in range(40):
         tree = until("hierarchy while scanning page", snapshot)
@@ -995,9 +1005,12 @@ def scan_page():
             if text:
                 texts.add(text)
             description = node.get("content-desc", "")
-            if (description.startswith("Mark for sharing: ")
-                    and node.get("checked") == "true"):
-                checked.add(description.removeprefix("Mark for sharing: "))
+            if description.startswith("Mark for sharing: "):
+                name = description.removeprefix("Mark for sharing: ")
+                is_checked = node.get("checked") == "true"
+                mark_states.setdefault(name, set()).add(is_checked)
+                if is_checked:
+                    checked.add(name)
             if text == LIBRARY_SHARE and node.get("class", "").endswith("Button"):
                 share_states.add(node.get("enabled") == "true")
             if re.fullmatch(r"Videos: \d+ · Marked: \d+", text):
@@ -1009,7 +1022,7 @@ def scan_page():
         # viewport between snapshots and missed by the scan.
         nav_top = bottom_nav_top(tree, height)
         swipe_page(width, nav_top, nav_top // 3)
-    return texts, checked, share_states, statuses
+    return texts, checked, share_states, statuses, mark_states
 
 
 def assert_library(count, package, filenames=()):
@@ -1017,18 +1030,26 @@ def assert_library(count, package, filenames=()):
 
     The checked mark checkboxes (one per card copy, so distinct
     filenames), the status line and the Share button's enabled state
-    must all agree, wherever they sit on the tall page. A scan that
-    catches an async refresh still settling (loading status, rows not
-    yet rendered) is retried; a settled disagreement fails.
+    must all agree, wherever they sit on the tall page -- and every
+    copy of a clip's checkbox must show the same state, so a stale
+    Needs/Recent duplicate fails here at the toggle that desynced it,
+    not at some later unmark. A scan that catches an async refresh
+    still settling (loading status, rows not yet rendered) is
+    retried; a settled disagreement fails.
     """
     problem = "not scanned"
     for attempt in range(3):
-        texts, checked, share_states, statuses = scan_page()
+        texts, checked, share_states, statuses, mark_states = scan_page()
         problems = []
         if not is_foreground(re.escape(package) + r"/(?:[^ ]*\.)?MainActivity\b"):
             problems.append("MainActivity is not foreground")
         if len(checked) != count:
             problems.append(f"checked marks {sorted(checked)!r}, expected {count}")
+        disagreeing = sorted(name for name, states in mark_states.items()
+                             if len(states) > 1)
+        if disagreeing:
+            problems.append(
+                f"mark checkbox copies disagree for {disagreeing!r}")
         if not statuses or not all(
                 re.fullmatch(rf"Videos: \d+ · Marked: {count}", text)
                 for text in statuses):
@@ -1492,7 +1513,7 @@ def main():
     # Each card shows the filename as its title and "date · mm:ss" as a
     # separate meta line, under both Needs recipients and Recent videos;
     # the copies are in different parts of the tall page, so scan it.
-    texts, _, _, _ = scan_page()
+    texts, _, _, _, _ = scan_page()
     for name in VIDEOS:
         assert name in texts, f"{name!r} not listed on Home"
         seconds = (durations[name] + 999) // 1000

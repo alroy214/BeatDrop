@@ -38,6 +38,15 @@ public class MainActivity extends AppCompatActivity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final ExecutorService thumbnails = Executors.newSingleThreadExecutor();
     private final Map<String, android.graphics.Bitmap> thumbnailCache = new HashMap<>();
+    // A clip can have two cards on Home (Needs recipients and Recent
+    // videos), each with its own mark checkbox. Every rendered copy is
+    // registered here so toggling one copy syncs the other in place;
+    // without this the untouched copy kept its old checked state, so a
+    // clip unmarked in one section still looked marked in the other
+    // (and tapping that stale copy re-marked instead of unmarking).
+    private final Map<String, List<com.google.android.material.checkbox.MaterialCheckBox>>
+            markBoxes = new HashMap<>();
+    private boolean syncingMarks;
     private int thumbnailGeneration;
     private List<LocalMedia.Clip> clips = List.of();
     private List<LocalMedia.Clip> shownClips = List.of();
@@ -615,6 +624,9 @@ public class MainActivity extends AppCompatActivity {
 
     private void renderRows() {
         if (needsRows == null) return;
+        // Rows are rebuilt below; drop the previous cards' checkboxes
+        // so markBoxes only ever holds copies currently on Home.
+        markBoxes.clear();
         thumbnailGeneration++;
         Map<String, List<DeliveryRequest.Item>> byVideo = deliveriesByVideo();
         if (markedOnly.isChecked()) {
@@ -701,9 +713,22 @@ public class MainActivity extends AppCompatActivity {
                 new com.google.android.material.checkbox.MaterialCheckBox(this);
         mark.setChecked(selection.contains(clip.id()));
         mark.setContentDescription(getString(R.string.mark_video) + ": " + name);
+        markBoxes.computeIfAbsent(clip.id(), id -> new ArrayList<>()).add(mark);
         mark.setOnCheckedChangeListener((b, checked) -> {
+            if (syncingMarks) return;
             selection.setMarked(clip.id(), checked);
             marks.save(selection);
+            // Sync this clip's other card copy (Needs vs Recent) in
+            // place, keeping scroll, thumbnails and accessibility
+            // focus; the guard stops the synced copies' listeners
+            // from re-saving the same selection.
+            syncingMarks = true;
+            try {
+                for (var copy : markBoxes.getOrDefault(clip.id(), List.of()))
+                    copy.setChecked(checked);
+            } finally {
+                syncingMarks = false;
+            }
             if (markedOnly.isChecked()) renderRows();
             updateStatus();
         });
