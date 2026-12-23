@@ -118,8 +118,6 @@ final class MaterialUi {
             toggle.setText(expand?R.string.hide_details:R.string.show_details);
             toggle.setContentDescription(c.getString(
                     expand?R.string.hide_details:R.string.show_details));
-            androidx.core.view.ViewCompat.setStateDescription(toggle,
-                    c.getString(expand?R.string.hide_details:R.string.show_details));
         });
         parent.addView(toggle,spaced(c,4));
         parent.addView(details);
