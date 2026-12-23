@@ -172,10 +172,8 @@
     <string name="qr_direct_note">הקוד מכיל את הקישור השמור לגוגל תמונות. מי שמחזיק בו עשוי לראות את הסרטון. זה אינו קישור דינמי של ביטדרופ.</string>
     <string name="qr_error">לא ניתן לשמור את המזהה או ליצור את הקוד.</string>
     <string name="delivery_add_recipient">מי מקבל את הסרטון?</string>
-    <string name="delivery_channel_qr">קוד QR — הם סורקים ונרשמים</string>
-    <string name="delivery_channel_whatsapp">WhatsApp — מספר טלפון</string>
     <string name="delivery_channel_email">אימייל</string>
-    <string name="delivery_capture_message">שואלים איך הם רוצים לקבל: סריקת QR לרישום לקישור, מספר טלפון ל-WhatsApp, אינסטגרם או אימייל. שום דבר לא נשלח עכשיו; כל קישור נשאר בהמתנה עד שיילכד ותאשר.</string>
+    <string name="delivery_capture_message">שום דבר לא נשלח עכשיו. הקישור ממתין עד שיהיה מוכן ותאשר.</string>
     <string name="delivery_instagram_hint">שם משתמש באינסטגרם עם @</string>
     <string name="delivery_email_hint">כתובת אימייל</string>
     <string name="delivery_identifier_invalid">בדוק את הפרטים ונסה שוב.</string>
@@ -205,8 +203,8 @@
     <string name="qr_managed_enable">הגדרת קוד QR דרך השרת</string>
     <string name="qr_managed_show_local">הצגת קוד מקומי</string>
     <string name="qr_managed_origin">כתובת HTTPS של שירות קישורים מהימן</string>
-    <string name="qr_managed_key">מפתח יצירה בשירות הקישורים</string>
-    <string name="qr_managed_config_note">אפשר להכין עמוד המתנה בלי לשלוח סרטון, קישור לספק או פרטי קשר. יש להשתמש רק בשירות קישורים שאתה סומך עליו.</string>
+    <string name="qr_managed_key">מפתח יצירה (רק לשירות קישורים עצמאי)</string>
+    <string name="qr_managed_config_note">הנמענים סורקים את ה־QR ובוחרים WhatsApp, Instagram או אימייל. הפרטים שלהם מוצפנים לטלפון הזה; שירות הקישורים לא יכול לקרוא אותם.</string>
     <string name="qr_managed_reserve">שריון קוד QR</string>
     <string name="qr_managed_invalid_config">בדוק את כתובת ה־HTTPS ואת מפתח היצירה.</string>
     <string name="qr_managed_unconfirmed">השריון לא אושר</string>
@@ -430,4 +428,5 @@
     <string name="self_forward_open">פתיחת WhatsApp</string>
     <string name="self_forward_save_error">לא הצלחנו לשמור את המספר במכשיר הזה. לא נפתח דבר.</string>
     <string name="self_forward_save_open">שמירה ופתיחת WhatsApp</string>
+    <string name="qr_registrations_added">%1$d הרשמות QR חדשות נוספו לתור</string>
 </resources>

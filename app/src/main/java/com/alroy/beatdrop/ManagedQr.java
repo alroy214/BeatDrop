@@ -6,15 +6,32 @@ import java.util.Base64;
 
 /** State of the remote QR, intentionally separate from #56's local delivery state. */
 final class ManagedQr {
+    /**
+     * Preview resolver deployment (resolver/vercel, Vercel Hobby). The
+     * origin stays editable in the setup dialog for self-hosting; Stable
+     * has no INTERNET permission and never reaches this code.
+     */
+    static final String DEFAULT_ORIGIN = "https://beatdrop-qr-resolver.vercel.app";
     enum State { UNCONFIRMED, PENDING, PUBLICATION_PENDING, READY, REVOCATION_PENDING, REVOKED }
     enum Action { RESERVE, PUBLISH, REVOKE }
-    record Entry(String origin, String token, String owner, State state) {
+    record Entry(String origin, String token, String owner, State state,
+            String publicKey, String privateKey) {
         Entry {
             origin = trustedOrigin(origin);
             if (!token.matches("[A-Za-z0-9_-]{43}") || !owner.matches("[A-Za-z0-9_-]{43}")
                     || token.equals(owner)) throw new IllegalArgumentException("Invalid QR capability");
+            if (publicKey == null) publicKey = "";
+            if (privateKey == null) privateKey = "";
+            if (publicKey.isEmpty() != privateKey.isEmpty()
+                    || (!publicKey.isEmpty() && !QrRegistrationCrypto.isPublicKey(publicKey)))
+                throw new IllegalArgumentException("Invalid QR registration key");
         }
-        Entry state(State next) { return new Entry(origin, token, owner, next); }
+        /** Legacy contact-free entries created before registration keys. */
+        Entry(String origin, String token, String owner, State state) {
+            this(origin, token, owner, state, "", "");
+        }
+        boolean registration() { return !publicKey.isEmpty(); }
+        Entry state(State next) { return new Entry(origin, token, owner, next, publicKey, privateKey); }
         String recipientUrl() {
             if (state != State.PENDING && state != State.READY)
                 throw new IllegalStateException("No confirmed QR to show");
@@ -29,7 +46,9 @@ final class ManagedQr {
         random.nextBytes(token);
         random.nextBytes(owner);
         var codec = Base64.getUrlEncoder().withoutPadding();
-        return new Entry(origin, codec.encodeToString(token), codec.encodeToString(owner), State.UNCONFIRMED);
+        var keys = QrRegistrationCrypto.generate();
+        return new Entry(origin, codec.encodeToString(token), codec.encodeToString(owner),
+                State.UNCONFIRMED, keys.publicKey(), keys.privateKey());
     }
     static String trustedOrigin(String value) {
         URI uri = URI.create(value.trim());
@@ -66,8 +85,13 @@ final class ManagedQr {
         if (entry.state == State.REVOKED) return entry;
         return entry.state(State.REVOCATION_PENDING);
     }
-    static Entry acknowledge(Entry entry, Action action, boolean affirmative, boolean qrOnly) {
-        if (!affirmative || !qrOnly) throw new IllegalStateException("Unconfirmed resolver response");
+    /**
+     * modeConfirmed is the resolver echoing this entry's mode back:
+     * registration:true for registration QRs, qrOnly:true for legacy
+     * contact-free ones. A response without it is never trusted.
+     */
+    static Entry acknowledge(Entry entry, Action action, boolean affirmative, boolean modeConfirmed) {
+        if (!affirmative || !modeConfirmed) throw new IllegalStateException("Unconfirmed resolver response");
         return switch (action) {
             case RESERVE -> {
                 if (entry.state != State.UNCONFIRMED) throw new IllegalStateException("Unexpected reservation");

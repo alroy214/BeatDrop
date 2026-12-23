@@ -1033,10 +1033,12 @@ public class MainActivity extends AppCompatActivity {
         content.setOrientation(LinearLayout.VERTICAL);
         int inset = MaterialUi.dp(this, 24);
         content.setPaddingRelative(inset, MaterialUi.dp(this, 8), inset, 0);
+        // One-word icon rows; the explanation is a single hint line.
+        // Channel detail (e.g. the Instagram Muse handoff) lives in
+        // that channel's own capture dialog, not here.
         TextView message = new TextView(this);
         message.setText(getString(R.string.delivery_capture_message)
-                + "\n\n" + linkSourceText()
-                + "\n" + getString(R.string.tier_instagram_muse));
+                + "\n" + linkSourceText());
         MaterialUi.secondary(message);
         content.addView(message);
         ScrollView scroll = new ScrollView(this);
@@ -1046,10 +1048,12 @@ public class MainActivity extends AppCompatActivity {
                 .setView(scroll)
                 .setNegativeButton(android.R.string.cancel, null).create();
         for (DeliveryChannel channel : DeliveryChannel.values()) {
-            Button row = new MaterialButton(this, null,
+            MaterialButton row = new MaterialButton(this, null,
                     com.google.android.material.R.attr.materialButtonOutlinedStyle);
             row.setId(R.id.delivery_channel_row);
             row.setText(channelLabel(channel));
+            row.setIconResource(channelIcon(channel));
+            row.setIconPadding(MaterialUi.dp(this, 12));
             row.setAllCaps(false);
             row.setGravity(android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL);
             row.setOnClickListener(v -> {
@@ -1066,6 +1070,14 @@ public class MainActivity extends AppCompatActivity {
             case INSTAGRAM -> R.string.delivery_channel_instagram;
             case WHATSAPP_DRAFT -> R.string.delivery_channel_whatsapp;
             case EMAIL -> R.string.delivery_channel_email;
+        };
+    }
+    private int channelIcon(DeliveryChannel channel) {
+        return switch (channel) {
+            case QR -> R.drawable.ic_channel_qr;
+            case INSTAGRAM -> R.drawable.ic_channel_instagram;
+            case WHATSAPP_DRAFT -> R.drawable.ic_channel_whatsapp;
+            case EMAIL -> R.drawable.ic_channel_email;
         };
     }
     private void captureDelivery(LocalMedia.Clip clip, DeliveryChannel channel) {

@@ -52,11 +52,18 @@ restart_app
 phase resume_revoke MANAGED_QR_TLS_PROOF_OK
 python3 - "$tmp/proof.sqlite" <<'PY'
 import sqlite3, sys
+# Counts only in diagnostics: never print tokens, links, or keys.
+# New QRs are registration-mode (per-QR public key, encrypted recipient
+# registrations), not legacy qr_only; revoke deletes registrations.
 with sqlite3.connect(sys.argv[1]) as db:
-    assert db.execute("select link, revoked from videos").fetchall() == [(None, 1)]
-    assert db.execute("select count(*) from qr_only").fetchone() == (1,)
-    assert db.execute("select count(*) from recipients").fetchone() == (0,)
-    assert db.execute("select count(*) from pushes").fetchone() == (0,)
+    counts = {table: db.execute(f"select count(*) from {table}").fetchone()[0]
+              for table in ("qr_only", "registration_qr", "registrations",
+                            "recipients", "pushes")}
+    videos = db.execute("select link is null, revoked from videos").fetchall()
+    print(f"MANAGED_QR_DB_COUNTS {counts} videos_link_null_revoked={videos}")
+    assert videos == [(1, 1)], videos
+    assert counts == {"qr_only": 0, "registration_qr": 1, "registrations": 0,
+                      "recipients": 0, "pushes": 0}, counts
 print("MANAGED_QR_NO_CONTACTS_OR_PROVIDER_ACCESS")
 PY
 

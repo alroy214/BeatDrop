@@ -1,5 +1,51 @@
 # Dynamic video QR contract
-This PR persists a random UUID v4 per explicitly selected local video when opening its QR screen. The local preview encodes a URN and is never a recipient URL. A separate static QR option encodes an already saved Google Photos link. Neither requires BeatDrop network access. The local identity is independent of Photos link changes; it currently keys off the MediaStore URI, so deletion/reuse, cloud-only copies, app reinstall and device migration are not durable identity guarantees.
-Next: choose and deploy a public HTTPS resolver; reserve opaque token and owner mapping, show pending/ready/revoked status, update only by authenticated owner, no listing or media/recipient storage, safe allowlist of Photos destinations, abuse limits, no third-party tracking. Public read by unguessable URL only. No recipient-facing dynamic QR until the service is verified. No guarantee of identity assignment before independent Photos backup: camera/backup timing requires device verification.
 
-See [the managed QR integration draft](MANAGED_QR_DRAFT.md) for the opt-in debug client and contact-free resolver protocol.
+## Does QR work today? (audit, 2026-12-23, before #6 slice)
+
+No — not end to end for a recipient. Exactly where it broke:
+
+- There was no deployed resolver and no default origin/key in the app,
+  so "Set up a server QR" asked the owner to type a trusted HTTPS origin
+  and creation key for a server that did not exist.
+- The local pending QR encodes a URN (`urn:uuid:…`), not a URL a
+  recipient phone can open; the ready local QR encodes the provider
+  link directly, so one QR never transitioned pending → ready.
+- The app's server QR was contact-free by design: registration was
+  rejected, so a recipient could not self-register a channel.
+- The legacy server phone registration existed but the app never read
+  it back; Instagram/email registration did not exist anywhere.
+- Preview has INTERNET (updater), Stable does not. The updater feed is
+  the GitHub Releases API — there is no existing server to reuse.
+
+## Registration QR (#6)
+
+Preview only (Stable keeps no INTERNET permission). In Queue, a QR item
+reserves a waiting page on the resolver (default origin prefilled,
+editable for self-hosting; creation key only for self-hosted servers).
+BeatDrop generates a 256-bit public token, a separate 256-bit owner
+capability and a per-QR P-256 key pair; only the public key leaves the
+phone. The QR encodes `<origin>/v/<token>` once reservation is
+acknowledged.
+
+The recipient page offers: wait/bookmark, or register WhatsApp,
+Instagram or email with explicit consent copy. The identifier is
+encrypted in the browser to BeatDrop's public key (ECDH + HKDF-SHA256 +
+AES-256-GCM, token as salt/AAD); the resolver stores ciphertext only,
+never sees the identifier, and the public endpoint never returns
+registrations. Opening the QR item (or publishing its link) fetches
+registrations with the owner capability, decrypts on-device and merges
+them into the delivery queue deduped by `video|channel|identifier`,
+with the consent timestamp from the payload. Sending still needs the
+normal per-item owner approval (`READY -> AWAITING_APPROVAL -> SENT`).
+
+Publishing sends the already-associated, owner-approved Google
+Photos/Drive link to the resolver; the same QR then opens the video.
+Links cannot be swapped after publish. Revoke hides the QR and deletes
+registrations server-side; it cannot revoke a provider link already
+copied or change Google sharing. Everything expires after seven days.
+
+Deployment: `resolver/vercel/` (Vercel Hobby + private Blob, free, no
+card) is the Preview resolver; `resolver/server.py` is the self-hosted
+equivalent with the same contract and is what the device proof runs.
+Legacy contact-free (`reserve-qr`) and legacy phone modes keep working
+for already-created QRs. See [managed QR draft](MANAGED_QR_DRAFT.md).

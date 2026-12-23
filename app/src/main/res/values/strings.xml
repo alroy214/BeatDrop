@@ -185,11 +185,11 @@
     <string name="qr_direct_note">This QR contains the saved Google Photos link. Anyone with it may be able to view the media. It is not a dynamic BeatDrop link.</string>
     <string name="qr_error">Could not save the identity or generate its QR.</string>
     <string name="delivery_add_recipient">Who gets this video?</string>
-    <string name="delivery_channel_qr">QR code — they scan and register</string>
+    <string name="delivery_channel_qr" translatable="false">QR</string>
     <string name="delivery_channel_instagram" translatable="false">Instagram</string>
-    <string name="delivery_channel_whatsapp">WhatsApp — phone number</string>
+    <string name="delivery_channel_whatsapp" translatable="false">WhatsApp</string>
     <string name="delivery_channel_email">Email</string>
-    <string name="delivery_capture_message">Ask how they want it: scan the QR to register for the link, a phone number for WhatsApp, Instagram, or email. Nothing is sent now; every link stays pending until it is captured and you approve.</string>
+    <string name="delivery_capture_message">Nothing is sent now. The link waits until it is ready and you approve.</string>
     <string name="delivery_instagram_hint">@instagram handle</string>
     <string name="delivery_email_hint">email address</string>
     <string name="delivery_identifier_invalid">Check the details and try again.</string>
@@ -221,8 +221,8 @@
     <string name="qr_managed_enable">Set up a server QR</string>
     <string name="qr_managed_show_local">Show local QR</string>
     <string name="qr_managed_origin">Trusted resolver HTTPS address</string>
-    <string name="qr_managed_key">Resolver creation key</string>
-    <string name="qr_managed_config_note">Reserve a waiting page without sending a clip, provider link or contacts. Only use a resolver you trust.</string>
+    <string name="qr_managed_key">Creation key (self-hosted resolver only)</string>
+    <string name="qr_managed_config_note">Recipients scan the QR and choose WhatsApp, Instagram or email. Their details are encrypted for this phone; the resolver cannot read them.</string>
     <string name="qr_managed_reserve">Reserve QR</string>
     <string name="qr_managed_invalid_config">Check the HTTPS address and creation key.</string>
     <string name="qr_managed_unconfirmed">Reservation not confirmed</string>
@@ -442,4 +442,5 @@
     <string name="self_forward_open">Open WhatsApp</string>
     <string name="self_forward_save_error">Your number could not be saved on this device. Nothing was opened.</string>
     <string name="self_forward_save_open">Save and open WhatsApp</string>
+    <string name="qr_registrations_added">%1$d new QR registration(s) added to the queue</string>
 </resources>

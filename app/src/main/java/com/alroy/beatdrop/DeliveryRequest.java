@@ -100,6 +100,59 @@ final class DeliveryRequest {
         return java.util.List.copyOf(next);
     }
 
+    /** A recipient who self-registered through a QR page (#6). */
+    record RegisteredRecipient(DeliveryChannel channel, String identifier,
+            long consentEpochMillis) {
+        RegisteredRecipient {
+            java.util.Objects.requireNonNull(channel);
+            if (channel == DeliveryChannel.QR)
+                throw new IllegalArgumentException("Registration needs a delivery channel");
+            identifier = channel.normalizeIdentifier(identifier);
+            if (consentEpochMillis <= 0)
+                throw new IllegalArgumentException("Missing consent timestamp");
+        }
+    }
+
+    /**
+     * Merges QR self-registrations into the queue for one clip. Dedupe is
+     * the queue key (video|channel|identifier), so re-fetching the same
+     * registrations, or a recipient the owner also captured by hand,
+     * never creates a second item. New items start READY when the clip
+     * link is already known, otherwise PENDING_LINK like any capture;
+     * sending still needs the normal per-item owner approval.
+     */
+    static java.util.List<Item> mergeRegistrations(java.util.List<Item> items, String video,
+            java.util.List<RegisteredRecipient> registrations, String link) {
+        java.util.List<Item> next = new java.util.ArrayList<>(items);
+        java.util.Set<String> keys = new java.util.HashSet<>();
+        for (Item item : items) keys.add(item.key());
+        for (RegisteredRecipient registration : registrations) {
+            Item captured = capture(video, registration.channel(),
+                    registration.identifier(), registration.consentEpochMillis());
+            if (!keys.add(captured.key())) continue;
+            next.add(link == null ? captured : associateLink(captured, link));
+        }
+        return java.util.List.copyOf(next);
+    }
+
+    /**
+     * Associates a confirmed clip link with every still-pending item for
+     * that exact clip (the QR anchor, QR-registered recipients and manual
+     * captures alike). Items for other clips and items already past
+     * pending are untouched, so an approved send is never rewritten.
+     */
+    static java.util.List<Item> associatePendingForVideo(
+            java.util.List<Item> items, String video, String link) {
+        if (link == null || link.isBlank())
+            throw new IllegalArgumentException("Missing link");
+        java.util.List<Item> next = new java.util.ArrayList<>(items.size());
+        for (Item item : items) {
+            next.add(item.video().equals(video) && item.state() == State.PENDING_LINK
+                    ? associateLink(item, link) : item);
+        }
+        return java.util.List.copyOf(next);
+    }
+
     static Item beginApproval(Item item) {
         if (item.state() != State.READY)
             throw new IllegalStateException("Only a ready item can await approval");

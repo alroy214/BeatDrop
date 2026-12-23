@@ -172,10 +172,8 @@
     <string name="qr_direct_note">Este QR contiene el enlace guardado de Google Fotos. Quien lo tenga podría ver el video. No es un enlace dinámico de BeatDrop.</string>
     <string name="qr_error">No se pudo guardar el identificador o generar el QR.</string>
     <string name="delivery_add_recipient">¿Quién recibe este video?</string>
-    <string name="delivery_channel_qr">Código QR — escanean y se registran</string>
-    <string name="delivery_channel_whatsapp">WhatsApp — número de teléfono</string>
-    <string name="delivery_channel_email">Correo electrónico</string>
-    <string name="delivery_capture_message">Pregunta cómo lo quieren: escanear el QR para registrarse, un teléfono para WhatsApp, Instagram o correo. Nada se envía ahora; cada enlace queda pendiente hasta que se capture y lo apruebes.</string>
+    <string name="delivery_channel_email">Correo</string>
+    <string name="delivery_capture_message">Nada se envía ahora. El enlace espera hasta estar listo y que lo apruebes.</string>
     <string name="delivery_instagram_hint">Usuario de Instagram con @</string>
     <string name="delivery_email_hint">Dirección de correo</string>
     <string name="delivery_identifier_invalid">Comprueba los datos y vuelve a intentarlo.</string>
@@ -205,8 +203,8 @@
     <string name="qr_managed_enable">Configurar QR del servidor</string>
     <string name="qr_managed_show_local">Mostrar QR local</string>
     <string name="qr_managed_origin">Dirección HTTPS del servicio de enlaces de confianza</string>
-    <string name="qr_managed_key">Clave de creación del servicio de enlaces</string>
-    <string name="qr_managed_config_note">Reserva una página de espera sin enviar el video, el enlace ni contactos. Usa solo un servicio de enlaces de confianza.</string>
+    <string name="qr_managed_key">Clave de creación (solo servicio propio)</string>
+    <string name="qr_managed_config_note">Los destinatarios escanean el QR y eligen WhatsApp, Instagram o correo. Sus datos se cifran para este teléfono; el servicio no puede leerlos.</string>
     <string name="qr_managed_reserve">Reservar QR</string>
     <string name="qr_managed_invalid_config">Comprueba la dirección HTTPS y la clave de creación.</string>
     <string name="qr_managed_unconfirmed">Reserva sin confirmar</string>
@@ -429,4 +427,5 @@
     <string name="self_forward_open">Abrir WhatsApp</string>
     <string name="self_forward_save_error">No se pudo guardar tu número en este dispositivo. No se abrió nada.</string>
     <string name="self_forward_save_open">Guardar y abrir WhatsApp</string>
+    <string name="qr_registrations_added">%1$d registro(s) QR nuevo(s) añadido(s) a la cola</string>
 </resources>
