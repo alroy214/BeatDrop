@@ -178,6 +178,17 @@ camera_go_proof() {
       READ_EXTERNAL_STORAGE WRITE_EXTERNAL_STORAGE; do
     a shell pm grant com.google.android.apps.cameralite "android.permission.$permission" || true
   done
+  # Disposable-emulator precondition, not an assertion change: the broker
+  # only trusts an unlocked device and the button hides while the
+  # keyguard is locked, so a screen timeout mid-proof (run 51301638398:
+  # BROKER_ISSUED mode=PERSISTENT, then NOT_ALLOWED hid the button for
+  # every persistent poll) fails the gesture check for a reason the
+  # proof is not testing. Pin the display awake and unlocked; every
+  # button/service/foreground/broker assertion below stays as strict.
+  a shell svc power stayon true >/dev/null 2>&1 || true
+  a shell settings put system screen_off_timeout 1800000 >/dev/null 2>&1 || true
+  a shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
+  a shell wm dismiss-keyguard >/dev/null 2>&1 || true
   # Clean BeatDrop state, re-grant, launch once so it is not stopped.
   a shell pm clear "$PACKAGE" >/dev/null || true
   a shell pm grant "$PACKAGE" android.permission.READ_MEDIA_VIDEO
@@ -287,6 +298,13 @@ PYEOF
       sleep 2
     done
     echo "CAMERA_GO_PROOF_FAIL=state-$1-service-$2" >&2
+    # Failure evidence in the log itself: found=none alone cannot tell a
+    # locked keyguard / sleeping display from a missing button, and a
+    # found button cannot tell a dead service from a backgrounded camera.
+    a shell dumpsys power 2>/dev/null | grep -E 'mWakefulness=|mHoldingDisplaySuspendBlocker=' >&2 || true
+    a shell dumpsys window policy 2>/dev/null | grep -iE 'keyguard|isStatusBarKeyguard' | head -n 10 >&2 || true
+    a shell dumpsys activity activities 2>/dev/null | grep -E 'topResumedActivity|mResumedActivity' | head -n 5 >&2 || true
+    a shell dumpsys activity services "$PACKAGE" >&2 || true
     a logcat -d -s BeatDropCamera >&2 || true
     return 1
   }
