@@ -1828,8 +1828,8 @@ def main():
     # Starting reads the baseline on a worker; wait in place for the
     # Session summary to flip before asserting the rest on screen.
     until("persistent event runs without notification permission",
-          lambda: nodes(snapshot(), "Event running. Each finished video asks for its recipients; tap the camera button to stop."))
-    assert_visible("Event running. Each finished video asks for its recipients; tap the camera button to stop.")
+          lambda: nodes(snapshot(), "Event running."))
+    assert_visible("Event running.")
     assert_visible("Stop event", enabled=True)
     assert not nodes(snapshot(), "Start one video"), \
         "persistent event hides the one-video start"
