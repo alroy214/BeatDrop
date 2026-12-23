@@ -43,20 +43,99 @@ for attempt in $(seq 1 6); do
 done
 [[ "$root_ready" == true ]]
 ui_status() {
-  local phase="$1" expected="$2"
+  # $2 is the module state Settings must report: loaded or not_detected.
+  # The redesigned Settings is a tall ScrollView (language and Appearance
+  # cards precede the Capability tier card) and off-fold children are
+  # absent from the uiautomator hierarchy, so polling the first viewport
+  # can never see the module line. Scroll-search top-down instead, in
+  # page order: Capability tier heading, current-tier line, then the
+  # exact module status line (strings integration_module_* /
+  # tier_current_*; the old "LSPosed module: ..." labels are no longer
+  # shown). Seeing the opposite module or tier line fails immediately,
+  # so this is stricter than the old single-label poll, not weaker.
+  local phase="$1" state="$2" expected forbidden tier forbidden_tier
+  case "$state" in
+    loaded)
+      expected='BeatDrop module: loaded'
+      forbidden='BeatDrop module: not detected — the camera button and Photos link need it'
+      tier='text="Current tier: Xposed"'
+      forbidden_tier='text="Current tier: (Normal \(no root\)|Root)"'
+      ;;
+    not_detected)
+      expected='BeatDrop module: not detected — the camera button and Photos link need it'
+      forbidden='BeatDrop module: loaded'
+      # Passive root signs (Magisk present) legitimately read as Root.
+      tier='text="Current tier: (Normal \(no root\)|Root)"'
+      forbidden_tier='text="Current tier: Xposed"'
+      ;;
+    *)
+      echo "XPOSED_PHASE_FAIL=$phase unknown-state=$state"
+      return 1
+      ;;
+  esac
   a shell am force-stop "$PACKAGE"
   a shell am start -W -n "$PACKAGE/com.alroy.beatdrop.SettingsActivity" | tee "xposed-evidence/start-$phase.txt"
   grep -Fq 'Status: ok' "xposed-evidence/start-$phase.txt"
-  for attempt in $(seq 1 20); do
-    if a shell uiautomator dump /data/local/tmp/beatdrop-xposed.xml >/dev/null &&
-       a pull /data/local/tmp/beatdrop-xposed.xml "xposed-evidence/$phase.xml" >/dev/null &&
-       grep -Fq "$expected" "xposed-evidence/$phase.xml"; then
-      a exec-out screencap -p > "xposed-evidence/$phase.png"
-      echo "XPOSED_PHASE_PASS=$phase"
-      return 0
+  local size width height
+  size="$(a shell wm size | tr -d '\r' | grep -oE '[0-9]+x[0-9]+' | tail -1 || true)"
+  width="${size%x*}"
+  height="${size#*x}"
+  if ! [[ "$width" =~ ^[0-9]+$ && "$height" =~ ^[0-9]+$ ]]; then
+    echo "XPOSED_PHASE_FAIL=$phase unknown-screen-size=$size"
+    return 1
+  fi
+  # Fresh activity, so the page starts at the top. Each swipe moves 40%
+  # of the height as a slow drag (no fling), so consecutive viewports
+  # overlap and no line can be jumped over between dumps. The swipe
+  # stays clear of the bottom navigation bar.
+  local stage=heading seen_page=false previous= unchanged=0 signature attempt
+  for attempt in $(seq 1 40); do
+    if a shell uiautomator dump /data/local/tmp/beatdrop-xposed.xml >/dev/null 2>&1 &&
+       a pull /data/local/tmp/beatdrop-xposed.xml "xposed-evidence/$phase.xml" >/dev/null 2>&1; then
+      if grep -Fq "text=\"$forbidden\"" "xposed-evidence/$phase.xml" ||
+         grep -Eq "$forbidden_tier" "xposed-evidence/$phase.xml"; then
+        echo "XPOSED_PHASE_FAIL=$phase opposite-module-state"
+        cat "xposed-evidence/$phase.xml" || true
+        return 1
+      fi
+      if grep -Fq 'text="App language"' "xposed-evidence/$phase.xml" ||
+         grep -Fq 'text="Capability tier"' "xposed-evidence/$phase.xml"; then
+        seen_page=true
+      fi
+      if [[ "$stage" == heading ]] &&
+         grep -Fq 'text="Capability tier"' "xposed-evidence/$phase.xml"; then
+        stage=tier
+      fi
+      if [[ "$stage" == tier ]] &&
+         grep -Eq "$tier" "xposed-evidence/$phase.xml"; then
+        stage=module
+      fi
+      if [[ "$stage" == module ]] &&
+         grep -Fq "text=\"$expected\"" "xposed-evidence/$phase.xml"; then
+        a exec-out screencap -p > "xposed-evidence/$phase.png"
+        echo "XPOSED_PHASE_PASS=$phase"
+        return 0
+      fi
+      signature="$(md5sum "xposed-evidence/$phase.xml" | awk '{print $1}')"
+      if [[ -n "$previous" && "$signature" == "$previous" ]]; then
+        unchanged=$((unchanged + 1))
+      else
+        unchanged=0
+      fi
+      previous="$signature"
+      # A rendered page whose hierarchy stops changing under swipes is
+      # at the bottom: the expected line is not coming, fail fast.
+      if [[ "$seen_page" == true && $unchanged -ge 3 ]]; then
+        echo "XPOSED_PHASE_FAIL=$phase stage=$stage bottom-of-settings"
+        cat "xposed-evidence/$phase.xml" || true
+        return 1
+      fi
     fi
-    sleep 2
+    a shell input swipe $((width / 2)) $((height * 72 / 100)) \
+      $((width / 2)) $((height * 32 / 100)) 400 >/dev/null 2>&1 || true
+    sleep 1
   done
+  echo "XPOSED_PHASE_FAIL=$phase stage=$stage search-exhausted"
   cat "xposed-evidence/$phase.xml" || true
   return 1
 }
@@ -234,7 +313,7 @@ PYEOF
   grep -Fq "BROKER_ISSUED mode=OFF" xposed-evidence/camera-go-log.txt
 }
 
-ui_status standard "LSPosed module: not detected."
+ui_status standard not_detected
 # Pinned Pointify laboratory versions; no production key or physical boot image.
 download https://github.com/topjohnwu/Magisk/releases/download/v31.1/Magisk-v31.1.apk "$tmp/magisk.apk" 89cefac0a318afa39fb3880c45c87b036c05bc1ebf02a7a715b7f8d7c26ac6e7
 download https://github.com/JingMatrix/Vector/releases/download/v2.2/Vector-v2.2-3080-Debug.zip "$tmp/vector.zip" d0c1bf2ca0f1b32e80eb1979e86316656137ac74dff9fe7d25ab624c83715ad7
@@ -258,7 +337,7 @@ for i in $(seq 1 20); do
   sleep 2
 done
 [[ "$found" == true ]]
-ui_status framework_disabled "LSPosed module: not detected."
+ui_status framework_disabled not_detected
 cli modules enable "$PACKAGE"
 cli scope set "$PACKAGE" "$PACKAGE/0"
 cli scope ls "$PACKAGE" | tee xposed-evidence/scope.txt
@@ -266,13 +345,13 @@ awk -v pkg="$PACKAGE" '$1==pkg && $2=="0" {ok=1} $1=="system" {bad=1} END{exit !
 restart_runtime
 server="$(a shell pidof system_server | tr -d '\r')"
 [[ -n "$server" ]]
-ui_status active "LSPosed module: loaded in BeatDrop."
-ui_status process_restart "LSPosed module: loaded in BeatDrop."
+ui_status active loaded
+ui_status process_restart loaded
 [[ "$(a shell pidof system_server | tr -d '\r')" == "$server" ]]
 camera_go_proof
 cli modules disable "$PACKAGE"
 restart_runtime
-ui_status disabled "LSPosed module: not detected."
+ui_status disabled not_detected
 [[ "$(a shell getenforce | tr -d '\r')" == Enforcing ]]
 a shell am start -W -n "$PACKAGE/com.alroy.beatdrop.MainActivity" | tee xposed-evidence/standard-restored.txt
 grep -Fq 'Status: ok' xposed-evidence/standard-restored.txt
