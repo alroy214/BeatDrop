@@ -1818,8 +1818,8 @@ def main():
         "stopping the event restores the start controls"
     tap("Start one video", button=True)
     until("one-video mode arms from the Event tab",
-          lambda: nodes(snapshot(), "The next video you finish will ask for its recipients, then this mode turns itself off. Tap the camera button again to cancel."))
-    assert_visible("The next video you finish will ask for its recipients, then this mode turns itself off. Tap the camera button again to cancel.")
+          lambda: nodes(snapshot(), "The next finished video will ask for its recipients, then this mode turns off."))
+    assert_visible("The next finished video will ask for its recipients, then this mode turns off.")
     assert_visible("Stop event", enabled=True)
     assert not nodes(snapshot(), "Start one video"), \
         "one-video mode hides its own start"
