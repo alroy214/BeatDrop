@@ -5,7 +5,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
-    <queries><package android:name="com.google.android.GoogleCamera" /><package android:name="com.google.android.apps.photos" /><package android:name="com.whatsapp" /><package android:name="com.whatsapp.w4b" /></queries>
+    <queries><package android:name="com.google.android.GoogleCamera" /><package android:name="com.google.android.apps.cameralite" /><package android:name="com.google.android.apps.photos" /><package android:name="com.whatsapp" /><package android:name="com.whatsapp.w4b" /><package android:name="com.topjohnwu.magisk" /><package android:name="me.weishu.kernelsu" /></queries>
     <application android:label="${appLabel}" android:description="@string/xposed_description" android:theme="@style/Theme.BeatDrop" android:icon="@drawable/ic_beatdrop" android:supportsRtl="true" android:localeConfig="@xml/app_locales" android:allowBackup="false">
         <service android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"
             android:enabled="false" android:exported="false">
@@ -14,6 +14,13 @@
         <activity android:name=".MainActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
         <activity android:name=".BacklogActivity" android:exported="false" />
         <activity android:name=".SettingsActivity" android:exported="false" />
+        <activity android:name=".CameraEventStartService"
+            android:enabled="${cameraEventBroker}" android:exported="true"
+            android:excludeFromRecents="true" android:taskAffinity=""
+            android:noHistory="true" android:finishOnTaskLaunch="true"
+            android:theme="@style/Theme.BeatDrop.InvisibleBroker" />
+        <receiver android:name=".ExternalEventStartReceiver" android:enabled="${externalEventStart}"
+            android:exported="true" />
         <service android:name=".EventMonitorService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-started event session observing newly saved local videos for review" />
         </service>
@@ -23,8 +30,12 @@
             <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
             <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="true" />
         </service>
-        <provider android:name=".CameraEventBroker" android:authorities="${applicationId}.camera_event"
-            android:exported="true" android:grantUriPermissions="false" />
+        <receiver android:name=".EventWidgetProvider" android:exported="false"
+            android:label="@string/event_tile">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/event_widget_info" />
+        </receiver>
         <activity android:name=".QueueActivity" android:exported="false" />
         <activity android:name=".PhotosHandoffActivity" android:exported="true" android:label="@string/handoff_title">
             <intent-filter>

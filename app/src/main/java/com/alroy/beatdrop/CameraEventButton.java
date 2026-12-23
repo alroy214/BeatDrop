@@ -2,16 +2,6 @@ package com.alroy.beatdrop;
 
 import android.app.Activity;
 import android.app.KeyguardManager;
-import android.app.PendingIntent;
-import android.net.Uri;
-import android.os.Bundle;
-import android.view.GestureDetector;
-import android.view.MotionEvent;
-import android.widget.PopupWindow;
-import java.util.Locale;
-import java.util.Objects;
-import java.util.concurrent.Executor;
-import java.util.concurrent.Executors;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
@@ -21,7 +11,6 @@ import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.LayerDrawable;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
@@ -29,7 +18,8 @@ import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.view.WindowInsets;
 import android.widget.FrameLayout;
-import android.widget.TextView;
+import android.widget.ImageButton;
+import android.widget.Toast;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.WeakHashMap;
@@ -37,37 +27,63 @@ import java.util.WeakHashMap;
 /** Small in-process native entry, no camera permissions or capture interception. */
 public final class CameraEventButton {
     private static final String TAG = "BeatDropCamera";
-    private static final Executor CONTROL = Executors.newSingleThreadExecutor();
     private static final WeakHashMap<Activity, Binding> ACTIVE = new WeakHashMap<>();
+    // Last broker-confirmed mode for this camera process. The broker
+    // activity pauses the camera, so bindings are recreated per press;
+    // the state must survive that. Broker truth wins on every result.
+    private static EventMode lastMode = EventMode.OFF;
     private CameraEventButton() {}
 
     private static boolean allowed(Activity a) {
+        return notAllowedReason(a) == null;
+    }
+
+    // Null when the button may show; otherwise the exact gate that failed,
+    // so a hidden button is diagnosable from the log alone (locked device
+    // vs an intent action outside the whitelist look identical otherwise).
+    private static String notAllowedReason(Activity a) {
         KeyguardManager keyguard = a.getSystemService(KeyguardManager.class);
-        return keyguard != null && CameraEventPolicy.allowed(a.getPackageName(),
-                a.getIntent() == null ? null : a.getIntent().getAction(), keyguard.isKeyguardLocked());
+        boolean locked = keyguard == null || keyguard.isKeyguardLocked();
+        String action = a.getIntent() == null ? null : a.getIntent().getAction();
+        if (CameraEventPolicy.allowed(a.getPackageName(), action, locked)) return null;
+        return "NOT_ALLOWED locked=" + (keyguard == null ? "unknown" : locked)
+                + " action=" + action;
     }
 
     public static void attach(Activity a, String owner) {
-        if (!PhotosSettingsAnchor.owner(owner) || !allowed(a) || a.isFinishing() || a.isDestroyed()
+        // No allowed() gate here: a resume that lands while the device is
+        // momentarily locked (or the intent is mid-transition) must still
+        // create the binding, whose layout pass keeps the button INVISIBLE
+        // and rechecks until allowed. Gating attach instead lost the
+        // button for the rest of the camera session, because attach only
+        // runs on resume and a static camera UI may never pause again.
+        // Visibility and presses stay gated by allowed() exactly as before.
+        if (!PhotosSettingsAnchor.owner(owner) || a.isFinishing() || a.isDestroyed()
                 || ACTIVE.containsKey(a)) return;
         Binding binding = new Binding(a, owner);
         ACTIVE.put(a, binding);
         binding.decor.addOnAttachStateChangeListener(binding);
         binding.decor.getViewTreeObserver().addOnGlobalLayoutListener(binding);
-        binding.decor.post(binding::poll);
+        binding.decor.post(binding::onGlobalLayout);
+    }
+    /** Broker result carries the resulting mode; the button mirrors it. */
+    public static void onBrokerResult(Activity a, android.content.Intent data) {
+        Binding binding = ACTIVE.get(a);
+        if (binding != null && data != null)
+            binding.onBrokerResult(data.getStringExtra("com.alroy.beatdrop.CAMERA_MODE"));
     }
     public static void detach(Activity a) {
         Binding binding = ACTIVE.remove(a);
         if (binding != null) binding.close();
     }
 
-    // BeatDrop's #139 white waveform. It uses no resources from the host application.
+    // BeatDrop's own launcher foreground, in white. No host resource lookup.
     private static final class EventIcon extends Drawable {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        EventMode mode = EventMode.OFF;
         private final Path waveform = new Path();
         private final Path corners = new Path();
-
-        EventIcon(String mode) {
+        EventIcon() {
             paint.setColor(Color.WHITE);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeCap(Paint.Cap.ROUND);
@@ -79,19 +95,6 @@ public final class CameraEventButton {
             waveform.lineTo(28, 13);
             waveform.lineTo(32, 25);
             waveform.lineTo(39, 25);
-            if ("busy".equals(mode)) paint.setColor(0xffe1e2e5);
-            if (!"active".equals(mode) && !"busy".equals(mode)) {
-                waveform.reset();
-                if ("single".equals(mode)) {
-                    waveform.moveTo(18, 15); waveform.lineTo(32, 24);
-                    waveform.lineTo(18, 33); waveform.close();
-                } else if ("pending".equals(mode)) {
-                    waveform.moveTo(20, 24); waveform.lineTo(28, 24);
-                } else {
-                    waveform.moveTo(12, 24); waveform.lineTo(36, 24);
-                    paint.setColor(0xffe1e2e5);
-                }
-            }
             corners.moveTo(32, 7);
             corners.lineTo(39, 7);
             corners.lineTo(39, 14);
@@ -99,7 +102,6 @@ public final class CameraEventButton {
             corners.lineTo(9, 41);
             corners.lineTo(16, 41);
         }
-
         @Override public void draw(Canvas canvas) {
             Rect bounds = getBounds();
             canvas.save();
@@ -109,8 +111,21 @@ public final class CameraEventButton {
             canvas.drawPath(waveform, paint);
             paint.setStrokeWidth(2.1f);
             canvas.drawPath(corners, paint);
+            if (mode == EventMode.ONE) {
+                paint.setStyle(Paint.Style.FILL);
+                paint.setTextSize(17f);
+                paint.setFakeBoldText(true);
+                canvas.drawText("1", 34f, 17f, paint);
+                paint.setStyle(Paint.Style.STROKE);
+            } else if (mode == EventMode.PERSISTENT) {
+                paint.setStyle(Paint.Style.FILL);
+                canvas.drawCircle(38f, 10f, 4.5f, paint);
+                paint.setStyle(Paint.Style.STROKE);
+            }
             canvas.restore();
         }
+        @Override public int getIntrinsicWidth() { return 48; }
+        @Override public int getIntrinsicHeight() { return 48; }
         @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); invalidateSelf(); }
         @Override public void setColorFilter(ColorFilter filter) { paint.setColorFilter(filter); invalidateSelf(); }
         @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
@@ -121,14 +136,10 @@ public final class CameraEventButton {
         final Activity activity;
         final String owner;
         final View decor;
-        TextView button;
-        boolean closed, updating, polling, enabled, commandInFlight;
-        String mode = "off", generation, result = "";
-        String gestureMode = "off", gestureGeneration;
-        String awaitingAction;
-        long actionDeadline;
-        PopupWindow hint;
-        final Runnable pollTask = this::poll;
+        ImageButton button;
+        boolean closed, updating, recheckScheduled;
+        EventMode mode = lastMode;
+        final EventIcon icon = new EventIcon();
         String last = "";
         Binding(Activity a, String pkg) { activity = a; owner = pkg; decor = a.getWindow().getDecorView(); }
         void log(String msg) {
@@ -137,13 +148,27 @@ public final class CameraEventButton {
         @Override public void onViewAttachedToWindow(View v) {}
         @Override public void onViewDetachedFromWindow(View v) { detach(activity); }
         void remove() {
-            if (hint != null) { hint.dismiss(); hint = null; }
             if (button != null && button.getParent() instanceof ViewGroup parent) parent.removeView(button);
             button = null;
         }
+        // Transient host states (a zoom/focus control crossing the slot, a
+        // dialog taking the window, the keyguard) must not delete the button
+        // for the rest of the camera session: a static camera UI may never
+        // relayout again. Hide instead and recheck until the slot is free;
+        // detach on pause still ends the binding outright.
+        void hide(String reason) {
+            if (button != null) button.setVisibility(View.INVISIBLE);
+            log(reason);
+            scheduleRecheck();
+        }
+        void scheduleRecheck() {
+            if (!closed && !recheckScheduled) {
+                recheckScheduled = true;
+                decor.postDelayed(() -> { recheckScheduled = false; onGlobalLayout(); }, 1500);
+            }
+        }
         void close() {
             closed = true;
-            decor.removeCallbacks(pollTask);
             decor.removeOnAttachStateChangeListener(this);
             if (decor.getViewTreeObserver().isAlive())
                 decor.getViewTreeObserver().removeOnGlobalLayoutListener(this);
@@ -151,18 +176,29 @@ public final class CameraEventButton {
         }
         int dp(int n) { return Math.round(n * decor.getResources().getDisplayMetrics().density); }
         @Override public void onGlobalLayout() {
-            if (closed || updating || !decor.isAttachedToWindow()) return;
+            if (closed || updating) return;
+            if (!decor.isAttachedToWindow()) {
+                // A recheck that fires mid window transition must not be
+                // the last one: without rescheduling, a hidden button
+                // stays hidden until some unrelated layout pass, which a
+                // static camera UI may never produce.
+                scheduleRecheck();
+                return;
+            }
             updating = true;
             try {
-                if (!enabled || !allowed(activity) || !activity.hasWindowFocus()) { remove(); return; }
+                String notAllowed = notAllowedReason(activity);
+                if (notAllowed != null) { hide(notAllowed); return; }
                 View content = activity.findViewById(android.R.id.content);
                 if (!(content instanceof FrameLayout host) || !host.isShown()) {
-                    remove(); log("NO_CONTENT_HOST"); return;
+                    hide("NO_CONTENT_HOST"); return;
                 }
                 Rect bounds = new Rect();
-                if (!host.getGlobalVisibleRect(bounds) || host.getWidth() == 0) return;
+                if (!host.getGlobalVisibleRect(bounds) || host.getWidth() == 0) {
+                    hide("NO_HOST_BOUNDS"); return;
+                }
                 Rect screen = new Rect();
-                if (!decor.getGlobalVisibleRect(screen)) return;
+                if (!decor.getGlobalVisibleRect(screen)) { hide("NO_SCREEN_BOUNDS"); return; }
                 WindowInsets insets = decor.getRootWindowInsets();
                 if (insets != null) {
                     if (android.os.Build.VERSION.SDK_INT >= 30) {
@@ -176,49 +212,39 @@ public final class CameraEventButton {
                     }
                 }
                 Rect usable = new Rect(bounds);
-                if (!usable.intersect(screen)) { remove(); return; }
+                if (!usable.intersect(screen)) { hide("NO_USABLE_AREA"); return; }
                 List<CameraEventPolicy.Area> controls = new ArrayList<>();
                 collect(host, host, bounds, controls);
                 CameraEventPolicy.Area area = CameraEventPolicy.position(
                         new CameraEventPolicy.Area(usable.left-bounds.left, usable.top-bounds.top,
                                 usable.right-bounds.left, usable.bottom-bounds.top),
-                        dp(48), dp(48), dp(8), controls);
-                if (area == null) { remove(); log("NO_SAFE_SLOT"); return; }
+                        dp(48), dp(48), dp(8), controls, activity.getPackageName());
+                if (area == null) { hide("NO_SAFE_SLOT"); return; }
                 if (button != null && button.getParent() != host) remove();
                 if (button == null) {
-                    button = new TextView(activity);
-                    button.setContentDescription(label());
+                    button = new ImageButton(activity);
+                    button.setImageDrawable(icon);
+                    button.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+                    button.setPadding(dp(8), dp(8), dp(8), dp(8));
                     button.setClickable(true);
                     button.setFocusable(true);
                     button.setElevation(dp(8));
-                    updateArtwork();
-                    button.setOnClickListener(v -> { gestureMode = mode; gestureGeneration = generation; singleTap(); });
+                    button.setOnClickListener(v -> open(EventMode.Gesture.TAP));
                     button.setOnLongClickListener(v -> {
-                        gestureMode = mode; gestureGeneration = generation; longTap(); return true;
+                        open(EventMode.Gesture.LONG_PRESS);
+                        return true;
                     });
-                    GestureDetector gestures = new GestureDetector(activity, new GestureDetector.SimpleOnGestureListener() {
-                        @Override public boolean onDown(MotionEvent e) {
-                            gestureMode = mode; gestureGeneration = generation; return true;
-                        }
-                        @Override public boolean onSingleTapConfirmed(MotionEvent e) {
-                            if (!gestureStillCurrent()) { showHint(label()); return true; }
-                            return button != null && button.performClick();
-                        }
-                        @Override public boolean onDoubleTap(MotionEvent e) {
-                            doubleTap(); return true;
-                        }
-                        @Override public void onLongPress(MotionEvent e) {
-                            if (!gestureStillCurrent()) { showHint(label()); return; }
-                            if (button != null) button.performLongClick();
-                        }
-                    });
-                    button.setOnTouchListener((v, e) -> gestures.onTouchEvent(e));
+                    refreshVisual();
                     host.addView(button, params(area));
                     log("INSERTED");
                 } else {
                     FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) button.getLayoutParams();
                     if (p.leftMargin != area.left() || p.topMargin != area.top())
                         button.setLayoutParams(params(area));
+                    if (button.getVisibility() != View.VISIBLE) {
+                        button.setVisibility(View.VISIBLE);
+                        log("INSERTED");
+                    }
                     if (host.indexOfChild(button) != host.getChildCount()-1) button.bringToFront();
                 }
             } catch (RuntimeException e) {
@@ -232,6 +258,33 @@ public final class CameraEventButton {
             p.leftMargin = a.left(); p.topMargin = a.top();
             return p;
         }
+        /** Button shows the current state: gray off, amber one-video, green persistent. */
+        void refreshVisual() {
+            if (button == null) return;
+            icon.mode = mode;
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(switch (mode) {
+                case OFF -> 0xDC363636;
+                case ONE -> 0xDCB26A00;
+                case PERSISTENT -> 0xDC1E7A34;
+            });
+            bg.setCornerRadius(dp(24));
+            bg.setStroke(dp(1), 0xAAFFFFFF);
+            button.setBackground(bg);
+            button.setContentDescription("BeatDrop event mode: " + switch (mode) {
+                case OFF -> "off";
+                case ONE -> "one video";
+                case PERSISTENT -> "persistent";
+            });
+            icon.invalidateSelf();
+            button.invalidate();
+        }
+        void onBrokerResult(String resultMode) {
+            mode = EventMode.parse(resultMode);
+            lastMode = mode;
+            Log.i(TAG, "MODE=" + mode);
+            refreshVisual();
+        }
         void collect(View v, View host, Rect bounds, List<CameraEventPolicy.Area> out) {
             if (v == button || !v.isShown() || v.getAlpha() <= 0f) return;
             Rect r = new Rect();
@@ -244,160 +297,46 @@ public final class CameraEventButton {
             if (v instanceof ViewGroup g)
                 for (int i=0;i<g.getChildCount();i++) collect(g.getChildAt(i), host, bounds, out);
         }
-        private boolean foreground() {
-            return !closed && decor.isAttachedToWindow() && activity.hasWindowFocus() && allowed(activity);
-        }
-        private Uri controlUri() { return Uri.parse("content://" + owner + ".camera_event"); }
-        void poll() {
-            decor.removeCallbacks(pollTask);
-            if (closed) return;
-            if (!foreground()) { remove(); }
-            else if (!polling && !commandInFlight) {
-                polling = true;
-                CONTROL.execute(() -> {
-                    Bundle response = null;
-                    try { response = activity.getContentResolver().call(controlUri(), "status", null, null); }
-                    catch (RuntimeException ignored) { /* no enrolled local control */ }
-                    Bundle reply = response;
-                    decor.post(() -> {
-                        polling = false;
-                        if (!foreground()) { remove(); return; }
-                        applyStatus(reply);
-                    });
-                });
+        boolean starting;
+        void open(EventMode.Gesture gesture) {
+            Log.i(TAG, gesture == EventMode.Gesture.LONG_PRESS ? "LONG_PRESS" : "CLICK");
+            if (starting) { Log.i(TAG, "CLICK_DROPPED=starting"); return; }
+            if (!allowed(activity)) { Log.i(TAG, "CLICK_DROPPED=not-allowed"); return; }
+            // Direct start, no dialog: BeatDrop's no-display broker activity
+            // verifies this camera from the calling package and starts the
+            // event service, then finishes without showing anything.
+            starting = true;
+            // Optimistic visual: the broker result confirms or corrects
+            // this, but the state must show even if the result is lost
+            // when the camera pauses for the broker activity.
+            EventMode previous = mode;
+            mode = EventMode.next(mode, gesture);
+            lastMode = mode;
+            refreshVisual();
+            for (String owner : new String[] {"com.alroy.beatdrop",
+                    "com.alroy.beatdrop.preview"}) {
+                try {
+                    activity.startActivityForResult(new android.content.Intent()
+                            .setClassName(owner,
+                                    "com.alroy.beatdrop.CameraEventStartService")
+                            .putExtra("com.alroy.beatdrop.CAMERA_GESTURE", gesture.name()), 44);
+                    Log.i(TAG, "START_SENT owner=" + owner);
+                    starting = false;
+                    return;
+                } catch (RuntimeException e) {
+                    Log.i(TAG, "BROKER_ACTIVITY_FAILED=" + e.getClass().getSimpleName()
+                            + " owner=" + owner);
+                }
             }
-            decor.postDelayed(pollTask, 1500L);
+            starting = false;
+            mode = previous;
+            lastMode = mode;
+            refreshVisual();
+            Log.i(TAG, "CLICK_DROPPED=broker-null");
+            if (!closed && !activity.isFinishing() && !activity.isDestroyed()) unavailable();
         }
-        private void applyStatus(Bundle reply) {
-            boolean available = reply != null && reply.getBoolean("enabled", false);
-            if (!available) { enabled = false; remove(); return; }
-            enabled = true;
-            String next = reply.getString("mode", "off");
-            String nextGeneration = reply.getString("generation");
-            String outcome = reply.getString("result", "");
-            boolean changed = !next.equals(mode) || !Objects.equals(nextGeneration, generation);
-            boolean newlyFinished = "off".equals(next) && (!outcome.equals(result)
-                    || "active".equals(mode) || "single".equals(mode));
-            mode = next; generation = nextGeneration; result = outcome;
-            if (changed && button != null) updateArtwork();
-            if (awaitingAction != null && ("stop".equals(awaitingAction)
-                    ? "off".equals(mode) : "active".equals(mode) || "single".equals(mode))) {
-                awaitingAction = null;
-            } else if (awaitingAction != null && android.os.SystemClock.elapsedRealtime() >= actionDeadline) {
-                awaitingAction = null;
-                showHint(tr("Event unavailable", "האירוע אינו זמין", "Evento no disponible"));
-            }
-            onGlobalLayout();
-            if (newlyFinished) showHint("tagged".equals(outcome) ? tr("Video tagged", "הסרטון תויג", "Vídeo marcado")
-                    : "expired".equals(outcome) ? tr("No video tagged", "לא תויג סרטון", "Sin vídeo marcado")
-                    : "stopped".equals(outcome) || outcome.isEmpty() ? tr("Event stopped", "האירוע כובה", "Evento detenido")
-                    : tr("Event unavailable", "האירוע אינו זמין", "Evento no disponible"));
-        }
-        private String tr(String en, String he, String es) {
-            String lang = Locale.getDefault().getLanguage();
-            return lang.equals("he") || lang.equals("iw") ? he : lang.equals("es") ? es : en;
-        }
-        private String label() {
-            return switch (mode) {
-                case "active" -> tr("Event active", "אירוע פעיל", "Evento activo");
-                case "busy" -> tr("Event active in BeatDrop", "אירוע פעיל בביטדרופ", "Evento activo en BeatDrop");
-                case "single" -> tr("One video", "סרטון יחיד", "Un vídeo");
-                case "pending" -> tr("Starting event", "מפעיל אירוע", "Iniciando evento");
-                default -> tr("Event off", "אירוע כבוי", "Evento apagado");
-            };
-        }
-        private void updateArtwork() {
-            if (button == null) return;
-            button.setContentDescription(label());
-            GradientDrawable bg = new GradientDrawable();
-            bg.setColor(0xDC202124);
-            bg.setCornerRadius(dp(24));
-            bg.setStroke(dp(1), 0xAAFFFFFF);
-            LayerDrawable artwork = new LayerDrawable(new Drawable[]{bg, new EventIcon(mode)});
-            artwork.setLayerSize(1, dp(32), dp(32));
-            artwork.setLayerGravity(1, Gravity.CENTER);
-            button.setBackground(artwork);
-        }
-        private boolean gestureStillCurrent() {
-            return gestureMode.equals(mode) && Objects.equals(gestureGeneration, generation);
-        }
-        private void singleTap() {
-            if (!foreground() || !enabled) return;
-            if (!gestureStillCurrent()) { showHint(label()); return; }
-            if ("active".equals(mode) || "single".equals(mode)) request("stop");
-            else showHint("off".equals(mode)
-                    ? tr("Hold to start · Double-tap for one video", "לחיצה ארוכה להפעלה · כפולה לסרטון יחיד", "Mantén para iniciar · Doble toque para un vídeo")
-                    : label());
-        }
-        private void doubleTap() {
-            if (!foreground() || !enabled) return;
-            if (gestureStillCurrent() && "off".equals(mode)) request("single");
-            else showHint(label());
-        }
-        private void longTap() {
-            if (!foreground() || !enabled) return;
-            if (gestureStillCurrent() && "off".equals(mode)) request("start");
-            else showHint(label());
-        }
-        private void request(String action) {
-            if (commandInFlight || awaitingAction != null || !foreground() || !enabled) return;
-            commandInFlight = true;
-            String observed = generation;
-            String observedMode = mode;
-            Bundle extras = null;
-            if ("stop".equals(action)) { extras = new Bundle(); extras.putString("generation", observed); }
-            Bundle args = extras;
-            CONTROL.execute(() -> {
-                Bundle reply = null;
-                try { reply = activity.getContentResolver().call(controlUri(), action, null, args); }
-                catch (RuntimeException ignored) { /* fail closed */ }
-                Bundle response = reply;
-                decor.post(() -> {
-                    commandInFlight = false;
-                    if (!foreground() || !enabled || !observedMode.equals(mode)
-                            || !Objects.equals(observed, generation)) return;
-                    PendingIntent token = response == null ? null : response.getParcelable("token");
-                    if (token == null) {
-                        applyStatus(response);
-                        showHint(tr("Event unavailable", "האירוע אינו זמין", "Evento no disponible"));
-                        return;
-                    }
-                    try {
-                        token.send(); // Platform decides FGS permission; no activity launch or fallback.
-                        awaitingAction = action;
-                        actionDeadline = android.os.SystemClock.elapsedRealtime() + 10_000;
-                        showHint("stop".equals(action) ? tr("Stopping", "מכבה", "Deteniendo")
-                                : tr("Starting", "מפעיל", "Iniciando"));
-                        decor.removeCallbacks(pollTask);
-                        decor.postDelayed(pollTask, 300);
-                    } catch (PendingIntent.CanceledException | RuntimeException denied) {
-                        showHint(tr("Event unavailable", "האירוע אינו זמין", "Evento no disponible"));
-                        poll();
-                    }
-                });
-            });
-        }
-        @android.annotation.SuppressLint("RtlHardcoded")
-        private void showHint(String message) {
-            if (button == null || !foreground()) return;
-            if (hint != null) hint.dismiss();
-            TextView bubble = new TextView(activity);
-            bubble.setText(message);
-            bubble.setTextColor(Color.WHITE);
-            bubble.setTextSize(13);
-            bubble.setPadding(dp(12), dp(6), dp(12), dp(6));
-            GradientDrawable bg = new GradientDrawable();
-            bg.setColor(0xf0323336); bg.setCornerRadius(dp(12));
-            bubble.setBackground(bg);
-            PopupWindow current = new PopupWindow(bubble, -2, -2, false);
-            current.setTouchable(false);
-            current.setElevation(dp(6));
-            hint = current;
-            try { current.showAsDropDown(button, 0, -dp(6), Gravity.LEFT); }
-            catch (RuntimeException unavailable) { return; }
-            decor.postDelayed(() -> {
-                if (hint == current) { current.dismiss(); hint = null; }
-            }, 2000L);
+        private void unavailable() {
+            Toast.makeText(activity, "BeatDrop not ready", Toast.LENGTH_SHORT).show();
         }
     }
 }

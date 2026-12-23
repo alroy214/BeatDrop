@@ -19,7 +19,10 @@ public final class BeatDropModule extends XposedModule {
     @Override public void onPackageReady(PackageReadyParam param) {
         String name = param.getPackageName();
         if (!param.isFirstPackage()) return;
-        if (CameraEventPolicy.CAMERA.equals(name)) { installCameraHooks(); return; }
+        if (CameraEventPolicy.supportsModule(name, getModuleApplicationInfo().packageName)) {
+            installCameraHooks();
+            return;
+        }
         if ("com.google.android.apps.photos".equals(name) || "com.whatsapp".equals(name)
                 || "com.whatsapp.w4b".equals(name)) {
             boolean photos = "com.google.android.apps.photos".equals(name);
@@ -56,7 +59,16 @@ public final class BeatDropModule extends XposedModule {
                 catch (RuntimeException ignored) {}
                 return chain.proceed();
             });
-            log(Log.INFO, null, "BeatDrop Pixel Camera hooks ready");
+            hook(Activity.class.getDeclaredMethod("onActivityResult",
+                    int.class, int.class, android.content.Intent.class)).intercept(chain -> {
+                try {
+                    if (Integer.valueOf(44).equals(chain.getArg(0)))
+                        CameraEventButton.onBrokerResult((Activity)chain.getThisObject(),
+                                (android.content.Intent)chain.getArg(2));
+                } catch (RuntimeException ignored) {}
+                return chain.proceed();
+            });
+            log(Log.INFO, null, "BeatDrop camera button hooks ready");
         } catch (Throwable failure) { log(Log.WARN, null, "BeatDrop camera hook unavailable"); }
     }
     private void installProviderHooks(boolean photos) {

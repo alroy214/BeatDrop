@@ -5,51 +5,44 @@ import android.content.SharedPreferences;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.Set;
-import java.util.UUID;
 
 final class EventStore {
     private final SharedPreferences preferences;
-    // A process that died cannot prove that its foreground monitor is still running.
-    private static final EventSession.Generation state = new EventSession.Generation();
     EventStore(Context context) {
         preferences = context.getSharedPreferences("event_session", Context.MODE_PRIVATE);
     }
-    String generation() { return state.current(); }
-    boolean isCurrent(String generation) { return state.isCurrent(generation); }
-    boolean requested() { return state.current() != null; }
-    boolean active() { return state.active(); }
-    void observe(SharedPreferences.OnSharedPreferenceChangeListener listener) {
-        preferences.registerOnSharedPreferenceChangeListener(listener);
-    }
-    void unobserve(SharedPreferences.OnSharedPreferenceChangeListener listener) {
-        preferences.unregisterOnSharedPreferenceChangeListener(listener);
+    boolean active() { return mode() != EventMode.OFF; }
+    EventMode mode() {
+        String stored = preferences.getString("mode", null);
+        if (stored != null) return EventMode.parse(stored);
+        // Sessions started before modes existed are persistent events.
+        return preferences.getBoolean("active", false) ? EventMode.PERSISTENT : EventMode.OFF;
     }
     Set<String> baseline() {
         return new LinkedHashSet<>(preferences.getStringSet("baseline", Set.of()));
     }
-    String start(Collection<String> ids) {
-        synchronized (EventStore.class) {
-            if (requested()) return null;
-            String next = UUID.randomUUID().toString();
-            if (!state.request(next)) return null;
-            preferences.edit().putStringSet("baseline", new LinkedHashSet<>(ids))
-                    .putBoolean("active", false).apply();
-            return next;
-        }
+    void start(Collection<String> ids) { start(ids, EventMode.PERSISTENT); }
+    Set<String> notified() {
+        return new LinkedHashSet<>(preferences.getStringSet("notified", Set.of()));
     }
-    boolean acknowledge(String generation) {
-        synchronized (EventStore.class) {
-            if (!state.acknowledge(generation)) return false;
-            preferences.edit().putBoolean("active", true).apply();
-            return true;
-        }
+    void markNotified(Collection<String> ids) {
+        Set<String> next = notified(); next.addAll(ids);
+        preferences.edit().putStringSet("notified", next).apply();
     }
-    boolean stopIfGeneration(String generation) {
-        synchronized (EventStore.class) {
-            if (!state.stop(generation)) return false;
-            preferences.edit().clear().apply();
-            return true;
-        }
+    void start(Collection<String> ids, EventMode mode) {
+        EventStartCapability.TICKETS.invalidate();
+        preferences.edit().putStringSet("baseline", new LinkedHashSet<>(ids))
+                .putStringSet("notified", Set.of())
+                .putBoolean("active", mode != EventMode.OFF)
+                .putString("mode", mode.name()).apply();
     }
-    void stop() { stopIfGeneration(generation()); }
+    /** Change mode without touching the baseline (one-video upgraded by long press). */
+    void setMode(EventMode mode) {
+        preferences.edit().putBoolean("active", mode != EventMode.OFF)
+                .putString("mode", mode.name()).apply();
+    }
+    void stop() {
+        EventStartCapability.TICKETS.invalidate();
+        preferences.edit().clear().apply();
+    }
 }
