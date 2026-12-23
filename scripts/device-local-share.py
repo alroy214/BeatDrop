@@ -157,6 +157,30 @@ def tap_card(name, *, hold=False):
     tap(name, hold=hold)
 
 
+def assert_visible(label, *, enabled=False):
+    """Assert a label is actually on screen, scrolling the page to it.
+
+    Off-fold ScrollView children are absent from the uiautomator hierarchy,
+    so a plain snapshot search can never see the bottom of a tall page
+    (the Event tab's Permissions card, for one). Checking labels in
+    top-to-bottom page order keeps the scrolling monotonic.
+    """
+    find_visible(
+        lambda node: node.get("text", "").casefold() == label.casefold()
+        and (not enabled or node.get("enabled") == "true"),
+        f"visible {label!r}" + (" (enabled)" if enabled else ""))
+
+
+def scroll_to_page_top():
+    # Explicit swipes back to the top of a tall page, so the next
+    # top-of-page assertion does not pay find_visible's absent-target
+    # search (which assumes the target is below and only reverses late).
+    width, height = screen_size()
+    for _ in range(4):
+        adb("shell", "input", "swipe", str(width // 2), str(height // 3),
+            str(width // 2), str(height * 3 // 4), "350")
+
+
 def assert_share_enabled(expected):
     node, _, _ = find_visible(
         lambda node: node.get("text") == LIBRARY_SHARE
@@ -710,20 +734,29 @@ def main():
     until("Event entry chooses the Event tab without a confirmation or permission dialog",
           lambda: nodes(snapshot(), "To detect new clips, allow access to all videos.")
           and not nodes(snapshot(), "Cancel"))
-    until("Event tab exposes the full-video access requirement without starting a session",
-          lambda: nodes(snapshot(), "To detect new clips, allow access to all videos.")
-          and nodes(snapshot(), "Choose video access", attribute=("enabled", "true")))
-    until("Event tab explains the camera gestures and session controls",
-          lambda: all(nodes(snapshot(), label) for label in (
-              "How the camera button works",
-              "Tap — one video. The next finished video asks for recipients, then the mode turns off.",
-              "Long press — event. Every finished video asks for recipients until you stop.",
-              "Event session", "Your tier", "Permissions",
-              "Allow notifications so each finished video can ask for its recipients."))
-          and nodes(snapshot(), "Start one video", attribute=("enabled", "true"))
-          and nodes(snapshot(), "Start event", attribute=("enabled", "true"))
-          and nodes(snapshot(), "Allow notifications", attribute=("enabled", "true"))
-          and not nodes(snapshot(), "Stop event"))
+    # The Event page is taller than the viewport (How, Session, Tier,
+    # Permissions), and off-fold children are absent from the hierarchy,
+    # so assert each label on screen in top-to-bottom page order instead
+    # of requiring the whole page in one snapshot. "Choose video access"
+    # is the last control on the page; without scrolling it never appears.
+    for label in ("How the camera button works",
+                  "Tap — one video. The next finished video asks for recipients, then the mode turns off.",
+                  "Long press — event. Every finished video asks for recipients until you stop.",
+                  "Tap again — stop. No dialog opens and the camera stays in front while you film.",
+                  "Event session",
+                  "To detect new clips, allow access to all videos."):
+        assert_visible(label)
+    assert_visible("Start one video", enabled=True)
+    assert_visible("Start event", enabled=True)
+    # Stop sits directly under the start row in the same Session card, so
+    # its absence from this snapshot means no session was started.
+    assert not nodes(snapshot(), "Stop event"), \
+        "Event entry must not start a session"
+    for label in ("Your tier", "Permissions",
+                  "Allow notifications so each finished video can ask for its recipients."):
+        assert_visible(label)
+    assert_visible("Allow notifications", enabled=True)
+    assert_visible("Choose video access", enabled=True)
     tap_bottom_tab("Settings")
     assert_connected_apps()
     assert_recording_readiness("Full video access needed", "BeatDrop notifications turned off")
@@ -745,32 +778,48 @@ def main():
     until("unmarked library survives the recording readiness check", lambda: check_library(0, package))
     # Notifications are surfaced, not a gate: starting works without them,
     # Allow notifications stays visible, and stopping restores the library.
+    # Session controls and the Permissions card cannot share one snapshot
+    # on this tall page, so assert them on screen in page order and
+    # scroll back to the Session card before tapping its controls. The
+    # negative checks run on a snapshot taken at the Session card, where
+    # the absent control would sit if it were shown.
     tap_bottom_tab("Event")
-    until("Event tab is inactive with notification help visible",
-          lambda: nodes(snapshot(), "Nothing is running. Start one video or an event here, or use the BeatDrop button in the camera.")
-          and nodes(snapshot(), "Allow notifications", attribute=("enabled", "true"))
-          and not nodes(snapshot(), "Cancel"))
+    scroll_to_page_top()
+    assert_visible("Nothing is running. Start one video or an event here, or use the BeatDrop button in the camera.")
+    assert_visible("Start one video", enabled=True)
+    assert_visible("Start event", enabled=True)
+    assert not nodes(snapshot(), "Stop event"), "inactive Event tab shows no Stop"
+    assert not nodes(snapshot(), "Cancel"), "inactive Event tab shows no dialog"
+    assert_visible("Allow notifications", enabled=True)
+    scroll_to_page_top()
     tap("Start event", button=True)
+    # Starting reads the baseline on a worker; wait in place for the
+    # Session summary to flip before asserting the rest on screen.
     until("persistent event runs without notification permission",
-          lambda: nodes(snapshot(), "Event running. Each finished video asks for its recipients; tap the camera button to stop.")
-          and nodes(snapshot(), "Stop event", attribute=("enabled", "true"))
-          and nodes(snapshot(), "Allow notifications", attribute=("enabled", "true"))
-          and not nodes(snapshot(), "Start one video")
-          and not nodes(snapshot(), "Cancel"))
+          lambda: nodes(snapshot(), "Event running. Each finished video asks for its recipients; tap the camera button to stop."))
+    assert_visible("Event running. Each finished video asks for its recipients; tap the camera button to stop.")
+    assert_visible("Stop event", enabled=True)
+    assert not nodes(snapshot(), "Start one video"), \
+        "persistent event hides the one-video start"
+    assert not nodes(snapshot(), "Cancel"), "starting an event shows no dialog"
+    assert_visible("Allow notifications", enabled=True)
+    scroll_to_page_top()
     tap("Stop event", button=True)
-    until("stopping the event restores the start controls",
-          lambda: nodes(snapshot(), "Nothing is running. Start one video or an event here, or use the BeatDrop button in the camera.")
-          and nodes(snapshot(), "Start event", attribute=("enabled", "true"))
-          and not nodes(snapshot(), "Stop event"))
+    assert_visible("Nothing is running. Start one video or an event here, or use the BeatDrop button in the camera.")
+    assert_visible("Start event", enabled=True)
+    assert not nodes(snapshot(), "Stop event"), \
+        "stopping the event restores the start controls"
     tap("Start one video", button=True)
     until("one-video mode arms from the Event tab",
-          lambda: nodes(snapshot(), "The next video you finish will ask for its recipients, then this mode turns itself off. Tap the camera button again to cancel.")
-          and nodes(snapshot(), "Stop event", attribute=("enabled", "true"))
-          and not nodes(snapshot(), "Start one video"))
+          lambda: nodes(snapshot(), "The next video you finish will ask for its recipients, then this mode turns itself off. Tap the camera button again to cancel."))
+    assert_visible("The next video you finish will ask for its recipients, then this mode turns itself off. Tap the camera button again to cancel.")
+    assert_visible("Stop event", enabled=True)
+    assert not nodes(snapshot(), "Start one video"), \
+        "one-video mode hides its own start"
     tap("Stop event", button=True)
-    until("stopping one-video mode restores the start controls",
-          lambda: nodes(snapshot(), "Start one video", attribute=("enabled", "true"))
-          and not nodes(snapshot(), "Stop event"))
+    assert_visible("Start one video", enabled=True)
+    assert not nodes(snapshot(), "Stop event"), \
+        "stopping one-video mode restores the start controls"
     print("PASS: Event tab starts and stops persistent and one-video modes; "
           "missing notifications are surfaced, not a gate.", flush=True)
     tap_bottom_tab("Home")
@@ -908,9 +957,15 @@ def main():
           and nodes(snapshot(), "No deliveries waiting.")
           and main_window() == initial_window
           and navigation_geometry() == original_nav)
+    # The Event page keeps its scroll position from the start/stop flow
+    # and its Session controls sit below the How card, so bring the top
+    # of the page back before the geometry check and assert the start
+    # control on screen separately rather than in the same snapshot.
+    tap_bottom_tab("Event")
+    scroll_to_page_top()
     stable_tab("Event", lambda: active("MainActivity")
-               and nodes(snapshot(), "How the camera button works")
-               and nodes(snapshot(), "Start event", attribute=("enabled", "true")))
+               and nodes(snapshot(), "How the camera button works"))
+    assert_visible("Start event", enabled=True)
     stable_tab("Home", lambda: check_library(1, package)
                and nodes(snapshot(), "Ready when they are"))
     tap_bottom_tab("Settings")
