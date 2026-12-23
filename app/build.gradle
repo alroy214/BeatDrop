@@ -37,22 +37,32 @@ appearancePin.drop(1).each { entry ->
 android {
     buildFeatures { compose true }
     sourceSets.main.java.srcDir preferencesSource
-    if (managedQr || previewDrive) {
-        sourceSets.debug.manifest.srcFile 'src/managedQr/AndroidManifest.xml'
+    // Manifest selection (exactly one overlay per build type; the default
+    // build gets none, so it has no Drive activity and no INTERNET):
+    //   previewDrive (opt-in, requires preview): Drive delivery + Preview
+    //     updater (src/previewDrive) in debug and release.
+    //   managedQr (proof build): Drive delivery only (src/managedQr) in
+    //     debug; a preview release still gets the updater overlay below.
+    //   preview: official Preview updater only (src/githubPreview:
+    //     INTERNET + install permission + FileProvider), no Drive.
+    if (previewDrive) {
+        sourceSets.debug.manifest.srcFile 'src/previewDrive/AndroidManifest.xml'
         sourceSets.debug.java.srcDir 'src/managedQr/java'
         sourceSets.debug.res.srcDir 'src/managedQr/res'
-    }
-    if (managedQr) sourceSets.androidTest.java.srcDir 'src/managedQrTest/java'
-    if (previewDrive) {
-        sourceSets.release.manifest.srcFile 'src/managedQr/AndroidManifest.xml'
+        sourceSets.release.manifest.srcFile 'src/previewDrive/AndroidManifest.xml'
         sourceSets.release.java.srcDir 'src/managedQr/java'
         sourceSets.release.res.srcDir 'src/managedQr/res'
-    }
-    // Official Preview (main): updater FileProvider + install permission.
-    // The opt-in Drive Preview keeps the managedQr manifest instead.
-    if (preview && !previewDrive) {
-        if (!managedQr) sourceSets.debug.manifest.srcFile 'src/githubPreview/AndroidManifest.xml'
-        sourceSets.release.manifest.srcFile 'src/githubPreview/AndroidManifest.xml'
+    } else {
+        if (managedQr) {
+            sourceSets.debug.manifest.srcFile 'src/managedQr/AndroidManifest.xml'
+            sourceSets.debug.java.srcDir 'src/managedQr/java'
+            sourceSets.debug.res.srcDir 'src/managedQr/res'
+            sourceSets.androidTest.java.srcDir 'src/managedQrTest/java'
+        }
+        if (preview) {
+            if (!managedQr) sourceSets.debug.manifest.srcFile 'src/githubPreview/AndroidManifest.xml'
+            sourceSets.release.manifest.srcFile 'src/githubPreview/AndroidManifest.xml'
+        }
     }
     namespace 'com.alroy.beatdrop'
     compileSdk 35

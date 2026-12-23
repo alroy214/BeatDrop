@@ -78,7 +78,7 @@ jobs:
           "$tools/apksigner" verify candidate/BeatDrop-candidate.apk
           "$tools/aapt" dump badging candidate/BeatDrop-candidate.apk | grep -F "package: name='$PACKAGE'"
           "$tools/aapt" dump xmltree candidate/BeatDrop-candidate.apk AndroidManifest.xml \
-            | python3 scripts/check-preview-drive-manifest.py "$PREVIEW_DRIVE"
+            | python3 scripts/check-preview-drive-manifest.py "$PREVIEW_DRIVE" "$PREVIEW"
           (cd candidate && sha256sum BeatDrop-candidate.apk > SHA256SUMS)
       - uses: actions/upload-artifact@v7
         with:
