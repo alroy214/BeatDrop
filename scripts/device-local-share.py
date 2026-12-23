@@ -1088,6 +1088,8 @@ def assert_connected_apps():
                   "Link source: Google Drive — pending until the Drive link is captured.",
                   "WhatsApp — draft with the link, you press send"):
         find_settings_control(lambda node, label=label: node.get("text") == label, label)
+    # Explanation detail is collapsed by default; expand before asserting.
+    tap("Show details")
     find_settings_control(
         lambda node: node.get("text", "").startswith(
             "Instagram: Muse handoff from @eitansshots"),
