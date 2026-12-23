@@ -14,6 +14,11 @@
         <activity android:name=".MainActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
         <activity android:name=".BacklogActivity" android:exported="false" />
         <activity android:name=".SettingsActivity" android:exported="false" />
+        <provider android:name=".CameraEventProvider"
+            android:authorities="${applicationId}.camera" android:exported="true"
+            android:enabled="${cameraEventBroker}" android:grantUriPermissions="true" />
+        <service android:name=".CameraEventBrokerService"
+            android:enabled="${cameraEventBroker}" android:exported="true" />
         <activity android:name=".CameraEventStartService"
             android:enabled="${cameraEventBroker}" android:exported="true"
             android:excludeFromRecents="true" android:taskAffinity=""

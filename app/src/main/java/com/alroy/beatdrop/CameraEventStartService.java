@@ -7,20 +7,16 @@ import android.os.Bundle;
 import android.util.Log;
 
 /**
- * Broker between the camera button and the event service. Package
- * visibility hides BeatDrop's provider and bound service from the camera
- * apps, broadcast sender identity is not exposed, and SELinux denies
- * local sockets between apps, so the button starts this no-display
- * activity for a result instead. The system-supplied calling package
- * identifies the camera; only a trusted camera (sole UID owner,
- * platform-installed Pixel Camera or Google-signed Camera Go, module
- * loaded, device unlocked) drives the event, directly, with no dialog
- * and no enrollment or prerequisite gate. Short tap toggles one-video
- * mode, long press starts a persistent event. The activity is
- * no-history with preview and transition animations disabled, finishes
- * immediately, and never takes the user out of filming: the camera
- * stays foreground. The resulting mode returns as the activity result
- * so the button can show the current state.
+ * Legacy broker activity, kept only for compatibility: the camera
+ * button must not use it. Starting any activity from the camera, even
+ * this no-display one, pauses Pixel Camera and resets an in-progress
+ * video on the physical device (Camera Go tolerates the pause, which
+ * is why the emulator proof passed while filming broke). The button
+ * now reaches BeatDrop over Binder instead: CameraEventProvider
+ * first, CameraEventBrokerService as fallback, neither of which
+ * touches the camera activity lifecycle. This activity applies the
+ * same gesture through the same trust check if anything still starts
+ * it, and returns the resulting mode as its result.
  */
 public final class CameraEventStartService extends Activity {
     static final String EXTRA_GESTURE = "com.alroy.beatdrop.CAMERA_GESTURE";
@@ -39,35 +35,20 @@ public final class CameraEventStartService extends Activity {
                 ? EventMode.Gesture.LONG_PRESS : EventMode.Gesture.TAP;
         Log.i("BeatDropCamera", "BROKER_ACTIVITY caller=" + caller + " uid=" + uid
                 + " gesture=" + gesture);
-        EventStore events = new EventStore(this);
-        EventMode result = events.mode();
-        boolean applied = false;
-        if (caller != null && CameraBroker.trustedCaller(this, caller, uid)
-                && CameraBroker.unlocked(this)) {
-            EventMode target = EventMode.next(events.mode(), gesture);
-            if (target == EventMode.OFF) {
-                events.stop();
-                stopService(new Intent(this, EventMonitorService.class));
-                EventControl.refreshSurfaces(this);
-                result = EventMode.OFF;
-                applied = true;
-            } else {
-                PendingIntent start =
-                        EventStartCapability.issueForLocalStartRequest(this, target);
-                if (start != null) {
-                    try {
-                        start.send();
-                        result = target;
-                        applied = true;
-                    } catch (PendingIntent.CanceledException e) {
-                        Log.i("BeatDropCamera", "BROKER_SEND_CANCELLED");
-                    }
-                }
+        CameraBroker.Result result = CameraBroker.applyGesture(this, caller, uid, gesture);
+        boolean applied = result.applied;
+        if (applied && result.start != null) {
+            try {
+                result.start.send();
+            } catch (PendingIntent.CanceledException e) {
+                Log.i("BeatDropCamera", "BROKER_SEND_CANCELLED");
+                applied = false;
             }
         }
-        Log.i("BeatDropCamera", applied ? "BROKER_ISSUED mode=" + result : "BROKER_REJECTED");
+        Log.i("BeatDropCamera", applied ? "BROKER_ISSUED mode=" + result.mode
+                : "BROKER_REJECTED");
         setResult(applied ? RESULT_OK : RESULT_CANCELED,
-                new Intent().putExtra(EXTRA_MODE, result.name()));
+                new Intent().putExtra(EXTRA_MODE, result.mode.name()));
         finish();
         overridePendingTransition(0, 0);
     }

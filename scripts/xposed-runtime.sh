@@ -276,7 +276,7 @@ camera_go_proof() {
   # Disposable-emulator precondition, not an assertion change: the broker
   # only trusts an unlocked device and the button hides while the
   # keyguard is locked, so a screen timeout mid-proof (run 51301638398:
-  # BROKER_ISSUED mode=PERSISTENT, then NOT_ALLOWED hid the button for
+  # PROVIDER_ISSUED mode=PERSISTENT, then NOT_ALLOWED hid the button for
   # every persistent poll) fails the gesture check for a reason the
   # proof is not testing. Pin the display awake and unlocked; every
   # button/service/foreground/broker assertion below stays as strict.
@@ -421,9 +421,26 @@ PYEOF
   a logcat -d -s BeatDropCamera > xposed-evidence/camera-go-log.txt || true
   cat xposed-evidence/camera-go-log.txt || true
   grep -Fq INSERTED xposed-evidence/camera-go-log.txt
-  grep -Fq "BROKER_ISSUED mode=ONE" xposed-evidence/camera-go-log.txt
-  grep -Fq "BROKER_ISSUED mode=PERSISTENT" xposed-evidence/camera-go-log.txt
-  grep -Fq "BROKER_ISSUED mode=OFF" xposed-evidence/camera-go-log.txt
+  # No-activity transport: every gesture must arrive over Binder
+  # (provider call, or bound-service fallback when package visibility
+  # hides the provider), and the legacy broker activity must never
+  # launch -- launching it paused Pixel Camera and reset filming on
+  # the physical device, which this proof previously missed because
+  # it only checked the foreground state after each press. The
+  # wait_state polls above already require the camera resumed after
+  # every press; these markers prove it was never paused for a broker
+  # activity in between.
+  for mode in ONE PERSISTENT OFF; do
+    grep -Eq "(PROVIDER_ISSUED|BIND_ISSUED) mode=$mode" \
+      xposed-evidence/camera-go-log.txt
+  done
+  grep -Eq "MODE=(ONE|PERSISTENT|OFF) transport=(provider|bind)" \
+    xposed-evidence/camera-go-log.txt
+  if grep -Fq "BROKER_ACTIVITY" xposed-evidence/camera-go-log.txt; then
+    echo "CAMERA_GO_PROOF_FAIL=broker-activity-launched" >&2
+    return 1
+  fi
+  echo "CAMERA_GO_NO_ACTIVITY_TRANSPORT=true"
 }
 
 ui_status standard not_detected
