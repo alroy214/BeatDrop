@@ -955,12 +955,29 @@ public class MainActivity extends AppCompatActivity {
         DeliveryChannel[] channels = DeliveryChannel.values();
         CharSequence[] labels = new CharSequence[channels.length];
         for (int i = 0; i < channels.length; i++) labels[i] = getString(channelLabel(channels[i]));
-        new MaterialAlertDialogBuilder(this).setTitle(R.string.delivery_add_recipient)
-                .setMessage(getString(R.string.delivery_capture_message)
-                        + "\n\n" + linkSourceText()
-                        + "\n" + getString(R.string.tier_instagram_muse))
-                .setItems(labels, (dialog, which) -> captureDelivery(clip, channels[which]))
-                .setNegativeButton(android.R.string.cancel, null).show();
+        // AlertController renders either a message or stock list, not both.
+        // A single custom list keeps the context and the actual options visible.
+        android.widget.ListView options = new android.widget.ListView(this);
+        TextView context = MaterialUi.body(this, 0);
+        context.setText(getString(R.string.delivery_capture_message)
+                + "\n\n" + linkSourceText()
+                + "\n" + getString(R.string.tier_instagram_muse));
+        int pad = MaterialUi.dp(this, 16);
+        context.setPaddingRelative(pad, pad, pad, pad);
+        options.addHeaderView(context, null, false);
+        options.setAdapter(new android.widget.ArrayAdapter<>(this,
+                android.R.layout.simple_list_item_1, labels));
+        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.delivery_add_recipient)
+                .setView(options)
+                .setNegativeButton(android.R.string.cancel, null).create();
+        options.setOnItemClickListener((parent, view, position, id) -> {
+            int index = position - options.getHeaderViewsCount();
+            if (index < 0 || index >= channels.length || !dialog.isShowing()) return;
+            dialog.dismiss();
+            captureDelivery(clip, channels[index]);
+        });
+        dialog.show();
     }
     private int channelLabel(DeliveryChannel channel) {
         return switch (channel) {
