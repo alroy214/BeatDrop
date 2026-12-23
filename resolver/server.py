@@ -1,6 +1,7 @@
 """BeatDrop optional HTTPS QR resolver. Run behind a trusted TLS reverse proxy.
 SQLite is authoritative; no file bytes, device URI, or Google credentials are received.
 """
+import base64
 import hashlib
 import hmac
 import json
@@ -13,6 +14,11 @@ import threading
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
+
+try:
+    import registration_page
+except ImportError:  # package-style import in tests
+    from . import registration_page  # type: ignore
 
 DB = os.environ.get("BEATDROP_DB", "beatdrop.sqlite3")
 CREATE_KEY = os.environ.get("BEATDROP_CREATE_KEY", "")
@@ -42,6 +48,8 @@ def init():
         c.execute("CREATE TABLE IF NOT EXISTS videos(token TEXT PRIMARY KEY, owner_hash TEXT NOT NULL, expiry INTEGER NOT NULL, link TEXT, revoked INTEGER NOT NULL DEFAULT 0)")
         c.execute("CREATE TABLE IF NOT EXISTS qr_only(token TEXT PRIMARY KEY REFERENCES videos(token) ON DELETE CASCADE)")
         c.execute("CREATE TABLE IF NOT EXISTS recipients(token TEXT REFERENCES videos(token) ON DELETE CASCADE, phone TEXT NOT NULL, PRIMARY KEY(token,phone))")
+        c.execute("CREATE TABLE IF NOT EXISTS registration_qr(token TEXT PRIMARY KEY REFERENCES videos(token) ON DELETE CASCADE, public_key TEXT NOT NULL)")
+        c.execute("CREATE TABLE IF NOT EXISTS registrations(token TEXT REFERENCES videos(token) ON DELETE CASCADE, ephemeral_key TEXT NOT NULL, iv TEXT NOT NULL, ciphertext TEXT NOT NULL, received_at INTEGER NOT NULL)")
         c.execute("CREATE TABLE IF NOT EXISTS pushes(token TEXT REFERENCES videos(token) ON DELETE CASCADE, endpoint TEXT NOT NULL, subscription TEXT NOT NULL, sent INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0, next_attempt INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(token,endpoint))")
 
 def digest(value):
@@ -77,12 +85,37 @@ def owner(c, token, secret, include_revoked=False):
 def is_qr_only(c, token):
     return c.execute("SELECT 1 FROM qr_only WHERE token=?", (token,)).fetchone() is not None
 
-def reserve(token, secret, key, qr_only=False):
+SPKI_PREFIX = base64.urlsafe_b64decode("MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE" + "==")
+
+def _b64u_bytes(value, minimum, maximum):
+    if not isinstance(value, str) or len(value) > 4096:
+        return None
+    try:
+        raw = base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
+    except Exception:
+        return None
+    if not minimum <= len(raw) <= maximum:
+        return None
+    if base64.urlsafe_b64encode(raw).decode().rstrip("=") != value:
+        return None
+    return raw
+
+def is_public_key(value):
+    raw = _b64u_bytes(value, 91, 91)
+    return raw is not None and raw[:len(SPKI_PREFIX)] == SPKI_PREFIX
+
+def registration_key(c, token):
+    row = c.execute("SELECT public_key FROM registration_qr WHERE token=?", (token,)).fetchone()
+    return row[0] if row else None
+
+def reserve(token, secret, key, qr_only=False, public_key=None):
     check_token(token)
     if not TOKEN.fullmatch(secret):
         raise ApiError(400, "Invalid owner key")
-    if not CREATE_KEY or not hmac.compare_digest(key, CREATE_KEY):
+    if CREATE_KEY and not hmac.compare_digest(key, CREATE_KEY):
         raise ApiError(403, "Registration disabled or unauthorized")
+    if public_key is not None and not is_public_key(public_key):
+        raise ApiError(400, "Invalid public key")
     with db() as c:
         c.execute("BEGIN IMMEDIATE")
         c.execute("DELETE FROM videos WHERE expiry <= ?", (int(time.time()),))
@@ -91,8 +124,17 @@ def reserve(token, secret, key, qr_only=False):
         owner(c,token,secret)
         if inserted.rowcount and qr_only:
             c.execute("INSERT INTO qr_only VALUES(?)", (token,))
+        if inserted.rowcount and public_key is not None:
+            c.execute("INSERT INTO registration_qr VALUES(?,?)", (token, public_key))
         if qr_only != is_qr_only(c, token):
             raise ApiError(409, "QR mode cannot change")
+        existing_key = registration_key(c, token)
+        if (public_key is None) != (existing_key is None):
+            raise ApiError(409, "QR mode cannot change")
+        if public_key is not None and existing_key != public_key:
+            raise ApiError(409, "QR already reserved")
+    if public_key is not None:
+        return {"reserved": True, "registration": True}
     return {"reserved": True, "qrOnly": True} if qr_only else {"reserved": True}
 
 def register(token, phone, consent):
@@ -102,7 +144,7 @@ def register(token, phone, consent):
     with db() as c:
         c.execute("BEGIN IMMEDIATE")
         row = video(c,token)
-        if is_qr_only(c, token):
+        if is_qr_only(c, token) or registration_key(c, token) is not None:
             raise ApiError(404, "Registration unavailable")
         if row[1]:
             return {"ready": True, "link": row[1]}
@@ -110,6 +152,27 @@ def register(token, phone, consent):
         if not exists and c.execute("SELECT COUNT(*) FROM recipients WHERE token=?", (token,)).fetchone()[0] >= MAX_RECIPIENTS:
             raise ApiError(409, "Registration full")
         c.execute("INSERT OR IGNORE INTO recipients VALUES(?,?)", (token,phone))
+    return {"registered": True}
+
+def register_encrypted(token, ephemeral_key, iv, ciphertext):
+    """Store a recipient registration encrypted to BeatDrop's per-QR key.
+
+    The resolver cannot read the channel or identifier inside; consent is
+    inside the ciphertext and verified by BeatDrop after decryption.
+    """
+    check_token(token)
+    if not is_public_key(ephemeral_key) or _b64u_bytes(iv, 12, 12) is None \
+            or _b64u_bytes(ciphertext, 16, 1024) is None:
+        raise ApiError(400, "Invalid registration")
+    with db() as c:
+        c.execute("BEGIN IMMEDIATE")
+        video(c, token)
+        if registration_key(c, token) is None:
+            raise ApiError(404, "Registration unavailable")
+        if c.execute("SELECT COUNT(*) FROM registrations WHERE token=?", (token,)).fetchone()[0] >= MAX_RECIPIENTS:
+            raise ApiError(409, "Registration full")
+        c.execute("INSERT INTO registrations VALUES(?,?,?,?,?)",
+                  (token, ephemeral_key, iv, ciphertext, int(time.time() * 1000)))
     return {"registered": True}
 
 def push_enabled():
@@ -136,7 +199,7 @@ def subscribe(token, sub):
     with db() as c:
         c.execute("BEGIN IMMEDIATE")
         video(c,token)
-        if is_qr_only(c, token):
+        if is_qr_only(c, token) or registration_key(c, token) is not None:
             raise ApiError(404, "Registration unavailable")
         exists=c.execute("SELECT 1 FROM pushes WHERE token=? AND endpoint=?",(token,endpoint)).fetchone()
         if not exists and c.execute("SELECT COUNT(*) FROM pushes WHERE token=?",(token,)).fetchone()[0]>=MAX_RECIPIENTS:
@@ -187,16 +250,27 @@ def publish(token,secret,link):
         c.execute("BEGIN IMMEDIATE")
         existing=owner(c,token,secret)[1]
         qr_only = is_qr_only(c, token)
-        if existing and existing!=link and (qr_only or DRIVE_LINK.fullmatch(existing) or DRIVE_LINK.fullmatch(link)):
+        registration = registration_key(c, token) is not None
+        if existing and existing!=link and (qr_only or registration or DRIVE_LINK.fullmatch(existing) or DRIVE_LINK.fullmatch(link)):
             raise ApiError(409,"This QR already points to a video")
         c.execute("UPDATE videos SET link=? WHERE token=?",(link,token))
         phones=[r[0] for r in c.execute("SELECT phone FROM recipients WHERE token=? ORDER BY phone",(token,))]
-    return {"ready": True, "recipients": phones, **({"qrOnly": True} if qr_only else {})}
+    return {"ready": True, "recipients": phones,
+            **({"qrOnly": True} if qr_only else {}),
+            **({"registration": True} if registration else {})}
 
 def read_owner(token,secret):
     check_token(token)
     with db() as c:
         row=owner(c,token,secret,include_revoked=True)
+        if registration_key(c, token) is not None:
+            registrations = [] if row[2] else [
+                {"ephemeralKey": r[0], "iv": r[1], "ciphertext": r[2], "receivedAt": r[3]}
+                for r in c.execute(
+                    "SELECT ephemeral_key,iv,ciphertext,received_at FROM registrations "
+                    "WHERE token=? ORDER BY received_at", (token,))]
+            return {"ready": bool(row[1]), "revoked": bool(row[2]),
+                    "registration": True, "registrations": registrations}
         if is_qr_only(c, token):
             return {"ready": bool(row[1]), "revoked": bool(row[2]), "qrOnly": True, "recipients": []}
         if row[2]:
@@ -208,8 +282,9 @@ def revoke(token,secret):
     with db() as c:
         c.execute("BEGIN IMMEDIATE")
         row = owner(c,token,secret,include_revoked=True)
-        if row[2] and not is_qr_only(c, token):
+        if row[2] and not is_qr_only(c, token) and registration_key(c, token) is None:
             raise ApiError(404,"Not found")
+        c.execute("DELETE FROM registrations WHERE token=?",(token,))
         c.execute("DELETE FROM recipients WHERE token=?",(token,))
         c.execute("DELETE FROM pushes WHERE token=?",(token,))
         c.execute("UPDATE videos SET revoked=1,link=NULL WHERE token=?",(token,))
@@ -219,7 +294,19 @@ def public_state(token):
     check_token(token)
     with db() as c:
         row=video(c,token)
+        public_key = registration_key(c, token)
+        if public_key is not None:
+            expiry = c.execute("SELECT expiry FROM videos WHERE token=?", (token,)).fetchone()[0]
+            return {"ready": bool(row[1]), "link": row[1], "publicKey": public_key,
+                    "registration": True, "expiresAt": expiry * 1000}
         return {"ready":bool(row[1]),"link":row[1], **({"qrOnly": True} if is_qr_only(c, token) else {})}
+
+def is_registration(token):
+    try:
+        with db() as c:
+            return registration_key(c, token) is not None
+    except Exception:
+        return False
 
 PAGE = """<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -291,6 +378,25 @@ SW = """'use strict';
 self.addEventListener('push',e=>{try{const data=e.data.json();if(!/^\\/v\\/[A-Za-z0-9_-]{32,64}$/.test(data.url))return;e.waitUntil(self.registration.showNotification('Your BeatDrop video is ready',{body:'Tap to open your video.',tag:data.url,data:{url:data.url}}));}catch{}});
 self.addEventListener('notificationclick',e=>{e.notification.close();const url=e.notification.data?.url;if(url&&/^\\/v\\/[A-Za-z0-9_-]{32,64}$/.test(url))e.waitUntil(clients.openWindow(url));});"""
 
+_RATE_LIMITS = {"reserve": 60, "reserve-qr": 60, "register": 120, "public": 1200,
+                "owner": 600, "publish": 600, "revoke": 600, "subscribe": 120}
+_rate_buckets = {}
+_rate_lock = threading.Lock()
+
+def rate_limit(action, ip):
+    limit = _RATE_LIMITS.get(action)
+    if not limit:
+        return
+    window = int(time.time()) // 3600
+    key = (action, ip, window)
+    with _rate_lock:
+        if len(_rate_buckets) > 10000:
+            _rate_buckets.clear()
+        count = _rate_buckets.get(key, 0) + 1
+        _rate_buckets[key] = count
+    if count > limit:
+        raise ApiError(429, "Too many requests. Try again later.")
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args):
         pass  # Never log capability tokens, contact numbers or links.
@@ -324,20 +430,31 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200,SW,"application/javascript")
         if method=="GET" and path=="/recipient.js":
             return self.send(200,JS,"application/javascript")
+        if method=="GET" and path=="/registration.js":
+            return self.send(200,registration_page.JS,"application/javascript")
         if method=="GET" and re.fullmatch(r"/v/[A-Za-z0-9_-]{32,64}",path):
-            return self.send(200,PAGE,"text/html")
+            page = registration_page.PAGE if is_registration(path.split("/").pop()) else PAGE
+            return self.send(200,page,"text/html")
         m=re.fullmatch(r"/api/(reserve|reserve-qr|public|register|owner|publish|revoke|subscribe)/([A-Za-z0-9_-]{32,64})",path)
         if not m: raise ApiError(404,"Not found")
         action,token=m.groups()
+        rate_limit(action, self.client_address[0] if self.client_address else "")
         secret=self.headers.get("X-BeatDrop-Owner","")
         if method=="GET" and action=="public": result=public_state(token)
         elif method=="GET" and action=="owner": result=read_owner(token,secret)
-        elif method=="POST" and action=="reserve": result=reserve(token,secret,self.headers.get("X-BeatDrop-Create",""))
+        elif method=="POST" and action=="reserve":
+            data=self.body() if int(self.headers.get("Content-Length","0") or 0) else {}
+            result=reserve(token,secret,self.headers.get("X-BeatDrop-Create",""),
+                           public_key=data.get("publicKey"))
         elif method=="POST" and action=="reserve-qr":
             if self.body(): raise ApiError(400, "QR reservation accepts no metadata")
             result=reserve(token,secret,self.headers.get("X-BeatDrop-Create",""),qr_only=True)
         elif method=="POST" and action=="register":
-            data=self.body();result=register(token,data.get("phone"),data.get("consent"))
+            data=self.body()
+            if "ciphertext" in data:
+                result=register_encrypted(token,data.get("ephemeralKey"),data.get("iv"),data.get("ciphertext"))
+            else:
+                result=register(token,data.get("phone"),data.get("consent"))
         elif method=="POST" and action=="subscribe": result=subscribe(token,self.body())
         elif method=="POST" and action=="publish": result=publish(token,secret,self.body().get("link"))
         elif method=="POST" and action=="revoke": result=revoke(token,secret)

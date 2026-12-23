@@ -205,8 +205,8 @@
     <string name="qr_managed_enable">Configurar QR del servidor</string>
     <string name="qr_managed_show_local">Mostrar QR local</string>
     <string name="qr_managed_origin">Dirección HTTPS del servicio de enlaces de confianza</string>
-    <string name="qr_managed_key">Clave de creación del servicio de enlaces</string>
-    <string name="qr_managed_config_note">Reserva una página de espera sin enviar el video, el enlace ni contactos. Usa solo un servicio de enlaces de confianza.</string>
+    <string name="qr_managed_key">Clave de creación (solo servicio propio)</string>
+    <string name="qr_managed_config_note">Los destinatarios escanean el QR y eligen WhatsApp, Instagram o correo. Sus datos se cifran para este teléfono; el servicio no puede leerlos.</string>
     <string name="qr_managed_reserve">Reservar QR</string>
     <string name="qr_managed_invalid_config">Comprueba la dirección HTTPS y la clave de creación.</string>
     <string name="qr_managed_unconfirmed">Reserva sin confirmar</string>
@@ -429,4 +429,5 @@
     <string name="self_forward_open">Abrir WhatsApp</string>
     <string name="self_forward_save_error">No se pudo guardar tu número en este dispositivo. No se abrió nada.</string>
     <string name="self_forward_save_open">Guardar y abrir WhatsApp</string>
+    <string name="qr_registrations_added">%1$d registro(s) QR nuevo(s) añadido(s) a la cola</string>
 </resources>

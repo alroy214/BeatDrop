@@ -24,7 +24,8 @@ final class ManagedQrSync {
         try {
             JSONObject json = new JSONObject(raw);
             return new ManagedQr.Entry(json.getString("origin"), json.getString("token"),
-                    json.getString("owner"), ManagedQr.State.valueOf(json.getString("state")));
+                    json.getString("owner"), ManagedQr.State.valueOf(json.getString("state")),
+                    json.optString("publicKey", ""), json.optString("privateKey", ""));
         } catch (JSONException | IllegalArgumentException e) {
             throw new IllegalStateException("Cannot read managed QR", e);
         }
@@ -39,8 +40,9 @@ final class ManagedQrSync {
         return entry;
     }
 
+    /** Empty means the public Preview resolver, which needs no creation key. */
     static void validateKey(String key) {
-        if (!key.matches("[A-Za-z0-9_-]{32,256}"))
+        if (!key.isEmpty() && !key.matches("[A-Za-z0-9_-]{32,256}"))
             throw new IllegalArgumentException("Invalid creation key");
     }
 
@@ -51,7 +53,8 @@ final class ManagedQrSync {
     private void save(String id, ManagedQr.Entry entry, String approvedLink) {
         try {
             JSONObject json = new JSONObject().put("origin", entry.origin()).put("token", entry.token())
-                    .put("owner", entry.owner()).put("state", entry.state().name());
+                    .put("owner", entry.owner()).put("state", entry.state().name())
+                    .put("publicKey", entry.publicKey()).put("privateKey", entry.privateKey());
             if (approvedLink != null) json.put("approvedLink", approvedLink);
             if (!preferences.edit().putString("qr:" + id, json.toString()).commit())
                 throw new IOException("Cannot save managed QR");
@@ -119,17 +122,21 @@ final class ManagedQrSync {
         }
         JSONObject result;
         String route = switch (action) {
-            case RESERVE -> "reserve-qr";
+            case RESERVE -> entry.registration() ? "reserve" : "reserve-qr";
             case PUBLISH -> "publish";
             case REVOKE -> "revoke";
         };
         JSONObject json = new JSONObject();
+        if (action == ManagedQr.Action.RESERVE && entry.registration()) {
+            json.put("publicKey", entry.publicKey());
+        }
         if (action == ManagedQr.Action.PUBLISH) {
             String link = ManagedQr.providerLink(input);
             if (!link.equals(approvedLink(id))) throw new IllegalStateException("QR link was not approved");
             json.put("link", link);
         }
-        result = request(entry, route, json, action == ManagedQr.Action.RESERVE ? input : null);
+        result = request(entry, route, json,
+                action == ManagedQr.Action.RESERVE && !input.isEmpty() ? input : null);
         String expected = switch (action) {
             case RESERVE -> "reserved";
             case PUBLISH -> "ready";
@@ -140,10 +147,59 @@ final class ManagedQrSync {
             result = request(entry, "owner", null, null);
         }
         if (!entry.equals(requireEntry(id))) throw new IllegalStateException("Managed QR changed");
-        ManagedQr.Entry updated = ManagedQr.acknowledge(entry, action, Boolean.TRUE.equals(result.opt(expected)),
-                Boolean.TRUE.equals(result.opt("qrOnly")));
+        boolean modeConfirmed = entry.registration()
+                ? Boolean.TRUE.equals(result.opt("registration"))
+                : Boolean.TRUE.equals(result.opt("qrOnly"));
+        ManagedQr.Entry updated = ManagedQr.acknowledge(entry, action,
+                Boolean.TRUE.equals(result.opt(expected)), modeConfirmed);
         save(id, updated);
         return updated;
+    }
+
+    /**
+     * Fetches recipient registrations for a reserved QR and decrypts them
+     * on-device. Individual undecryptable or non-consenting entries are
+     * skipped: anyone with the QR can post ciphertext, so one bad entry
+     * must not block the rest.
+     */
+    java.util.List<DeliveryRequest.RegisteredRecipient> registrations(String id)
+            throws IOException, JSONException {
+        ManagedQr.Entry entry = requireEntry(id);
+        if (!entry.registration()) return java.util.List.of();
+        JSONObject result = request(entry, "owner", null, null);
+        if (!Boolean.TRUE.equals(result.opt("registration")))
+            throw new IOException("Resolver did not confirm registration mode");
+        org.json.JSONArray rows = result.optJSONArray("registrations");
+        java.util.List<DeliveryRequest.RegisteredRecipient> registrations =
+                new java.util.ArrayList<>();
+        if (rows == null) return registrations;
+        for (int i = 0; i < rows.length() && i < 50; i++) {
+            JSONObject row = rows.optJSONObject(i);
+            if (row == null) continue;
+            try {
+                String plaintext = QrRegistrationCrypto.decrypt(entry.privateKey(), entry.token(),
+                        row.getString("ephemeralKey"), row.getString("iv"),
+                        row.getString("ciphertext"));
+                JSONObject payload = new JSONObject(plaintext);
+                if (!payload.optBoolean("consent")) continue;
+                DeliveryChannel channel = switch (payload.optString("channel")) {
+                    case "whatsapp" -> DeliveryChannel.WHATSAPP_DRAFT;
+                    case "instagram" -> DeliveryChannel.INSTAGRAM;
+                    case "email" -> DeliveryChannel.EMAIL;
+                    default -> null;
+                };
+                if (channel == null) continue;
+                long consent = payload.optLong("consentEpochMillis", 0);
+                if (consent <= 0) consent = row.optLong("receivedAt", 0);
+                if (consent <= 0) continue;
+                registrations.add(new DeliveryRequest.RegisteredRecipient(
+                        channel, channel.normalizeIdentifier(payload.getString("identifier")),
+                        consent));
+            } catch (JSONException | IllegalArgumentException | IllegalStateException ignored) {
+                // Skip this entry; see method comment.
+            }
+        }
+        return registrations;
     }
 
     private static JSONObject request(ManagedQr.Entry entry, String route, JSONObject data, String createKey)
@@ -169,7 +225,7 @@ final class ManagedQrSync {
             try (var in = connection.getInputStream(); var out = new ByteArrayOutputStream()) {
                 byte[] bytes = new byte[2048];
                 for (int n; (n = in.read(bytes)) != -1;) {
-                    if (out.size() + n > 8192) throw new IOException("Unexpected resolver response");
+                    if (out.size() + n > 65536) throw new IOException("Unexpected resolver response");
                     out.write(bytes, 0, n);
                 }
                 return new JSONObject(out.toString(StandardCharsets.UTF_8.name()));

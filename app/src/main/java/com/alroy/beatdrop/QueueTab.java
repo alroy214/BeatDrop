@@ -445,6 +445,7 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
                             else confirmRemotePublish(item);
                         });
                 dialog.setNegativeButton(R.string.queue_qr_revoke, (d,w) -> confirmRemoteRevoke(item));
+                checkRegistrations(item);
             }
             case REVOCATION_PENDING -> dialog.setPositiveButton(R.string.qr_managed_retry_revoke,
                     (d,w) -> runQr(item.id(), ManagedQr.Action.REVOKE, ""));
@@ -481,7 +482,10 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
             if (entry == null) throw new IllegalStateException("Unreserved QR");
             ManagedDriveHandoff.Plan plan = ManagedDriveHandoff.forward(item, entry.state(), video, link);
             if (!plan.publish()) return; // Duplicate acknowledgment: no writes.
-            if (plan.item() != item) store.replace(item, plan.item());
+            if (plan.item() != item) {
+                store.replaceAll(DeliveryRequest.associatePendingForVideo(
+                        store.read(), item.video(), plan.item().link()));
+            }
             managedQr.markPublish(id, plan.item().link());
             render();
             runQr(id, ManagedQr.Action.PUBLISH, "");
@@ -496,7 +500,8 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
         android.widget.EditText origin = new android.widget.EditText(requireActivity());
         origin.setHint(R.string.qr_managed_origin);
         origin.setSingleLine();
-        if (entry != null) { origin.setText(entry.origin()); origin.setEnabled(false); }
+        origin.setText(entry != null ? entry.origin() : ManagedQr.DEFAULT_ORIGIN);
+        if (entry != null) origin.setEnabled(false);
         fields.addView(origin);
         android.widget.EditText key = new android.widget.EditText(requireActivity());
         key.setHint(R.string.qr_managed_key);
@@ -551,6 +556,41 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
                 }).show();
     }
 
+    /**
+     * Pulls QR self-registrations into the queue. Runs when the owner
+     * opens a reserved QR and after publishing its link; dedupe in
+     * DeliveryRequest makes repeat checks harmless. Quiet unless new
+     * recipients actually arrived.
+     */
+    private void checkRegistrations(DeliveryRequest.Item item) {
+        if (!canUseManagedQr()) return;
+        QR_NETWORK.execute(() -> {
+            int added;
+            try { added = fetchRegistrations(item.id()); }
+            catch (java.io.IOException | org.json.JSONException | RuntimeException e) { return; }
+            if (added == 0) return;
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                if (!isAdded() || getView() == null) return;
+                render();
+                status.setText(getString(R.string.qr_registrations_added, added));
+            });
+        });
+    }
+
+    private int fetchRegistrations(String id) throws java.io.IOException, org.json.JSONException {
+        DeliveryRequest.Item item = store.read().stream()
+                .filter(row -> row.id().equals(id)).findFirst().orElse(null);
+        if (item == null) return 0;
+        var registrations = managedQr.registrations(id);
+        if (registrations.isEmpty()) return 0;
+        java.util.List<DeliveryRequest.Item> before = store.read();
+        java.util.List<DeliveryRequest.Item> after = DeliveryRequest.mergeRegistrations(
+                before, item.video(), registrations, item.link());
+        if (after.size() == before.size()) return 0;
+        store.replaceAll(after);
+        return after.size() - before.size();
+    }
+
     private void runQr(String id, ManagedQr.Action action, String input) {
         if (!canUseManagedQr()) {
             status.setText(R.string.qr_managed_not_confirmed);
@@ -564,6 +604,13 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
                         ? managedQr.perform(id, action, input)
                         : managedQr.resumeApproved(id, action);
                 outcome = managedLabel(updated.state());
+                if (action == ManagedQr.Action.PUBLISH
+                        && updated.state() == ManagedQr.State.READY) {
+                    try { fetchRegistrations(id); }
+                    catch (java.io.IOException | org.json.JSONException | RuntimeException ignored) {
+                        // Publication is confirmed; registrations retry on next open.
+                    }
+                }
             }
             catch (java.io.IOException | org.json.JSONException | RuntimeException e) {
                 outcome = R.string.qr_managed_not_confirmed;
@@ -620,8 +667,12 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
                         item.channel().masked(item.identifier()), link.url()))
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok, (d,w) -> {
-                    change(item, DeliveryRequest.associateLink(item, link.url()));
-                    status.setText(R.string.delivery_link_associated);
+                    try {
+                        store.replaceAll(DeliveryRequest.associatePendingForVideo(
+                                store.read(), item.video(), link.url()));
+                        render();
+                        status.setText(R.string.delivery_link_associated);
+                    } catch (IllegalStateException e) { status.setText(R.string.queue_error); }
                 }).show();
     }
 

@@ -1,18 +1,23 @@
 # Managed QR draft (#6)
 
 This combines the local delivery queue from #56 and resolver protocol from #58.
-To exercise the opt-in client, build a **debug** APK with
-`-PbeatDropManagedQr=true`. The default build and all release builds keep the
-network-free manifest. No public resolver is created or configured by the app.
+Preview builds carry INTERNET (updater) and can use the resolver; Stable
+keeps the network-free manifest. The opt-in `-PbeatDropManagedQr=true`
+debug build remains the device-proof vehicle.
 
-In Queue, open a QR delivery and choose **Set up a server QR**. Enter a trusted
-test resolver origin and creation key. The app durably assigns a random remote
-token and separate owner capability before the first request. Only an
-acknowledged reservation exposes the stable waiting-page QR. After the owner
-associates a provider link locally, a second explicit **Publish link to QR**
-confirmation sends the link to that resolver. The same QR becomes ready once
-the resolver acknowledges publication. There is no direct call to the provider
-from this code. QR recipients cannot register contact or browser-push data.
+In Queue, open a QR delivery and choose **Set up a server QR**. The
+Preview resolver origin is prefilled (editable for self-hosting; a
+creation key is only needed for a self-hosted resolver). The app durably
+assigns a random remote token, a separate owner capability and a per-QR
+registration key pair before the first request. Only an acknowledged
+reservation exposes the stable waiting-page QR. Recipients can register
+WhatsApp, Instagram or email on that page; the identifier is encrypted
+to BeatDrop's public key and the resolver stores ciphertext only.
+Opening the QR item fetches and decrypts registrations into deduped
+queue items. After the owner associates a provider link locally, a
+second explicit **Publish link to QR** confirmation sends the link to
+that resolver. The same QR becomes ready once the resolver acknowledges
+publication. There is no direct call to the provider from this code.
 
 Network operations are explicitly initiated from the Queue. If a request or
 its response is lost, reopen the entry and retry; the pending state is retained

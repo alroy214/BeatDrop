@@ -302,6 +302,55 @@ async function exercise(winner) {
             self.assertEqual(sent,[(subscription,self.token)])
         finally:
             server.VAPID_PUBLIC,server.VAPID_PRIVATE,server.VAPID_SUBJECT=old
+    def test_registration_mode_encrypted_recipients(self):
+        import base64
+        def spki(fill):
+            raw = base64.urlsafe_b64decode("MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE" + "==") + bytes([fill]) * 64
+            return base64.urlsafe_b64encode(raw).decode().rstrip("=")
+        token, owner, public_key = "f"*43, "g"*43, spki(7)
+        self.assertEqual(server.reserve(token, owner, server.CREATE_KEY, public_key=public_key),
+                         {"reserved": True, "registration": True})
+        # Idempotent for the owner, mode cannot change, strangers get 404.
+        self.assertEqual(server.reserve(token, owner, server.CREATE_KEY, public_key=public_key),
+                         {"reserved": True, "registration": True})
+        with self.assertRaises(server.ApiError):
+            server.reserve(token, owner, server.CREATE_KEY)
+        with self.assertRaises(server.ApiError):
+            server.reserve(token, "h"*43, server.CREATE_KEY, public_key=public_key)
+        state = server.public_state(token)
+        self.assertEqual((state["ready"], state["publicKey"], state["registration"]),
+                         (False, public_key, True))
+        self.assertNotIn("registrations", state)
+        # Legacy plaintext registration and push are refused in this mode.
+        with self.assertRaises(server.ApiError):
+            server.register(token, "+12025550100", True)
+        ciphertext = base64.urlsafe_b64encode(b"x"*64).decode().rstrip("=")
+        iv = base64.urlsafe_b64encode(b"i"*12).decode().rstrip("=")
+        self.assertEqual(server.register_encrypted(token, spki(9), iv, ciphertext),
+                         {"registered": True})
+        with self.assertRaises(server.ApiError):
+            server.register_encrypted(token, "nope", iv, ciphertext)
+        owned = server.read_owner(token, owner)
+        self.assertEqual(len(owned["registrations"]), 1)
+        self.assertEqual(owned["registrations"][0]["ciphertext"], ciphertext)
+        with self.assertRaises(server.ApiError):
+            server.read_owner(token, "h"*43)
+        link = "https://drive.google.com/file/d/SyntheticVideo_123/view"
+        self.assertEqual(server.publish(token, owner, link)["registration"], True)
+        with self.assertRaises(server.ApiError):
+            server.publish(token, owner, "https://photos.app.goo.gl/Different")
+        self.assertTrue(server.is_registration(token))
+        server.revoke(token, owner)
+        owned = server.read_owner(token, owner)
+        self.assertEqual((owned["revoked"], owned["registrations"]), (True, []))
+        with self.assertRaises(server.ApiError):
+            server.public_state(token)
+        # Recipient page markers stay in sync with the Vercel page source.
+        import registration_page
+        for marker in ("WhatsApp", "Instagram", "consent"):
+            self.assertIn(marker, registration_page.PAGE)
+        self.assertIn("beatdrop-registration-v1", registration_page.JS)
+
     def test_expiry(self):
         with server.db() as c: c.execute("UPDATE videos SET expiry=0")
         with self.assertRaises(server.ApiError): server.public_state(self.token)

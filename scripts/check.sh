@@ -25,6 +25,7 @@ javac --release 17 -Xlint:all -Werror -d "$out" \
   app/src/managedQr/java/com/alroy/beatdrop/DriveLinkReview.java \
   app/src/main/java/com/alroy/beatdrop/ManagedDriveHandoff.java \
   app/src/main/java/com/alroy/beatdrop/ManagedQr.java \
+  app/src/main/java/com/alroy/beatdrop/QrRegistrationCrypto.java \
   app/src/main/java/com/alroy/beatdrop/QrDelivery.java \
   app/src/main/java/com/alroy/beatdrop/AccentColor.java \
   app/src/main/java/com/alroy/beatdrop/PhotosHandoff.java \
@@ -41,7 +42,7 @@ javac --release 17 -Xlint:all -Werror -d "$out" \
   app/src/main/java/com/alroy/beatdrop/PhotosLinkResolver.java \
   app/src/main/java/com/alroy/beatdrop/PhotosLinkAssociation.java \
   app/src/main/java/com/alroy/beatdrop/xposed/PhotosDexScanner.java \
-  tests/CameraEventPolicyTest.java tests/CapabilityTierTest.java tests/PhotosSettingsAnchorTest.java tests/QrIdentityTest.java tests/ProviderActionPolicyTest.java tests/PhotosHandoffTest.java tests/AccentColorTest.java tests/DeliveryQueueCodecTest.java tests/EventSessionTest.java tests/EventModeTest.java tests/EventStartTicketTest.java tests/WhatsAppRecipientTest.java tests/PhotosLinkTest.java tests/BacklogTest.java tests/VideoAttachmentTest.java tests/VideoSelectionTest.java tests/RecipientsTest.java tests/DeliveryChannelTest.java tests/DeliveryLinkTest.java tests/DeliveryHandoffTest.java tests/QrDeliveryTest.java tests/ManagedQrTest.java tests/ManagedDriveHandoffTest.java tests/DriveLinkAttemptTest.java tests/PreviewUpdateContractTest.java tests/OwnerWhatsAppTest.java tests/PhotosBackupHookTest.java tests/PhotosLinkSliceTest.java
+  tests/CameraEventPolicyTest.java tests/CapabilityTierTest.java tests/PhotosSettingsAnchorTest.java tests/QrIdentityTest.java tests/ProviderActionPolicyTest.java tests/PhotosHandoffTest.java tests/AccentColorTest.java tests/DeliveryQueueCodecTest.java tests/EventSessionTest.java tests/EventModeTest.java tests/EventStartTicketTest.java tests/WhatsAppRecipientTest.java tests/PhotosLinkTest.java tests/BacklogTest.java tests/VideoAttachmentTest.java tests/VideoSelectionTest.java tests/RecipientsTest.java tests/DeliveryChannelTest.java tests/DeliveryLinkTest.java tests/DeliveryHandoffTest.java tests/QrDeliveryTest.java tests/ManagedQrTest.java tests/QrRegistrationTest.java tests/ManagedDriveHandoffTest.java tests/DriveLinkAttemptTest.java tests/PreviewUpdateContractTest.java tests/OwnerWhatsAppTest.java tests/PhotosBackupHookTest.java tests/PhotosLinkSliceTest.java
 java -cp "$out" com.alroy.beatdrop.BacklogTest
 java -cp "$out" com.alroy.beatdrop.VideoAttachmentTest
 java -cp "$out" com.alroy.beatdrop.VideoSelectionTest
@@ -57,6 +58,7 @@ java -cp "$out" com.alroy.beatdrop.DeliveryLinkTest
 java -cp "$out" com.alroy.beatdrop.DeliveryHandoffTest
 java -cp "$out" com.alroy.beatdrop.QrDeliveryTest
 java -cp "$out" com.alroy.beatdrop.ManagedQrTest
+java -cp "$out" com.alroy.beatdrop.QrRegistrationTest
 java -cp "$out" com.alroy.beatdrop.DriveLinkAttemptTest
 java -cp "$out" com.alroy.beatdrop.ManagedDriveHandoffTest
 java -cp "$out" com.alroy.beatdrop.AccentColorTest

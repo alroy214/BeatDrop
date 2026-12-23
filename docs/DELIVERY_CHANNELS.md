@@ -172,8 +172,8 @@ applies to in-app QR resolver sync.
 - Email sender identity for automatic sending (Gmail API authorization,
   owner backend, or personal agent only), and whether email ever uses a
   backend sender for general users.
-- How QR registration data (chosen channel and identifier) returns from the
-  resolver to the app or agent, and its retention/deletion on the resolver.
+- Identifier retention period in the local queue after delivery (resolver
+  copies expire in seven days and are deleted on revoke).
 - Build-flavor split for store vs GitHub/Xposed distribution, and which
   capabilities each flavor may advertise.
 
@@ -181,8 +181,17 @@ applies to in-app QR resolver sync.
 
 Implemented locally: QR items move pending -> ready when a link is
 associated, and pending/ready items can be revoked locally (no payload is
-shown afterwards). Not implemented: the resolver backend, pending-page
-hosting, mapping sync, ownership auth and rate limiting. Those remain
-issue #6 and need an owner network-permission decision before any in-app
-sync; BeatDrop currently has no INTERNET permission. Local revocation
-cannot revoke a provider URL already copied.
+shown afterwards). Local revocation cannot revoke a provider URL already
+copied.
+
+Implemented in the #6 registration slice (Preview only; Stable has no
+INTERNET permission): a deployed-contract resolver
+(`resolver/vercel/`, Vercel Hobby + private Blob; self-hosted equivalent
+in `resolver/server.py`) with recipient self-registration for WhatsApp,
+Instagram or email. Identifiers are encrypted in the browser to a
+per-QR key only BeatDrop holds, returned only to the owner capability,
+and merged deduped into this queue with their consent timestamp.
+Publishing the approved provider link makes the same QR ready; revoke
+deletes registrations; everything expires after seven days. See
+[QR_RESOLVER.md](QR_RESOLVER.md) for the audit of what did not work
+before this slice and the exact contract.

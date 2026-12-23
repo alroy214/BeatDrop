@@ -221,8 +221,8 @@
     <string name="qr_managed_enable">Set up a server QR</string>
     <string name="qr_managed_show_local">Show local QR</string>
     <string name="qr_managed_origin">Trusted resolver HTTPS address</string>
-    <string name="qr_managed_key">Resolver creation key</string>
-    <string name="qr_managed_config_note">Reserve a waiting page without sending a clip, provider link or contacts. Only use a resolver you trust.</string>
+    <string name="qr_managed_key">Creation key (self-hosted resolver only)</string>
+    <string name="qr_managed_config_note">Recipients scan the QR and choose WhatsApp, Instagram or email. Their details are encrypted for this phone; the resolver cannot read them.</string>
     <string name="qr_managed_reserve">Reserve QR</string>
     <string name="qr_managed_invalid_config">Check the HTTPS address and creation key.</string>
     <string name="qr_managed_unconfirmed">Reservation not confirmed</string>
@@ -442,4 +442,5 @@
     <string name="self_forward_open">Open WhatsApp</string>
     <string name="self_forward_save_error">Your number could not be saved on this device. Nothing was opened.</string>
     <string name="self_forward_save_open">Save and open WhatsApp</string>
+    <string name="qr_registrations_added">%1$d new QR registration(s) added to the queue</string>
 </resources>

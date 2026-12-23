@@ -1,4 +1,13 @@
 # Managed QR resolver
+
+Two deployments of the same contract (#6): `vercel/` is the Preview
+resolver (Vercel Hobby + private Blob, recipient registration encrypted
+to BeatDrop's per-QR key); this directory's `server.py` is the
+self-hosted equivalent (SQLite, creation key required) and what the
+Android device proof runs. Registration mode: reserve with a P-256
+`publicKey`, recipients POST ciphertext to `/api/register/<token>`, the
+owner capability fetches it from `/api/owner/<token>`. Legacy
+contact-free and legacy phone modes below keep working for old QRs.
 Optional lightweight Python 3 service; no Google credentials, media storage, or WhatsApp account on the server. Bind to localhost behind a TLS reverse proxy with request-size limits, IP rate limiting, and a persistent private SQLite volume. Set BEATDROP_CREATE_KEY to a random 32+ character secret; configure that key and the HTTPS origin in the photographer's BeatDrop app. Never commit the key. Keep the DB outside the repository and purge expired rows periodically (requests also purge expired rows). Restrict access to the database and TLS termination logs. Public QR tokens are opaque capabilities; anyone with the QR can view its ready link. Owner capability is a distinct random secret.
 The QR opens the pending registration page, which automatically redirects to the real Photos link when published; opt-in phone numbers are returned only to the owning app. The app prepares one durable queue draft per consenting number. No automatic WhatsApp delivery is claimed: an approved WhatsApp Business delivery integration or explicit foreground user confirmation is necessary. The web page works without a phone number; if closed, reopening the same URL after publishing opens the video. No server-side video uploads, no anonymous owner writes.
 Run `cd resolver && python3 -m unittest -v`. Run the service with `BEATDROP_CREATE_KEY=... BEATDROP_DB=/private/beatdrop.sqlite3 python3 server.py`. A public HTTPS deployment is not provided by this commit.
