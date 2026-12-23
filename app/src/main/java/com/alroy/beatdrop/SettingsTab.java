@@ -38,10 +38,8 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         titleParams.bottomMargin = MaterialUi.dp(requireContext(), 12);
         root.addView(title, titleParams);
         addLanguage(root);
-        LinearLayout theme = MaterialUi.column(requireContext());
-        LinearLayout.LayoutParams themeParams = new LinearLayout.LayoutParams(-1, -2);
-        themeParams.bottomMargin = MaterialUi.dp(requireContext(), 12);
-        root.addView(theme, themeParams);
+        LinearLayout theme = MaterialUi.section(root, R.string.choose_theme);
+        androidx.core.view.ViewCompat.setAccessibilityHeading(theme.getChildAt(0), true);
         SharedAppearanceHost.add((AppCompatActivity) requireActivity(), theme, appearance);
         addIntegrationStatus(root);
         addRecordingReadiness(root);
@@ -122,11 +120,12 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
     private void addIntegrationStatus(LinearLayout root) {
         LinearLayout card = MaterialUi.section(root, R.string.integration_status_heading);
         androidx.core.view.ViewCompat.setAccessibilityHeading(card.getChildAt(0), true);
-        addStatusLine(card, R.string.integration_standard_active, true);
-        addStatusLine(card, R.string.integration_root_unchecked, false);
-        int currentStatus = moduleStatus();
-        TextView module = addStatusLine(card, currentStatus, currentStatus == R.string.integration_module_loaded);
-        addStatusLine(card, R.string.integration_providers_unverified, false);
+        boolean loaded = XposedStatus.isModuleLoaded();
+        addStatusLine(card, R.string.integration_camera, loaded);
+        addStatusLine(card, R.string.integration_photos, loaded);
+        addStatusLine(card, R.string.integration_whatsapp, true);
+        addStatusLine(card, R.string.integration_instagram, true);
+        TextView module = addStatusLine(card, moduleStatus(), loaded);
 
         android.widget.Button check = new android.widget.Button(requireActivity(), null,
                 android.R.attr.borderlessButtonStyle);

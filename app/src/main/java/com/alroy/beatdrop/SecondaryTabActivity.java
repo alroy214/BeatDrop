@@ -8,6 +8,7 @@ import androidx.appcompat.app.AppCompatActivity;
 
 abstract class SecondaryTabActivity extends AppCompatActivity {
     abstract int tabId();
+    boolean backlogMode() { return false; }
 
     @Override protected void onCreate(Bundle state) {
         new Appearance(this).apply(this);
@@ -27,7 +28,8 @@ abstract class SecondaryTabActivity extends AppCompatActivity {
             return false;
         }));
         setContentView(root);
-        TabHost.show(getSupportFragmentManager(),tabId());
+        TabHost.show(getSupportFragmentManager(),tabId(),
+                tabId()==BeatDropNavigation.QUEUE ? backlogMode() : null);
         new Appearance(this).tint(root);
     }
 }

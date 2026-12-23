@@ -8,6 +8,7 @@
 - Standard: no root required; explicit import and user-mediated share.
 - Enhanced: isolated, opt-in adapters for Google Photos and WhatsApp; physical-device feasibility pending. No broad chat or credential collection.
 - Design: Material 3, adaptive nav, light/dark/system, optional dynamic color, RTL, accessible text, vector icons, stable screen layout, clear empty/loading/error states.
+- Navigation: four tabs — Home (session hero, videos needing recipients, recent videos with thumbnails; tap chooses recipients, long-press reviews), Event (camera-button gestures and permissions), Queue (delivery states, with Backlog as its second mode), Settings. Each finished video in an active session posts its own notification opening recipient capture for that clip; links stay pending until the Google Photos upload/link is captured.
 
 Three integration modes share one APK and core: Standard (no root), optional Accessibility-assisted, optional LSPosed Enabler. Enhanced modes require actual capability checks and explicit user enablement. See [integration modes](INTEGRATION_MODES.md).
 

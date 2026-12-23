@@ -22,9 +22,17 @@ final class EventStore {
         return new LinkedHashSet<>(preferences.getStringSet("baseline", Set.of()));
     }
     void start(Collection<String> ids) { start(ids, EventMode.PERSISTENT); }
+    Set<String> notified() {
+        return new LinkedHashSet<>(preferences.getStringSet("notified", Set.of()));
+    }
+    void markNotified(Collection<String> ids) {
+        Set<String> next = notified(); next.addAll(ids);
+        preferences.edit().putStringSet("notified", next).apply();
+    }
     void start(Collection<String> ids, EventMode mode) {
         EventStartCapability.TICKETS.invalidate();
         preferences.edit().putStringSet("baseline", new LinkedHashSet<>(ids))
+                .putStringSet("notified", Set.of())
                 .putBoolean("active", mode != EventMode.OFF)
                 .putString("mode", mode.name()).apply();
     }

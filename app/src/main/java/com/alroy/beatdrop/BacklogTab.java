@@ -47,18 +47,23 @@ public final class BacklogTab extends androidx.fragment.app.Fragment {
             android.view.ViewGroup container, Bundle state) {
         ScrollView scroll = new ScrollView(requireActivity());
         LinearLayout root = new LinearLayout(requireActivity()); root.setOrientation(LinearLayout.VERTICAL);
-        int pad = (int)(20 * getResources().getDisplayMetrics().density);
+        // Embedded in Queue, the host owns title, padding and insets.
+        boolean embedded = getParentFragment() != null;
+        int pad = embedded ? 0 : (int)(20 * getResources().getDisplayMetrics().density);
         root.setPaddingRelative(pad,pad,pad,pad); scroll.addView(root);
         new Appearance(requireActivity()).tint(root);
-        root.setOnApplyWindowInsetsListener((v,insets) -> {
+        if (!embedded) root.setOnApplyWindowInsetsListener((v,insets) -> {
             if (Build.VERSION.SDK_INT >= 30) {
                 android.graphics.Insets bars = insets.getInsets(android.view.WindowInsets.Type.systemBars());
                 v.setPadding(pad + bars.left,pad + bars.top,pad + bars.right,pad + bars.bottom);
             }
             return insets;
         });
-        TextView title = new TextView(requireActivity()); title.setText(R.string.backlog_title); title.setTextSize(26); root.addView(title);
-        TextView description = new TextView(requireActivity()); description.setText(R.string.description); root.addView(description); description.setPaddingRelative(0,pad/2,0,pad);
+        if (!embedded) {
+            TextView title = new TextView(requireActivity());
+            title.setText(R.string.backlog_title); MaterialUi.header(title); root.addView(title);
+        }
+        TextView description = new TextView(requireActivity()); description.setText(R.string.description); root.addView(description); description.setPaddingRelative(0,MaterialUi.dp(requireContext(),8),0,MaterialUi.dp(requireContext(),16)); MaterialUi.secondary(description);
         LinearLayout input=root;
         Button load = new MaterialButton(requireActivity()); load.setText(R.string.import_chat); input.addView(load);
         load.setOnClickListener(v -> { Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("text/plain").addCategory(Intent.CATEGORY_OPENABLE); startActivityForResult(i,PICK); });

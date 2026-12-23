@@ -7,13 +7,13 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
-import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.text.InputType;
 import android.widget.LinearLayout;
 import android.view.View;
-import android.widget.ListView;
+import android.widget.ImageView;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import androidx.appcompat.app.AppCompatActivity;
 import com.google.android.material.button.MaterialButton;
@@ -31,12 +31,14 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** Offline local library. A mark is not a send instruction. */
+/** Home + Event. Tap a video to choose recipients; a mark is not a send instruction. */
 public class MainActivity extends AppCompatActivity {
     private static final int VIDEO_PERMISSION = 21;
-    private static final String VIDEO_FILTER_STATE = "localVideoNameFilter";
     private static final String MARKED_ONLY_STATE = "localVideoMarkedOnly";
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final ExecutorService thumbnails = Executors.newSingleThreadExecutor();
+    private final Map<String, android.graphics.Bitmap> thumbnailCache = new HashMap<>();
+    private int thumbnailGeneration;
     private List<LocalMedia.Clip> clips = List.of();
     private List<LocalMedia.Clip> shownClips = List.of();
     private VideoSelection selection;
@@ -44,18 +46,19 @@ public class MainActivity extends AppCompatActivity {
     private RecipientStore recipients;
     private PhotosLinkStore photosLinks;
     private EventStore events;
-    private Button eventButton;
     private boolean eventOnly;
     private boolean pendingEventReview;
+    private String pendingClipId;
+    private String pendingClipName;
+    private Boolean pendingBacklogMode;
     private List<LocalMedia.Clip> allClips = List.of();
-    private ListView list;
-    private android.widget.EditText videoFilter;
-    private Button clearVideoFilter;
-    private Button markSearchMatches;
-    private Button showMatchingVideos;
+    private LinearLayout needsRows, recentRows, homeEmpty;
+    private TextView heroTitle, heroBody;
+    private Button heroOne, heroPersistent, heroStop, heroCamera;
+    private Button eventOne, eventPersistent, eventStop;
     private com.google.android.material.checkbox.MaterialCheckBox markedOnly;
-    private TextView hiddenSearchNotice;
-    private Set<String> hiddenByVideoSearch = Set.of();
+    private com.google.android.material.checkbox.MaterialCheckBox eventOnlyCheck;
+    private Button showAllVideos;
     private TextView status;
     private Button share, shareByRecipient, clear, clearUnavailable, refresh;
     private boolean busy, loadedFullLibrary;
@@ -65,14 +68,15 @@ public class MainActivity extends AppCompatActivity {
     private LinearLayout libraryPage, eventPage;
     private com.google.android.material.bottomnavigation.BottomNavigationView navigation;
     private TextView pageTitle;
-    private int page=BeatDropNavigation.VIDEOS;
-    private int activeTab=BeatDropNavigation.VIDEOS;
+    private int page=BeatDropNavigation.HOME;
+    private int activeTab=BeatDropNavigation.HOME;
     private LinearLayout primaryTabs;
     private android.widget.FrameLayout secondaryTabs;
     private androidx.activity.OnBackPressedCallback tabBack;
     private int pendingDestination;
     private String appliedAppearance;
-    private Button eventMonitorButton;
+    private Button eventNotificationButton;
+    private TextView eventNotificationState;
     private Button eventVideoAccess;
     private TextView eventSummary;
     private String photosOperationVideo;
@@ -85,14 +89,27 @@ public class MainActivity extends AppCompatActivity {
         appliedAppearance=appearanceKey();
         pendingDestination=destination(getIntent());
         pendingEventReview=EventMonitorService.REVIEW.equals(getIntent().getAction());
+        readClipIntent(getIntent());
         if(state!=null) {
-            page=state.getInt("mainPage",BeatDropNavigation.VIDEOS);
+            page=state.getInt("mainPage",BeatDropNavigation.HOME);
             activeTab=state.getInt("activeTab",page);
             if(pendingDestination==0)pendingDestination=state.getInt("pendingDestination",0);
             pendingEventReview |= state.getBoolean("pendingEventReview");
+            if(pendingClipId==null) {
+                pendingClipId=state.getString("pendingClipId");
+                pendingClipName=state.getString("pendingClipName");
+            }
+            if(state.containsKey("pendingBacklogMode"))
+                pendingBacklogMode=state.getBoolean("pendingBacklogMode");
         }
         if (EventTileService.OPEN_EVENT.equals(getIntent().getAction()))
             pendingDestination = BeatDropNavigation.EVENT;
+        if (activeTab==BeatDropNavigation.BACKLOG) {
+            activeTab=BeatDropNavigation.QUEUE; pendingBacklogMode=true;
+        }
+        if (pendingDestination==BeatDropNavigation.BACKLOG) {
+            pendingDestination=BeatDropNavigation.QUEUE; pendingBacklogMode=true;
+        }
         getIntent().setAction(null);
         marks = new MarkStore(this);
         recipients = new RecipientStore(this);
@@ -106,7 +123,7 @@ public class MainActivity extends AppCompatActivity {
         int pad = MaterialUi.dp(this,16);
         BeatDropNavigation.insets(root);
         LinearLayout top = MaterialUi.column(this);
-        top.setPaddingRelative(pad,MaterialUi.dp(this,8),pad,MaterialUi.dp(this,16));
+        top.setPaddingRelative(pad,MaterialUi.dp(this,8),pad,MaterialUi.dp(this,12));
         TextView brand=new TextView(this);
         brand.setText(R.string.app_name); MaterialUi.secondary(brand); top.addView(brand);
         pageTitle=new TextView(this); MaterialUi.header(pageTitle); top.addView(pageTitle);
@@ -120,105 +137,18 @@ public class MainActivity extends AppCompatActivity {
         secondaryTabs.setId(R.id.beatdrop_tab_content);
         root.addView(secondaryTabs,new LinearLayout.LayoutParams(-1,0,1));
         libraryPage = MaterialUi.column(this); eventPage = MaterialUi.column(this);
-        pages.addView(libraryPage,new android.widget.FrameLayout.LayoutParams(-1,-1));
-        android.widget.ScrollView eventScroll=new android.widget.ScrollView(this);
+        ScrollView homeScroll=new ScrollView(this); homeScroll.setFillViewport(true);
+        homeScroll.addView(libraryPage,new ScrollView.LayoutParams(-1,-2));
+        pages.addView(homeScroll,new android.widget.FrameLayout.LayoutParams(-1,-1));
+        libraryPage.setTag(homeScroll);
+        ScrollView eventScroll=new ScrollView(this);
         eventScroll.setFillViewport(true);
-        eventScroll.addView(eventPage,new android.widget.ScrollView.LayoutParams(-1,-2));
+        eventScroll.addView(eventPage,new ScrollView.LayoutParams(-1,-2));
         pages.addView(eventScroll,new android.widget.FrameLayout.LayoutParams(-1,-1));
         eventPage.setTag(eventScroll);
-        LinearLayout eventCard = MaterialUi.section(eventPage,R.string.event_session_section);
-        eventSummary = new TextView(this); MaterialUi.secondary(eventSummary); eventCard.addView(eventSummary);
-        eventButton = button(eventCard,R.string.start_event,this::toggleEvent);
-        eventVideoAccess = outlinedAction(R.string.choose_library_access,this::requestOrRefresh);
-        eventCard.addView(eventVideoAccess,MaterialUi.spaced(this,8));
-        LinearLayout cameraCard=MaterialUi.section(eventPage,R.string.event_camera_section);
-        TextView cameraHelp=new TextView(this); cameraHelp.setText(R.string.event_camera_help); MaterialUi.secondary(cameraHelp);
-        cameraCard.addView(cameraHelp);
-        cameraCard.addView(outlinedAction(R.string.open_camera,this::openCamera),MaterialUi.spaced(this,12));
-        LinearLayout notificationsCard=MaterialUi.section(eventPage,R.string.event_notifications_section);
-        TextView notificationHelp=new TextView(this); notificationHelp.setText(R.string.event_notifications_help);
-        MaterialUi.secondary(notificationHelp); notificationsCard.addView(notificationHelp);
-        eventMonitorButton=outlinedAction(R.string.enable_monitor,this::enableMonitor);
-        notificationsCard.addView(eventMonitorButton,MaterialUi.spaced(this,12));
-        LinearLayout header = MaterialUi.section(libraryPage,0);
-        status = new TextView(this); MaterialUi.secondary(status); header.addView(status);
-        LinearLayout actions = new LinearLayout(this);
-        actions.setOrientation(LinearLayout.HORIZONTAL);
-        header.addView(actions);
-        share = actionButton(R.string.share_marked,this::confirmShare);
-        refresh = outlinedAction(R.string.refresh_library,this::requestOrRefresh);
-        MaterialUi.weighted(actions,share); MaterialUi.weighted(actions,refresh);
-        LinearLayout secondaryActions = new LinearLayout(this); header.addView(secondaryActions);
-        shareByRecipient = outlinedAction(R.string.share_by_recipient,this::chooseRecipient);
-        clear = outlinedAction(R.string.clear_marks,this::confirmClear);
-        MaterialUi.weighted(secondaryActions,shareByRecipient); MaterialUi.weighted(secondaryActions,clear);
-        clearUnavailable = button(header,R.string.clear_unavailable_marks,this::confirmClearUnavailable);
-        clearUnavailable.setVisibility(View.GONE);
-        videoFilter = new android.widget.EditText(this);
-        videoFilter.setId(R.id.video_name_filter);
-        videoFilter.setHint(R.string.library_search);
-        videoFilter.setSingleLine(true);
-        if (state != null) videoFilter.setText(state.getString(VIDEO_FILTER_STATE, ""));
-        videoFilter.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
-        LinearLayout searchRow = new LinearLayout(this);
-        searchRow.setOrientation(LinearLayout.HORIZONTAL);
-        searchRow.addView(videoFilter, new LinearLayout.LayoutParams(0, -2, 1f));
-        clearVideoFilter = new Button(this, null, android.R.attr.borderlessButtonStyle);
-        clearVideoFilter.setText(R.string.library_clear_search);
-        clearVideoFilter.setVisibility(View.GONE);
-        clearVideoFilter.setOnClickListener(v -> {
-            videoFilter.setText("");
-            root.requestFocus();
-            android.view.inputmethod.InputMethodManager keyboard =
-                    getSystemService(android.view.inputmethod.InputMethodManager.class);
-            if (keyboard != null) keyboard.hideSoftInputFromWindow(videoFilter.getWindowToken(), 0);
-        });
-        searchRow.addView(clearVideoFilter, new LinearLayout.LayoutParams(-2, -2));
-        libraryPage.addView(searchRow,MaterialUi.spaced(this,4));
-        markSearchMatches = new Button(this, null, android.R.attr.borderlessButtonStyle);
-        markSearchMatches.setVisibility(View.GONE);
-        markSearchMatches.setOnClickListener(v -> toggleVisibleSearchMatches());
-        LinearLayout filters = new LinearLayout(this);
-        filters.setOrientation(LinearLayout.HORIZONTAL);
-        markedOnly = new com.google.android.material.checkbox.MaterialCheckBox(this);
-        markedOnly.setText(R.string.library_marked_only);
-        markedOnly.setChecked(state != null && state.getBoolean(MARKED_ONLY_STATE));
-        filters.addView(markedOnly, new LinearLayout.LayoutParams(0, -2, 1));
-        filters.addView(markSearchMatches, new LinearLayout.LayoutParams(-2, -2));
-        libraryPage.addView(filters);
-        hiddenSearchNotice = new TextView(this);
-        hiddenSearchNotice.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        hiddenSearchNotice.setVisibility(View.GONE);
-        libraryPage.addView(hiddenSearchNotice);
-        showMatchingVideos = new Button(this, null, android.R.attr.borderlessButtonStyle);
-        showMatchingVideos.setText(R.string.library_show_matching_videos);
-        showMatchingVideos.setVisibility(View.GONE);
-        showMatchingVideos.setOnClickListener(v -> markedOnly.setChecked(false));
-        libraryPage.addView(showMatchingVideos, MaterialUi.spaced(this, 4));
-        list = new ListView(this);
-        list.setChoiceMode(ListView.CHOICE_MODE_MULTIPLE);
-        list.setDivider(null); list.setDividerHeight(MaterialUi.dp(this,8));
-        libraryPage.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
-        list.setOnItemClickListener((parent, view, position, id) -> {
-            selection.setMarked(shownClips.get(position).id(), list.isItemChecked(position));
-            marks.save(selection);
-            if (markedOnly.isChecked()) renderRows();
-            updateStatus();
-        });
-        list.setOnItemLongClickListener((parent, view, position, id) -> {
-            review(shownClips.get(position)); return true;
-        });
-        markedOnly.setOnCheckedChangeListener((button, checked) -> {
-            renderRows(); updateStatus();
-        });
-        videoFilter.addTextChangedListener(new android.text.TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
-                applyEventFilter();
-            }
-            @Override public void afterTextChanged(android.text.Editable s) {}
-        });
-        navigation=BeatDropNavigation.bar(this,activeTab,this::navigate);
+        buildEventPage();
+        buildHomePage(state);
+                navigation=BeatDropNavigation.bar(this,activeTab,this::navigate);
         BeatDropNavigation.mount(root,navigation);
         showPage(page);
         root.setFocusableInTouchMode(true);
@@ -242,15 +172,16 @@ public class MainActivity extends AppCompatActivity {
     }
     private void showPage(int id) {
         if (id == BeatDropNavigation.EVENT && cancelPendingLibraryShare()) updateStatus();
-        page=id==BeatDropNavigation.EVENT?BeatDropNavigation.EVENT:BeatDropNavigation.VIDEOS;
-        libraryPage.setVisibility(page==BeatDropNavigation.VIDEOS?View.VISIBLE:View.GONE);
+        page=id==BeatDropNavigation.EVENT?BeatDropNavigation.EVENT:BeatDropNavigation.HOME;
+        ((View)libraryPage.getTag()).setVisibility(page==BeatDropNavigation.HOME?View.VISIBLE:View.GONE);
         ((View)eventPage.getTag()).setVisibility(page==BeatDropNavigation.EVENT?View.VISIBLE:View.GONE);
-        pageTitle.setText(page==BeatDropNavigation.EVENT?R.string.event_tab:R.string.library_title);
+        pageTitle.setText(page==BeatDropNavigation.EVENT?R.string.event_tab:R.string.nav_home);
     }
     void returnToPrimaryTab() { navigation.setSelectedItemId(page); }
 
     private boolean navigate(int id) {
-        boolean primary = id==BeatDropNavigation.VIDEOS || id==BeatDropNavigation.EVENT;
+        if (id==BeatDropNavigation.BACKLOG) { pendingBacklogMode=true; id=BeatDropNavigation.QUEUE; }
+        boolean primary = id==BeatDropNavigation.HOME || id==BeatDropNavigation.EVENT;
         if (!primary && !TabHost.isSecondary(id)) return false;
         var manager = getSupportFragmentManager();
         if (manager.isStateSaved()) return false;
@@ -268,15 +199,122 @@ public class MainActivity extends AppCompatActivity {
         if (primary) showPage(id);
         primaryTabs.setVisibility(primary ? View.VISIBLE : View.GONE);
         secondaryTabs.setVisibility(primary ? View.GONE : View.VISIBLE);
-        TabHost.show(manager,id);
+        TabHost.show(manager,id,pendingBacklogMode); pendingBacklogMode=null;
         activeTab=id;
         tabBack.setEnabled(!primary);
-        if (moved && id==BeatDropNavigation.VIDEOS) {
+        if (moved && id==BeatDropNavigation.HOME) {
             selection=marks.load();
             refreshLibrary();
         }
         return true;
     }
+    private void readClipIntent(Intent intent) {
+        if (intent==null || !EventMonitorService.OPEN_CLIP.equals(intent.getAction())) return;
+        String id=intent.getStringExtra(EventMonitorService.CLIP_ID);
+        if (id!=null && VideoAttachment.isLocalVideo(id)) {
+            pendingClipId=id;
+            pendingClipName=intent.getStringExtra(EventMonitorService.CLIP_NAME);
+        }
+    }
+
+    private void buildHomePage(Bundle state) {
+        LinearLayout hero=MaterialUi.hero(libraryPage);
+        heroTitle=MaterialUi.title(this,R.string.home_hero_off_title);
+        hero.addView(heroTitle);
+        heroBody=MaterialUi.body(this,R.string.home_hero_off_body);
+        hero.addView(heroBody,MaterialUi.spaced(this,6));
+        LinearLayout heroActions=new LinearLayout(this);
+        hero.addView(heroActions,MaterialUi.spaced(this,14));
+        heroOne=actionButton(R.string.start_one_video,()->startEvent(EventMode.ONE));
+        heroPersistent=outlinedAction(R.string.start_persistent,()->startEvent(EventMode.PERSISTENT));
+        heroStop=actionButton(R.string.stop_event,this::stopEvent);
+        heroCamera=outlinedAction(R.string.hero_camera,this::openCamera);
+        MaterialUi.weighted(heroActions,heroOne); MaterialUi.weighted(heroActions,heroPersistent);
+        MaterialUi.weighted(heroActions,heroStop); MaterialUi.weighted(heroActions,heroCamera);
+        for (Button b:new Button[]{heroOne,heroPersistent,heroStop,heroCamera})
+            b.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
+        // Weighted margins were for a two-button row; keep one even gap instead.
+        for (int i=0;i<heroActions.getChildCount();i++) {
+            LinearLayout.LayoutParams lp=(LinearLayout.LayoutParams)heroActions.getChildAt(i).getLayoutParams();
+            lp.topMargin=0; if (i>0) lp.setMarginStart(MaterialUi.dp(this,8));
+        }
+
+        libraryPage.addView(MaterialUi.sectionTitle(this,R.string.home_needs_recipients),
+                MaterialUi.spaced(this,4));
+        needsRows=MaterialUi.column(this);
+        libraryPage.addView(needsRows,MaterialUi.spaced(this,8));
+
+        LinearLayout recentHead=new LinearLayout(this);
+        recentHead.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        libraryPage.addView(recentHead,MaterialUi.spaced(this,8));
+        recentHead.addView(MaterialUi.sectionTitle(this,R.string.home_recent),
+                new LinearLayout.LayoutParams(0,-2,1));
+        refresh=outlinedAction(R.string.refresh_library,this::requestOrRefresh);
+        recentHead.addView(refresh);
+        TextView hint=MaterialUi.body(this,R.string.home_recent_hint);
+        libraryPage.addView(hint,MaterialUi.spaced(this,4));
+        status=new TextView(this); MaterialUi.secondary(status);
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        libraryPage.addView(status,MaterialUi.spaced(this,4));
+        LinearLayout filters=new LinearLayout(this);
+        libraryPage.addView(filters);
+        markedOnly=new com.google.android.material.checkbox.MaterialCheckBox(this);
+        markedOnly.setText(R.string.library_marked_only);
+        markedOnly.setChecked(state!=null && state.getBoolean(MARKED_ONLY_STATE));
+        filters.addView(markedOnly,new LinearLayout.LayoutParams(0,-2,1));
+        eventOnlyCheck=new com.google.android.material.checkbox.MaterialCheckBox(this);
+        eventOnlyCheck.setText(R.string.show_event);
+        eventOnlyCheck.setChecked(eventOnly);
+        filters.addView(eventOnlyCheck,new LinearLayout.LayoutParams(0,-2,1));
+        markedOnly.setOnCheckedChangeListener((b,checked)->{ renderRows(); updateStatus(); });
+        eventOnlyCheck.setOnCheckedChangeListener((b,checked)->{
+            if (eventOnly!=checked) { eventOnly=checked; applyEventFilter(); }
+        });
+        showAllVideos=new Button(this,null,android.R.attr.borderlessButtonStyle);
+        showAllVideos.setText(R.string.show_all); showAllVideos.setAllCaps(false);
+        showAllVideos.setVisibility(View.GONE);
+        showAllVideos.setOnClickListener(v->markedOnly.setChecked(false));
+        libraryPage.addView(showAllVideos);
+        recentRows=MaterialUi.column(this);
+        libraryPage.addView(recentRows,MaterialUi.spaced(this,8));
+        homeEmpty=MaterialUi.emptyState(libraryPage,R.string.home_empty_title,R.string.home_empty_body);
+        // Marked-video actions stay available, visually secondary to recipient capture.
+        LinearLayout markedCard=MaterialUi.section(libraryPage,R.string.home_marked_section);
+        LinearLayout actions=new LinearLayout(this); markedCard.addView(actions);
+        share=outlinedAction(R.string.share_marked,this::confirmShare);
+        shareByRecipient=outlinedAction(R.string.share_by_recipient,this::chooseRecipient);
+        MaterialUi.weighted(actions,share); MaterialUi.weighted(actions,shareByRecipient);
+        clear=outlinedAction(R.string.clear_marks,this::confirmClear);
+        markedCard.addView(clear,MaterialUi.spaced(this,8));
+        clearUnavailable=outlinedAction(R.string.clear_unavailable_marks,this::confirmClearUnavailable);
+        clearUnavailable.setVisibility(View.GONE);
+        markedCard.addView(clearUnavailable,MaterialUi.spaced(this,8));
+    }
+
+    private void buildEventPage() {
+        LinearLayout how=MaterialUi.section(eventPage,R.string.event_how_title);
+        how.addView(MaterialUi.body(this,R.string.event_gesture_tap));
+        how.addView(MaterialUi.body(this,R.string.event_gesture_long),MaterialUi.spaced(this,8));
+        how.addView(MaterialUi.body(this,R.string.event_gesture_stop),MaterialUi.spaced(this,8));
+        LinearLayout session=MaterialUi.section(eventPage,R.string.event_session_section);
+        eventSummary=new TextView(this); MaterialUi.secondary(eventSummary);
+        session.addView(eventSummary);
+        LinearLayout row=new LinearLayout(this); session.addView(row,MaterialUi.spaced(this,12));
+        eventOne=actionButton(R.string.start_one_video_full,()->startEvent(EventMode.ONE));
+        eventPersistent=outlinedAction(R.string.start_persistent_full,()->startEvent(EventMode.PERSISTENT));
+        MaterialUi.weighted(row,eventOne); MaterialUi.weighted(row,eventPersistent);
+        eventStop=actionButton(R.string.stop_event,this::stopEvent);
+        session.addView(eventStop,MaterialUi.spaced(this,8));
+        session.addView(outlinedAction(R.string.open_camera,this::openCamera),MaterialUi.spaced(this,8));
+        LinearLayout permissions=MaterialUi.section(eventPage,R.string.event_permissions_title);
+        eventNotificationState=MaterialUi.body(this,R.string.event_notifications_help);
+        permissions.addView(eventNotificationState);
+        eventNotificationButton=actionButton(R.string.allow_event_notifications,this::requestNotifications);
+        permissions.addView(eventNotificationButton,MaterialUi.spaced(this,12));
+        eventVideoAccess=outlinedAction(R.string.choose_library_access,this::requestOrRefresh);
+        permissions.addView(eventVideoAccess,MaterialUi.spaced(this,8));
+    }
+
     private Button outlinedAction(int label,Runnable action) {
         MaterialButton b=new MaterialButton(this,null,com.google.android.material.R.attr.materialButtonOutlinedStyle);
         b.setText(label); b.setAllCaps(false); b.setOnClickListener(v->action.run());return b;
@@ -285,20 +323,17 @@ public class MainActivity extends AppCompatActivity {
         Button b=new MaterialButton(this); b.setText(label); b.setAllCaps(false);
         b.setOnClickListener(v -> action.run()); return b;
     }
-    private Button button(LinearLayout root, int label, Runnable action) {
-        Button button = new MaterialButton(this);
-        button.setText(label); root.addView(button);
-        button.setOnClickListener(v -> action.run()); return button;
-    }
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
-        state.putString(VIDEO_FILTER_STATE, videoFilter.getText().toString());
         state.putBoolean(MARKED_ONLY_STATE, markedOnly.isChecked());
         state.putInt("mainPage",page);
         state.putInt("activeTab",activeTab);
         state.putInt("pendingDestination",pendingDestination);
         state.putBoolean("pendingEventReview",pendingEventReview);
         state.putBoolean("eventOnly",eventOnly);
+        state.putString("pendingClipId",pendingClipId);
+        state.putString("pendingClipName",pendingClipName);
+        if (pendingBacklogMode!=null) state.putBoolean("pendingBacklogMode",pendingBacklogMode);
     }
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
@@ -325,6 +360,10 @@ public class MainActivity extends AppCompatActivity {
             pendingEventReview = true;
             return;
         }
+        if (EventMonitorService.OPEN_CLIP.equals(intent.getAction())) {
+            readClipIntent(intent);
+            return;
+        }
         int target=destination(intent);
         if(target!=0){pendingDestination=target;return;}
         if (EventTileService.OPEN_EVENT.equals(intent.getAction()))
@@ -337,7 +376,7 @@ public class MainActivity extends AppCompatActivity {
             pendingEventReview = false;
             if (events.active()) {
                 eventOnly = true;
-                pendingDestination = BeatDropNavigation.VIDEOS;
+                pendingDestination = BeatDropNavigation.HOME;
                 applyEventFilter();
             }
         }
@@ -347,7 +386,14 @@ public class MainActivity extends AppCompatActivity {
         selection = marks.load();
         if (!events.active()) eventOnly = false;
         if (!busy) refreshLibrary();
-       
+        if (pendingClipId!=null) {
+            String id=pendingClipId, name=pendingClipName;
+            pendingClipId=null; pendingClipName=null;
+            navigation.setSelectedItemId(BeatDropNavigation.HOME);
+            LocalMedia.Clip clip=allClips.stream().filter(c->c.id().equals(id)).findFirst()
+                    .orElseGet(()->new LocalMedia.Clip(id,name,0,0));
+            chooseDeliveryChannel(clip);
+        }
     }
     @Override protected void onPause() {
         if (cancelPendingLibraryShare()) updateStatus();
@@ -423,36 +469,28 @@ public class MainActivity extends AppCompatActivity {
     private boolean hasFullAccess() {
         return EventPermissions.hasFullVideoAccess(this);
     }
-    private void toggleEvent() {
+    /** In-app start mirrors the camera gestures: one video, or a persistent event. */
+    private void startEvent(EventMode mode) {
         if (events.active()) {
-            new MaterialAlertDialogBuilder(this).setTitle(R.string.event_active)
-                    .setItems(new CharSequence[]{getString(eventOnly ? R.string.show_all : R.string.show_event),
-                            getString(R.string.open_camera), getString(R.string.enable_monitor), getString(R.string.stop_event)}, (d, which) -> {
-                        if (which == 0) { eventOnly = !eventOnly; applyEventFilter(); }
-                        else if (which == 1) openCamera();
-                        else if (which == 2) enableMonitor();
-                        else { events.stop(); EventTileService.refresh(this); stopService(new Intent(this, EventMonitorService.class)); eventOnly = false; applyEventFilter(); }
-                    }).setNegativeButton(android.R.string.cancel, null).show();
+            if (mode==EventMode.PERSISTENT && events.mode()==EventMode.ONE) {
+                events.setMode(EventMode.PERSISTENT);
+                EventTileService.refresh(this); startMonitor(); applyEventFilter();
+            }
             return;
         }
         if (!hasFullAccess()) { updateStatus(); return; }
-        if (!canStartEventWithNotifications()) return;
         busy = true; updateStatus();
         worker.execute(() -> {
             try {
                 List<LocalMedia.Clip> baseline = LocalMedia.read(getContentResolver());
                 runOnUiThread(() -> {
                     if (isDestroyed()) return;
-                    if (!hasFullAccess()) { busy = false; updateStatus(); status.setText(R.string.event_full_permission); return; }
-                    if (!EventPermissions.hasEventNotificationsAvailable(this)) {
-                        busy = false;
-                        updateStatus();
-                        eventSummary.setText(R.string.event_notifications_required_to_start);
-                        return;
-                    }
+                    if (!hasFullAccess()) { busy=false; updateStatus(); status.setText(R.string.event_full_permission); return; }
                     List<String> ids = new ArrayList<>();
-                    for (LocalMedia.Clip clip : baseline) ids.add(clip.id());
-                    events.start(ids); EventTileService.refresh(this); eventOnly = true; allClips = baseline; busy = false;
+                    for (LocalMedia.Clip clip : baseline)
+                        if (clip.durationMillis() > 0) ids.add(clip.id());
+                    events.start(ids, mode); EventTileService.refresh(this);
+                    eventOnly = true; allClips = baseline; busy = false;
                     applyEventFilter(); startMonitor();
                 });
             } catch (RuntimeException e) {
@@ -463,22 +501,19 @@ public class MainActivity extends AppCompatActivity {
             }
         });
     }
-    private boolean canStartEventWithNotifications() {
-        if (EventPermissions.hasEventNotificationsAvailable(this)) return true;
-        eventSummary.setText(R.string.event_notifications_required_to_start);
-        return false;
+    private void stopEvent() {
+        events.stop(); EventTileService.refresh(this);
+        stopService(new Intent(this, EventMonitorService.class));
+        eventOnly = false; applyEventFilter();
     }
-
     private boolean hasEventNotificationAccess() {
         return EventPermissions.hasNotificationPermission(this);
     }
-
-    private void enableMonitor() {
+    private void requestNotifications() {
         if (!hasEventNotificationAccess()) {
-            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, EVENT_NOTIFICATION_PERMISSION);
-            return;
-        }
-        if (events.active() && hasFullAccess()) startMonitor();
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},
+                    EVENT_NOTIFICATION_PERMISSION);
+        } else if (events.active() && hasFullAccess()) startMonitor();
     }
     private void startMonitor() {
         try {
@@ -488,10 +523,12 @@ public class MainActivity extends AppCompatActivity {
         }
     }
     private void applyEventFilter() {
-        hiddenByVideoSearch = Set.of();
+        if (eventOnlyCheck!=null && eventOnlyCheck.isChecked()!=eventOnly)
+            eventOnlyCheck.setChecked(eventOnly);
         if (eventOnly && events.active()) {
             if (!hasFullAccess()) {
-                clips = List.of(); renderRows(); updateStatus(); status.setText(R.string.event_full_permission); return;
+                clips = List.of(); renderRows(); updateStatus();
+                status.setText(R.string.event_full_permission); return;
             }
             List<String> ids = new ArrayList<>();
             for (LocalMedia.Clip clip : allClips) ids.add(clip.id());
@@ -500,159 +537,240 @@ public class MainActivity extends AppCompatActivity {
             for (LocalMedia.Clip clip : allClips) if (added.contains(clip.id())) filtered.add(clip);
             clips = filtered;
         } else clips = allClips;
-        String query = videoSearchKey(videoFilter.getText().toString().trim());
-        if (!query.isEmpty()) {
-            String[] terms = query.split("\\s+");
-            List<LocalMedia.Clip> matches = new ArrayList<>();
-            Set<String> hidden = new HashSet<>();
-            for (LocalMedia.Clip clip : clips) {
-                if (matchesVideoName(clip.name(), terms)) matches.add(clip);
-                else hidden.add(clip.id());
-            }
-            clips = matches;
-            hiddenByVideoSearch = hidden;
-        }
         renderRows(); updateStatus();
-    }
-
-    private static boolean matchesVideoName(String name, String[] normalizedTerms) {
-        if (name == null) return false;
-        String normalizedName = videoSearchKey(name);
-        for (String term : normalizedTerms) {
-            if (!normalizedName.contains(term)) return false;
-        }
-        return true;
-    }
-    private static final java.util.regex.Pattern SEARCH_ACCENTS =
-            java.util.regex.Pattern.compile("[\u0300-\u036f]+");
-
-    private static String videoSearchKey(String name) {
-        String lower = name.toLowerCase(java.util.Locale.ROOT);
-        String decomposed = java.text.Normalizer.normalize(lower, java.text.Normalizer.Form.NFD);
-        String folded = SEARCH_ACCENTS.matcher(decomposed).replaceAll("");
-        return folded.isEmpty() ? lower : folded;
     }
 
     private void openCamera() {
         try { startActivity(new Intent(android.provider.MediaStore.INTENT_ACTION_VIDEO_CAMERA)); }
         catch (ActivityNotFoundException | SecurityException e) { status.setText(R.string.camera_unavailable); }
     }
+    private Map<String, List<DeliveryRequest.Item>> deliveriesByVideo() {
+        Map<String, List<DeliveryRequest.Item>> byVideo = new HashMap<>();
+        try {
+            for (DeliveryRequest.Item item : new DeliveryStore(this).read())
+                byVideo.computeIfAbsent(item.video(), k -> new ArrayList<>()).add(item);
+        } catch (IllegalStateException unreadable) { /* Rows still render without queue state. */ }
+        return byVideo;
+    }
+
+    /** One-line delivery state for a clip, from queue + assigned names + saved link. */
+    private String clipState(LocalMedia.Clip clip, List<DeliveryRequest.Item> items) {
+        boolean pending=false, ready=false, awaiting=false, sent=false, active=false;
+        for (DeliveryRequest.Item item : items) {
+            switch (item.state()) {
+                case PENDING_LINK -> { pending=true; active=true; }
+                case READY -> { ready=true; active=true; }
+                case AWAITING_APPROVAL, REVIEW_REQUIRED -> { awaiting=true; active=true; }
+                case SENT -> sent=true;
+                case FAILED, CANCELLED -> { }
+            }
+        }
+        if (pending) return getString(R.string.clip_link_pending);
+        if (awaiting) return getString(R.string.clip_awaiting);
+        if (ready) return getString(R.string.clip_link_ready);
+        if (sent && !active) return getString(R.string.clip_sent);
+        List<String> assigned = recipients.get(clip.id());
+        if (!assigned.isEmpty()) return getString(R.string.assigned_to, String.join(", ", assigned));
+        if (!photosLinks.get(clip.id()).isEmpty()) return getString(R.string.clip_link_ready);
+        return getString(R.string.clip_needs_recipients);
+    }
+
+    private boolean needsRecipients(LocalMedia.Clip clip, Map<String, List<DeliveryRequest.Item>> byVideo) {
+        if (clip.durationMillis() <= 0) return false;
+        List<DeliveryRequest.Item> items = byVideo.getOrDefault(clip.id(), List.of());
+        boolean queued = items.stream().anyMatch(item ->
+                item.state() != DeliveryRequest.State.CANCELLED
+                        && item.state() != DeliveryRequest.State.FAILED);
+        return !queued && recipients.get(clip.id()).isEmpty();
+    }
+
     private void renderRows() {
-        ArrayList<String> labels = new ArrayList<>();
-        DateTimeFormatter format = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
-                .withLocale(getResources().getConfiguration().getLocales().get(0))
-                .withZone(ZoneId.systemDefault());
+        if (needsRows == null) return;
+        thumbnailGeneration++;
+        Map<String, List<DeliveryRequest.Item>> byVideo = deliveriesByVideo();
         if (markedOnly.isChecked()) {
             List<LocalMedia.Clip> marked = new ArrayList<>();
             for (LocalMedia.Clip clip : clips) if (selection.contains(clip.id())) marked.add(clip);
             shownClips = marked;
         } else shownClips = clips;
-        for (LocalMedia.Clip clip : shownClips) {
-            String name = clip.name() == null || clip.name().trim().isEmpty() ? getString(R.string.unnamed_video) : clip.name();
-            String date = clip.recordedMillis() > 0 ? format.format(Instant.ofEpochMilli(clip.recordedMillis())) : getString(R.string.unknown_date);
-            String duration = clip.durationMillis() > 0
-                    ? elapsedVideoTime(clip.durationMillis()) : getString(R.string.library_duration_unknown);
-            String label = getString(R.string.library_row, name, date, duration);
-            List<String> assigned = recipients.get(clip.id());
-            if (!assigned.isEmpty()) label += "\n" + getString(R.string.assigned_to, String.join(", ", assigned));
-            if (!photosLinks.get(clip.id()).isEmpty()) label += "\n" + getString(R.string.photos_link_saved);
-            labels.add(label);
+        needsRows.removeAllViews();
+        int needs = 0;
+        for (LocalMedia.Clip clip : clips) {
+            if (needs >= 5) break;
+            if (!needsRecipients(clip, byVideo)) continue;
+            needsRows.addView(clipRow(clip, byVideo));
+            needs++;
         }
-        list.clearChoices();
-        list.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_multiple_choice, labels));
-        for (int i = 0; i < shownClips.size(); i++) {
-            list.setItemChecked(i, selection.contains(shownClips.get(i).id()));
+        if (needs == 0) {
+            TextView none = MaterialUi.body(this, hasAccess() && !clips.isEmpty()
+                    ? R.string.home_needs_empty : R.string.home_needs_none);
+            needsRows.addView(none);
         }
+        recentRows.removeAllViews();
+        int shown = Math.min(shownClips.size(), 60);
+        for (int i = 0; i < shown; i++) recentRows.addView(clipRow(shownClips.get(i), byVideo));
+        homeEmpty.setVisibility(shownClips.isEmpty() && !busy ? View.VISIBLE : View.GONE);
     }
+
+    private View clipRow(LocalMedia.Clip clip, Map<String, List<DeliveryRequest.Item>> byVideo) {
+        com.google.android.material.card.MaterialCardView card = MaterialUi.card(this);
+        LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(-1, -2);
+        cardParams.bottomMargin = MaterialUi.dp(this, 10);
+        card.setLayoutParams(cardParams);
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        int pad = MaterialUi.dp(this, 12);
+        row.setPaddingRelative(pad, pad, pad, pad);
+        card.addView(row);
+        ImageView thumb = new ImageView(this);
+        int size = MaterialUi.dp(this, 64);
+        LinearLayout.LayoutParams thumbParams = new LinearLayout.LayoutParams(size, size);
+        thumbParams.setMarginEnd(MaterialUi.dp(this, 12));
+        thumb.setLayoutParams(thumbParams);
+        thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        thumb.setImageResource(R.drawable.ic_nav_videos);
+        thumb.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        android.graphics.drawable.GradientDrawable backdrop =
+                new android.graphics.drawable.GradientDrawable();
+        backdrop.setCornerRadius(MaterialUi.dp(this, 16));
+        backdrop.setColor(com.google.android.material.color.MaterialColors.getColor(thumb,
+                com.google.android.material.R.attr.colorSurfaceContainerHighest));
+        thumb.setBackground(backdrop);
+        thumb.setClipToOutline(true);
+        row.addView(thumb);
+        loadThumbnail(clip.id(), thumb);
+        LinearLayout texts = MaterialUi.column(this);
+        row.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
+        String name = clip.name() == null || clip.name().trim().isEmpty()
+                ? getString(R.string.unnamed_video) : clip.name();
+        TextView title = new TextView(this);
+        title.setText(name);
+        title.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleMedium);
+        title.setMaxLines(1);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        texts.addView(title);
+        DateTimeFormatter format = DateTimeFormatter.ofLocalizedDateTime(
+                        FormatStyle.MEDIUM, FormatStyle.SHORT)
+                .withLocale(getResources().getConfiguration().getLocales().get(0))
+                .withZone(ZoneId.systemDefault());
+        String date = clip.recordedMillis() > 0
+                ? format.format(Instant.ofEpochMilli(clip.recordedMillis()))
+                : getString(R.string.unknown_date);
+        String duration = clip.durationMillis() > 0
+                ? elapsedVideoTime(clip.durationMillis())
+                : getString(R.string.library_duration_unknown);
+        TextView meta = MaterialUi.body(this, 0);
+        meta.setText(date + " · " + duration);
+        texts.addView(meta, MaterialUi.spaced(this, 2));
+        String state = clipState(clip, byVideo.getOrDefault(clip.id(), List.of()));
+        boolean ready = state.equals(getString(R.string.clip_link_ready))
+                || state.equals(getString(R.string.clip_sent));
+        LinearLayout chipRow = new LinearLayout(this);
+        chipRow.addView(MaterialUi.chip(this, state, ready));
+        texts.addView(chipRow, MaterialUi.spaced(this, 6));
+        com.google.android.material.checkbox.MaterialCheckBox mark =
+                new com.google.android.material.checkbox.MaterialCheckBox(this);
+        mark.setChecked(selection.contains(clip.id()));
+        mark.setContentDescription(getString(R.string.mark_video) + ": " + name);
+        mark.setOnCheckedChangeListener((b, checked) -> {
+            selection.setMarked(clip.id(), checked);
+            marks.save(selection);
+            if (markedOnly.isChecked()) renderRows();
+            updateStatus();
+        });
+        row.addView(mark);
+        card.setContentDescription(name + ". " + state);
+        card.setOnClickListener(v -> chooseDeliveryChannel(clip));
+        card.setOnLongClickListener(v -> { review(clip); return true; });
+        return card;
+    }
+
+    private void loadThumbnail(String id, ImageView target) {
+        android.graphics.Bitmap cached = thumbnailCache.get(id);
+        if (cached != null) { target.setImageBitmap(cached); return; }
+        if (Build.VERSION.SDK_INT < 29) return;
+        int generation = thumbnailGeneration;
+        thumbnails.execute(() -> {
+            android.graphics.Bitmap bitmap;
+            try {
+                bitmap = getContentResolver().loadThumbnail(Uri.parse(id),
+                        new android.util.Size(192, 192), null);
+            } catch (java.io.IOException | RuntimeException unavailable) {
+                return; // Placeholder icon stays; the row still works.
+            }
+            if (bitmap == null) return;
+            runOnUiThread(() -> {
+                if (isDestroyed() || generation != thumbnailGeneration) return;
+                if (thumbnailCache.size() > 80) thumbnailCache.clear();
+                thumbnailCache.put(id, bitmap);
+                target.setImageBitmap(bitmap);
+            });
+        });
+    }
+
     private Set<String> available() {
         Set<String> ids = new HashSet<>();
         for (LocalMedia.Clip clip : allClips) ids.add(clip.id());
         return ids;
     }
     private void updateStatus() {
-        eventButton.setText(events.active() ? R.string.event_active : R.string.start_event);
-        eventButton.setEnabled(!busy);
+        EventMode mode = events.mode();
+        heroTitle.setText(switch (mode) {
+            case OFF -> R.string.home_hero_off_title;
+            case ONE -> R.string.home_hero_one_title;
+            case PERSISTENT -> R.string.home_hero_event_title;
+        });
+        heroBody.setText(switch (mode) {
+            case OFF -> R.string.home_hero_off_body;
+            case ONE -> R.string.home_hero_one_body;
+            case PERSISTENT -> R.string.home_hero_event_body;
+        });
+        heroOne.setVisibility(mode == EventMode.OFF ? View.VISIBLE : View.GONE);
+        heroPersistent.setVisibility(mode == EventMode.PERSISTENT ? View.GONE : View.VISIBLE);
+        heroStop.setVisibility(mode == EventMode.OFF ? View.GONE : View.VISIBLE);
+        heroOne.setEnabled(!busy); heroPersistent.setEnabled(!busy); heroStop.setEnabled(!busy);
+        eventOne.setVisibility(mode == EventMode.OFF ? View.VISIBLE : View.GONE);
+        eventPersistent.setVisibility(mode == EventMode.PERSISTENT ? View.GONE : View.VISIBLE);
+        eventStop.setVisibility(mode == EventMode.OFF ? View.GONE : View.VISIBLE);
+        eventOne.setEnabled(!busy); eventPersistent.setEnabled(!busy); eventStop.setEnabled(!busy);
         boolean notificationAccess = hasEventNotificationAccess();
-        eventMonitorButton.setText(notificationAccess ? R.string.enable_monitor : R.string.allow_event_notifications);
-        eventMonitorButton.setEnabled(!busy && (!notificationAccess || (events.active() && hasFullAccess())));
+        eventNotificationButton.setVisibility(notificationAccess ? View.GONE : View.VISIBLE);
+        eventNotificationState.setText(notificationAccess
+                ? R.string.settings_notification_access_granted : R.string.event_notifications_help);
         boolean fullVideoAccess = hasFullAccess();
         eventVideoAccess.setVisibility(fullVideoAccess ? View.GONE : View.VISIBLE);
         eventVideoAccess.setEnabled(!busy);
         eventSummary.setText(!fullVideoAccess ? R.string.event_full_permission
-                : events.active() ? R.string.event_active_description : R.string.event_inactive_description);
+                : switch (mode) {
+                    case OFF -> R.string.event_inactive_description;
+                    case ONE -> R.string.home_hero_one_body;
+                    case PERSISTENT -> R.string.event_active_description;
+                });
         int count = selection.snapshot().size();
         int unavailable = 0;
         Set<String> visible = available();
-        int markedOutsideSearch = 0;
-        for (String id : selection.snapshot()) {
-            if (!visible.contains(id)) unavailable++;
-            else if (hiddenByVideoSearch.contains(id)) markedOutsideSearch++;
-        }
-        boolean showHiddenSearchNotice = !busy && hasAccess() && markedOutsideSearch > 0;
-        if (showHiddenSearchNotice) {
-            String message = getResources().getQuantityString(
-                    R.plurals.library_marked_hidden_by_search, markedOutsideSearch, markedOutsideSearch);
-            if (!message.contentEquals(hiddenSearchNotice.getText())) hiddenSearchNotice.setText(message);
-        }
-        hiddenSearchNotice.setVisibility(showHiddenSearchNotice ? View.VISIBLE : View.GONE);
+        for (String id : selection.snapshot()) if (!visible.contains(id)) unavailable++;
         share.setEnabled(!busy && count > 0 && unavailable == 0 && hasAccess());
         shareByRecipient.setEnabled(!busy && hasAccess() && !recipientGroups().isEmpty());
         clearUnavailable.setVisibility(!busy && loadedFullLibrary && hasFullAccess() && unavailable > 0
                 ? View.VISIBLE : View.GONE);
         clear.setEnabled(!busy && count > 0); refresh.setEnabled(!busy);
         refresh.setText(hasFullAccess() ? R.string.refresh_library : R.string.choose_library_access);
-        list.setEnabled(!busy);
         markedOnly.setEnabled(!busy && hasAccess());
-        videoFilter.setEnabled(!busy && hasAccess());
-        clearVideoFilter.setEnabled(!busy && hasAccess());
-        clearVideoFilter.setVisibility(videoFilter.length() > 0 ? View.VISIBLE : View.GONE);
-        boolean showMarkMatches = canEditVisibleSearchMatches();
-        if (showMarkMatches) {
-            int label = allVisibleSearchMatchesMarked() ? R.string.library_unmark_search_matches
-                    : R.string.library_mark_search_matches;
-            markSearchMatches.setText(getString(label, clips.size()));
-        }
-        markSearchMatches.setVisibility(showMarkMatches ? View.VISIBLE : View.GONE);
-        boolean canRevealMatches = !busy && hasAccess() && markedOnly.isChecked()
-                && shownClips.isEmpty() && !clips.isEmpty();
-        showMatchingVideos.setVisibility(canRevealMatches ? View.VISIBLE : View.GONE);
+        eventOnlyCheck.setVisibility(events.active() ? View.VISIBLE : View.GONE);
+        showAllVideos.setVisibility(!busy && hasAccess() && markedOnly.isChecked()
+                && shownClips.isEmpty() && !clips.isEmpty() ? View.VISIBLE : View.GONE);
         if (busy) status.setText(R.string.library_loading);
         else if (!hasAccess()) status.setText(R.string.library_permission);
         else if (!hasFullAccess() && unavailable > 0) status.setText(R.string.library_partial_selection_help);
-        else if (markedOnly.isChecked() && shownClips.isEmpty() && unavailable == 0) {
+        else if (markedOnly.isChecked() && shownClips.isEmpty() && unavailable == 0)
             status.setText(R.string.library_no_marked_matches);
-        }
-        else if (eventOnly && events.active()) {
+        else if (eventOnly && events.active())
             status.setText(getString(R.string.event_summary, shownClips.size(), count, unavailable));
-        } else if (unavailable > 0) {
+        else if (unavailable > 0)
             status.setText(getString(R.string.library_unavailable_summary, shownClips.size(), count, unavailable));
-        } else if (clips.isEmpty() && !videoFilter.getText().toString().trim().isEmpty()) {
-            status.setText(getString(R.string.library_no_matches, count));
-        } else if (clips.isEmpty()) {
-            status.setText(R.string.library_empty);
-        } else {
-            status.setText(getString(R.string.library_ready_summary, shownClips.size(), count));
-        }
-    }
-    private boolean canEditVisibleSearchMatches() {
-        return !busy && hasAccess() && !markedOnly.isChecked() && clips.size() >= 2
-                && !videoFilter.getText().toString().trim().isEmpty();
-    }
-
-    private boolean allVisibleSearchMatchesMarked() {
-        for (LocalMedia.Clip clip : clips) {
-            if (!selection.contains(clip.id())) return false;
-        }
-        return true;
-    }
-
-    private void toggleVisibleSearchMatches() {
-        if (!canEditVisibleSearchMatches()) return;
-        boolean mark = !allVisibleSearchMatchesMarked();
-        for (LocalMedia.Clip clip : clips) selection.setMarked(clip.id(), mark);
-        marks.save(selection);
-        renderRows();
-        updateStatus();
+        else if (clips.isEmpty()) status.setText(R.string.library_empty);
+        else status.setText(getString(R.string.library_ready_summary, shownClips.size(), count));
     }
 
     private Map<String, List<String>> recipientGroups() {
@@ -1078,7 +1196,7 @@ public class MainActivity extends AppCompatActivity {
     }
     private void resumeShareReview(List<String> ids) {
         if (shareReviewIsCurrent(ids)) confirmShare();
-        else if (!busy && page == BeatDropNavigation.VIDEOS) status.setText(R.string.share_review_changed);
+        else if (!busy && page == BeatDropNavigation.HOME) status.setText(R.string.share_review_changed);
     }
     private boolean shareReviewIsCurrent(List<String> ids) {
         return !busy && hasAccess() && selection.matchesReview(ids, available());
@@ -1144,7 +1262,7 @@ public class MainActivity extends AppCompatActivity {
         openShare(ids, () -> shareReviewIsCurrent(ids));
     }
     private void openShare(List<String> ids, java.util.function.BooleanSupplier reviewCurrent) {
-        if (busy || page != BeatDropNavigation.VIDEOS) return;
+        if (busy || page != BeatDropNavigation.HOME) return;
         if (!reviewCurrent.getAsBoolean()) {
             status.setText(R.string.share_review_changed);
             return;
@@ -1189,5 +1307,5 @@ public class MainActivity extends AppCompatActivity {
         } catch (ActivityNotFoundException e) { status.setText(R.string.no_player); }
         catch (SecurityException e) { status.setText(R.string.video_unavailable); }
     }
-    @Override protected void onDestroy() { generation++; worker.shutdownNow(); super.onDestroy(); }
+    @Override protected void onDestroy() { generation++; thumbnailGeneration++; worker.shutdownNow(); thumbnails.shutdownNow(); super.onDestroy(); }
 }

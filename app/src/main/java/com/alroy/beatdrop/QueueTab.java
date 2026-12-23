@@ -2,12 +2,13 @@ package com.alroy.beatdrop;
 
 import android.content.ActivityNotFoundException;
 import android.os.Bundle;
-import android.widget.ArrayAdapter;
+import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.ScrollView;
 import android.widget.LinearLayout;
-import android.widget.ListView;
 import android.widget.TextView;
-import androidx.appcompat.app.AppCompatActivity;
 import com.google.android.material.button.MaterialButton;
+import com.google.android.material.button.MaterialButtonToggleGroup;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import java.util.ArrayList;
 import java.util.List;
@@ -22,10 +23,29 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
     private TextView status;
     private boolean resumed;
     private String pendingImportFeedback;
-    private ListView list;
+    private LinearLayout deliveryPage, rows, emptyState;
+    private FrameLayout backlogContainer;
+    private MaterialButtonToggleGroup modeToggle;
+    private boolean backlogMode;
     private List<DeliveryRequest.Item> items = List.of();
+
+    static QueueTab create(boolean backlog) {
+        QueueTab tab = new QueueTab();
+        Bundle args = new Bundle();
+        args.putBoolean("backlogMode", backlog);
+        tab.setArguments(args);
+        return tab;
+    }
+
+    void setBacklogMode(boolean backlog) {
+        backlogMode = backlog;
+        if (modeToggle != null) applyMode();
+    }
+
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        if (state != null) backlogMode = state.getBoolean("backlogMode");
+        else if (getArguments() != null) backlogMode = getArguments().getBoolean("backlogMode");
         store = new DeliveryStore(requireActivity());
         managedQr = new ManagedQrSync(requireContext().getApplicationContext());
         driveHandoff = registerForActivityResult(
@@ -36,31 +56,104 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
                 });
     }
 
+    @Override public void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putBoolean("backlogMode", backlogMode);
+    }
+
     @Override public android.view.View onCreateView(android.view.LayoutInflater inflater,
             android.view.ViewGroup container, Bundle state) {
-        LinearLayout root = new LinearLayout(requireActivity()); root.setOrientation(LinearLayout.VERTICAL);
-        int pad = (int)(16 * getResources().getDisplayMetrics().density);
-        root.setPadding(pad, pad, pad, pad);
+        android.content.Context c = requireActivity();
+        LinearLayout root = MaterialUi.column(c);
+        int pad = MaterialUi.dp(c, 16);
+        root.setPaddingRelative(pad, pad, pad, pad);
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
-            androidx.core.graphics.Insets bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars());
-            v.setPadding(pad + bars.left, pad + bars.top, pad + bars.right, pad + bars.bottom);
+            androidx.core.graphics.Insets bars = insets.getInsets(
+                    androidx.core.view.WindowInsetsCompat.Type.systemBars());
+            v.setPaddingRelative(pad + bars.left, pad + bars.top, pad + bars.right, pad);
             return insets;
         });
-        TextView title = new TextView(requireActivity()); title.setText(R.string.queue_title); title.setTextSize(26); root.addView(title);
-        status = new TextView(requireActivity()); root.addView(status);
-        MaterialButton done = new MaterialButton(requireActivity()); done.setText(R.string.settings_done); root.addView(done);
-        done.setOnClickListener(v -> TabHost.done(this));
-        MaterialButton export = new MaterialButton(requireActivity());
-        export.setText(R.string.handoff_export_queue); root.addView(export);
-        export.setOnClickListener(v -> confirmExport());
-        MaterialButton importStatus = new MaterialButton(requireActivity());
-        importStatus.setText(R.string.handoff_import_status); root.addView(importStatus);
-        importStatus.setOnClickListener(v -> openStatusPicker());
-        list = new ListView(requireActivity()); root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
-        list.setOnItemClickListener((p, v, position, id) -> review(items.get(position)));
-        new Appearance(requireActivity()).tint(root);
+        TextView brand = new TextView(c);
+        brand.setText(R.string.app_name); MaterialUi.secondary(brand); root.addView(brand);
+        TextView title = new TextView(c);
+        title.setText(R.string.queue_title); MaterialUi.header(title); root.addView(title);
+        modeToggle = new MaterialButtonToggleGroup(c);
+        modeToggle.setSingleSelection(true);
+        modeToggle.setSelectionRequired(true);
+        MaterialButton delivery = new MaterialButton(c, null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        delivery.setId(R.id.queue_mode_delivery);
+        delivery.setText(R.string.queue_mode_delivery); delivery.setAllCaps(false);
+        MaterialButton backlog = new MaterialButton(c, null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        backlog.setId(R.id.queue_mode_backlog);
+        backlog.setText(R.string.backlog_title); backlog.setAllCaps(false);
+        modeToggle.addView(delivery, new LinearLayout.LayoutParams(0, -2, 1));
+        modeToggle.addView(backlog, new LinearLayout.LayoutParams(0, -2, 1));
+        root.addView(modeToggle, MaterialUi.spaced(c, 12));
+        modeToggle.addOnButtonCheckedListener((group, checkedId, isChecked) -> {
+            if (isChecked) { backlogMode = checkedId == R.id.queue_mode_backlog; applyMode(); }
+        });
+        FrameLayout pages = new FrameLayout(c);
+        root.addView(pages, new LinearLayout.LayoutParams(-1, 0, 1));
+        ScrollView deliveryScroll = new ScrollView(c);
+        deliveryScroll.setFillViewport(true);
+        deliveryPage = MaterialUi.column(c);
+        deliveryScroll.addView(deliveryPage, new ScrollView.LayoutParams(-1, -2));
+        pages.addView(deliveryScroll, new FrameLayout.LayoutParams(-1, -1));
+        deliveryPage.setTag(deliveryScroll);
+        status = MaterialUi.body(c, R.string.queue_hint);
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        deliveryPage.addView(status, MaterialUi.spaced(c, 12));
+        rows = MaterialUi.column(c);
+        deliveryPage.addView(rows, MaterialUi.spaced(c, 12));
+        emptyState = MaterialUi.emptyState(deliveryPage,
+                R.string.queue_empty_title, R.string.queue_empty_body);
+        LinearLayout agent = MaterialUi.section(deliveryPage, R.string.queue_agent_title);
+        LinearLayout agentRow = new LinearLayout(c);
+        agent.addView(agentRow);
+        MaterialButton export = outlined(R.string.handoff_export_queue, this::confirmExport);
+        MaterialButton importStatus = outlined(R.string.handoff_import_status, this::openStatusPicker);
+        MaterialUi.weighted(agentRow, export); MaterialUi.weighted(agentRow, importStatus);
+        if (!(requireActivity() instanceof MainActivity)) {
+            MaterialButton done = outlined(R.string.settings_done, () -> TabHost.done(this));
+            deliveryPage.addView(done, MaterialUi.spaced(c, 4));
+        }
+        backlogContainer = new FrameLayout(c);
+        backlogContainer.setId(R.id.queue_backlog_container);
+        pages.addView(backlogContainer, new FrameLayout.LayoutParams(-1, -1));
+        new Appearance(c).tint(root);
+        applyMode();
         return root;
     }
+
+    private MaterialButton outlined(int label, Runnable action) {
+        MaterialButton button = new MaterialButton(requireActivity(), null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        button.setText(label); button.setAllCaps(false);
+        button.setOnClickListener(v -> action.run());
+        return button;
+    }
+
+    private void applyMode() {
+        if (modeToggle == null) return;
+        int wanted = backlogMode ? R.id.queue_mode_backlog : R.id.queue_mode_delivery;
+        if (modeToggle.getCheckedButtonId() != wanted) modeToggle.check(wanted);
+        ((View) deliveryPage.getTag()).setVisibility(backlogMode ? View.GONE : View.VISIBLE);
+        backlogContainer.setVisibility(backlogMode ? View.VISIBLE : View.GONE);
+        if (backlogMode) {
+            var manager = getChildFragmentManager();
+            var fragment = manager.findFragmentByTag("queue-backlog");
+            if (fragment == null) {
+                manager.beginTransaction()
+                        .add(R.id.queue_backlog_container, new BacklogTab(), "queue-backlog")
+                        .commitNow();
+            } else if (fragment.isHidden()) {
+                manager.beginTransaction().show(fragment).commitNow();
+            }
+        }
+    }
+
     @Override public void onResume() {
         super.onResume();
         resumed = true;
@@ -82,22 +175,48 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
         else pendingImportFeedback = message;
     }
     private void render() {
+        if (rows == null) return;
         try {
             items = store.read();
-            List<String> labels = new ArrayList<>();
-            for (DeliveryRequest.Item item : items) {
-                ManagedQr.Entry entry = item.channel() == DeliveryChannel.QR
-                        ? managedQr.get(item.id()) : null;
-                labels.add(getString(R.string.queue_row, getString(channelLabel(item.channel())),
-                        item.channel().masked(item.identifier()),
-                        getString(entry == null ? label(item.state()) : managedLabel(entry.state()))));
-            }
-            list.setAdapter(new ArrayAdapter<>(requireActivity(), android.R.layout.simple_list_item_1, labels));
+            rows.removeAllViews();
+            for (DeliveryRequest.Item item : items) rows.addView(queueRow(item));
+            emptyState.setVisibility(items.isEmpty() ? View.VISIBLE : View.GONE);
             status.setText(items.isEmpty() ? R.string.queue_empty : R.string.queue_hint);
         } catch (IllegalStateException e) {
-            items = List.of(); list.setAdapter(null); status.setText(R.string.queue_error);
+            items = List.of(); rows.removeAllViews();
+            emptyState.setVisibility(View.GONE);
+            status.setText(R.string.queue_error);
         }
     }
+
+    private View queueRow(DeliveryRequest.Item item) {
+        android.content.Context c = requireActivity();
+        var card = MaterialUi.card(c);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = MaterialUi.dp(c, 10);
+        card.setLayoutParams(params);
+        LinearLayout body = MaterialUi.column(c);
+        int pad = MaterialUi.dp(c, 16);
+        body.setPaddingRelative(pad, pad, pad, pad);
+        card.addView(body);
+        TextView title = new TextView(c);
+        title.setText(getString(R.string.queue_row_title,
+                getString(channelLabel(item.channel())),
+                item.channel().masked(item.identifier())));
+        title.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleMedium);
+        body.addView(title);
+        ManagedQr.Entry entry = item.channel() == DeliveryChannel.QR ? managedQr.get(item.id()) : null;
+        int stateLabel = entry == null ? label(item.state()) : managedLabel(entry.state());
+        boolean ready = item.state() == DeliveryRequest.State.READY
+                || item.state() == DeliveryRequest.State.SENT;
+        LinearLayout chipRow = new LinearLayout(c);
+        chipRow.addView(MaterialUi.chip(c, getString(stateLabel), ready));
+        body.addView(chipRow, MaterialUi.spaced(c, 8));
+        card.setContentDescription(title.getText() + ". " + getString(stateLabel));
+        card.setOnClickListener(v -> review(item));
+        return card;
+    }
+
     private int channelLabel(DeliveryChannel channel) {
         return switch (channel) {
             case QR -> R.string.delivery_channel_qr;

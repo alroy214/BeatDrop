@@ -15,7 +15,8 @@ import com.google.android.material.color.MaterialColors;
 import com.google.android.material.navigation.NavigationBarView;
 
 final class BeatDropNavigation {
-    static final int VIDEOS=101, EVENT=102, QUEUE=103, BACKLOG=104, SETTINGS=105;
+    // Four tabs. BACKLOG is only a legacy destination id: it opens Queue in backlog mode.
+    static final int HOME=101, EVENT=102, QUEUE=103, BACKLOG=104, SETTINGS=105;
     static final String DESTINATION="com.alroy.beatdrop.NAV_DESTINATION";
     private BeatDropNavigation() {}
     static BottomNavigationView bar(AppCompatActivity a,int active,java.util.function.IntPredicate select) {
@@ -33,11 +34,10 @@ final class BeatDropNavigation {
         bar.setItemActiveIndicatorEnabled(true);
         bar.setItemActiveIndicatorWidth(MaterialUi.dp(a,52));
         bar.setItemActiveIndicatorHeight(MaterialUi.dp(a,32));
-        bar.getMenu().add(0,VIDEOS,0,R.string.nav_videos).setIcon(R.drawable.ic_nav_videos);
+        bar.getMenu().add(0,HOME,0,R.string.nav_home).setIcon(R.drawable.ic_nav_videos);
         bar.getMenu().add(0,EVENT,1,R.string.nav_event).setIcon(R.drawable.ic_nav_event);
         bar.getMenu().add(0,QUEUE,2,R.string.nav_queue).setIcon(R.drawable.ic_nav_queue);
-        bar.getMenu().add(0,BACKLOG,3,R.string.nav_backlog).setIcon(R.drawable.ic_nav_backlog);
-        bar.getMenu().add(0,SETTINGS,4,R.string.nav_settings).setIcon(R.drawable.ic_nav_settings);
+        bar.getMenu().add(0,SETTINGS,3,R.string.nav_settings).setIcon(R.drawable.ic_nav_settings);
         bar.setSelectedItemId(active);
         bar.setOnItemSelectedListener(item->select.test(item.getItemId()));
         return bar;

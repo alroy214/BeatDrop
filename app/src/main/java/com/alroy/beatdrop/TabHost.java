@@ -5,7 +5,7 @@ import androidx.fragment.app.FragmentManager;
 import androidx.lifecycle.Lifecycle;
 
 final class TabHost {
-    private static final int[] IDS = {BeatDropNavigation.QUEUE, BeatDropNavigation.BACKLOG, BeatDropNavigation.SETTINGS};
+    private static final int[] IDS = {BeatDropNavigation.QUEUE, BeatDropNavigation.SETTINGS};
     private TabHost() {}
 
     static boolean isSecondary(int id) {
@@ -13,15 +13,18 @@ final class TabHost {
         return false;
     }
 
-    static void show(FragmentManager manager, int selected) {
+    static void show(FragmentManager manager, int selected) { show(manager, selected, null); }
+
+    /** backlogMode non-null forces the Queue tab into delivery/backlog mode. */
+    static void show(FragmentManager manager, int selected, Boolean backlogMode) {
         var change = manager.beginTransaction().setReorderingAllowed(true);
         for (int id : IDS) {
             String tag = "beatdrop-tab-" + id;
             Fragment fragment = manager.findFragmentByTag(tag);
             if (fragment == null && id == selected) {
                 fragment = switch (id) {
-                    case BeatDropNavigation.QUEUE -> new QueueTab();
-                    case BeatDropNavigation.BACKLOG -> new BacklogTab();
+                    case BeatDropNavigation.QUEUE -> QueueTab.create(
+                            backlogMode != null && backlogMode);
                     case BeatDropNavigation.SETTINGS -> new SettingsTab();
                     default -> throw new IllegalArgumentException("Unknown tab");
                 };
@@ -30,6 +33,8 @@ final class TabHost {
             if (fragment != null) {
                 if (id == selected) change.show(fragment).setMaxLifecycle(fragment, Lifecycle.State.RESUMED);
                 else change.hide(fragment).setMaxLifecycle(fragment, Lifecycle.State.STARTED);
+                if (id == BeatDropNavigation.QUEUE && backlogMode != null
+                        && fragment instanceof QueueTab queue) queue.setBacklogMode(backlogMode);
             }
         }
         change.commitNow();

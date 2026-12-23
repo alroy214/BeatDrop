@@ -1,6 +1,7 @@
 package com.alroy.beatdrop;
 
-/** Standalone entry for existing explicit intents; app tabs use the same view in MainActivity. */
+/** Legacy entry: Backlog now lives inside the Queue tab as its second mode. */
 public final class BacklogActivity extends SecondaryTabActivity {
-    @Override int tabId() { return BeatDropNavigation.BACKLOG; }
+    @Override int tabId() { return BeatDropNavigation.QUEUE; }
+    @Override boolean backlogMode() { return true; }
 }
