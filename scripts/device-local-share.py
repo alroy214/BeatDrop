@@ -1776,9 +1776,9 @@ def main():
     # Expand Tier first: its Show details is the first on the page.
     # After that the only remaining Show details is How's.
     tap("Show details")
-    assert_visible("Link source:", starts=True)
+    assert_visible("The Quick Settings tile", starts=True)
     for label in ("How the camera button works",
-                  "Tap — one video. The next finished video asks for recipients, then the mode turns off."):
+                  "Tap for one video, long-press for an event."):
         assert_visible(label)
     tap("Show details")
     for label in ("Long press — event. Every finished video asks for recipients until you stop.",
