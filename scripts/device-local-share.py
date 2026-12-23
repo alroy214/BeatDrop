@@ -100,10 +100,14 @@ def swipe_page(width, nav_top, delta, x=None):
 
 
 def dialog_open(tree):
+    # Material/AppCompat dialog layouts carry alertTitle/parentPanel in
+    # the app namespace, not android:id, so match those by suffix.
     return any(node.get("resource-id") in (
         "android:id/list", "android:id/button1", "android:id/button2",
-        "android:id/button3", "android:id/alertTitle",
-        "android:id/parentPanel") for node in tree.iter("node"))
+        "android:id/button3")
+        or node.get("resource-id", "").endswith(
+            (":id/alertTitle", ":id/parentPanel"))
+        for node in tree.iter("node"))
 
 
 def tree_signature(tree):
@@ -346,8 +350,8 @@ def card_title_point(tree, name, width, nav_top):
     for node in tree.iter("node"):
         if (node.get("text") != name or node.get("enabled") != "true"
                 or not node.get("class", "").endswith("TextView")
-                or node.get("resource-id") in ("android:id/text1",
-                                               "android:id/alertTitle")):
+                or node.get("resource-id") == "android:id/text1"
+                or node.get("resource-id", "").endswith(":id/alertTitle")):
             continue
         bounds = node_bounds(node)
         if not bounds:
@@ -392,8 +396,9 @@ def find_card_title(name, done=None):
             return ((point[1], point[2]), point[3]), []
         hints = [node_bounds(node) for node in tree.iter("node")
                  if node.get("text") == name
-                 and node.get("resource-id") not in (
-                     "android:id/text1", "android:id/alertTitle")]
+                 and node.get("resource-id") != "android:id/text1"
+                 and not node.get("resource-id", "").endswith(
+                     ":id/alertTitle")]
         return None, [bounds for bounds in hints if bounds]
 
     return search_page(f"card title {name!r}", extract,
@@ -401,18 +406,37 @@ def find_card_title(name, done=None):
 
 
 def card_dialog_open(tree, name, *, hold):
-    """The exact dialog a card tap/long-press must open, by its title.
+    """The exact dialog a card tap/long-press must open.
 
-    Tapping opens recipient capture (title "Who gets this video?");
-    long-pressing opens the review menu (title is the clip filename,
-    and "Who gets this video?" is merely one of its rows). Matching
-    the alertTitle node keeps the two apart. The list need not be in
-    the hierarchy yet: the caller's exact-items assertion still gates
-    on the rows, so recognising the dialog by title weakens nothing.
+    Tapping opens recipient capture; long-pressing opens the review
+    menu (title is the clip filename, and "Who gets this video?" is
+    merely one of its rows). Round 8's dump of the recipient dialog
+    held only its title, message and Cancel -- no list rows yet, and
+    the Material title node is not android:id/alertTitle -- so
+    matching that resource-id rejected the very dialog on screen and
+    the retry check called it a different dialog. Recognise each
+    dialog by the text only it carries instead: recipient capture is
+    the title plus its capture message (the review row has no such
+    message, the channel-entry dialog carrying the same message has
+    a channel title, and the confirm dialog sharing the title has a
+    different message). The review menu has no message, so it is the
+    filename as the dialog title (alertTitle in any namespace); if
+    no title node is identifiable in the dump, fall back to filename
+    plus Cancel in an open dialog without the capture message. The
+    list rows need not be in the hierarchy yet either way: the
+    caller's exact-items assertion still gates on the exact channel
+    set (or review rows), so this recognition weakens nothing.
     """
-    title = name if hold else "Who gets this video?"
-    return bool(nodes(tree, title,
-                      attribute=("resource-id", "android:id/alertTitle")))
+    if not hold:
+        return bool(nodes(tree, "Who gets this video?")
+                    and nodes(tree, "Ask how they want it:", starts=True))
+    titles = [node.get("text", "") for node in tree.iter("node")
+              if node.get("resource-id", "").endswith(":id/alertTitle")]
+    if titles:
+        return name in titles
+    return bool(dialog_open(tree) and nodes(tree, name)
+                and nodes(tree, "Cancel")
+                and not nodes(tree, "Ask how they want it:", starts=True))
 
 
 def tap_card(name, *, hold=False):
