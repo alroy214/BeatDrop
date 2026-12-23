@@ -100,15 +100,18 @@ def swipe_page(width, nav_top, delta, x=None):
 
 
 def dialog_open(tree):
-    # Material/AppCompat dialog layouts carry alertTitle/parentPanel and
-    # the select-dialog list in the app namespace, not android:id, so
-    # match those by suffix.
-    return any(node.get("resource-id") in (
-        "android:id/list", "android:id/button1", "android:id/button2",
-        "android:id/button3")
-        or node.get("resource-id", "").endswith(
-            (":id/alertTitle", ":id/parentPanel",
-             ":id/select_dialog_listview"))
+    # Material/AppCompat dialog layouts carry their ids in the app
+    # namespace, not android:id, so match every dialog id by suffix
+    # (android:id/list and android:id/button1 end with the same
+    # suffixes). No BeatDrop page layout defines any of these ids, so
+    # a suffix match can only be the dialog itself. This is only a
+    # "some dialog is up" guard for scrolling/tap decisions; whether
+    # the *expected* dialog is up is recognised by its text (see
+    # card_dialog_open), never by these ids alone.
+    return any(node.get("resource-id", "").endswith(
+        (":id/alertTitle", ":id/parentPanel",
+         ":id/select_dialog_listview", ":id/list",
+         ":id/button1", ":id/button2", ":id/button3"))
         for node in tree.iter("node"))
 
 
@@ -306,7 +309,14 @@ def tap(label, *, starts=False, button=False, resource_id=None, hold=False):
             return False
         if button and not node.get("class", "").endswith("Button"):
             return False
-        return not resource_id or node.get("resource-id") == resource_id
+        # Dialog button ids are matched by suffix, not exact
+        # namespace: Material/AppCompat layouts carry some dialog
+        # ids in the app namespace (the round 8/10 trap), and no
+        # page control carries a button1/button2 id, so the suffix
+        # still selects only the dialog's button over a same-labelled
+        # page button behind it.
+        return not resource_id or node.get("resource-id", "").endswith(
+            ":id/" + resource_id.rsplit("/", 1)[-1])
 
     _, x, y = find_visible(matches, f"clickable {label!r}")
     if hold:
@@ -424,10 +434,16 @@ def card_dialog_open(tree, name, *, hold):
     different message). The review menu has no message, so it is the
     filename as the dialog title (alertTitle in any namespace); if
     no title node is identifiable in the dump, fall back to filename
-    plus Cancel in an open dialog without the capture message. The
-    list rows need not be in the hierarchy yet either way: the
-    caller's exact-items assertion still gates on the exact channel
-    set (or review rows), so this recognition weakens nothing.
+    plus an enabled Cancel without the capture message -- the Home
+    page behind the menu carries the filename but no Cancel, and no
+    dialog-open id may be required here either: round 10's recipient
+    dialog was plainly on screen (title, message, Cancel) while its
+    list id/rows were absent from the dump, so any predicate that
+    demands a list (or another layout id) times out on a dialog
+    that is already open. The list rows need not be in the
+    hierarchy yet either way: the caller's exact-items assertion
+    still gates on the exact channel set (or review rows), so this
+    recognition weakens nothing.
     """
     if not hold:
         return bool(nodes(tree, "Who gets this video?")
@@ -436,8 +452,8 @@ def card_dialog_open(tree, name, *, hold):
               if node.get("resource-id", "").endswith(":id/alertTitle")]
     if titles:
         return name in titles
-    return bool(dialog_open(tree) and nodes(tree, name)
-                and nodes(tree, "Cancel")
+    return bool(nodes(tree, name)
+                and nodes(tree, "Cancel", attribute=("enabled", "true"))
                 and not nodes(tree, "Ask how they want it:", starts=True))
 
 
@@ -509,11 +525,13 @@ def dialog_list(tree):
     # The Material/AppCompat select-dialog ListView is
     # @+id/select_dialog_listview in the app namespace, not
     # android:id/list (the same trap as alertTitle in round 8).
-    # Round 9: tap_card recognised the recipient dialog by title and
-    # message, then the stricter wait requiring this list timed out
-    # with the dialog on screen, because no node ever carries
-    # android:id/list. Framework dialogs do, so accept either, still
-    # exactly one.
+    # Framework dialogs carry android:id/list, so accept either,
+    # still exactly one. Round 10 proved this container can be
+    # absent from the dump altogether while its dialog is open
+    # (recipient capture: title, message and Cancel visible, no
+    # list id, no rows), so nothing may *require* it: callers use
+    # it when present and fall back to the rows/dialog interior
+    # when it is not.
     lists = [node for node in tree.iter("node")
              if node.get("resource-id") == "android:id/list"
              or node.get("resource-id", "").endswith(
@@ -524,15 +542,20 @@ def dialog_list(tree):
 def dialog_items(tree):
     """The materialised rows of the open dialog's list, in display order.
 
-    Only rows inside the dialog list count: the page behind the dialog is
-    also in the hierarchy and can carry the same label (the selected
-    language in Settings, a filename on Home), and tapping that copy
-    would land outside the dialog and dismiss it.
+    Rows are the android:id/text1 nodes of the dialog list: the page
+    behind the dialog is also in the hierarchy and can carry the
+    same label (the selected language in Settings, a filename on
+    Home), and tapping that copy would land outside the dialog and
+    dismiss it, so when the list container is identifiable only its
+    rows count. When it is absent from the dump (round 10), the
+    text1 rows themselves are the only row evidence there is -- no
+    page behind these dialogs (Home/Queue/Settings) uses
+    android:id/text1 -- so collect those instead of reporting an
+    open dialog as rowless forever.
     """
     listing = dialog_list(tree)
-    if listing is None:
-        return []
-    return [node for node in listing.iter("node")
+    scope = listing if listing is not None else tree
+    return [node for node in scope.iter("node")
             if node.get("resource-id") == "android:id/text1"]
 
 
@@ -542,22 +565,53 @@ def swipe_dialog_list(tree, *, down):
     A dialog combining a long message with setItems (recipient capture:
     capture text, link source and the Instagram handoff line above four
     channels) leaves the ListView only part of the dialog height, so
-    later rows are not materialised in the hierarchy until the list
-    scrolls. A generic page swipe starts at screen centre and can begin
-    outside the dialog, dismissing it; swiping inside the list bounds
-    cannot. Returns False when there is no usable list to scroll.
+    later rows are not materialised in the hierarchy until the dialog
+    content scrolls. A generic page swipe starts at screen centre and
+    can begin outside the dialog, dismissing it; swiping inside the
+    dialog cannot. Prefer the list bounds; when the list container is
+    absent from the dump (round 10), swipe the row area if rows are
+    materialised, else the dialog interior just above/left of its
+    enabled Cancel button, which is inside the dialog by construction
+    and over its scrollable content. Returns False when no dialog
+    interior can be located, so callers wait instead of swiping the
+    page behind it.
     """
     listing = dialog_list(tree)
     bounds = node_bounds(listing) if listing is not None else None
-    if not bounds:
+    if bounds and (bounds[2] <= bounds[0] or bounds[3] - bounds[1] < 24):
+        bounds = None
+    if bounds is None:
+        rows = [box for box in (node_bounds(node)
+                                for node in dialog_items(tree)) if box]
+        if rows:
+            bounds = (min(box[0] for box in rows), min(box[1] for box in rows),
+                      max(box[2] for box in rows), max(box[3] for box in rows))
+    if bounds is not None:
+        left, top, right, bottom = bounds
+        if right <= left or bottom - top < 24:
+            return False
+        x = (left + right) // 2
+        near, far = top + (bottom - top) // 5, top + (bottom - top) * 4 // 5
+        begin, end = (far, near) if down else (near, far)
+        adb("shell", "input", "swipe", str(x), str(begin), str(x), str(end),
+            "350")
+        return True
+    cancels = [box for box in (node_bounds(node) for node in tree.iter("node")
+                               if node.get("text") == "Cancel"
+                               and node.get("enabled") == "true"
+                               and node.get("class", "").endswith("Button"))
+               if box]
+    if not cancels:
         return False
-    left, top, right, bottom = bounds
-    if right <= left or bottom - top < 24:
+    left, top, _, _ = cancels[-1]
+    x = max(1, left - 24)
+    far = top - 48
+    near = max(48, top // 2)
+    if far - near < 24:
         return False
-    x = (left + right) // 2
-    near, far = top + (bottom - top) // 5, top + (bottom - top) * 4 // 5
     begin, end = (far, near) if down else (near, far)
-    adb("shell", "input", "swipe", str(x), str(begin), str(x), str(end), "350")
+    adb("shell", "input", "swipe", str(x), str(begin), str(x), str(end),
+        "350")
     return True
 
 
@@ -581,13 +635,6 @@ def assert_dialog_items(labels, description):
         for _ in range(24):
             tree = until(f"hierarchy while checking {description}", snapshot)
             last_tree = tree
-            if dialog_list(tree) is None:
-                # Dialog still opening; never swipe the page behind it.
-                opening_polls += 1
-                if opening_polls > 10:
-                    break
-                time.sleep(0.6)
-                continue
             rows = dialog_items(tree)
             for node in rows:
                 text = node.get("text", "")
@@ -595,13 +642,24 @@ def assert_dialog_items(labels, description):
                     seen.append(text)
             if set(seen) == set(expected):
                 return
-            signature = tuple((node.get("text", ""), node.get("bounds", ""))
-                                for node in rows)
+            # Whole-tree signature, not just rows: with no rows
+            # materialised yet (round 10) the message scrolling is
+            # the only sign the dialog content is still moving, and
+            # a rows-only signature would call that "settled" after
+            # a single swipe and give up before the rows appear.
+            signature = tree_signature(tree)
             if signature == last_signature:
                 break
             last_signature = signature
             if not swipe_dialog_list(tree, down=down):
-                break
+                # No dialog interior located yet (dialog still
+                # opening); wait for it, never swipe the page behind.
+                opening_polls += 1
+                if opening_polls > 10:
+                    break
+                last_signature = None
+                time.sleep(0.6)
+                continue
             time.sleep(0.5)
     if last_tree is not None:
         dump_visible(description, last_tree)
@@ -618,37 +676,38 @@ def tap_dialog_item(label):
     for _ in range(32):
         tree = until(f"hierarchy while finding dialog item {label!r}", snapshot)
         rows = dialog_items(tree)
-        signature = tuple((node.get("text", ""), node.get("bounds", ""))
-                            for node in rows)
+        # Whole-tree signature for the same reason as
+        # assert_dialog_items: scrolling message-only content (no
+        # rows materialised yet) must not read as "not moving" and
+        # flip the search direction back and forth.
+        signature = tree_signature(tree)
         if swiped and signature == last_signature:
             search_down = not search_down
         swiped = False
         last_signature = signature
         listing = dialog_list(tree)
         list_bounds = node_bounds(listing) if listing is not None else None
+        # Without a list container in the dump (round 10) the row's
+        # own on-screen centre is the tap target; with one, the
+        # centre must also lie inside the list, so a partially
+        # scrolled row whose centre sits under the message or the
+        # buttons scrolls further first instead of tapping through.
+        container = list_bounds or (0, 0, width, height)
         for node in rows:
             if node.get("text", "") != label or node.get("enabled") != "true":
                 continue
             bounds = node_bounds(node)
-            if not bounds or not list_bounds:
+            if not bounds:
                 continue
             left, top, right, bottom = bounds
             x, y = (left + right) // 2, (top + bottom) // 2
-            # Only a centre inside both the screen and the list itself is
-            # a real tap on the row; a partially scrolled row whose
-            # centre sits under the message or the buttons must scroll
-            # further first.
             if (0 <= x < width and 0 < y < height
-                    and list_bounds[0] <= x < list_bounds[2]
-                    and list_bounds[1] < y < list_bounds[3]):
+                    and container[0] <= x < container[2]
+                    and container[1] < y < container[3]):
                 adb("shell", "input", "tap", str(x), str(y))
                 return
-            search_down = y >= list_bounds[3]
+            search_down = y >= container[3]
             break
-        if not rows and not list_bounds:
-            # Dialog still opening; do not swipe the page behind it.
-            time.sleep(0.6)
-            continue
         if not swipe_dialog_list(tree, down=search_down):
             time.sleep(0.6)
             continue
@@ -1443,15 +1502,19 @@ def main():
     # The dialog stacks a long message (capture text, link source,
     # Instagram handoff) above the four channel rows, so the list only
     # gets part of the dialog height and the last rows are absent from
-    # any single hierarchy dump. Check title/message/Cancel in one
-    # snapshot, then collect the rows scrolling the list itself.
+    # any single hierarchy dump. Round 10: the dialog was open with
+    # title, message and Cancel visible while its list id/rows were
+    # absent from the dump, and a predicate also requiring the list
+    # timed out on the open dialog. So "open" is title + message +
+    # enabled Cancel in one snapshot, nothing else; the exact channel
+    # set is still asserted right after, scrolling the dialog content
+    # to collect the rows.
     def recipient_capture_parts(tree):
         return (("title", bool(nodes(tree, "Who gets this video?"))),
                 ("capture message",
                  bool(nodes(tree, "Ask how they want it:", starts=True))),
                 ("enabled Cancel",
-                 bool(nodes(tree, "Cancel", attribute=("enabled", "true")))),
-                ("dialog list", dialog_list(tree) is not None))
+                 bool(nodes(tree, "Cancel", attribute=("enabled", "true")))))
 
     last_capture_tree = None
 
