@@ -57,26 +57,115 @@ def nodes(root, label, *, starts=False, attribute=None):
     return found
 
 
-def tap(label, *, starts=False, button=False, resource_id=None, hold=False):
-    def target():
-        for node in nodes(snapshot(), label, starts=starts, attribute=("enabled", "true")):
-            if button and not node.get("class", "").endswith("Button"):
-                continue
-            if resource_id and node.get("resource-id") != resource_id:
-                continue
-            bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
-            if bounds:
-                left, top, right, bottom = map(int, bounds.groups())
-                if right > left and bottom > top:
-                    return (left + right) // 2, (top + bottom) // 2
-        return None
+def screen_size():
+    sizes = re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))
+    return map(int, sizes[-1])
 
-    x, y = until(f"clickable {label!r}", target)
+
+def node_bounds(node):
+    bounds = re.fullmatch(r"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", node.get("bounds", ""))
+    return tuple(map(int, bounds.groups())) if bounds else None
+
+
+def find_visible(predicate, description):
+    """Find a matching node whose centre is actually on screen, scrolling to it.
+
+    The redesigned Home/Queue/Settings pages are taller than the viewport:
+    a matching node in the hierarchy may sit below the fold (or under the
+    bottom navigation bar), where a raw tap at its centre would hit the
+    navigation bar or nothing at all. Only a centre inside the viewport and
+    above the bottom bar counts as tappable; otherwise swipe towards it.
+    """
+    width, height = screen_size()
+    absent_polls = 0
+    for attempt in range(24):
+        tree = until(f"hierarchy while finding {description!r}", snapshot)
+        bars = [node for node in tree.iter("node")
+                if node.get("resource-id", "").endswith(":id/beatdrop_bottom_navigation")]
+        nav_top = height
+        if bars:
+            bounds = node_bounds(bars[0])
+            if bounds and 0 < bounds[1] < height:
+                nav_top = bounds[1]
+        matches = [node for node in tree.iter("node") if predicate(node)]
+        for node in matches:
+            bounds = node_bounds(node)
+            if not bounds:
+                continue
+            left, top, right, bottom = bounds
+            x, y = (left + right) // 2, (top + bottom) // 2
+            if right > left and bottom > top and 0 <= x < width and 0 < y < nav_top:
+                return node, x, y
+        if matches:
+            # Scroll towards the first match: below the bar means swipe the
+            # content up, above the top means swipe it back down.
+            bounds = node_bounds(matches[0])
+            if bounds and bounds[3] <= 0:
+                start, end = height // 3, height * 3 // 4
+            else:
+                start, end = height * 3 // 4, height // 3
+            adb("shell", "input", "swipe", str(width // 2), str(start),
+                str(width // 2), str(end), "350")
+            absent_polls = 0
+        elif absent_polls < 12:
+            # The target may simply not have rendered yet (dialog opening,
+            # async refresh); wait before assuming it needs scrolling to.
+            absent_polls += 1
+            time.sleep(0.6)
+        elif attempt < 18:
+            adb("shell", "input", "swipe", str(width // 2), str(height * 3 // 4),
+                str(width // 2), str(height // 3), "350")
+        else:
+            adb("shell", "input", "swipe", str(width // 2), str(height // 3),
+                str(width // 2), str(height * 3 // 4), "350")
+    raise AssertionError(f"Visible control missing: {description!r}")
+
+
+def tap(label, *, starts=False, button=False, resource_id=None, hold=False):
+    def matches(node):
+        name = node.get("text", "")
+        if not (name.startswith(label) if starts else name.casefold() == label.casefold()):
+            return False
+        if node.get("enabled") != "true":
+            return False
+        if button and not node.get("class", "").endswith("Button"):
+            return False
+        return not resource_id or node.get("resource-id") == resource_id
+
+    _, x, y = find_visible(matches, f"clickable {label!r}")
     if hold:
         adb("shell", "input", "swipe", str(x), str(y), str(x), str(y), "800")
     else:
         adb("shell", "input", "tap", str(x), str(y))
 
+
+def tap_mark(name):
+    # Tapping a Home card opens recipient capture; marking is the card's
+    # checkbox, labelled "Mark for sharing: <name>" for accessibility. The
+    # same clip can appear under both Needs recipients and Recent videos;
+    # find_visible taps the first on-screen copy.
+    label = "Mark for sharing: " + name
+    _, x, y = find_visible(
+        lambda node: node.get("content-desc") == label and node.get("enabled") == "true",
+        f"mark checkbox for {name!r}")
+    adb("shell", "input", "tap", str(x), str(y))
+
+
+def tap_card(name, *, hold=False):
+    # The card title is the exact filename; tapping it opens recipient
+    # capture, long-pressing opens the review menu.
+    tap(name, hold=hold)
+
+
+def assert_share_enabled(expected):
+    node, _, _ = find_visible(
+        lambda node: node.get("text") == LIBRARY_SHARE
+        and node.get("class", "").endswith("Button"),
+        "Share marked videos button on Home")
+    actual = node.get("enabled") == "true"
+    if actual != expected:
+        raise AssertionError(
+            f"Share marked videos enabled={actual}, expected {expected}")
 
 
 def tap_bottom_tab(label):
@@ -104,25 +193,34 @@ def tap_bottom_tab(label):
 
 
 def find_settings_control(predicate, description):
-    # Scroll only when the requested Settings control is not visible.
-    sizes = re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))
-    width, height = map(int, sizes[-1])
-    for attempt in range(13):
-        tree = until(f"Settings hierarchy while finding {description!r}", snapshot)
-        for node in tree.iter("node"):
-            if not predicate(node):
-                continue
-            bound = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
-            if bound:
-                left, top, right, bottom = map(int, bound.groups())
-                if right > left and bottom > top and node.get("enabled") == "true":
-                    return node, (left + right) // 2, (top + bottom) // 2
-        if attempt < 12:
-            top, bottom = height // 3, height * 3 // 4
-            start, end = (bottom, top) if attempt < 6 else (top, bottom)
-            adb("shell", "input", "swipe", str(width // 2), str(start),
-                str(width // 2), str(end), "350")
-    raise AssertionError(f"Settings control missing: {description!r}")
+    # Scroll only when the requested control is not already on screen.
+    return find_visible(
+        lambda node: predicate(node) and node.get("enabled") == "true", description)
+
+
+def assert_connected_apps():
+    # Settings names each integration for what it is, under the capability
+    # tier that decides the link source. The emulator has no loaded module,
+    # so the link source is Drive whether or not passive root signs exist.
+    until("Settings before checking connected apps",
+          lambda: nodes(snapshot(), "App language"))
+    find_settings_control(lambda node: node.get("text") == "Capability tier",
+                          "Capability tier")
+    find_settings_control(
+        lambda node: node.get("text", "").startswith("Current tier: ")
+        and node.get("text") in ("Current tier: Normal (no root)", "Current tier: Root"),
+        "current capability tier without the module")
+    for label in ("Normal — no root needed",
+                  "BeatDrop module: not detected — the camera button and Photos link need it",
+                  "Link source: Google Drive — pending until the Drive link is captured.",
+                  "WhatsApp — draft with the link, you press send"):
+        find_settings_control(lambda node, label=label: node.get("text") == label, label)
+    find_settings_control(
+        lambda node: node.get("text", "").startswith(
+            "Instagram: Muse handoff from @eitansshots"),
+        "Instagram Muse handoff line")
+    print("PASS: Settings shows the capability tier and connected apps "
+          "(Camera module, Drive link, WhatsApp draft, Instagram handoff).", flush=True)
 
 
 def assert_recording_readiness(video_label, notification_label):
@@ -167,7 +265,7 @@ def exercise_manual_palette_hebrew(package):
     def reopen():
         adb("shell", "am", "force-stop", package)
         start_library(package)
-        tap("הגדרות")
+        tap_bottom_tab("הגדרות")
         until("Hebrew settings are visible after restart", lambda: nodes(snapshot(), "שפת האפליקציה"))
 
     # The candidate is a release APK: verify the values shown when reopening
@@ -192,20 +290,23 @@ def exercise_manual_palette_hebrew(package):
 
 
 def exercise_language_and_appearance(package):
-    tap("Settings")
+    tap_bottom_tab("Settings")
     tap("App language", button=True)
     tap("עברית")
     until("Settings uses Hebrew and shows its selected choice",
           lambda: nodes(snapshot(), "שפת האפליקציה") and nodes(snapshot(), "עברית"))
     def rtl_navigation():
-        tree = snapshot()
-        video = nodes(tree, "סרטונים")
-        settings = nodes(tree, "הגדרות")
-        if not (video and settings):
+        bar = next((node for node in snapshot().iter("node")
+                    if node.get("resource-id", "").endswith(":id/beatdrop_bottom_navigation")), None)
+        if bar is None:
+            return False
+        home = nodes(bar, "בית")
+        settings = nodes(bar, "הגדרות")
+        if not (home and settings):
             return False
         def x(node):
             return int(node.get("bounds").split(",")[0][1:])
-        return any(x(node) < x(video[-1]) for node in settings)
+        return any(x(node) < x(home[-1]) for node in settings)
     until("bottom navigation mirrors in Hebrew", rtl_navigation)
     exercise_manual_palette_hebrew(package)
     tap("שפת האפליקציה", button=True)
@@ -217,7 +318,7 @@ def exercise_language_and_appearance(package):
     assert section
     adb("shell", "am", "force-stop", package)
     until("Spanish survives a cold start", lambda: start_spanish_library(package))
-    tap("Ajustes")
+    tap_bottom_tab("Ajustes")
     tap("Idioma de la aplicación", button=True)
     tap("English")
     until("Settings returns to English", lambda: nodes(snapshot(), "App language"))
@@ -226,15 +327,17 @@ def exercise_language_and_appearance(package):
     until("Settings follows the emulator language", lambda: nodes(snapshot(), "App language"))
     until("Settings shows System language as the selected option",
           lambda: nodes(snapshot(), "System language") and not nodes(snapshot(), "Done", attribute=("clickable", "true")))
-    tap_bottom_tab("Videos")
-    until("Videos after leaving hosted Settings", lambda: nodes(snapshot(), "Local videos"))
+    tap_bottom_tab("Home")
+    until("Home after leaving hosted Settings",
+          lambda: nodes(snapshot(), "Ready when they are")
+          and nodes(snapshot(), "Recent videos"))
     print("PASS: language from Settings, RTL navigation, locale persistence and palette control.", flush=True)
 
 
 def start_spanish_library(package):
     if not is_foreground(r"com\.alroy\.beatdrop.*MainActivity"):
         adb("shell", "am", "start", "-W", "-n", f"{package}/com.alroy.beatdrop.MainActivity")
-    return nodes(snapshot(), "Videos locales")
+    return nodes(snapshot(), "Listo cuando ellos lo estén") and nodes(snapshot(), "Inicio")
 
 
 def is_foreground(component_pattern):
@@ -260,15 +363,30 @@ def input_focus_matches(component_pattern):
 
 def check_library(count, package):
     root = snapshot()
-    marks = [
-        node for node in root.iter("node")
-        if re.search(rf"^Videos: \d+ · Marked: {count}$", node.get("text", ""))
-    ]
-    return (
-        bool(marks)
-        and bool(nodes(root, LIBRARY_SHARE, attribute=("enabled", str(bool(count)).lower())))
-        and is_foreground(re.escape(package) + r"/(?:[^ ]*\.)?MainActivity\b")
-    )
+    if not is_foreground(re.escape(package) + r"/(?:[^ ]*\.)?MainActivity\b"):
+        return False
+    # The status line and the Marked videos section are not always in the
+    # hierarchy at the current scroll position. When the status line is
+    # present it must agree exactly; the checked mark checkboxes (one per
+    # card copy, so count distinct filenames) must agree either way, and a
+    # present Share button must have the matching enabled state. The Share
+    # enabled state is also asserted directly, after scrolling to it, at
+    # the unmarked and first-marked points via assert_share_enabled.
+    statuses = [node.get("text", "") for node in root.iter("node")
+                if re.fullmatch(r"Videos: \d+ · Marked: \d+", node.get("text", ""))]
+    if statuses and not any(
+            re.fullmatch(rf"Videos: \d+ · Marked: {count}", text) for text in statuses):
+        return False
+    checked = {node.get("content-desc", "").removeprefix("Mark for sharing: ")
+               for node in root.iter("node")
+               if node.get("content-desc", "").startswith("Mark for sharing: ")
+               and node.get("checked") == "true"}
+    if len(checked) != count:
+        return False
+    share = [node for node in root.iter("node")
+             if node.get("text") == LIBRARY_SHARE
+             and node.get("class", "").endswith("Button")]
+    return all(node.get("enabled") == str(bool(count)).lower() for node in share)
 
 
 def start_library(package):
@@ -354,7 +472,9 @@ def exercise_receiver(expected):
     print(f"PASS: Sharesheet delivered {len(expected)} verified and decodable synthetic clip(s) to the test app.",
           flush=True)
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
-    until("Back returns to the BeatDrop library", lambda: nodes(snapshot(), "Local videos"))
+    until("Back returns to BeatDrop Home",
+          lambda: nodes(snapshot(), "Ready when they are")
+          and nodes(snapshot(), LIBRARY_SHARE, attribute=("enabled", "true")))
 
 
 
@@ -390,7 +510,10 @@ def exercise_backlog_deleted_clip(package):
         until("synthetic Backlog clip indexed with its known creation date",
               lambda: filename in (row := adb("shell", query))
               and "datetaken=" + str(epoch * 1000) in row)
-        tap("Backlog")
+        tap_bottom_tab("Queue")
+        tap("Backlog", button=True)
+        until("Backlog mode inside Queue", lambda: nodes(snapshot(), "Paste chat text")
+              and nodes(snapshot(), "Delivery"))
         tap("Paste chat text", button=True)
         tap("Paste text from your chat export")
         zone = adb("shell", "getprop", "persist.sys.timezone").strip() or "UTC"
@@ -443,8 +566,9 @@ def exercise_backlog_deleted_clip(package):
               flush=True)
     finally:
         remove()
-    tap("Videos")
-    until("return to local library after Backlog proof", lambda: nodes(snapshot(), "Local videos"))
+    tap_bottom_tab("Home")
+    until("return to Home after Backlog proof",
+          lambda: nodes(snapshot(), "Ready when they are") and check_library(2, package))
 
 
 def report_initial_queue_failure():
@@ -456,7 +580,7 @@ def report_initial_queue_failure():
             "launcher": input_focus_matches(r"com[.]google[.]android[.]apps[.]nexuslauncher[^ ]*/"),
         }
         root = snapshot()
-        focus["empty_queue_label"] = bool(nodes(root, "No queued drafts yet."))
+        focus["empty_queue_label"] = bool(nodes(root, "No deliveries waiting."))
         focus["queue_import_action"] = bool(nodes(root, "Import delivery status"))
         focus["launcher_anr"] = bool(nodes(root, "Pixel Launcher isn't responding"))
         print("BeatDrop initial queue evidence: " + json.dumps(focus, sort_keys=True), flush=True)
@@ -510,14 +634,27 @@ def exercise_status_import():
 
     try:
         tap_bottom_tab("Queue")
+        def empty_delivery_queue():
+            tree = snapshot()
+            return all(nodes(tree, label) for label in (
+                "Sharing queue", "Delivery", "Backlog", "No deliveries waiting.",
+                "Nothing waiting", "Export queue for Muse", "Import delivery status"))
+
         try:
-            until("initial empty synthetic delivery queue", lambda: nodes(snapshot(), "No queued drafts yet."))
+            until("initial empty synthetic delivery queue", empty_delivery_queue)
         except AssertionError:
             report_initial_queue_failure()
             raise
+        tap("Backlog", button=True)
+        until("Backlog toggle reaches the backlog controls inside Queue",
+              lambda: nodes(snapshot(), "Paste chat text")
+              and nodes(snapshot(), "No chat imported")
+              and not nodes(snapshot(), "Import delivery status"))
+        tap("Delivery", button=True)
+        until("Delivery toggle returns to the empty delivery queue", empty_delivery_queue)
         open_picker()
         adb("shell", "input", "keyevent", "KEYCODE_BACK")
-        until("picker cancellation returns unchanged queue", lambda: nodes(snapshot(), "No queued drafts yet."))
+        until("picker cancellation returns unchanged queue", empty_delivery_queue)
         open_picker()
         select_download("BeatDrop-smoke-conflict.json")
         until("conflicting outcomes rejected by real queue import",
@@ -526,12 +663,12 @@ def exercise_status_import():
         select_download("BeatDrop-smoke-valid.json")
         until("positive control reached the status importer",
               lambda: nodes(snapshot(), "Status imported: 0 applied, 1 unknown, 0 ignored."))
-        tap_bottom_tab("Videos")
-        until("returned to local library", lambda: nodes(snapshot(), "Local videos"))
+        tap_bottom_tab("Home")
+        until("returned to Home", lambda: nodes(snapshot(), "Ready when they are"))
         tap_bottom_tab("Queue")
-        until("no delivery was created", lambda: nodes(snapshot(), "No queued drafts yet."))
-        tap_bottom_tab("Videos")
-        until("returned to local library", lambda: nodes(snapshot(), "Local videos"))
+        until("no delivery was created", empty_delivery_queue)
+        tap_bottom_tab("Home")
+        until("returned to Home", lambda: nodes(snapshot(), "Ready when they are"))
         print("PASS: DocumentsUI cancellation, conflicting status rejection and valid unknown status; "
               "no queue entries created.", flush=True)
     finally:
@@ -545,13 +682,29 @@ def main():
         raise AssertionError("Unexpected BeatDrop test package")
     if not re.fullmatch(r"emulator-\d+", adb("get-serialno").strip()):
         raise AssertionError("Never seed media on a physical phone")
-    def initial_library_controls():
+    def initial_home_controls():
         tree = snapshot()
-        return all(nodes(tree, label) for label in ("Local videos", LIBRARY_SHARE, "Videos", "Event", "Queue", "Backlog", "Settings"))
+        bar = next((node for node in tree.iter("node")
+                    if node.get("resource-id", "").endswith(":id/beatdrop_bottom_navigation")), None)
+        if bar is None:
+            return False
+        # Exactly four bottom tabs, in order; Backlog is not a tab any more
+        # and there is no video-name search on Home.
+        tabs = sorted(
+            (int(node_bounds(node)[0]), node.get("text"))
+            for node in bar.iter("node")
+            if node.get("text") in ("Home", "Event", "Queue", "Settings", "Backlog", "Videos")
+            and node_bounds(node))
+        return ([label for _, label in tabs] == ["Home", "Event", "Queue", "Settings"]
+                and all(nodes(tree, label) for label in (
+                    "Ready when they are", "Needs recipients", "Recent videos",
+                    "Marked videos", LIBRARY_SHARE))
+                and not nodes(tree, "Search video names"))
 
     # UiAutomation sometimes has no root immediately after Android reports a
     # successful start. Retain all launch assertions, but wait for a real tree.
-    until("initial Local videos, Share marked videos, and Backlog controls", initial_library_controls)
+    until("initial Home hero, recent videos, marked section and four tabs",
+          initial_home_controls)
     adb("shell", "am", "start", "-W", "-n", f"{package}/com.alroy.beatdrop.MainActivity",
         "-a", "com.alroy.beatdrop.OPEN_EVENT")
     until("Event entry chooses the Event tab without a confirmation or permission dialog",
@@ -560,33 +713,68 @@ def main():
     until("Event tab exposes the full-video access requirement without starting a session",
           lambda: nodes(snapshot(), "To detect new clips, allow access to all videos.")
           and nodes(snapshot(), "Choose video access", attribute=("enabled", "true")))
+    until("Event tab explains the camera gestures and session controls",
+          lambda: all(nodes(snapshot(), label) for label in (
+              "How the camera button works",
+              "Tap — one video. The next finished video asks for recipients, then the mode turns off.",
+              "Long press — event. Every finished video asks for recipients until you stop.",
+              "Event session", "Your tier", "Permissions",
+              "Allow notifications so each finished video can ask for its recipients."))
+          and nodes(snapshot(), "Start one video", attribute=("enabled", "true"))
+          and nodes(snapshot(), "Start event", attribute=("enabled", "true"))
+          and nodes(snapshot(), "Allow notifications", attribute=("enabled", "true"))
+          and not nodes(snapshot(), "Stop event"))
     tap_bottom_tab("Settings")
+    assert_connected_apps()
     assert_recording_readiness("Full video access needed", "BeatDrop notifications turned off")
-    tap_bottom_tab("Videos")
-    until("return to the library after checking Event access", initial_library_controls)
+    tap_bottom_tab("Home")
+    until("return to Home after checking Event access", initial_home_controls)
     exercise_status_import()
     expected_digests = seed_media()
     adb("shell", "pm", "grant", package, "android.permission.READ_MEDIA_VIDEO")
     adb("shell", "am", "force-stop", package)
     start_library(package)
-    until("unmarked library and disabled sharing", lambda: check_library(0, package))
+    until("unmarked Home library", lambda: check_library(0, package))
+    assert_share_enabled(False)
+    until("Home hero offers one video, event and camera",
+          lambda: nodes(snapshot(), "One video", attribute=("enabled", "true"))
+          and nodes(snapshot(), "Camera", attribute=("enabled", "true")))
     tap_bottom_tab("Settings")
     assert_recording_readiness("Full video access granted", "BeatDrop notifications turned off")
-    tap_bottom_tab("Videos")
+    tap_bottom_tab("Home")
     until("unmarked library survives the recording readiness check", lambda: check_library(0, package))
+    # Notifications are surfaced, not a gate: starting works without them,
+    # Allow notifications stays visible, and stopping restores the library.
     tap_bottom_tab("Event")
+    until("Event tab is inactive with notification help visible",
+          lambda: nodes(snapshot(), "Nothing is running. Start one video or an event here, or use the BeatDrop button in the camera.")
+          and nodes(snapshot(), "Allow notifications", attribute=("enabled", "true"))
+          and not nodes(snapshot(), "Cancel"))
     tap("Start event", button=True)
-    def blocked_start_explains_setup():
-        tree = snapshot()
-        return (nodes(tree, "Enable BeatDrop notifications before starting an event, so you can stop it from the notification.")
-                and nodes(tree, "Start event", attribute=("enabled", "true"))
-                and nodes(tree, "Allow notifications", attribute=("enabled", "true"))
-                and not nodes(tree, "Cancel"))
-
-    until("start with denied notifications keeps the event inactive and does not prompt",
-          blocked_start_explains_setup)
-    tap_bottom_tab("Videos")
-    until("blocked event start preserves the local library", lambda: check_library(0, package))
+    until("persistent event runs without notification permission",
+          lambda: nodes(snapshot(), "Event running. Each finished video asks for its recipients; tap the camera button to stop.")
+          and nodes(snapshot(), "Stop event", attribute=("enabled", "true"))
+          and nodes(snapshot(), "Allow notifications", attribute=("enabled", "true"))
+          and not nodes(snapshot(), "Start one video")
+          and not nodes(snapshot(), "Cancel"))
+    tap("Stop event", button=True)
+    until("stopping the event restores the start controls",
+          lambda: nodes(snapshot(), "Nothing is running. Start one video or an event here, or use the BeatDrop button in the camera.")
+          and nodes(snapshot(), "Start event", attribute=("enabled", "true"))
+          and not nodes(snapshot(), "Stop event"))
+    tap("Start one video", button=True)
+    until("one-video mode arms from the Event tab",
+          lambda: nodes(snapshot(), "The next video you finish will ask for its recipients, then this mode turns itself off. Tap the camera button again to cancel.")
+          and nodes(snapshot(), "Stop event", attribute=("enabled", "true"))
+          and not nodes(snapshot(), "Start one video"))
+    tap("Stop event", button=True)
+    until("stopping one-video mode restores the start controls",
+          lambda: nodes(snapshot(), "Start one video", attribute=("enabled", "true"))
+          and not nodes(snapshot(), "Stop event"))
+    print("PASS: Event tab starts and stops persistent and one-video modes; "
+          "missing notifications are surfaced, not a gate.", flush=True)
+    tap_bottom_tab("Home")
+    until("event start/stop preserves the Home library", lambda: check_library(0, package))
     def both_clips_visible():
         root = snapshot()
         return all(nodes(root, name, starts=True) for name in VIDEOS)
@@ -601,49 +789,58 @@ def main():
     durations = {name: until(f"indexed duration for {name}", lambda: indexed_duration(name)) for name in VIDEOS}
 
     def library_durations_match_index():
+        # Each card shows the filename as its title and "date · mm:ss" as a
+        # separate meta line, under both Needs recipients and Recent videos.
         root = snapshot()
-        for name, duration in durations.items():
+        if not both_clips_visible():
+            return False
+        suffixes = []
+        for duration in durations.values():
             seconds = (duration + 999) // 1000
             minutes, seconds = divmod(seconds, 60)
-            suffix = f" · {minutes:02d}:{seconds:02d}"
-            if not any(node.get("text", "").endswith(suffix) for node in nodes(root, name, starts=True)):
-                return False
-        return True
+            suffixes.append(f" · {minutes:02d}:{seconds:02d}")
+        metas = [node.get("text", "") for node in root.iter("node")
+                 if any(node.get("text", "").endswith(suffix) for suffix in suffixes)]
+        return len(metas) >= len(VIDEOS) and all(
+            any(meta.endswith(suffix) for meta in metas) for suffix in suffixes)
 
-    until("both real library rows show their indexed clip lengths", library_durations_match_index)
+    until("both real Home cards show their indexed clip lengths", library_durations_match_index)
 
-    tap(VIDEOS[0], starts=True)
+    tap_mark(VIDEOS[0])
     until("one available marked clip", lambda: check_library(1, package))
-    tap("Search video names")
-    adb("shell", "input", "text", "UNSELECTED%sBeatDrop")
-    adb("shell", "input", "keyevent", "KEYCODE_BACK")
-
-    hidden_notice = "1 marked video is hidden by search and stays selected."
-
-    def search_preserves_hidden_mark():
-        tree = snapshot()
-        return (nodes(tree, VIDEOS[1], starts=True) and not nodes(tree, VIDEOS[0], starts=True)
-                and nodes(tree, "Videos: 1 · Marked: 1") and nodes(tree, hidden_notice)
-                and nodes(tree, LIBRARY_SHARE, attribute=("enabled", "true")))
-
-    until("case-insensitive search matches terms out of filename order; hidden mark stays shareable",
-          search_preserves_hidden_mark)
+    assert_share_enabled(True)
+    # Tapping the card itself opens recipient capture, not marking.
+    tap_card(VIDEOS[0])
+    until("recipient capture offers QR, WhatsApp, Instagram and email",
+          lambda: nodes(snapshot(), "Who gets this video?")
+          and all(nodes(snapshot(), label) for label in (
+              "QR code — they scan and register", "WhatsApp — phone number",
+              "Instagram", "Email"))
+          and nodes(snapshot(), "Ask how they want it:", starts=True))
+    tap("Email", resource_id="android:id/text1")
+    until("email capture asks for an email address and sends nothing",
+          lambda: any(node.get("content-desc") == "email address"
+                      for node in snapshot().iter("node"))
+          and nodes(snapshot(), "Cancel", attribute=("enabled", "true")))
+    tap("Cancel", button=True)
+    until("cancelling recipient capture keeps the mark and queues nothing",
+          lambda: check_library(1, package)
+          and not nodes(snapshot(), "Who gets this video?"))
+    print("PASS: card tap opens recipient capture with all four channels; "
+          "Cancel keeps the mark.", flush=True)
     tap("Marked only")
-    reveal = "Show matching videos"
-
-    def empty_marked_view_offers_recovery():
-        tree = snapshot()
-        return (nodes(tree, reveal, attribute=("enabled", "true"))
-                and not any(nodes(tree, name, starts=True) for name in VIDEOS)
-                and nodes(tree, hidden_notice)
-                and nodes(tree, LIBRARY_SHARE, attribute=("enabled", "true")))
-
-    until("empty marked view can reveal matches without clearing marks", empty_marked_view_offers_recovery)
-    tap(reveal, button=True)
-    until("recovery preserves the search and previously marked video",
-          lambda: search_preserves_hidden_mark() and not nodes(snapshot(), reveal))
-    print("PASS: the empty marked-only view revealed matches and kept the search and mark.", flush=True)
-    tab_names = ("Videos", "Event", "Queue", "Backlog", "Settings")
+    until("marked-only recent videos show the one marked clip",
+          lambda: nodes(snapshot(), "Videos: 1 · Marked: 1")
+          and nodes(snapshot(), VIDEOS[0])
+          and nodes(snapshot(), LIBRARY_SHARE, attribute=("enabled", "true"))
+          and not nodes(snapshot(), "Show all local videos"))
+    tap("Marked only")
+    until("leaving marked-only restores both recent videos and keeps the mark",
+          lambda: nodes(snapshot(), "Videos: 2 · Marked: 1")
+          and both_clips_visible() and check_library(1, package))
+    print("PASS: marked-only filter narrows Recent videos and restores both "
+          "without clearing the mark.", flush=True)
+    tab_names = ("Home", "Event", "Queue", "Settings")
     def navigation_geometry():
         bar = next((node for node in snapshot().iter("node")
                     if node.get("resource-id", "").endswith(":id/beatdrop_bottom_navigation")), None)
@@ -654,7 +851,7 @@ def main():
             return None
         return (bar.get("bounds"), tuple(node[0].get("bounds") for node in labels))
 
-    original_nav = until("the Videos bottom bar is measured", navigation_geometry)
+    original_nav = until("the Home bottom bar is measured", navigation_geometry)
     active = lambda activity: is_foreground(re.escape(package) + r"/(?:[^ ]*\.)?" + activity + r"\b")
 
     def main_window():
@@ -671,8 +868,13 @@ def main():
               and navigation_geometry() == original_nav)
 
     stable_tab("Settings", lambda: nodes(snapshot(), "App language"))
-    stable_tab("Queue", lambda: nodes(snapshot(), "Import delivery status"))
-    stable_tab("Backlog", lambda: nodes(snapshot(), "Paste chat text"))
+    stable_tab("Queue", lambda: nodes(snapshot(), "Import delivery status")
+               and nodes(snapshot(), "Delivery") and nodes(snapshot(), "Backlog"))
+    tap("Backlog", button=True)
+    until("Backlog toggle renders in the original window with unchanged bottom-bar geometry",
+          lambda: nodes(snapshot(), "Paste chat text")
+          and main_window() == initial_window
+          and navigation_geometry() == original_nav)
     pasted = "Chat imported. Choose Find matching videos."
     paste_hint = "Paste text from your chat export"
     until("Backlog starts without imported text", lambda: nodes(snapshot(), "No chat imported"))
@@ -700,27 +902,22 @@ def main():
     tap("Find matching videos", button=True)
     until("search again uses month-first date", lambda: nodes(snapshot(), "2026-12-11T12:00 | ", starts=True))
     print("PASS: Backlog keeps the imported text and only presents matches for the current date order.", flush=True)
-    stable_tab("Event", lambda: active("MainActivity") and nodes(snapshot(), "Start an event", starts=True))
-    stable_tab("Videos", search_preserves_hidden_mark)
-    tap("Settings")
-    until("Settings reopens from the filtered library", lambda: nodes(snapshot(), "App language"))
-    tap_bottom_tab("Videos")
-    until("returning from Settings restores search and the hidden mark", search_preserves_hidden_mark)
-    tap("UNSELECTED BeatDrop")
-    adb("shell", "input", "text", "ZZZZ")
-    adb("shell", "input", "keyevent", "KEYCODE_BACK")
-
-    def empty_search_keeps_mark():
-        tree = snapshot()
-        return (nodes(tree, "No matching videos · Marked: 1")
-                and nodes(tree, hidden_notice)
-                and nodes(tree, LIBRARY_SHARE, attribute=("enabled", "true")))
-
-    until("empty search clearly shows the preserved marked clip", empty_search_keeps_mark)
-    tap("Clear search", button=True)
-    until("clearing filename search restores both rows and preserves the mark",
-          lambda: both_clips_visible() and check_library(1, package)
-          and not nodes(snapshot(), hidden_notice))
+    tap("Delivery", button=True)
+    until("Delivery toggle returns to the delivery queue in the original window",
+          lambda: nodes(snapshot(), "Import delivery status")
+          and nodes(snapshot(), "No deliveries waiting.")
+          and main_window() == initial_window
+          and navigation_geometry() == original_nav)
+    stable_tab("Event", lambda: active("MainActivity")
+               and nodes(snapshot(), "How the camera button works")
+               and nodes(snapshot(), "Start event", attribute=("enabled", "true")))
+    stable_tab("Home", lambda: check_library(1, package)
+               and nodes(snapshot(), "Ready when they are"))
+    tap_bottom_tab("Settings")
+    until("Settings reopens from Home", lambda: nodes(snapshot(), "App language"))
+    tap_bottom_tab("Home")
+    until("returning from Settings preserves the mark",
+          lambda: check_library(1, package) and both_clips_visible())
     tap(LIBRARY_SHARE, button=True)
 
     def confirmed_filenames(confirmation, selected):
@@ -791,32 +988,41 @@ def main():
     start_library(package)
     until("mark persists after restarting BeatDrop", lambda: check_library(1, package))
     tap("Marked only")
-    def marked_only_keeps_only_the_selected_video():
-        tree = snapshot()
-        return (nodes(tree, VIDEOS[0], starts=True) and not nodes(tree, VIDEOS[1], starts=True)
-                and nodes(tree, LIBRARY_SHARE, attribute=("enabled", "true")))
-    until("marked-only view shows just the selected clip", marked_only_keeps_only_the_selected_video)
+    until("marked-only recent videos show just the selected clip",
+          lambda: nodes(snapshot(), "Videos: 1 · Marked: 1")
+          and nodes(snapshot(), VIDEOS[0])
+          and nodes(snapshot(), LIBRARY_SHARE, attribute=("enabled", "true")))
     tap("Marked only")
     until("leaving marked-only restores both clips without changing the selection",
-          lambda: nodes(snapshot(), VIDEOS[1], starts=True) and check_library(1, package))
-    assert not nodes(snapshot(), "Mark all 2 matches"), "Bulk mark should not appear without a search"
-    tap("Search video names")
-    adb("shell", "input", "text", "BeatDrop%sSynthetic")
-    adb("shell", "input", "keyevent", "KEYCODE_BACK")
-    tap("Mark all 2 matches", button=True)
-    until("both clips, including the accented filename, match and can be unmarked together",
-          lambda: check_library(2, package) and nodes(snapshot(), "Unmark all 2 matches"))
-    tap("Unmark all 2 matches", button=True)
-    until("the matching clips are unmarked, without removing them",
-          lambda: check_library(0, package) and nodes(snapshot(), "Mark all 2 matches"))
-    # Set the first selection explicitly: a new bulk selection follows the
-    # current library sort, not the erased selection order after unmarking.
-    tap(VIDEOS[0], starts=True)
+          lambda: both_clips_visible() and check_library(1, package))
+    assert not nodes(snapshot(), "Search video names"), \
+        "Video-name search was removed in the redesign"
+    # Mark and unmark each clip, including the accented filename, through
+    # its card checkbox; there is no bulk-mark or search any more.
+    tap_mark(VIDEOS[1])
+    until("both clips can be marked", lambda: check_library(2, package))
+    tap_mark(VIDEOS[0])
+    until("the first clip can be unmarked without removing it",
+          lambda: check_library(1, package) and both_clips_visible())
+    tap_mark(VIDEOS[1])
+    until("both clips unmarked and sharing disabled",
+          lambda: check_library(0, package) and both_clips_visible())
+    assert_share_enabled(False)
+    tap("Marked only")
+    until("empty marked-only view offers recovery without clearing anything",
+          lambda: nodes(snapshot(), "No marked videos in this view")
+          and nodes(snapshot(), "Show all local videos", attribute=("enabled", "true"))
+          and nodes(snapshot(), LIBRARY_SHARE, attribute=("enabled", "false")))
+    tap("Show all local videos", button=True)
+    until("showing all videos restores both clips, still unmarked",
+          lambda: both_clips_visible() and check_library(0, package)
+          and not nodes(snapshot(), "No marked videos in this view"))
+    print("PASS: the empty marked-only view recovered to all videos.", flush=True)
+    tap_mark(VIDEOS[0])
     until("the first video can be marked again", lambda: check_library(1, package))
-    tap("Mark all 2 matches", button=True)
-    until("the same clips can be marked again", lambda: check_library(2, package))
-    tap("Clear search", button=True)
-    until("clearing the search preserves both marks", lambda: check_library(2, package))
+    tap_mark(VIDEOS[1])
+    until("the same clips can be marked again in order",
+          lambda: check_library(2, package))
     tap(LIBRARY_SHARE, button=True)
     until("two-clip confirmation names both marked videos", lambda: confirmed_filenames(
         "Share 2 marked videos?", VIDEOS))
@@ -830,7 +1036,7 @@ def main():
     until("back keeps both marked videos", lambda: confirmed_filenames("Share 2 marked videos?", VIDEOS))
     tap("Edit selection", button=True)
     tap("Preview video", button=True)
-    tap(VIDEOS[1])
+    tap(VIDEOS[1], resource_id="android:id/text1")
     until("the selected synthetic clip prepares for local playback",
           lambda: nodes(snapshot(), "Preview ready") and nodes(snapshot(), VIDEOS[1]))
     tap("Play preview", button=True)
@@ -856,8 +1062,8 @@ def main():
     until("unmarking the last video returns to the library with sharing disabled",
           lambda: check_library(0, package))
     until("both unmarked media files remain listed", both_clips_visible)
-    tap(VIDEOS[0], starts=True)
-    tap(VIDEOS[1], starts=True)
+    tap_mark(VIDEOS[0])
+    tap_mark(VIDEOS[1])
     until("the unmarked file can be selected again", lambda: check_library(2, package))
     print("PASS: review can unmark one clip without deleting it; Back leaves both marks intact.", flush=True)
 
@@ -886,15 +1092,15 @@ def main():
                 result = adb("shell", "cmd", "package", "query-activities", "--brief",
                              "-a", f"android.intent.action.{action}", "-t", "'video/*'")
                 assert "com.alroy.beatdrop.testreceiver" in result, result
-            tap(VIDEOS[0], starts=True)
+            tap_mark(VIDEOS[0])
             until("one mark before receiver test", lambda: check_library(1, package))
             exercise_receiver(expected_digests[:1])
-            tap(VIDEOS[1], starts=True)
+            tap_mark(VIDEOS[1])
             until("two marks before receiver test", lambda: check_library(2, package))
             # Re-mark the first video last, reversing the confirmation order.
-            tap(VIDEOS[0], starts=True)
+            tap_mark(VIDEOS[0])
             until("one mark after unmarking the first clip", lambda: check_library(1, package))
-            tap(VIDEOS[0], starts=True)
+            tap_mark(VIDEOS[0])
             until("two marks in reversed order", lambda: check_library(2, package))
             tap(LIBRARY_SHARE, button=True)
             until("review follows the newly selected attachment order",
@@ -910,15 +1116,19 @@ def main():
             exercise_receiver(expected_digests[::-1])
 
             # This is a synthetic label, not a contact or an external destination.
-            tap(VIDEOS[0], starts=True, hold=True)
-            tap("Assign recipients")
+            tap_card(VIDEOS[0], hold=True)
+            until("long-press review menu offers play, recipients, link and QR",
+                  lambda: all(nodes(snapshot(), label) for label in (
+                      "Play", "Assign recipients", "Who gets this video?",
+                      "Google Photos link", "Video QR")))
+            tap("Assign recipients", resource_id="android:id/text1")
             tap("Name or phone number, one per line")
             adb("shell", "input", "text", "Synthetic%sgroup")
             adb("shell", "input", "keyevent", "KEYCODE_BACK")
             tap("OK", button=True, resource_id="android:id/button1")
             until("one local group assigned but both marks kept", lambda: check_library(2, package))
             tap("Share by recipient", button=True)
-            tap("Synthetic group · 1 videos")
+            tap("Synthetic group · 1 videos", resource_id="android:id/text1")
             until("only the grouped clip is proposed for the local label",
                   lambda: nodes(snapshot(), "Share 1 marked videos for Synthetic group?", starts=True))
             tap("Share video", button=True)
@@ -947,7 +1157,7 @@ def main():
     tap("Clear marks", button=True, resource_id="android:id/button1")
     until("the fixture's marks have been reset", lambda: check_library(0, package))
     for index, filename in enumerate(reversed(VIDEOS), start=1):
-        tap(filename, starts=True)
+        tap_mark(filename)
         until(f"{index} marks for the deletion review", lambda: check_library(index, package))
 
     # Delete only the known synthetic fixture while its current review is open.
@@ -969,24 +1179,22 @@ def main():
           and not input_focus_matches(r"/[^ ]*ChooserActivity[A-Za-z]*\b"))
     until("unavailable selection explains why sharing is blocked",
           lambda: nodes(snapshot(), "Videos: 1 · Marked: 2 · Unavailable: 1. Restore access or clear unavailable marks to share."))
-    # Filtering to the now-missing marked fixture must not hide the reason Share is disabled.
-    tap("Search video names")
-    adb("shell", "input", "text", "UNSELECTED%sBeatDrop")
-    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    # The marked-only filter must not hide why Share is disabled or the
+    # recovery action for the now-missing marked fixture.
     tap("Marked only")
-    def empty_marked_view_explains_unavailable_clip():
+    def marked_view_explains_unavailable_clip():
         tree = snapshot()
-        return (nodes(tree, "Videos: 0 · Marked: 2 · Unavailable: 1. Restore access or clear unavailable marks to share.")
+        return (nodes(tree, "Videos: 1 · Marked: 2 · Unavailable: 1. Restore access or clear unavailable marks to share.")
+                and nodes(tree, VIDEOS[0])
                 and not nodes(tree, "No marked videos in this view")
                 and nodes(tree, action)
                 and nodes(tree, LIBRARY_SHARE, attribute=("enabled", "false")))
 
-    until("unavailable mark recovery remains visible in an empty marked-only view",
-          empty_marked_view_explains_unavailable_clip)
+    until("unavailable mark recovery remains visible in the marked-only view",
+          marked_view_explains_unavailable_clip)
     tap("Marked only")
-    tap("Clear search", button=True)
-    until("clearing the filter reveals the remaining marked clip",
-          lambda: nodes(snapshot(), VIDEOS[0], starts=True) and nodes(snapshot(), action))
+    until("leaving marked-only reveals the remaining marked clip",
+          lambda: nodes(snapshot(), VIDEOS[0]) and nodes(snapshot(), action))
     # Revoking access must never convert unknown files into removable marks.
     permission = "android.permission.READ_MEDIA_VIDEO"
     adb("shell", "pm", "revoke", package, permission)
@@ -997,6 +1205,8 @@ def main():
         def permission_recovery_is_available():
             root = snapshot()
             return (nodes(root, "Choose video access", attribute=("enabled", "true"))
+                    and nodes(root, "Ready when they are")
+                    and nodes(root, "Recent videos")
                     and nodes(root, LIBRARY_SHARE, attribute=("enabled", "false"))
                     and not nodes(root, action))
 
