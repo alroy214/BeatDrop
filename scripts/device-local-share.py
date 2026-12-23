@@ -996,6 +996,19 @@ def assert_visible(label, *, enabled=False, starts=False):
         verify=False)
 
 
+def collapse_shade_if_open(tree):
+    # PR #199 run 51415920718: the notification shade was open over
+    # Home (systemui texts, no BeatDrop labels), so the first Home
+    # assertion timed out on a page that was actually fine underneath.
+    # A downward scroll-to-top swipe at the very top can pull the
+    # shade; collapse it and let the caller re-snapshot.
+    texts = {node.get("text", "") for node in tree.iter("node")}
+    if "Notification history" in texts or "Notification settings" in texts:
+        adb("shell", "cmd", "statusbar", "collapse")
+        return True
+    return False
+
+
 def scroll_to_page_top():
     # Scroll until a settled swipe no longer moves the page: that, not
     # a fixed swipe count, is the top of a tall page. (Four unverified
@@ -1011,6 +1024,9 @@ def scroll_to_page_top():
     tree = _reusable_tree() or until(
         "hierarchy while scrolling to page top", snapshot)
     for _ in range(16):
+        if collapse_shade_if_open(tree):
+            tree = until("hierarchy after shade collapse", snapshot)
+            continue
         if dialog_open(tree):
             return
         if verified_at(tree, "top"):
@@ -1732,10 +1748,9 @@ def main():
     assert_initial_home()
     adb("shell", "am", "start", "-W", "-n", f"{package}/com.alroy.beatdrop.MainActivity",
         "-a", "com.alroy.beatdrop.OPEN_EVENT")
-    # The session summary sits below the How card; the page-order asserts
-    # below cover it. Entry itself must show the Event page, no dialog.
+    # Actions first: entry shows the Session card, no dialog.
     scroll_to_page_top()
-    assert_visible("How the camera button works")
+    assert_visible("Event session")
     assert not nodes(snapshot(), "Cancel"), \
         "Event entry shows no confirmation or permission dialog"
     # The Event page is taller than the viewport (How, Session, Tier,
@@ -1743,14 +1758,8 @@ def main():
     # so assert each label on screen in top-to-bottom page order instead
     # of requiring the whole page in one snapshot. "Choose video access"
     # is the last control on the page; without scrolling it never appears.
-    for label in ("How the camera button works",
-                  "Tap — one video. The next finished video asks for recipients, then the mode turns off."):
-        assert_visible(label)
-    # Excess detail is collapsed by default; expand it before asserting.
-    tap("Show details")
-    for label in ("Long press — event. Every finished video asks for recipients until you stop.",
-                  "Tap again — stop. No dialog opens and the camera stays in front while you film.",
-                  "Event session",
+    # Actions first (PR #199): Session, Tier summary, How, Permissions.
+    for label in ("Event session",
                   "To detect new clips, allow access to all videos."):
         assert_visible(label)
     assert_visible("Start one video", enabled=True)
@@ -1759,7 +1768,23 @@ def main():
     # its absence from this snapshot means no session was started.
     assert not nodes(snapshot(), "Stop event"), \
         "Event entry must not start a session"
-    for label in ("Your tier", "Permissions",
+    # Tier card: one summary line visible, explanation collapsed.
+    assert_visible("Your tier")
+    assert_visible("Current tier:", starts=True)
+    assert not nodes(snapshot(), "Link source:"), \
+        "tier explanation must stay collapsed by default"
+    # Expand Tier first: its Show details is the first on the page.
+    # After that the only remaining Show details is How's.
+    tap("Show details")
+    assert_visible("Link source:", starts=True)
+    for label in ("How the camera button works",
+                  "Tap — one video. The next finished video asks for recipients, then the mode turns off."):
+        assert_visible(label)
+    tap("Show details")
+    for label in ("Long press — event. Every finished video asks for recipients until you stop.",
+                  "Tap again — stop. No dialog opens and the camera stays in front while you film."):
+        assert_visible(label)
+    for label in ("Permissions",
                   "Allow notifications so each finished video can ask for its recipients."):
         assert_visible(label)
     assert_visible("Allow notifications", enabled=True)
@@ -1993,13 +2018,13 @@ def main():
     assert_visible("No deliveries waiting.")
     assert_visible("Import delivery status")
     stable_geometry("Delivery toggle")
-    # The Event page keeps its scroll position from the start/stop flow
-    # and its Session controls sit below the How card, so bring the top
+    # The Event page keeps its scroll position from the start/stop flow,
+    # so bring the top
     # of the page back before the geometry check and assert the start
     # control on screen separately rather than in the same snapshot.
     tap_bottom_tab("Event")
     scroll_to_page_top()
-    assert_visible("How the camera button works")
+    assert_visible("Event session")
     assert active("MainActivity")
     stable_geometry("Event")
     assert_visible("Start event", enabled=True)
