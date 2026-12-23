@@ -9,19 +9,31 @@ between the outer-left and centered controls. If that slot is too small or block
 than floating elsewhere. Exact Pixel Camera row alignment still requires a
 physical check.
 Pause/detach removes the view and resume restores it without duplicates.
-The click starts the event directly, with no confirmation dialog: it opens
-BeatDrop's exported no-display broker activity for a result, the broker
-verifies the calling camera (sole UID owner, platform-installed Pixel
-Camera or Google-signed Camera Go, module loaded, device unlocked), issues
-the one-use start command, and finishes without showing anything. Package
-visibility hides BeatDrop's provider and bound service from the camera
-apps, broadcast sender identity is not exposed, and SELinux denies local
-sockets between apps, which is why the broker is an activity.
+The click starts the event directly, with no confirmation dialog and no
+activity launch: starting any activity from the camera, even a no-display
+broker, pauses Pixel Camera and resets an in-progress video on the
+physical device (Camera Go tolerates the pause, so the emulator proof
+passed while filming broke). The gesture travels over Binder instead.
+First a call to BeatDrop's exported provider
+(`content://<applicationId>.camera`); package visibility hides that
+provider from the camera apps and an explicit-authority call does not
+bypass it, so BeatDrop grants that URI to exactly the two camera
+packages whenever it is opened. If no grant is in force (for example
+after a reboot before BeatDrop is opened) the call fails before
+reaching BeatDrop and the button falls back to an explicit bound
+service. Either way the broker verifies the calling camera (sole UID
+owner, platform-installed Pixel Camera or Google-signed Camera Go,
+module loaded, device unlocked), applies the gesture, and returns the
+resulting mode plus, for a start, the one-use start command the visible
+camera window sends. The legacy no-display broker activity remains
+declared for compatibility but the button never starts it. Broadcast
+sender identity is not exposed and SELinux denies local sockets
+between apps, which rules those transports out.
 
 Manual Pixel acceptance: update Preview, enable the new Pixel Camera scope in
 LSPosed (only one BeatDrop module enabled), force-stop and reopen Pixel Camera.
 Check portrait/landscape and photo/video modes, normal shutter/zoom/settings,
-one BeatDrop button, and the event service starting directly with no dialog. Confirm the secure
+one BeatDrop button, and the event service starting directly with no dialog. While recording video, tap and long-press the button: recording must continue uninterrupted, the camera must never pause or leave the filming screen, and the button color must follow the mode (gray off, amber one video, green persistent). Confirm the secure
 lockscreen camera and external capture intents have no button. Capture a video
 normally during an event and verify the existing notification flow.
 Diagnostics: adb logcat -d -s BeatDropCamera (INSERTED, NO_CONTENT_HOST,

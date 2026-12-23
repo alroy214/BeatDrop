@@ -95,6 +95,10 @@ public class MainActivity extends AppCompatActivity {
     @Override public void onCreate(Bundle state) {
         new Appearance(this).apply(this);
         super.onCreate(state);
+        // Make the camera-button provider reachable to the two camera
+        // apps (package visibility otherwise hides it); see
+        // CameraEventProvider. No-op when a camera is absent.
+        CameraEventProvider.grantToCameras(this);
         BeatDropNavigation.useFixedTransitions(this);
         appliedAppearance=appearanceKey();
         pendingDestination=destination(getIntent());

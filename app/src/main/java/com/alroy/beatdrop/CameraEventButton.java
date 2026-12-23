@@ -28,9 +28,10 @@ import java.util.WeakHashMap;
 public final class CameraEventButton {
     private static final String TAG = "BeatDropCamera";
     private static final WeakHashMap<Activity, Binding> ACTIVE = new WeakHashMap<>();
-    // Last broker-confirmed mode for this camera process. The broker
-    // activity pauses the camera, so bindings are recreated per press;
-    // the state must survive that. Broker truth wins on every result.
+    private static final java.util.concurrent.ExecutorService EVENTS =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+    // Last broker-confirmed mode for this camera process, so a recreated
+    // binding shows the current state. Broker truth wins on every reply.
     private static EventMode lastMode = EventMode.OFF;
     private CameraEventButton() {}
 
@@ -298,42 +299,217 @@ public final class CameraEventButton {
                 for (int i=0;i<g.getChildCount();i++) collect(g.getChildAt(i), host, bounds, out);
         }
         boolean starting;
+        // No activity launch, ever: starting BeatDrop's no-display broker
+        // activity paused Pixel Camera and reset an in-progress video on
+        // the physical device. The gesture travels over Binder instead:
+        // a ContentProvider call first, an explicit bound service if the
+        // provider is hidden by package visibility (no URI grant in
+        // force). Neither touches the camera activity lifecycle, so
+        // filming continues and the camera stays foreground. The reply
+        // carries the resulting mode and, for a start, the one-use start
+        // command this visible camera window sends.
         void open(EventMode.Gesture gesture) {
             Log.i(TAG, gesture == EventMode.Gesture.LONG_PRESS ? "LONG_PRESS" : "CLICK");
             if (starting) { Log.i(TAG, "CLICK_DROPPED=starting"); return; }
             if (!allowed(activity)) { Log.i(TAG, "CLICK_DROPPED=not-allowed"); return; }
-            // Direct start, no dialog: BeatDrop's no-display broker activity
-            // verifies this camera from the calling package and starts the
-            // event service, then finishes without showing anything.
             starting = true;
-            // Optimistic visual: the broker result confirms or corrects
-            // this, but the state must show even if the result is lost
-            // when the camera pauses for the broker activity.
+            // Optimistic visual: the broker reply confirms or corrects it.
             EventMode previous = mode;
             mode = EventMode.next(mode, gesture);
             lastMode = mode;
             refreshVisual();
-            for (String owner : new String[] {"com.alroy.beatdrop",
-                    "com.alroy.beatdrop.preview"}) {
-                try {
-                    activity.startActivityForResult(new android.content.Intent()
-                            .setClassName(owner,
-                                    "com.alroy.beatdrop.CameraEventStartService")
-                            .putExtra("com.alroy.beatdrop.CAMERA_GESTURE", gesture.name()), 44);
-                    Log.i(TAG, "START_SENT owner=" + owner);
-                    starting = false;
-                    return;
-                } catch (RuntimeException e) {
-                    Log.i(TAG, "BROKER_ACTIVITY_FAILED=" + e.getClass().getSimpleName()
-                            + " owner=" + owner);
+            String[] owners = owners();
+            EVENTS.execute(() -> {
+                for (String target : owners) {
+                    try {
+                        android.os.Bundle reply = activity.getContentResolver().call(
+                                CameraEventProvider.uriFor(target),
+                                CameraEventProvider.METHOD_GESTURE, gesture.name(), null);
+                        if (reply != null) {
+                            finish(reply.getString(CameraEventProvider.KEY_MODE),
+                                    reply.getBoolean(CameraEventProvider.KEY_APPLIED),
+                                    startCommand(reply), "provider", target, previous);
+                            return;
+                        }
+                        Log.i(TAG, "PROVIDER_CALL_FAILED=null owner=" + target);
+                    } catch (IllegalArgumentException | SecurityException e) {
+                        // Unknown authority / permission: the provider was
+                        // never reached, so nothing applied and the bound
+                        // service fallback cannot double-toggle.
+                        Log.i(TAG, "PROVIDER_CALL_FAILED=" + e.getClass().getSimpleName()
+                                + " owner=" + target + " msg=" + e.getMessage());
+                    } catch (RuntimeException e) {
+                        // Reached BeatDrop but failed mid-call: it may have
+                        // applied, so never retry on another transport.
+                        Log.i(TAG, "PROVIDER_CALL_FAILED=" + e.getClass().getSimpleName()
+                                + " owner=" + target + " msg=" + e.getMessage());
+                        finish(null, false, null, "provider", target, previous);
+                        return;
+                    }
                 }
+                activity.runOnUiThread(() -> bindFallback(owners, 0, gesture, previous));
+            });
+        }
+        // The module owner's flavor first; the other flavor only if the
+        // owner's transport is unreachable.
+        String[] owners() {
+            String other = "com.alroy.beatdrop".equals(owner)
+                    ? "com.alroy.beatdrop.preview" : "com.alroy.beatdrop";
+            return new String[]{owner, other};
+        }
+        @SuppressWarnings("deprecation")
+        android.app.PendingIntent startCommand(android.os.Bundle reply) {
+            Object value = reply.getParcelable(CameraEventProvider.KEY_START);
+            return value instanceof android.app.PendingIntent candidate ? candidate : null;
+        }
+        void bindFallback(String[] owners, int index, EventMode.Gesture gesture,
+                EventMode previous) {
+            if (index >= owners.length) {
+                finish(null, false, null, "none", owner, previous);
+                return;
             }
-            starting = false;
-            mode = previous;
-            lastMode = mode;
-            refreshVisual();
-            Log.i(TAG, "CLICK_DROPPED=broker-null");
-            if (!closed && !activity.isFinishing() && !activity.isDestroyed()) unavailable();
+            String target = owners[index];
+            boolean[] settled = {false};
+            android.content.ServiceConnection connection =
+                    new android.content.ServiceConnection() {
+                        @Override public void onServiceConnected(
+                                android.content.ComponentName name,
+                                android.os.IBinder service) {
+                            EVENTS.execute(() -> {
+                                String resultMode = null;
+                                boolean applied = false;
+                                android.app.PendingIntent start = null;
+                                android.os.Parcel data = android.os.Parcel.obtain();
+                                android.os.Parcel reply = android.os.Parcel.obtain();
+                                try {
+                                    data.writeString(gesture.name());
+                                    service.transact(
+                                            CameraEventBrokerService.TRANSACTION_GESTURE,
+                                            data, reply, 0);
+                                    reply.readException();
+                                    resultMode = reply.readString();
+                                    applied = reply.readInt() == 1;
+                                    @SuppressWarnings("deprecation")
+                                    android.app.PendingIntent issued = reply.readParcelable(
+                                            android.app.PendingIntent.class.getClassLoader());
+                                    start = issued;
+                                } catch (android.os.RemoteException | RuntimeException e) {
+                                    Log.i(TAG, "BIND_CALL_FAILED="
+                                            + e.getClass().getSimpleName()
+                                            + " owner=" + target);
+                                } finally {
+                                    data.recycle();
+                                    reply.recycle();
+                                    activity.runOnUiThread(() -> {
+                                        try { activity.unbindService(this); }
+                                        catch (IllegalArgumentException ignored) {}
+                                    });
+                                }
+                                String mode = resultMode;
+                                boolean wasApplied = applied;
+                                android.app.PendingIntent command = start;
+                                activity.runOnUiThread(() -> {
+                                    if (settled[0]) return;
+                                    settled[0] = true;
+                                    // A connected transact that failed may
+                                    // still have applied: finish, never
+                                    // retry on the other flavor.
+                                    finish(mode, wasApplied, command, "bind", target,
+                                            previous);
+                                });
+                            });
+                        }
+                        @Override public void onServiceDisconnected(
+                                android.content.ComponentName name) {}
+                        @Override public void onBindingDied(
+                                android.content.ComponentName name) {
+                            Log.i(TAG, "BIND_DIED owner=" + target);
+                            next();
+                        }
+                        @Override public void onNullBinding(
+                                android.content.ComponentName name) {
+                            Log.i(TAG, "BIND_NULL owner=" + target);
+                            next();
+                        }
+                        void next() {
+                            if (!settled[0]) {
+                                settled[0] = true;
+                                try { activity.unbindService(this); }
+                                catch (IllegalArgumentException ignored) {}
+                                bindFallback(owners, index + 1, gesture, previous);
+                            }
+                        }
+                    };
+            // A bind that never connects must not wedge the button.
+            decor.postDelayed(() -> {
+                if (!settled[0]) {
+                    settled[0] = true;
+                    Log.i(TAG, "BIND_TIMEOUT owner=" + target);
+                    try { activity.unbindService(connection); }
+                    catch (IllegalArgumentException ignored) {}
+                    bindFallback(owners, index + 1, gesture, previous);
+                }
+            }, 8000);
+            try {
+                android.content.Intent request = new android.content.Intent()
+                        .setClassName(target,
+                                "com.alroy.beatdrop.CameraEventBrokerService");
+                if (!activity.bindService(request, connection,
+                        android.content.Context.BIND_AUTO_CREATE)) {
+                    settled[0] = true;
+                    Log.i(TAG, "BIND_REFUSED owner=" + target);
+                    bindFallback(owners, index + 1, gesture, previous);
+                }
+            } catch (RuntimeException e) {
+                settled[0] = true;
+                Log.i(TAG, "BIND_FAILED=" + e.getClass().getSimpleName()
+                        + " owner=" + target);
+                bindFallback(owners, index + 1, gesture, previous);
+            }
+        }
+        void finish(String resultMode, boolean applied,
+                android.app.PendingIntent start, String transport, String target,
+                EventMode previous) {
+            activity.runOnUiThread(() -> {
+                starting = false;
+                if (resultMode == null) {
+                    mode = previous;
+                    lastMode = mode;
+                    refreshVisual();
+                    Log.i(TAG, "CLICK_DROPPED=broker-unreachable");
+                    if (!closed && !activity.isFinishing() && !activity.isDestroyed())
+                        unavailable();
+                    return;
+                }
+                if (applied && start != null) {
+                    if (!target.equals(start.getCreatorPackage())) {
+                        Log.i(TAG, "CLICK_DROPPED=start-creator");
+                        mode = previous;
+                        lastMode = mode;
+                        refreshVisual();
+                        return;
+                    }
+                    try {
+                        start.send();
+                        Log.i(TAG, "START_SENT transport=" + transport
+                                + " owner=" + target);
+                    } catch (android.app.PendingIntent.CanceledException
+                            | RuntimeException e) {
+                        Log.i(TAG, "CLICK_DROPPED=send-" + e.getClass().getSimpleName());
+                        mode = previous;
+                        lastMode = mode;
+                        refreshVisual();
+                        if (!closed && !activity.isFinishing()
+                                && !activity.isDestroyed()) unavailable();
+                        return;
+                    }
+                }
+                // Broker truth wins over the optimistic visual.
+                mode = EventMode.parse(resultMode);
+                lastMode = mode;
+                Log.i(TAG, "MODE=" + mode + " transport=" + transport);
+                refreshVisual();
+            });
         }
         private void unavailable() {
             Toast.makeText(activity, "BeatDrop not ready", Toast.LENGTH_SHORT).show();
