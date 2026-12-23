@@ -185,11 +185,11 @@
     <string name="qr_direct_note">This QR contains the saved Google Photos link. Anyone with it may be able to view the media. It is not a dynamic BeatDrop link.</string>
     <string name="qr_error">Could not save the identity or generate its QR.</string>
     <string name="delivery_add_recipient">Who gets this video?</string>
-    <string name="delivery_channel_qr">QR code — they scan and register</string>
+    <string name="delivery_channel_qr" translatable="false">QR</string>
     <string name="delivery_channel_instagram" translatable="false">Instagram</string>
-    <string name="delivery_channel_whatsapp">WhatsApp — phone number</string>
+    <string name="delivery_channel_whatsapp" translatable="false">WhatsApp</string>
     <string name="delivery_channel_email">Email</string>
-    <string name="delivery_capture_message">Ask how they want it: scan the QR to register for the link, a phone number for WhatsApp, Instagram, or email. Nothing is sent now; every link stays pending until it is captured and you approve.</string>
+    <string name="delivery_capture_message">Nothing is sent now. The link waits until it is ready and you approve.</string>
     <string name="delivery_instagram_hint">@instagram handle</string>
     <string name="delivery_email_hint">email address</string>
     <string name="delivery_identifier_invalid">Check the details and try again.</string>

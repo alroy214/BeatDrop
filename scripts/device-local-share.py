@@ -703,14 +703,14 @@ def card_dialog_open(tree, name, *, hold):
     """
     if not hold:
         return bool(nodes(tree, "Who gets this video?")
-                    and nodes(tree, "Ask how they want it:", starts=True))
+                    and nodes(tree, "Nothing is sent now.", starts=True))
     titles = [node.get("text", "") for node in tree.iter("node")
               if node.get("resource-id", "").endswith(":id/alertTitle")]
     if titles:
         return name in titles
     return bool(nodes(tree, name)
                 and nodes(tree, "Cancel", attribute=("enabled", "true"))
-                and not nodes(tree, "Ask how they want it:", starts=True))
+                and not nodes(tree, "Nothing is sent now.", starts=True))
 
 
 def tap_card(name, *, hold=False):
@@ -1856,8 +1856,8 @@ def main():
     assert_share_enabled(True)
     # Tapping the card itself opens recipient capture, not marking.
     tap_card(VIDEOS[0])
-    # The dialog stacks a long message (capture text, link source,
-    # Instagram handoff) above the four channel rows in one scrollable
+    # The dialog stacks a hint (capture text, link source) above
+    # the four one-word icon channel rows in one scrollable
     # custom view (setMessage + setItems collapsed the channel list to
     # zero height), so the last rows can be below the fold and absent
     # from any single hierarchy dump. So "open" is title + message +
@@ -1867,7 +1867,7 @@ def main():
     def recipient_capture_parts(tree):
         return (("title", bool(nodes(tree, "Who gets this video?"))),
                 ("capture message",
-                 bool(nodes(tree, "Ask how they want it:", starts=True))),
+                 bool(nodes(tree, "Nothing is sent now.", starts=True))),
                 ("enabled Cancel",
                  bool(nodes(tree, "Cancel", attribute=("enabled", "true")))))
 
@@ -1894,8 +1894,7 @@ def main():
                   f"{missing!r}", file=sys.stderr, flush=True)
         raise
     assert_dialog_items(
-        ("QR code — they scan and register", "Instagram",
-         "WhatsApp — phone number", "Email"),
+        ("QR", "Instagram", "WhatsApp", "Email"),
         "recipient capture offers QR, WhatsApp, Instagram and email")
     tap_dialog_item("Email")
     until("email capture asks for an email address and sends nothing",

@@ -172,10 +172,8 @@
     <string name="qr_direct_note">הקוד מכיל את הקישור השמור לגוגל תמונות. מי שמחזיק בו עשוי לראות את הסרטון. זה אינו קישור דינמי של ביטדרופ.</string>
     <string name="qr_error">לא ניתן לשמור את המזהה או ליצור את הקוד.</string>
     <string name="delivery_add_recipient">מי מקבל את הסרטון?</string>
-    <string name="delivery_channel_qr">קוד QR — הם סורקים ונרשמים</string>
-    <string name="delivery_channel_whatsapp">WhatsApp — מספר טלפון</string>
     <string name="delivery_channel_email">אימייל</string>
-    <string name="delivery_capture_message">שואלים איך הם רוצים לקבל: סריקת QR לרישום לקישור, מספר טלפון ל-WhatsApp, אינסטגרם או אימייל. שום דבר לא נשלח עכשיו; כל קישור נשאר בהמתנה עד שיילכד ותאשר.</string>
+    <string name="delivery_capture_message">שום דבר לא נשלח עכשיו. הקישור ממתין עד שיהיה מוכן ותאשר.</string>
     <string name="delivery_instagram_hint">שם משתמש באינסטגרם עם @</string>
     <string name="delivery_email_hint">כתובת אימייל</string>
     <string name="delivery_identifier_invalid">בדוק את הפרטים ונסה שוב.</string>

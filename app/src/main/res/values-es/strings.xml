@@ -172,10 +172,8 @@
     <string name="qr_direct_note">Este QR contiene el enlace guardado de Google Fotos. Quien lo tenga podría ver el video. No es un enlace dinámico de BeatDrop.</string>
     <string name="qr_error">No se pudo guardar el identificador o generar el QR.</string>
     <string name="delivery_add_recipient">¿Quién recibe este video?</string>
-    <string name="delivery_channel_qr">Código QR — escanean y se registran</string>
-    <string name="delivery_channel_whatsapp">WhatsApp — número de teléfono</string>
-    <string name="delivery_channel_email">Correo electrónico</string>
-    <string name="delivery_capture_message">Pregunta cómo lo quieren: escanear el QR para registrarse, un teléfono para WhatsApp, Instagram o correo. Nada se envía ahora; cada enlace queda pendiente hasta que se capture y lo apruebes.</string>
+    <string name="delivery_channel_email">Correo</string>
+    <string name="delivery_capture_message">Nada se envía ahora. El enlace espera hasta estar listo y que lo apruebes.</string>
     <string name="delivery_instagram_hint">Usuario de Instagram con @</string>
     <string name="delivery_email_hint">Dirección de correo</string>
     <string name="delivery_identifier_invalid">Comprueba los datos y vuelve a intentarlo.</string>
