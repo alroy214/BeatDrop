@@ -173,6 +173,135 @@ def tap_card(name, *, hold=False):
     tap(name, hold=hold)
 
 
+def dialog_list(tree):
+    lists = [node for node in tree.iter("node")
+             if node.get("resource-id") == "android:id/list"]
+    return lists[0] if len(lists) == 1 else None
+
+
+def dialog_items(tree):
+    """The materialised rows of the open dialog's list, in display order.
+
+    Only rows inside android:id/list count: the page behind the dialog is
+    also in the hierarchy and can carry the same label (the selected
+    language in Settings, a filename on Home), and tapping that copy
+    would land outside the dialog and dismiss it.
+    """
+    listing = dialog_list(tree)
+    if listing is None:
+        return []
+    return [node for node in listing.iter("node")
+            if node.get("resource-id") == "android:id/text1"]
+
+
+def swipe_dialog_list(tree, *, down):
+    """Scroll the dialog list itself, never the page behind it.
+
+    A dialog combining a long message with setItems (recipient capture:
+    capture text, link source and the Instagram handoff line above four
+    channels) leaves the ListView only part of the dialog height, so
+    later rows are not materialised in the hierarchy until the list
+    scrolls. A generic page swipe starts at screen centre and can begin
+    outside the dialog, dismissing it; swiping inside the list bounds
+    cannot. Returns False when there is no usable list to scroll.
+    """
+    listing = dialog_list(tree)
+    bounds = node_bounds(listing) if listing is not None else None
+    if not bounds:
+        return False
+    left, top, right, bottom = bounds
+    if right <= left or bottom - top < 24:
+        return False
+    x = (left + right) // 2
+    near, far = top + (bottom - top) // 5, top + (bottom - top) * 4 // 5
+    begin, end = (far, near) if down else (near, far)
+    adb("shell", "input", "swipe", str(x), str(begin), str(x), str(end), "350")
+    return True
+
+
+def assert_dialog_items(labels, description):
+    """Assert the dialog list offers exactly `labels`, scrolling it.
+
+    Rows below the list's fold do not exist in the hierarchy, so collect
+    them across scroll positions (the same reason scan_page exists for
+    tall pages) instead of demanding every label in one snapshot. The
+    collected set must match exactly: a missing channel and an extra
+    unexpected row both fail.
+    """
+    expected = list(labels)
+    seen = []
+    last_signature = None
+    for _ in range(24):
+        tree = until(f"hierarchy while checking {description}", snapshot)
+        if dialog_list(tree) is None:
+            # Dialog still opening; never swipe the page behind it.
+            time.sleep(0.6)
+            continue
+        rows = dialog_items(tree)
+        for node in rows:
+            text = node.get("text", "")
+            if text not in seen:
+                seen.append(text)
+        if set(seen) == set(expected):
+            return
+        signature = tuple((node.get("text", ""), node.get("bounds", ""))
+                            for node in rows)
+        if signature == last_signature:
+            break
+        last_signature = signature
+        if not swipe_dialog_list(tree, down=True):
+            break
+    raise AssertionError(
+        f"{description}: dialog items {seen!r}, expected exactly {expected!r}")
+
+
+def tap_dialog_item(label):
+    """Tap one row of the open dialog list, scrolling the list to it."""
+    width, height = screen_size()
+    search_down = True
+    last_signature = None
+    swiped = False
+    for _ in range(24):
+        tree = until(f"hierarchy while finding dialog item {label!r}", snapshot)
+        rows = dialog_items(tree)
+        signature = tuple((node.get("text", ""), node.get("bounds", ""))
+                            for node in rows)
+        if swiped and signature == last_signature:
+            search_down = not search_down
+        swiped = False
+        last_signature = signature
+        listing = dialog_list(tree)
+        list_bounds = node_bounds(listing) if listing is not None else None
+        for node in rows:
+            if node.get("text", "") != label or node.get("enabled") != "true":
+                continue
+            bounds = node_bounds(node)
+            if not bounds or not list_bounds:
+                continue
+            left, top, right, bottom = bounds
+            x, y = (left + right) // 2, (top + bottom) // 2
+            # Only a centre inside both the screen and the list itself is
+            # a real tap on the row; a partially scrolled row whose
+            # centre sits under the message or the buttons must scroll
+            # further first.
+            if (0 <= x < width and 0 < y < height
+                    and list_bounds[0] <= x < list_bounds[2]
+                    and list_bounds[1] < y < list_bounds[3]):
+                adb("shell", "input", "tap", str(x), str(y))
+                return
+            search_down = y >= list_bounds[3]
+            break
+        if not rows and not list_bounds:
+            # Dialog still opening; do not swipe the page behind it.
+            time.sleep(0.6)
+            continue
+        if not swipe_dialog_list(tree, down=search_down):
+            time.sleep(0.6)
+            continue
+        swiped = True
+    raise AssertionError(f"Dialog item missing: {label!r}")
+
+
 def assert_visible(label, *, enabled=False, starts=False):
     """Assert a label is actually on screen, scrolling the page to it.
 
@@ -342,7 +471,7 @@ def exercise_manual_palette_hebrew(package):
 def exercise_language_and_appearance(package):
     tap_bottom_tab("Settings")
     tap("App language", button=True)
-    tap("עברית")
+    tap_dialog_item("עברית")
     until("Settings uses Hebrew and shows its selected choice",
           lambda: nodes(snapshot(), "שפת האפליקציה") and nodes(snapshot(), "עברית"))
     def rtl_navigation():
@@ -360,7 +489,7 @@ def exercise_language_and_appearance(package):
     until("bottom navigation mirrors in Hebrew", rtl_navigation)
     exercise_manual_palette_hebrew(package)
     tap("שפת האפליקציה", button=True)
-    tap("Español")
+    tap_dialog_item("Español")
     until("Settings uses Spanish and shows its selected choice",
           lambda: nodes(snapshot(), "Idioma de la aplicación") and nodes(snapshot(), "Español"))
     assert_visible("Tema")
@@ -369,10 +498,10 @@ def exercise_language_and_appearance(package):
     until("Spanish survives a cold start", lambda: start_spanish_library(package))
     tap_bottom_tab("Ajustes")
     tap("Idioma de la aplicación", button=True)
-    tap("English")
+    tap_dialog_item("English")
     until("Settings returns to English", lambda: nodes(snapshot(), "App language"))
     tap("App language", button=True)
-    tap("Follow system")
+    tap_dialog_item("Follow system")
     until("Settings follows the emulator language", lambda: nodes(snapshot(), "App language"))
     until("Settings shows System language as the selected option",
           lambda: nodes(snapshot(), "System language") and not nodes(snapshot(), "Done", attribute=("clickable", "true")))
@@ -944,13 +1073,23 @@ def main():
     assert_share_enabled(True)
     # Tapping the card itself opens recipient capture, not marking.
     tap_card(VIDEOS[0])
-    until("recipient capture offers QR, WhatsApp, Instagram and email",
-          lambda: nodes(snapshot(), "Who gets this video?")
-          and all(nodes(snapshot(), label) for label in (
-              "QR code — they scan and register", "WhatsApp — phone number",
-              "Instagram", "Email"))
-          and nodes(snapshot(), "Ask how they want it:", starts=True))
-    tap("Email", resource_id="android:id/text1")
+    # The dialog stacks a long message (capture text, link source,
+    # Instagram handoff) above the four channel rows, so the list only
+    # gets part of the dialog height and the last rows are absent from
+    # any single hierarchy dump. Check title/message/Cancel in one
+    # snapshot, then collect the rows scrolling the list itself.
+    def recipient_capture_open():
+        tree = snapshot()
+        return (nodes(tree, "Who gets this video?")
+                and nodes(tree, "Ask how they want it:", starts=True)
+                and nodes(tree, "Cancel", attribute=("enabled", "true"))
+                and dialog_list(tree) is not None)
+    until("recipient capture dialog opens", recipient_capture_open)
+    assert_dialog_items(
+        ("QR code — they scan and register", "Instagram",
+         "WhatsApp — phone number", "Email"),
+        "recipient capture offers QR, WhatsApp, Instagram and email")
+    tap_dialog_item("Email")
     until("email capture asks for an email address and sends nothing",
           lambda: any(node.get("content-desc") == "email address"
                       for node in snapshot().iter("node"))
@@ -1169,12 +1308,13 @@ def main():
 
     tap(LIBRARY_SHARE, button=True)
     tap("Edit selection", button=True)
-    until("numbered unmark choices are displayed", lambda: nodes(snapshot(), "2. " + VIDEOS[1]))
+    assert_dialog_items(("1. " + VIDEOS[0], "2. " + VIDEOS[1]),
+                        "numbered unmark choices are displayed")
     tap("Back to review", button=True)
     until("back keeps both marked videos", lambda: confirmed_filenames("Share 2 marked videos?", VIDEOS))
     tap("Edit selection", button=True)
     tap("Preview video", button=True)
-    tap(VIDEOS[1], resource_id="android:id/text1")
+    tap_dialog_item(VIDEOS[1])
     until("the selected synthetic clip prepares for local playback",
           lambda: nodes(snapshot(), "Preview ready") and nodes(snapshot(), VIDEOS[1]))
     tap("Play preview", button=True)
@@ -1194,7 +1334,7 @@ def main():
     until("reversing again restores original review order",
           lambda: confirmed_filenames("Share 2 marked videos?", VIDEOS))
     tap("Edit selection", button=True)
-    tap("2. " + VIDEOS[1])
+    tap_dialog_item("2. " + VIDEOS[1])
     until("unmark returns to a one-video confirmation", lambda: confirmed_filenames(CONFIRMATION, VIDEOS[:1]))
     tap("Unmark this video", button=True)
     assert_library(0, package, VIDEOS)
@@ -1252,18 +1392,18 @@ def main():
 
             # This is a synthetic label, not a contact or an external destination.
             tap_card(VIDEOS[0], hold=True)
-            until("long-press review menu offers play, recipients, link and QR",
-                  lambda: all(nodes(snapshot(), label) for label in (
-                      "Play", "Assign recipients", "Who gets this video?",
-                      "Google Photos link", "Video QR")))
-            tap("Assign recipients", resource_id="android:id/text1")
+            assert_dialog_items(
+                ("Play", "Assign recipients", "Who gets this video?",
+                 "Google Photos link", "Video QR"),
+                "long-press review menu offers play, recipients, link and QR")
+            tap_dialog_item("Assign recipients")
             tap("Name or phone number, one per line")
             adb("shell", "input", "text", "Synthetic%sgroup")
             adb("shell", "input", "keyevent", "KEYCODE_BACK")
             tap("OK", button=True, resource_id="android:id/button1")
             assert_library(2, package, VIDEOS)
             tap("Share by recipient", button=True)
-            tap("Synthetic group · 1 videos", resource_id="android:id/text1")
+            tap_dialog_item("Synthetic group · 1 videos")
             until("only the grouped clip is proposed for the local label",
                   lambda: nodes(snapshot(), "Share 1 marked videos for Synthetic group?", starts=True))
             tap("Share video", button=True)
