@@ -41,8 +41,27 @@ final class EventStore {
         preferences.edit().putBoolean("active", mode != EventMode.OFF)
                 .putString("mode", mode.name()).apply();
     }
+    /** Videos finished while a BeatDrop mode was active; survives stop. */
+    Set<String> captured() {
+        return new LinkedHashSet<>(preferences.getStringSet("captured", Set.of()));
+    }
+    void markCaptured(Collection<String> ids) {
+        Set<String> next = captured(); next.addAll(ids);
+        preferences.edit().putStringSet("captured", next).apply();
+    }
+    /** Captured videos the owner dismissed as not wanted. */
+    Set<String> dismissed() {
+        return new LinkedHashSet<>(preferences.getStringSet("dismissed", Set.of()));
+    }
+    void dismiss(String id) {
+        Set<String> next = dismissed(); next.add(id);
+        preferences.edit().putStringSet("dismissed", next).apply();
+    }
     void stop() {
         EventStartCapability.TICKETS.invalidate();
-        preferences.edit().clear().apply();
+        // Captured/dismissed are the Home needs-recipients registry, not
+        // session state: ending the event must not forget its videos.
+        preferences.edit().remove("baseline").remove("notified")
+                .remove("active").remove("mode").apply();
     }
 }

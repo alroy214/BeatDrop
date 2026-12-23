@@ -228,6 +228,11 @@ public final class EventMonitorService extends Service {
 
     /** One notification per finished video, opening recipient capture for that clip. */
     private void notifyFinished(List<LocalMedia.Clip> clips) {
+        // Mode-marked registry first: Home needs-recipients must know these
+        // videos even when notifications are not permitted.
+        List<String> ids = new ArrayList<>();
+        for (LocalMedia.Clip clip : clips) ids.add(clip.id());
+        if (!ids.isEmpty()) events.markCaptured(ids);
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED) return;
         java.util.Set<String> already = events.notified();

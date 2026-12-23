@@ -230,8 +230,10 @@ public class MainActivity extends AppCompatActivity {
     private void buildHomePage(Bundle state) {
         LinearLayout hero=MaterialUi.hero(libraryPage);
         heroTitle=MaterialUi.title(this,R.string.home_hero_off_title);
+        MaterialUi.onHero(heroTitle);
         hero.addView(heroTitle);
         heroBody=MaterialUi.body(this,R.string.home_hero_off_body);
+        MaterialUi.onHero(heroBody);
         hero.addView(heroBody,MaterialUi.spaced(this,6));
         LinearLayout heroActions=new LinearLayout(this);
         hero.addView(heroActions,MaterialUi.spaced(this,14));
@@ -304,8 +306,9 @@ public class MainActivity extends AppCompatActivity {
     private void buildEventPage() {
         LinearLayout how=MaterialUi.section(eventPage,R.string.event_how_title);
         how.addView(MaterialUi.body(this,R.string.event_gesture_tap));
-        how.addView(MaterialUi.body(this,R.string.event_gesture_long),MaterialUi.spaced(this,8));
-        how.addView(MaterialUi.body(this,R.string.event_gesture_stop),MaterialUi.spaced(this,8));
+        LinearLayout howDetails=MaterialUi.expandableDetails(how);
+        howDetails.addView(MaterialUi.body(this,R.string.event_gesture_long),MaterialUi.spaced(this,8));
+        howDetails.addView(MaterialUi.body(this,R.string.event_gesture_stop),MaterialUi.spaced(this,8));
         LinearLayout session=MaterialUi.section(eventPage,R.string.event_session_section);
         eventSummary=new TextView(this); MaterialUi.secondary(eventSummary);
         session.addView(eventSummary);
@@ -319,7 +322,8 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout tier=MaterialUi.section(eventPage,R.string.event_tier_section);
         eventTier=new TextView(this); MaterialUi.secondary(eventTier);
         tier.addView(eventTier);
-        tier.addView(MaterialUi.body(this,R.string.event_tile_widget_hint),MaterialUi.spaced(this,8));
+        MaterialUi.expandableDetails(tier)
+                .addView(MaterialUi.body(this,R.string.event_tile_widget_hint),MaterialUi.spaced(this,8));
         LinearLayout permissions=MaterialUi.section(eventPage,R.string.event_permissions_title);
         eventNotificationState=MaterialUi.body(this,R.string.event_notifications_help);
         permissions.addView(eventNotificationState);
@@ -610,11 +614,19 @@ public class MainActivity extends AppCompatActivity {
         List<String> assigned = recipients.get(clip.id());
         if (!assigned.isEmpty()) return getString(R.string.assigned_to, String.join(", ", assigned));
         if (!photosLinks.get(clip.id()).isEmpty()) return getString(R.string.clip_link_ready);
-        return getString(R.string.clip_needs_recipients);
+        // Only videos filmed while a BeatDrop mode was active wait for
+        // recipients; ordinary recent videos carry no label.
+        EventStore events = new EventStore(this);
+        if (events.captured().contains(clip.id()) && !events.dismissed().contains(clip.id()))
+            return getString(R.string.clip_needs_recipients);
+        return null;
     }
 
     private boolean needsRecipients(LocalMedia.Clip clip, Map<String, List<DeliveryRequest.Item>> byVideo) {
         if (clip.durationMillis() <= 0) return false;
+        EventStore events = new EventStore(this);
+        if (!events.captured().contains(clip.id())
+                || events.dismissed().contains(clip.id())) return false;
         List<DeliveryRequest.Item> items = byVideo.getOrDefault(clip.id(), List.of());
         boolean queued = items.stream().anyMatch(item ->
                 item.state() != DeliveryRequest.State.CANCELLED
@@ -639,7 +651,7 @@ public class MainActivity extends AppCompatActivity {
         for (LocalMedia.Clip clip : clips) {
             if (needs >= 5) break;
             if (!needsRecipients(clip, byVideo)) continue;
-            needsRows.addView(clipRow(clip, byVideo));
+            needsRows.addView(clipRow(clip, byVideo, true));
             needs++;
         }
         if (needs == 0) {
@@ -649,11 +661,11 @@ public class MainActivity extends AppCompatActivity {
         }
         recentRows.removeAllViews();
         int shown = Math.min(shownClips.size(), 60);
-        for (int i = 0; i < shown; i++) recentRows.addView(clipRow(shownClips.get(i), byVideo));
+        for (int i = 0; i < shown; i++) recentRows.addView(clipRow(shownClips.get(i), byVideo, false));
         homeEmpty.setVisibility(shownClips.isEmpty() && !busy ? View.VISIBLE : View.GONE);
     }
 
-    private View clipRow(LocalMedia.Clip clip, Map<String, List<DeliveryRequest.Item>> byVideo) {
+    private View clipRow(LocalMedia.Clip clip, Map<String, List<DeliveryRequest.Item>> byVideo, boolean dismissible) {
         com.google.android.material.card.MaterialCardView card = MaterialUi.card(this);
         LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(-1, -2);
         cardParams.bottomMargin = MaterialUi.dp(this, 10);
@@ -704,11 +716,24 @@ public class MainActivity extends AppCompatActivity {
         meta.setText(date + " · " + duration);
         texts.addView(meta, MaterialUi.spaced(this, 2));
         String state = clipState(clip, byVideo.getOrDefault(clip.id(), List.of()));
-        boolean ready = state.equals(getString(R.string.clip_link_ready))
-                || state.equals(getString(R.string.clip_sent));
-        LinearLayout chipRow = new LinearLayout(this);
-        chipRow.addView(MaterialUi.chip(this, state, ready));
-        texts.addView(chipRow, MaterialUi.spaced(this, 6));
+        if (state != null) {
+            boolean ready = state.equals(getString(R.string.clip_link_ready))
+                    || state.equals(getString(R.string.clip_sent));
+            LinearLayout chipRow = new LinearLayout(this);
+            chipRow.addView(MaterialUi.chip(this, state, ready));
+            texts.addView(chipRow, MaterialUi.spaced(this, 6));
+        }
+        if (dismissible) {
+            Button dismiss = new Button(this, null, android.R.attr.borderlessButtonStyle);
+            dismiss.setText(R.string.dismiss_video);
+            dismiss.setAllCaps(false);
+            dismiss.setContentDescription(getString(R.string.dismiss_video) + ": " + name);
+            dismiss.setOnClickListener(v -> {
+                new EventStore(this).dismiss(clip.id());
+                renderRows();
+            });
+            texts.addView(dismiss);
+        }
         com.google.android.material.checkbox.MaterialCheckBox mark =
                 new com.google.android.material.checkbox.MaterialCheckBox(this);
         mark.setChecked(selection.contains(clip.id()));
