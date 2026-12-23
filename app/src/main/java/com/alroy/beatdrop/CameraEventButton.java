@@ -28,6 +28,10 @@ import java.util.WeakHashMap;
 public final class CameraEventButton {
     private static final String TAG = "BeatDropCamera";
     private static final WeakHashMap<Activity, Binding> ACTIVE = new WeakHashMap<>();
+    // Last broker-confirmed mode for this camera process. The broker
+    // activity pauses the camera, so bindings are recreated per press;
+    // the state must survive that. Broker truth wins on every result.
+    private static EventMode lastMode = EventMode.OFF;
     private CameraEventButton() {}
 
     private static boolean allowed(Activity a) {
@@ -45,6 +49,12 @@ public final class CameraEventButton {
         binding.decor.getViewTreeObserver().addOnGlobalLayoutListener(binding);
         binding.decor.post(binding::onGlobalLayout);
     }
+    /** Broker result carries the resulting mode; the button mirrors it. */
+    public static void onBrokerResult(Activity a, android.content.Intent data) {
+        Binding binding = ACTIVE.get(a);
+        if (binding != null && data != null)
+            binding.onBrokerResult(data.getStringExtra("com.alroy.beatdrop.CAMERA_MODE"));
+    }
     public static void detach(Activity a) {
         Binding binding = ACTIVE.remove(a);
         if (binding != null) binding.close();
@@ -53,6 +63,7 @@ public final class CameraEventButton {
     // BeatDrop's own launcher foreground, in white. No host resource lookup.
     private static final class EventIcon extends Drawable {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        EventMode mode = EventMode.OFF;
         private final Path waveform = new Path();
         private final Path corners = new Path();
         EventIcon() {
@@ -83,6 +94,17 @@ public final class CameraEventButton {
             canvas.drawPath(waveform, paint);
             paint.setStrokeWidth(2.1f);
             canvas.drawPath(corners, paint);
+            if (mode == EventMode.ONE) {
+                paint.setStyle(Paint.Style.FILL);
+                paint.setTextSize(17f);
+                paint.setFakeBoldText(true);
+                canvas.drawText("1", 34f, 17f, paint);
+                paint.setStyle(Paint.Style.STROKE);
+            } else if (mode == EventMode.PERSISTENT) {
+                paint.setStyle(Paint.Style.FILL);
+                canvas.drawCircle(38f, 10f, 4.5f, paint);
+                paint.setStyle(Paint.Style.STROKE);
+            }
             canvas.restore();
         }
         @Override public int getIntrinsicWidth() { return 48; }
@@ -99,6 +121,8 @@ public final class CameraEventButton {
         final View decor;
         ImageButton button;
         boolean closed, updating, recheckScheduled;
+        EventMode mode = lastMode;
+        final EventIcon icon = new EventIcon();
         String last = "";
         Binding(Activity a, String pkg) { activity = a; owner = pkg; decor = a.getWindow().getDecorView(); }
         void log(String msg) {
@@ -170,19 +194,18 @@ public final class CameraEventButton {
                 if (button != null && button.getParent() != host) remove();
                 if (button == null) {
                     button = new ImageButton(activity);
-                    button.setContentDescription("BeatDrop event mode");
-                    button.setImageDrawable(new EventIcon());
+                    button.setImageDrawable(icon);
                     button.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
                     button.setPadding(dp(8), dp(8), dp(8), dp(8));
                     button.setClickable(true);
                     button.setFocusable(true);
                     button.setElevation(dp(8));
-                    GradientDrawable bg = new GradientDrawable();
-                    bg.setColor(0xDC363636);
-                    bg.setCornerRadius(dp(24));
-                    bg.setStroke(dp(1), 0xAAFFFFFF);
-                    button.setBackground(bg);
-                    button.setOnClickListener(v -> open());
+                    button.setOnClickListener(v -> open(EventMode.Gesture.TAP));
+                    button.setOnLongClickListener(v -> {
+                        open(EventMode.Gesture.LONG_PRESS);
+                        return true;
+                    });
+                    refreshVisual();
                     host.addView(button, params(area));
                     log("INSERTED");
                 } else {
@@ -206,6 +229,33 @@ public final class CameraEventButton {
             p.leftMargin = a.left(); p.topMargin = a.top();
             return p;
         }
+        /** Button shows the current state: gray off, amber one-video, green persistent. */
+        void refreshVisual() {
+            if (button == null) return;
+            icon.mode = mode;
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(switch (mode) {
+                case OFF -> 0xDC363636;
+                case ONE -> 0xDCB26A00;
+                case PERSISTENT -> 0xDC1E7A34;
+            });
+            bg.setCornerRadius(dp(24));
+            bg.setStroke(dp(1), 0xAAFFFFFF);
+            button.setBackground(bg);
+            button.setContentDescription("BeatDrop event mode: " + switch (mode) {
+                case OFF -> "off";
+                case ONE -> "one video";
+                case PERSISTENT -> "persistent";
+            });
+            icon.invalidateSelf();
+            button.invalidate();
+        }
+        void onBrokerResult(String resultMode) {
+            mode = EventMode.parse(resultMode);
+            lastMode = mode;
+            Log.i(TAG, "MODE=" + mode);
+            refreshVisual();
+        }
         void collect(View v, View host, Rect bounds, List<CameraEventPolicy.Area> out) {
             if (v == button || !v.isShown() || v.getAlpha() <= 0f) return;
             Rect r = new Rect();
@@ -219,8 +269,8 @@ public final class CameraEventButton {
                 for (int i=0;i<g.getChildCount();i++) collect(g.getChildAt(i), host, bounds, out);
         }
         boolean starting;
-        void open() {
-            Log.i(TAG, "CLICK");
+        void open(EventMode.Gesture gesture) {
+            Log.i(TAG, gesture == EventMode.Gesture.LONG_PRESS ? "LONG_PRESS" : "CLICK");
             if (starting) { Log.i(TAG, "CLICK_DROPPED=starting"); return; }
             if (!allowed(activity)) { Log.i(TAG, "CLICK_DROPPED=not-allowed"); return; }
             // Direct start, no dialog: BeatDrop's no-display broker activity
@@ -232,7 +282,8 @@ public final class CameraEventButton {
                 try {
                     activity.startActivityForResult(new android.content.Intent()
                             .setClassName(owner,
-                                    "com.alroy.beatdrop.CameraEventStartService"), 44);
+                                    "com.alroy.beatdrop.CameraEventStartService")
+                            .putExtra("com.alroy.beatdrop.CAMERA_GESTURE", gesture.name()), 44);
                     Log.i(TAG, "START_SENT owner=" + owner);
                     starting = false;
                     return;

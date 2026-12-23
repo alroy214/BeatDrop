@@ -11,14 +11,27 @@ final class EventStore {
     EventStore(Context context) {
         preferences = context.getSharedPreferences("event_session", Context.MODE_PRIVATE);
     }
-    boolean active() { return preferences.getBoolean("active", false); }
+    boolean active() { return mode() != EventMode.OFF; }
+    EventMode mode() {
+        String stored = preferences.getString("mode", null);
+        if (stored != null) return EventMode.parse(stored);
+        // Sessions started before modes existed are persistent events.
+        return preferences.getBoolean("active", false) ? EventMode.PERSISTENT : EventMode.OFF;
+    }
     Set<String> baseline() {
         return new LinkedHashSet<>(preferences.getStringSet("baseline", Set.of()));
     }
-    void start(Collection<String> ids) {
+    void start(Collection<String> ids) { start(ids, EventMode.PERSISTENT); }
+    void start(Collection<String> ids, EventMode mode) {
         EventStartCapability.TICKETS.invalidate();
         preferences.edit().putStringSet("baseline", new LinkedHashSet<>(ids))
-                .putBoolean("active", true).apply();
+                .putBoolean("active", mode != EventMode.OFF)
+                .putString("mode", mode.name()).apply();
+    }
+    /** Change mode without touching the baseline (one-video upgraded by long press). */
+    void setMode(EventMode mode) {
+        preferences.edit().putBoolean("active", mode != EventMode.OFF)
+                .putString("mode", mode.name()).apply();
     }
     void stop() {
         EventStartCapability.TICKETS.invalidate();

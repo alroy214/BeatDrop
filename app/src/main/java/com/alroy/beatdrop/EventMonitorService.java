@@ -31,6 +31,7 @@ public final class EventMonitorService extends Service {
     private EventStore events;
     private boolean observing;
     private Integer pendingCapabilityStart;
+    private EventMode pendingTarget = EventMode.PERSISTENT;
     private boolean closed;
     private int lastCount = -1;
     private final Runnable refresh = this::scan;
@@ -58,7 +59,7 @@ public final class EventMonitorService extends Service {
             startByCapability(intent);
             return START_NOT_STICKY;
         }
-        if (!events.active() || !hasFullAccess()) {
+        if (!events.active()) {
             if (pendingCapabilityStart == null) stopSelf();
             return START_NOT_STICKY;
         }
@@ -79,12 +80,25 @@ public final class EventMonitorService extends Service {
     }
 
     private void startByCapability(Intent intent) {
-        if (pendingCapabilityStart != null || events.active()) return;
+        if (pendingCapabilityStart != null) return;
         Integer claim = EventStartCapability.claim(intent);
-        if (claim == null || !EventStartCapability.ready(this)) {
-            if (claim != null) EventStartCapability.TICKETS.abandon(claim);
-            stopSelf(); return;
+        if (claim == null) {
+            if (!events.active()) stopSelf();
+            return;
         }
+        EventMode target = EventStartCapability.targetMode(intent);
+        if (events.active()) {
+            // Long press during one-video mode upgrades in place; the
+            // baseline (and the filming) is untouched.
+            EventStartCapability.TICKETS.abandon(claim);
+            events.setMode(target);
+            try {
+                startMonitoring();
+                EventTileService.refresh(this);
+            } catch (RuntimeException rejected) { stopSelf(); }
+            return;
+        }
+        pendingTarget = target;
         pendingCapabilityStart = claim;
         try {
             // Meet Android's foreground-service deadline while reading the same local
@@ -93,11 +107,13 @@ public final class EventMonitorService extends Service {
             worker.execute(() -> {
                 List<String> ids = new ArrayList<>();
                 try {
+                    // Finished videos only: a clip still recording must
+                    // count when it ends, not hide inside the baseline.
                     for (LocalMedia.Clip clip : LocalMedia.read(getContentResolver()))
-                        ids.add(clip.id());
+                        if (clip.durationMillis() > 0) ids.add(clip.id());
                 } catch (RuntimeException unreadable) {
-                    handler.post(() -> finishCapabilityStart(claim, null));
-                    return;
+                    // No prerequisite gate: start anyway with an empty
+                    // baseline and observe once access exists.
                 }
                 handler.post(() -> finishCapabilityStart(claim, ids));
             });
@@ -111,13 +127,12 @@ public final class EventMonitorService extends Service {
     private void finishCapabilityStart(int claim, List<String> ids) {
         pendingCapabilityStart = null;
         if (closed || events.active()) { EventStartCapability.TICKETS.abandon(claim); return; }
-        if (ids == null || !EventStartCapability.TICKETS.current(claim, SystemClock.elapsedRealtime())
-                || !EventStartCapability.ready(this)) {
+        if (ids == null || !EventStartCapability.TICKETS.current(claim, SystemClock.elapsedRealtime())) {
             EventStartCapability.TICKETS.abandon(claim);
             stopSelf();
             return;
         }
-        events.start(ids);
+        events.start(ids, pendingTarget);
         try {
             startMonitoring();
             EventTileService.refresh(this);
@@ -149,15 +164,34 @@ public final class EventMonitorService extends Service {
                 : Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
     }
     private void scan() {
-        if (closed || !events.active() || !hasFullAccess()) { stopSelf(); return; }
+        if (closed || !events.active()) { stopSelf(); return; }
+        if (!hasFullAccess()) {
+            // Started without prerequisites; stay up and recheck until
+            // media access exists instead of dying on the user.
+            handler.removeCallbacks(refresh);
+            handler.postDelayed(refresh, 30_000);
+            return;
+        }
         worker.execute(() -> {
             try {
                 List<String> ids = new ArrayList<>();
-                for (LocalMedia.Clip clip : LocalMedia.read(getContentResolver())) ids.add(clip.id());
+                List<String> finished = new ArrayList<>();
+                for (LocalMedia.Clip clip : LocalMedia.read(getContentResolver())) {
+                    ids.add(clip.id());
+                    if (clip.durationMillis() > 0) finished.add(clip.id());
+                }
                 int count = EventSession.newVideos(events.baseline(), ids).size();
+                boolean nextVideoEnded = !EventSession.newVideos(events.baseline(), finished).isEmpty();
                 handler.post(() -> {
                     if (closed) return;
-                    if (!events.active() || !hasFullAccess()) { stopSelf(); return; }
+                    if (!events.active()) { stopSelf(); return; }
+                    if (events.mode().endsAfterNextVideo() && nextVideoEnded) {
+                        // One-video mode: the next video ended, event is over.
+                        events.stop();
+                        EventTileService.refresh(this);
+                        stopSelf();
+                        return;
+                    }
                     if (count != lastCount) {
                         lastCount = count;
                         // Foreground notification is required; runtime denial can hide it from the drawer.
@@ -166,7 +200,13 @@ public final class EventMonitorService extends Service {
                             getSystemService(NotificationManager.class).notify(NOTIFICATION, notification(count));
                     }
                 });
-            } catch (RuntimeException e) { handler.post(() -> { if (!closed) stopSelf(); }); }
+            } catch (RuntimeException e) {
+                handler.post(() -> {
+                    if (closed || !events.active()) return;
+                    handler.removeCallbacks(refresh);
+                    handler.postDelayed(refresh, 30_000);
+                });
+            }
         });
     }
     private Notification notification(int count) {
@@ -176,7 +216,8 @@ public final class EventMonitorService extends Service {
         PendingIntent stop = stopIntent();
         return new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.ic_beatdrop)
-                .setContentTitle(getString(R.string.event_active))
+                .setContentTitle(getString(events.mode() == EventMode.ONE
+                        ? R.string.event_one_video : R.string.event_active))
                 .setContentText(count < 0 ? getString(R.string.event_monitoring)
                         : getString(R.string.event_notification_count, count))
                 .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true)

@@ -52,6 +52,15 @@ public final class BeatDropModule extends XposedModule {
                 catch (RuntimeException ignored) {}
                 return chain.proceed();
             });
+            hook(Activity.class.getDeclaredMethod("onActivityResult",
+                    int.class, int.class, android.content.Intent.class)).intercept(chain -> {
+                try {
+                    if (Integer.valueOf(44).equals(chain.getArg(0)))
+                        CameraEventButton.onBrokerResult((Activity)chain.getThisObject(),
+                                (android.content.Intent)chain.getArg(2));
+                } catch (RuntimeException ignored) {}
+                return chain.proceed();
+            });
             log(Log.INFO, null, "BeatDrop camera button hooks ready");
         } catch (Throwable failure) { log(Log.WARN, null, "BeatDrop camera hook unavailable"); }
     }

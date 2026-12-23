@@ -99,6 +99,7 @@
     <string name="whatsapp_unavailable">No se pudo abrir la aplicación de WhatsApp elegida. Usa Compartir enlace.</string>
     <string name="start_event">Iniciar evento</string>
     <string name="event_active">Evento activo</string>
+    <string name="event_one_video">Un video</string>
     <string name="stop_event">Terminar evento</string>
     <string name="show_all">Mostrar todos los videos locales</string>
     <string name="show_event">Mostrar videos nuevos del evento</string>

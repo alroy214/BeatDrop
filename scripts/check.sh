@@ -12,6 +12,7 @@ javac --release 17 -Xlint:all -Werror -d "$out" \
   app/src/main/java/com/alroy/beatdrop/WhatsAppRecipient.java \
   app/src/main/java/com/alroy/beatdrop/EventStartTicket.java \
   app/src/main/java/com/alroy/beatdrop/EventSession.java \
+  app/src/main/java/com/alroy/beatdrop/EventMode.java \
   app/src/main/java/com/alroy/beatdrop/DeliveryJson.java \
   app/src/main/java/com/alroy/beatdrop/DeliveryQueueCodec.java \
   app/src/main/java/com/alroy/beatdrop/DeliveryChannel.java \
@@ -31,7 +32,7 @@ javac --release 17 -Xlint:all -Werror -d "$out" \
   app/src/main/java/com/alroy/beatdrop/ProviderActionPolicy.java \
   app/src/main/java/com/alroy/beatdrop/PhotosSettingsAnchor.java \
   app/src/main/java/com/alroy/beatdrop/CameraEventPolicy.java \
-  tests/CameraEventPolicyTest.java tests/PhotosSettingsAnchorTest.java tests/QrIdentityTest.java tests/ProviderActionPolicyTest.java tests/PhotosHandoffTest.java tests/AccentColorTest.java tests/DeliveryQueueCodecTest.java tests/EventSessionTest.java tests/EventStartTicketTest.java tests/WhatsAppRecipientTest.java tests/PhotosLinkTest.java tests/BacklogTest.java tests/VideoAttachmentTest.java tests/VideoSelectionTest.java tests/RecipientsTest.java tests/DeliveryChannelTest.java tests/DeliveryLinkTest.java tests/DeliveryHandoffTest.java tests/QrDeliveryTest.java tests/ManagedQrTest.java tests/ManagedDriveHandoffTest.java tests/DriveLinkAttemptTest.java
+  tests/CameraEventPolicyTest.java tests/PhotosSettingsAnchorTest.java tests/QrIdentityTest.java tests/ProviderActionPolicyTest.java tests/PhotosHandoffTest.java tests/AccentColorTest.java tests/DeliveryQueueCodecTest.java tests/EventSessionTest.java tests/EventModeTest.java tests/EventStartTicketTest.java tests/WhatsAppRecipientTest.java tests/PhotosLinkTest.java tests/BacklogTest.java tests/VideoAttachmentTest.java tests/VideoSelectionTest.java tests/RecipientsTest.java tests/DeliveryChannelTest.java tests/DeliveryLinkTest.java tests/DeliveryHandoffTest.java tests/QrDeliveryTest.java tests/ManagedQrTest.java tests/ManagedDriveHandoffTest.java tests/DriveLinkAttemptTest.java
 java -cp "$out" com.alroy.beatdrop.BacklogTest
 java -cp "$out" com.alroy.beatdrop.VideoAttachmentTest
 java -cp "$out" com.alroy.beatdrop.VideoSelectionTest
@@ -39,6 +40,7 @@ java -cp "$out" com.alroy.beatdrop.RecipientsTest
 java -cp "$out" com.alroy.beatdrop.PhotosLinkTest
 java -cp "$out" com.alroy.beatdrop.WhatsAppRecipientTest
 java -cp "$out" com.alroy.beatdrop.EventSessionTest
+java -cp "$out" com.alroy.beatdrop.EventModeTest
 java -cp "$out" com.alroy.beatdrop.EventStartTicketTest
 java -cp "$out" com.alroy.beatdrop.DeliveryQueueCodecTest
 java -cp "$out" com.alroy.beatdrop.DeliveryChannelTest

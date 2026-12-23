@@ -7,4 +7,13 @@
     <style name="Theme.BeatDrop.Rose" parent="Theme.BeatDrop"><item name="colorPrimary">#A13C68</item></style>
     <style name="Theme.BeatDrop.Orange" parent="Theme.BeatDrop"><item name="colorPrimary">#A14B12</item></style>
     <style name="TextAppearance.BeatDrop.BottomTab" parent="TextAppearance.Material3.LabelMedium" />
+    <!-- Broker activity must never pop BeatDrop over the camera: no
+         window preview, no transition animation, nothing drawn. -->
+    <style name="Theme.BeatDrop.InvisibleBroker" parent="@android:style/Theme.NoDisplay">
+        <item name="android:windowDisablePreview">true</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
 </resources>
