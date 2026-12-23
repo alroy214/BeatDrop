@@ -124,7 +124,7 @@ def dump_visible(description, tree):
           f"visible texts: {texts[:80]!r}", file=sys.stderr, flush=True)
 
 
-def search_page(description, extract, failure):
+def search_page(description, extract, failure, done=None):
     """Find a target on a page taller than the viewport, exhaustively.
 
     `extract(tree, width, nav_top)` returns (result, hints): result is
@@ -150,6 +150,11 @@ def search_page(description, extract, failure):
     target is only trusted once a fresh hierarchy after a settle pause
     shows it at identical bounds, so tap points never come from a
     moving page.
+
+    `done(tree)`, when given, means the caller's goal is already
+    achieved on that hierarchy (tap_card's retry: the dialog the first
+    tap opened arrived late); search_page then returns None at once
+    instead of searching for a target behind that dialog and failing.
     """
     width, height = screen_size()
     deadline = time.monotonic() + 150
@@ -168,6 +173,8 @@ def search_page(description, extract, failure):
             if tree is None:
                 tree = until(f"hierarchy while finding {description!r}", snapshot)
             last_tree = tree
+            if done is not None and done(tree):
+                return None
             nav_top = bottom_nav_top(tree, height)
             result, hints = extract(tree, width, nav_top)
             if result is not None:
@@ -367,7 +374,7 @@ def card_title_point(tree, name, width, nav_top):
     return min(points) if points else None
 
 
-def find_card_title(name):
+def find_card_title(name, done=None):
     """Scroll a clip card's title fully into view and return its tap point.
 
     Uses search_page's exhaustive sweep: the checks before a card tap
@@ -390,30 +397,82 @@ def find_card_title(name):
         return None, [bounds for bounds in hints if bounds]
 
     return search_page(f"card title {name!r}", extract,
-                       f"Visible card title missing: {name!r}")
+                       f"Visible card title missing: {name!r}", done=done)
+
+
+def card_dialog_open(tree, name, *, hold):
+    """The exact dialog a card tap/long-press must open, by its title.
+
+    Tapping opens recipient capture (title "Who gets this video?");
+    long-pressing opens the review menu (title is the clip filename,
+    and "Who gets this video?" is merely one of its rows). Matching
+    the alertTitle node keeps the two apart. The list need not be in
+    the hierarchy yet: the caller's exact-items assertion still gates
+    on the rows, so recognising the dialog by title weakens nothing.
+    """
+    title = name if hold else "Who gets this video?"
+    return bool(nodes(tree, title,
+                      attribute=("resource-id", "android:id/alertTitle")))
 
 
 def tap_card(name, *, hold=False):
     # The card title is the exact filename; tapping it opens recipient
-    # capture, long-pressing opens the review menu. Both open a dialog
-    # list, so verify that outcome and retry once from a fresh hierarchy
-    # if the first tap produced none (a tap swallowed by a still-settling
-    # page must not read as a broken dialog). The retry cannot mask a
-    # wrong-element tap: if the first tap had toggled the mark checkbox,
-    # the caller's following library assertion still sees the changed
-    # mark, and a wrong dialog still fails its exact-items assertion.
+    # capture, long-pressing opens the review menu. Verify that exact
+    # dialog and retry once from a fresh hierarchy if the first tap
+    # produced none (a tap swallowed by a still-settling page must not
+    # read as a broken dialog). The retry cannot mask a wrong-element
+    # tap: if the first tap had toggled the mark checkbox, the caller's
+    # following library assertion still sees the changed mark, and a
+    # wrong dialog still fails its exact-items assertion.
+    #
+    # The dialog can also arrive after the wait below gives up (slow
+    # hierarchy dumps on a loaded emulator): round 7's retry then
+    # searched for the card title behind the already-open recipient
+    # dialog and failed with the dialog plainly on screen. So before
+    # re-tapping -- and throughout the retry search -- an already-open
+    # expected dialog is success, not a missing card. Only after a tap
+    # in this call counts: a dialog left open by an earlier step must
+    # not be mistaken for this tap's outcome. Any other dialog open at
+    # the retry check is the wrong outcome and fails at once.
+    def expected_open():
+        try:
+            return card_dialog_open(snapshot(), name, hold=hold)
+        except (subprocess.SubprocessError, ET.ParseError):
+            return False
+
     for attempt in range(2):
-        x, y = find_card_title(name)
+        if attempt:
+            try:
+                tree = snapshot()
+            except (subprocess.SubprocessError, ET.ParseError):
+                tree = None
+            if tree is not None:
+                if card_dialog_open(tree, name, hold=hold):
+                    return
+                if dialog_open(tree):
+                    dump_visible(f"expected dialog for card {name!r}", tree)
+                    raise AssertionError(
+                        f"{'Long-pressing' if hold else 'Tapping'} card {name!r} "
+                        "opened a different dialog")
+        point = find_card_title(
+            name,
+            done=(lambda tree: card_dialog_open(tree, name, hold=hold))
+            if attempt else None)
+        if point is None:
+            # The expected dialog opened during the retry search.
+            return
+        x, y = point
         if hold:
             adb("shell", "input", "swipe", str(x), str(y), str(x), str(y), "800")
         else:
             adb("shell", "input", "tap", str(x), str(y))
         try:
             until(f"dialog opens after {'long-pressing' if hold else 'tapping'} "
-                  f"card {name!r}",
-                  lambda: dialog_list(snapshot()) is not None, seconds=10)
+                  f"card {name!r}", expected_open, seconds=10)
             return
         except AssertionError:
+            if expected_open():
+                return
             if attempt:
                 raise AssertionError(
                     f"{'Long-pressing' if hold else 'Tapping'} card {name!r} "
