@@ -247,8 +247,8 @@
     <string name="event_notifications_section">Video notifications</string>
     <string name="event_notifications_help">Allow notifications so each finished video can ask for its recipients.</string>
     <string name="event_tab">Event</string>
-    <string name="event_active_description">Event running. Each finished video asks for its recipients; tap the camera button to stop.</string>
-    <string name="event_inactive_description">Nothing is running. Start one video or an event here, or use the BeatDrop button in the camera.</string>
+    <string name="event_active_description">Event running.</string>
+    <string name="event_inactive_description">Nothing is running.</string>
     <string name="nav_event">Event</string>
     <string name="nav_queue">Queue</string>
     <string name="nav_settings">Settings</string>
@@ -358,7 +358,7 @@
     <string name="clip_awaiting">Awaiting your confirmation</string>
     <string name="clip_sent">Sent</string>
     <string name="event_how_title">How the camera button works</string>
-    <string name="event_gesture_tap">Tap — one video. The next finished video asks for recipients, then the mode turns off.</string>
+    <string name="event_gesture_tap">Tap for one video, long-press for an event.</string>
     <string name="event_gesture_long">Long press — event. Every finished video asks for recipients until you stop.</string>
     <string name="event_gesture_stop">Tap again — stop. No dialog opens and the camera stays in front while you film.</string>
     <string name="event_permissions_title">Permissions</string>

@@ -89,6 +89,7 @@ public class MainActivity extends AppCompatActivity {
     private Button eventVideoAccess;
     private TextView eventSummary;
     private TextView eventTier;
+    private TextView eventTierDetails;
     private String photosOperationVideo;
     private String photosOperationName;
 
@@ -138,8 +139,19 @@ public class MainActivity extends AppCompatActivity {
         BeatDropNavigation.insets(root);
         LinearLayout top = MaterialUi.column(this);
         top.setPaddingRelative(pad,MaterialUi.dp(this,8),pad,MaterialUi.dp(this,12));
+        LinearLayout brandRow=new LinearLayout(this);
+        brandRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        android.widget.ImageView logo=new android.widget.ImageView(this);
+        logo.setImageResource(R.drawable.ic_beatdrop);
+        logo.setContentDescription(getString(R.string.app_name));
+        int logoSize=MaterialUi.dp(this,28);
+        brandRow.addView(logo,new LinearLayout.LayoutParams(logoSize,logoSize));
         TextView brand=new TextView(this);
-        brand.setText(R.string.app_name); MaterialUi.secondary(brand); top.addView(brand);
+        brand.setText(R.string.app_name); MaterialUi.secondary(brand);
+        LinearLayout.LayoutParams brandParams=new LinearLayout.LayoutParams(-2,-2);
+        brandParams.setMarginStart(MaterialUi.dp(this,8));
+        brandRow.addView(brand,brandParams);
+        top.addView(brandRow);
         pageTitle=new TextView(this); MaterialUi.header(pageTitle); top.addView(pageTitle);
         primaryTabs = MaterialUi.column(this);
         primaryTabs.addView(top);
@@ -308,11 +320,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void buildEventPage() {
-        LinearLayout how=MaterialUi.section(eventPage,R.string.event_how_title);
-        how.addView(MaterialUi.body(this,R.string.event_gesture_tap));
-        LinearLayout howDetails=MaterialUi.expandableDetails(how);
-        howDetails.addView(MaterialUi.body(this,R.string.event_gesture_long),MaterialUi.spaced(this,8));
-        howDetails.addView(MaterialUi.body(this,R.string.event_gesture_stop),MaterialUi.spaced(this,8));
+        // Actions first; every explanation is one visible sentence or collapsed.
         LinearLayout session=MaterialUi.section(eventPage,R.string.event_session_section);
         eventSummary=new TextView(this); MaterialUi.secondary(eventSummary);
         session.addView(eventSummary);
@@ -328,6 +336,14 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout tier=MaterialUi.section(eventPage,R.string.event_tier_section);
         eventTier=new TextView(this); MaterialUi.secondary(eventTier);
         tier.addView(eventTier);
+        LinearLayout tierDetails=MaterialUi.expandableDetails(tier);
+        eventTierDetails=new TextView(this); MaterialUi.secondary(eventTierDetails);
+        tierDetails.addView(eventTierDetails,MaterialUi.spaced(this,8));
+        LinearLayout how=MaterialUi.section(eventPage,R.string.event_how_title);
+        how.addView(MaterialUi.body(this,R.string.event_gesture_tap));
+        LinearLayout howDetails=MaterialUi.expandableDetails(how);
+        howDetails.addView(MaterialUi.body(this,R.string.event_gesture_long),MaterialUi.spaced(this,8));
+        howDetails.addView(MaterialUi.body(this,R.string.event_gesture_stop),MaterialUi.spaced(this,8));
         howDetails.addView(MaterialUi.body(this,R.string.event_tile_widget_hint),MaterialUi.spaced(this,8));
         LinearLayout permissions=MaterialUi.section(eventPage,R.string.event_permissions_title);
         eventNotificationState=MaterialUi.body(this,R.string.event_notifications_help);
@@ -565,14 +581,16 @@ public class MainActivity extends AppCompatActivity {
         try { startActivity(new Intent(android.provider.MediaStore.INTENT_ACTION_VIDEO_CAMERA)); }
         catch (ActivityNotFoundException | SecurityException e) { status.setText(R.string.camera_unavailable); }
     }
-    /** Current tier, what it enables, and where links come from. */
+    /** Visible tier line only; explanation lives behind Show details. */
     private String tierSummary() {
-        CapabilityTier.Tier tier = TierDetector.tier(this);
-        int current = switch (tier) {
+        return getString(switch (TierDetector.tier(this)) {
             case NORMAL -> R.string.tier_current_normal;
             case ROOT -> R.string.tier_current_root;
             case XPOSED -> R.string.tier_current_xposed;
-        };
+        });
+    }
+    private String tierDetails() {
+        CapabilityTier.Tier tier = TierDetector.tier(this);
         int enables = switch (tier) {
             case NORMAL -> R.string.tier_normal_body;
             case ROOT -> R.string.tier_root_body;
@@ -580,8 +598,8 @@ public class MainActivity extends AppCompatActivity {
         };
         int link = CapabilityTier.linkSource(tier) == CapabilityTier.LinkSource.PHOTOS
                 ? R.string.tier_link_photos : R.string.tier_link_drive;
-        return getString(current) + "\n" + getString(enables) + "\n" + getString(link)
-                + "\n" + getString(R.string.tier_instagram_muse);
+        return getString(enables) + "\n\n" + getString(link)
+                + "\n\n" + getString(R.string.tier_instagram_muse);
     }
     private String linkSourceText() {
         return getString(TierDetector.linkSource(this) == CapabilityTier.LinkSource.PHOTOS
@@ -834,6 +852,7 @@ public class MainActivity extends AppCompatActivity {
         for (String id : selection.snapshot()) if (!visible.contains(id)) unavailable++;
         share.setEnabled(!busy && count > 0 && unavailable == 0 && hasAccess());
         if (eventTier!=null) eventTier.setText(tierSummary());
+        if (eventTierDetails!=null) eventTierDetails.setText(tierDetails());
         shareByRecipient.setEnabled(!busy && hasAccess() && !recipientGroups().isEmpty());
         clearUnavailable.setVisibility(!busy && loadedFullLibrary && hasFullAccess() && unavailable > 0
                 ? View.VISIBLE : View.GONE);

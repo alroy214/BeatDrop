@@ -231,8 +231,8 @@
     <string name="event_notifications_section">Avisos de video</string>
     <string name="event_notifications_help">Permite las notificaciones para que cada video terminado pida sus destinatarios.</string>
     <string name="event_tab">Evento</string>
-    <string name="event_active_description">Evento en curso. Cada video terminado pide sus destinatarios; toca el botón de la cámara para detener.</string>
-    <string name="event_inactive_description">Nada está activo. Inicia un video o un evento aquí, o usa el botón de BeatDrop en la cámara.</string>
+    <string name="event_active_description">Evento en curso.</string>
+    <string name="event_inactive_description">Nada está activo.</string>
     <string name="nav_event">Evento</string>
     <string name="nav_queue">Cola</string>
     <string name="nav_settings">Ajustes</string>
@@ -345,7 +345,7 @@
     <string name="clip_awaiting">Esperando tu confirmación</string>
     <string name="clip_sent">Enviado</string>
     <string name="event_how_title">Cómo funciona el botón de la cámara</string>
-    <string name="event_gesture_tap">Toque — un video. El próximo video terminado pide destinatarios y luego el modo se apaga.</string>
+    <string name="event_gesture_tap">Toca para un video, mantén pulsado para un evento.</string>
     <string name="event_gesture_long">Presión larga — evento. Cada video terminado pide destinatarios hasta que detengas.</string>
     <string name="event_gesture_stop">Otro toque — detener. No se abre ningún diálogo y la cámara queda al frente mientras grabas.</string>
     <string name="event_permissions_title">Permisos</string>

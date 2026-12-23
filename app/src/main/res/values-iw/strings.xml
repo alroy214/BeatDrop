@@ -231,8 +231,8 @@
     <string name="event_notifications_section">התראות על סרטונים</string>
     <string name="event_notifications_help">מאפשרים התראות כדי שכל סרטון שמסתיים יוכל להציג בחירת נמענים.</string>
     <string name="event_tab">אירוע</string>
-    <string name="event_active_description">האירוע פעיל. כל סרטון שמסתיים מציג בחירת נמענים; לחיצה על כפתור המצלמה עוצרת.</string>
-    <string name="event_inactive_description">שום דבר לא פעיל. מתחילים סרטון אחד או אירוע כאן, או משתמשים בכפתור BeatDrop במצלמה.</string>
+    <string name="event_active_description">האירוע פעיל.</string>
+    <string name="event_inactive_description">שום דבר לא פעיל.</string>
     <string name="nav_event">אירוע</string>
     <string name="nav_queue">תור</string>
     <string name="nav_settings">הגדרות</string>
@@ -346,7 +346,7 @@
     <string name="clip_awaiting">מחכה לאישור שלך</string>
     <string name="clip_sent">נשלח</string>
     <string name="event_how_title">איך כפתור המצלמה עובד</string>
-    <string name="event_gesture_tap">לחיצה — סרטון אחד. הסרטון הבא שמסתיים מציג בחירת נמענים, ואז המצב נכבה.</string>
+    <string name="event_gesture_tap">לחיצה לסרטון אחד, לחיצה ארוכה לאירוע.</string>
     <string name="event_gesture_long">לחיצה ארוכה — אירוע. כל סרטון שמסתיים מציג בחירת נמענים עד שעוצרים.</string>
     <string name="event_gesture_stop">לחיצה נוספת — עצירה. לא נפתח דיאלוג והמצלמה נשארת בחזית בזמן הצילום.</string>
     <string name="event_permissions_title">הרשאות</string>
