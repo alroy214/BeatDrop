@@ -551,23 +551,30 @@ def dialog_items(tree):
     text1 rows themselves are the only row evidence there is -- no
     page behind these dialogs (Home/Queue/Settings) uses
     android:id/text1 -- so collect those instead of reporting an
-    open dialog as rowless forever.
+    open dialog as rowless forever. Recipient capture is the one
+    dialog without a list: setMessage + setItems collapsed its
+    channel list to zero height, so its message and channel rows
+    share a scrollable custom view and each row button carries the
+    app-namespace delivery_channel_row id instead of text1.
     """
     listing = dialog_list(tree)
     scope = listing if listing is not None else tree
     return [node for node in scope.iter("node")
-            if node.get("resource-id") == "android:id/text1"]
+            if node.get("resource-id") == "android:id/text1"
+            or node.get("resource-id", "").endswith(
+                ":id/delivery_channel_row")]
 
 
 def swipe_dialog_list(tree, *, down):
     """Scroll the dialog list itself, never the page behind it.
 
-    A dialog combining a long message with setItems (recipient capture:
-    capture text, link source and the Instagram handoff line above four
-    channels) leaves the ListView only part of the dialog height, so
-    later rows are not materialised in the hierarchy until the dialog
-    content scrolls. A generic page swipe starts at screen centre and
-    can begin outside the dialog, dismissing it; swiping inside the
+    A dialog whose content is taller than the dialog itself (recipient
+    capture: capture text, link source and the Instagram handoff line
+    above four channel rows in one scrollable custom view) leaves later
+    rows outside the fold, so they are not materialised in the
+    hierarchy until the dialog content scrolls. A generic page swipe
+    starts at screen centre and can begin outside the dialog,
+    dismissing it; swiping inside the
     dialog cannot. Prefer the list bounds; when the list container is
     absent from the dump (round 10), swipe the row area if rows are
     materialised, else the dialog interior just above/left of its
@@ -1500,12 +1507,10 @@ def main():
     # Tapping the card itself opens recipient capture, not marking.
     tap_card(VIDEOS[0])
     # The dialog stacks a long message (capture text, link source,
-    # Instagram handoff) above the four channel rows, so the list only
-    # gets part of the dialog height and the last rows are absent from
-    # any single hierarchy dump. Round 10: the dialog was open with
-    # title, message and Cancel visible while its list id/rows were
-    # absent from the dump, and a predicate also requiring the list
-    # timed out on the open dialog. So "open" is title + message +
+    # Instagram handoff) above the four channel rows in one scrollable
+    # custom view (setMessage + setItems collapsed the channel list to
+    # zero height), so the last rows can be below the fold and absent
+    # from any single hierarchy dump. So "open" is title + message +
     # enabled Cancel in one snapshot, nothing else; the exact channel
     # set is still asserted right after, scrolling the dialog content
     # to collect the rows.

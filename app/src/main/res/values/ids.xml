@@ -5,4 +5,5 @@
     <item type="id" name="queue_mode_delivery" />
     <item type="id" name="queue_mode_backlog" />
     <item type="id" name="queue_backlog_container" />
+    <item type="id" name="delivery_channel_row" />
 </resources>

@@ -952,15 +952,41 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void chooseDeliveryChannel(LocalMedia.Clip clip) {
-        DeliveryChannel[] channels = DeliveryChannel.values();
-        CharSequence[] labels = new CharSequence[channels.length];
-        for (int i = 0; i < channels.length; i++) labels[i] = getString(channelLabel(channels[i]));
-        new MaterialAlertDialogBuilder(this).setTitle(R.string.delivery_add_recipient)
-                .setMessage(getString(R.string.delivery_capture_message)
-                        + "\n\n" + linkSourceText()
-                        + "\n" + getString(R.string.tier_instagram_muse))
-                .setItems(labels, (dialog, which) -> captureDelivery(clip, channels[which]))
-                .setNegativeButton(android.R.string.cancel, null).show();
+        // setMessage + setItems collapses the list to zero height when
+        // the message is long: the recipient dialog showed title,
+        // message and Cancel with no channel rows at emulator height.
+        // The message and the channel rows therefore share one
+        // scrollable custom view, so every row stays reachable.
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        int inset = MaterialUi.dp(this, 24);
+        content.setPaddingRelative(inset, MaterialUi.dp(this, 8), inset, 0);
+        TextView message = new TextView(this);
+        message.setText(getString(R.string.delivery_capture_message)
+                + "\n\n" + linkSourceText()
+                + "\n" + getString(R.string.tier_instagram_muse));
+        MaterialUi.secondary(message);
+        content.addView(message);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(content);
+        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.delivery_add_recipient)
+                .setView(scroll)
+                .setNegativeButton(android.R.string.cancel, null).create();
+        for (DeliveryChannel channel : DeliveryChannel.values()) {
+            Button row = new MaterialButton(this, null,
+                    com.google.android.material.R.attr.materialButtonOutlinedStyle);
+            row.setId(R.id.delivery_channel_row);
+            row.setText(channelLabel(channel));
+            row.setAllCaps(false);
+            row.setGravity(android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL);
+            row.setOnClickListener(v -> {
+                dialog.dismiss();
+                captureDelivery(clip, channel);
+            });
+            content.addView(row, MaterialUi.spaced(this, 8));
+        }
+        dialog.show();
     }
     private int channelLabel(DeliveryChannel channel) {
         return switch (channel) {
