@@ -20,8 +20,43 @@ LIBRARY_SHARE = "Share marked videos"
 CONFIRMATION = "Share 1 marked video?"
 VIDEOS = ("BeatDrop-synthetic-selected.mp4", "BeatDrop-synthétic-unselected.mp4")
 
+# Scroll/search bookkeeping that lets the smoke avoid re-traversing a
+# tall page from the top for every lookup (the exhaustive both-direction
+# sweep per call is what pushed device-smoke past its 40m job timeout).
+# Hints only ever *order* a search or a scan: every search still sweeps
+# both directions to a verified end before failing, and every library
+# scan still collects a full verified end-to-end sweep, so a stale hint
+# costs time, never coverage. The one place a hint is trusted outright
+# (skipping a scroll-to-top swipe, or a scan's end-verification swipe)
+# additionally requires that no mutating adb command has run since the
+# end was verified, tracked by the mutation counter below.
+STATE = {
+    "screen_size": None,
+    "last_tree": None,       # most recent hierarchy dump
+    "tree_valid": False,     # no mutating adb command since that dump
+    "tree_at": 0.0,
+    "mutations": 0,          # mutating adb commands issued so far
+    "hints": {},             # page key -> {region, direction, mutations}
+    "last_hint": None,       # most recent hint, for keyless pages
+    "dump_via_tty": None,    # None unknown, True/False once probed
+}
+
+
+def _read_only_adb(args):
+    if args[:2] in (("shell", "uiautomator"), ("exec-out", "uiautomator"),
+                    ("exec-out", "cat"),
+                    ("shell", "wm"), ("shell", "dumpsys"),
+                    ("shell", "getprop"), ("shell", "pidof")):
+        return True
+    return (args[:1] == ("get-serialno",)
+            or args[:3] == ("shell", "content", "query")
+            or args[:4] == ("shell", "cmd", "package", "query-activities"))
+
 
 def adb(*args):
+    if not _read_only_adb(args):
+        STATE["tree_valid"] = False
+        STATE["mutations"] += 1
     return subprocess.run(
         ["adb", *args], check=True, capture_output=True, timeout=25
     ).stdout.decode("utf-8", errors="replace")
@@ -37,15 +72,63 @@ def until(description, attempt, *, seconds=45):
                 return result
         except (subprocess.SubprocessError, ET.ParseError) as error:
             last = type(error).__name__
-        time.sleep(0.6)
+        # The attempt itself (a hierarchy dump or a dumpsys) already
+        # takes a good fraction of a second on the emulator; a long
+        # extra sleep only adds latency to every wait in the smoke.
+        time.sleep(0.3)
     raise AssertionError(f"Timed out waiting for {description} (last transport result: {last})")
 
 
 def snapshot():
+    """A fresh hierarchy dump; also remembered for reuse as a search's
+    starting tree (see _reusable_tree). Always dumps: callers polling
+    for an asynchronous change must never be handed a cached tree."""
+    tree = _dump_tree()
+    STATE["last_tree"] = tree
+    STATE["tree_valid"] = True
+    STATE["tree_at"] = time.monotonic()
+    return tree
+
+
+def _dump_tree():
+    if STATE["dump_via_tty"] is not False:
+        # One adb exec instead of dump-to-file plus cat: the XML is
+        # followed by a "UI hierchary dumped to: /dev/tty" trailer.
+        output = adb("exec-out", "uiautomator", "dump", "/dev/tty")
+        start = output.find("<?xml")
+        end = output.rfind("</hierarchy>")
+        if 0 <= start < end:
+            try:
+                tree = ET.fromstring(output[start:end + len("</hierarchy>")])
+            except ET.ParseError:
+                tree = None
+            if tree is not None:
+                STATE["dump_via_tty"] = True
+                return tree
+        if STATE["dump_via_tty"] is True:
+            # The tty route worked before, so this is the usual
+            # transient "no idle state" dump failure; let until()
+            # retry it rather than paying for the file route too.
+            raise ET.ParseError("UI hierarchy not available yet")
+        STATE["dump_via_tty"] = False
     output = adb("shell", "uiautomator", "dump", REMOTE_XML)
     if REMOTE_XML not in output or re.search(r"\berror\b", output, flags=re.IGNORECASE):
         raise ET.ParseError("UI hierarchy not available yet")
     return ET.fromstring(adb("exec-out", "cat", REMOTE_XML))
+
+
+def _reusable_tree():
+    """The last dumped tree, if nothing mutating has run since it.
+
+    Only used as a search's starting point: a positive found in it is
+    always confirmed on a fresh dump before it is trusted, and a
+    negative just falls through to the usual wait/sweep on fresh
+    dumps, so reuse can save a dump but never change an outcome.
+    """
+    if (STATE["tree_valid"] and STATE["last_tree"] is not None
+            and time.monotonic() - STATE["tree_at"] < 10):
+        return STATE["last_tree"]
+    return None
 
 
 def nodes(root, label, *, starts=False, attribute=None):
@@ -58,9 +141,20 @@ def nodes(root, label, *, starts=False, attribute=None):
     return found
 
 
+def labels_present(*labels):
+    """Every label in one fresh hierarchy (one dump, not one per label,
+    and the labels must genuinely coexist in that snapshot)."""
+    tree = snapshot()
+    return all(nodes(tree, label) for label in labels)
+
+
 def screen_size():
-    sizes = re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))
-    return map(int, sizes[-1])
+    # The emulator display never changes size during the smoke (locale
+    # and RTL switches included), so ask wm once, not per search.
+    if STATE["screen_size"] is None:
+        sizes = re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))
+        STATE["screen_size"] = tuple(map(int, sizes[-1]))
+    return STATE["screen_size"]
 
 
 def node_bounds(node):
@@ -82,21 +176,30 @@ def swipe_page(width, nav_top, delta, x=None):
     """Scroll the page by `delta` px (positive reveals content below).
 
     The swipe stays inside the area above the bottom navigation bar and
-    is clamped to half that area: the old fixed three-quarter-to-third
-    swipe could start under the bar and overshoot a target just below
-    the fold clean off the top of the screen. It is a slow drag, not a
-    fling, and settles before returning: a fast swipe keeps scrolling
-    after the hierarchy dump, so the next snapshot (and any tap point
-    taken from it) describes a page that has already moved, and a
-    target can be flung clean past the viewport between snapshots.
+    is clamped to three quarters of that area: the old fixed
+    three-quarter-to-third swipe could start under the bar and
+    overshoot a target just below the fold clean off the top of the
+    screen. Sweep callers step by half the area, so consecutive
+    viewports overlap by half a screen and no card or control can be
+    skipped between snapshots; the larger clamp is only for
+    scroll-to-an-end and direct-to-hint swipes, where overshooting
+    into the end (or past a hinted copy, which the sweep then covers)
+    is harmless. Duration scales with distance so it stays a drag,
+    not a fling, and it settles briefly before returning: a fast swipe
+    keeps scrolling after the hierarchy dump, so the next snapshot
+    (and any tap point taken from it) describes a page that has
+    already moved. Tap targets are additionally re-verified at
+    identical bounds on a fresh dump (see search_page), so a page
+    still moving after the settle cannot produce a stale tap point.
     """
-    distance = max(48, min(abs(delta), max(48, nav_top // 2)))
+    distance = max(48, min(abs(delta), max(48, nav_top * 3 // 4)))
     centre = nav_top // 2
     start = centre + distance // 2 if delta > 0 else centre - distance // 2
     end = centre - distance // 2 if delta > 0 else centre + distance // 2
+    duration = int(max(240, min(520, distance * 0.36)))
     adb("shell", "input", "swipe", str(width // 2 if x is None else x), str(start),
-        str(width // 2 if x is None else x), str(end), "650")
-    time.sleep(0.5)
+        str(width // 2 if x is None else x), str(end), str(duration))
+    time.sleep(0.18)
 
 
 def dialog_open(tree):
@@ -133,7 +236,82 @@ def dump_visible(description, tree):
           f"visible texts: {texts[:80]!r}", file=sys.stderr, flush=True)
 
 
-def search_page(description, extract, failure, done=None):
+def page_key(tree):
+    """Which bottom-tab page a hierarchy belongs to, or None.
+
+    The selected navigation item's label identifies the page within a
+    locale; a locale switch simply misses the hint table and falls
+    back to an unordered exhaustive search, which is always safe.
+    """
+    for bar in tree.iter("node"):
+        if not bar.get("resource-id", "").endswith(
+                ":id/beatdrop_bottom_navigation"):
+            continue
+        for item in bar.iter("node"):
+            if item is bar or item.get("selected") != "true":
+                continue
+            label = item.get("content-desc") or item.get("text")
+            if not label:
+                label = next((node.get("text") for node in item.iter("node")
+                              if node.get("text")), None)
+            if label:
+                return label
+    return None
+
+
+def page_hint(tree):
+    """Last known scroll region/direction for this tree's page.
+
+    region is "top", "bottom" or "middle"; direction is +1 (targets
+    were last found by scrolling down / the page was left heading
+    down) or -1. Pages without an identifiable tab reuse the most
+    recent hint overall: ordering only, never coverage.
+    """
+    key = page_key(tree)
+    if key is not None:
+        # An identified page with no hint yet gets the default
+        # direction, not another page's scroll history.
+        return STATE["hints"].get(key)
+    return STATE["last_hint"]
+
+
+def record_hint(tree, region, direction):
+    if dialog_open(tree):
+        # The page behind a dialog did not scroll; its region is
+        # whatever it was before the dialog opened.
+        return
+    hint = {"region": region, "direction": direction,
+            "mutations": STATE["mutations"]}
+    key = page_key(tree)
+    if key is not None:
+        STATE["hints"][key] = hint
+    STATE["last_hint"] = hint
+
+
+def verified_at(tree, region):
+    """True only if `region` was verified for this exact page and no
+    mutating adb command has run since, so nothing the smoke did can
+    have scrolled the page or changed its height in between."""
+    key = page_key(tree)
+    hint = STATE["hints"].get(key) if key is not None else None
+    return bool(hint and hint["region"] == region
+                and hint["mutations"] == STATE["mutations"]
+                and not dialog_open(tree))
+
+
+def _found_region(tree, at_region):
+    """Region to record for a search hit: a verified end stays that
+    end (the search did not scroll away from it), so the next scan
+    still knows it is starting from an end."""
+    if at_region:
+        return at_region
+    for region in ("top", "bottom"):
+        if verified_at(tree, region):
+            return region
+    return "middle"
+
+
+def search_page(description, extract, failure, done=None, verify=True):
     """Find a target on a page taller than the viewport, exhaustively.
 
     `extract(tree, width, nav_top)` returns (result, hints): result is
@@ -147,18 +325,39 @@ def search_page(description, extract, failure, done=None):
     scroll position (the usual case: library scans and Share lookups
     leave Home at its bottom, card titles sit above) was found only if
     the flip heuristic fired, and a still-flinging page defeated it.
-    This search makes no assumption about scroll position or direction:
-    check here, scroll to the very top checking every settled position,
-    then sweep to the very bottom in overlapping steps, and repeat the
-    whole sweep once (a target that renders asynchronously mid-sweep,
-    behind the sweep position, is caught by the second pass). Top and
-    bottom are where a settled swipe no longer moves the page. A hinted
-    copy is scrolled straight to instead, unless that stops moving the
-    page, in which case the sweep takes over. Inside a dialog it only
-    waits: swiping would scroll/dismiss the page behind it. A found
-    target is only trusted once a fresh hierarchy after a settle pause
-    shows it at identical bounds, so tap points never come from a
-    moving page.
+    The next round fixed that by always scrolling to the very top and
+    then sweeping to the very bottom, twice, for every lookup -- which
+    is what made the smoke too slow for its job timeout: page-order
+    assertions restarted from the top for each label, and a target one
+    step below the fold cost a full top-then-down traversal.
+
+    This search keeps the exhaustiveness and drops the restart. It
+    checks the current position first (reusing the previous dump when
+    nothing mutating has run since), then sweeps in the direction this
+    page's targets were last found in (or away from the end the page
+    was last left at), and only if that reaches a verified end without
+    finding the target does it sweep the other way, likewise to a
+    verified end. A wrong hint therefore costs at most the leg to the
+    nearer end; coverage is identical either way. The whole search
+    repeats once (a target that renders asynchronously mid-sweep,
+    behind the sweep position, is caught by the second pass, which
+    starts at the end the first pass finished at and so covers the
+    page in one leg). Top and bottom are where a settled swipe no
+    longer moves the page. Steps are half the viewport, so consecutive
+    snapshots overlap by half a screen and a target cannot jump from
+    below the fold to above the top edge between two snapshots. A
+    hinted copy is scrolled straight to instead, unless that stops
+    moving the page, in which case the sweep takes over. Inside a
+    dialog it only waits: swiping would scroll/dismiss the page
+    behind it.
+
+    With `verify` (every tap target), a found target is only trusted
+    once a fresh hierarchy after a settle pause shows it at identical
+    bounds, so tap points never come from a moving page. Without it
+    (existence/enabled assertions, where bounds do not matter) a
+    target on a fresh hierarchy is trusted at once, saving a dump per
+    assertion; a target found only in the reused starting tree is
+    still confirmed on a fresh hierarchy either way.
 
     `done(tree)`, when given, means the caller's goal is already
     achieved on that hierarchy (tap_card's retry: the dialog the first
@@ -167,52 +366,99 @@ def search_page(description, extract, failure, done=None):
     """
     width, height = screen_size()
     deadline = time.monotonic() + 150
-    tree = None
+    tree = _reusable_tree()
+    tree_is_reused = tree is not None
     last_tree = None
     for pass_no in range(2):
-        phase = "wait"
         wait_polls = 0
         dialog_polls = 0
-        top_swipes = down_swipes = 0
+        swipes = {1: 0, -1: 0}
+        ends = set()          # directions verified exhausted this pass
+        direction = None      # chosen from the page hint on first tree
+        last_direction = None
+        at_region = None      # verified end the current tree sits at
         direct_disabled = False
         direct_stalls = 0
         pre_swipe_signature = None
         swipe_kind = None
+        swipe_direction = None
         while time.monotonic() < deadline:
             if tree is None:
                 tree = until(f"hierarchy while finding {description!r}", snapshot)
+                tree_is_reused = False
             last_tree = tree
             if done is not None and done(tree):
-                return None
+                if not tree_is_reused:
+                    return None
+                # Confirm on a fresh dump: the reused tree predates
+                # this call, however slightly.
+                tree = until(f"hierarchy while finding {description!r}", snapshot)
+                tree_is_reused = False
+                last_tree = tree
+                if done(tree):
+                    return None
             nav_top = bottom_nav_top(tree, height)
             result, hints = extract(tree, width, nav_top)
             if result is not None:
                 value, identity = result
-                time.sleep(0.4)
-                fresh = until(f"fresh hierarchy while finding {description!r}",
-                              snapshot)
-                last_tree = fresh
-                settled, _ = extract(fresh, width, bottom_nav_top(fresh, height))
-                if settled is not None and settled[1] == identity:
-                    return settled[0]
-                tree = fresh
-                pre_swipe_signature = swipe_kind = None
-                continue
+                if verify or tree_is_reused:
+                    if verify:
+                        time.sleep(0.15)
+                    fresh = until(
+                        f"fresh hierarchy while finding {description!r}",
+                        snapshot)
+                    last_tree = fresh
+                    settled, _ = extract(fresh, width,
+                                         bottom_nav_top(fresh, height))
+                    if settled is not None and (
+                            not verify or settled[1] == identity):
+                        hint = page_hint(fresh)
+                        record_hint(
+                            fresh, _found_region(fresh, at_region),
+                            last_direction or (hint["direction"] if hint else 1))
+                        return settled[0]
+                    tree = fresh
+                    tree_is_reused = False
+                    pre_swipe_signature = swipe_kind = None
+                    continue
+                hint = page_hint(tree)
+                record_hint(tree, _found_region(tree, at_region),
+                            last_direction or (hint["direction"] if hint else 1))
+                return value
             signature = tree_signature(tree)
             moved = pre_swipe_signature is None or signature != pre_swipe_signature
-            kind = swipe_kind
-            pre_swipe_signature = swipe_kind = None
+            kind, kind_direction = swipe_kind, swipe_direction
+            pre_swipe_signature = swipe_kind = swipe_direction = None
             tree = None
+            tree_is_reused = False
             if dialog_open(last_tree):
                 dialog_polls += 1
                 if dialog_polls > 40:
                     dump_visible(description, last_tree)
                     raise AssertionError(failure)
-                time.sleep(0.6)
+                time.sleep(0.3)
                 continue
+            if direction is None:
+                hint = page_hint(last_tree)
+                if hint:
+                    direction = hint["direction"]
+                else:
+                    direction = 1
+            if kind == "sweep" and not moved:
+                # A settled swipe that does not move the page is a
+                # verified end; sweep the other way, or finish the
+                # pass if both ends are verified.
+                ends.add(kind_direction)
+                at_region = "bottom" if kind_direction > 0 else "top"
+                record_hint(last_tree, at_region, -kind_direction)
+                if len(ends) == 2:
+                    break
+                direction = -kind_direction
+            elif moved:
+                at_region = None
             # Alternate the swipe column so a nested scroller or dead
             # strip at screen centre cannot stall the whole search.
-            x = width // 2 if (top_swipes + down_swipes) % 2 == 0 else width // 3
+            x = width // 2 if sum(swipes.values()) % 2 == 0 else width // 3
             if hints and not direct_disabled:
                 bounds = min(hints, key=lambda box: max(
                     0, box[1] - nav_top, -box[3]))
@@ -228,39 +474,41 @@ def search_page(description, extract, failure, done=None):
                     direct_disabled = True
                 else:
                     swipe_page(width, nav_top, delta, x=x)
+                    last_direction = direction = 1 if delta > 0 else -1
                     pre_swipe_signature, swipe_kind = signature, "direct"
                     continue
-            if phase == "wait":
-                if wait_polls < (3 if pass_no == 0 else 6):
-                    # The target may simply not have rendered yet (tab
-                    # switch, async refresh); wait before scrolling.
+            if last_direction is None and not ends:
+                # One brief wait before first scrolling: the target may
+                # simply not have rendered yet (tab switch, async
+                # refresh), and this poll doubles as the fresh check
+                # after a reused starting tree. Longer waits are
+                # wasteful when the target is merely off-fold -- the
+                # sweep finds it, and the second pass (which waits
+                # longer) catches anything that renders behind the
+                # sweep. A hinted copy skips the wait entirely above.
+                if wait_polls < (1 if pass_no == 0 else 2):
                     wait_polls += 1
-                    time.sleep(0.6)
+                    time.sleep(0.3)
                     continue
-                phase = "top"
-            if phase == "top":
-                if (kind == "top" and not moved) or top_swipes >= 16:
-                    phase = "down"
-                else:
-                    swipe_page(width, nav_top, -nav_top // 2, x=x)
-                    top_swipes += 1
-                    pre_swipe_signature, swipe_kind = signature, "top"
-                    continue
-            if phase == "down":
-                if (kind == "down" and not moved) or down_swipes >= 32:
+            if swipes[direction] >= 24:
+                # Far taller than any BeatDrop page at half-viewport
+                # steps; treat as that end and sweep the other way.
+                ends.add(direction)
+                if len(ends) == 2:
                     break
-                # Overlapping steps: a target cannot jump from below the
-                # fold to above the top edge between two snapshots.
-                swipe_page(width, nav_top, nav_top // 3, x=x)
-                down_swipes += 1
-                pre_swipe_signature, swipe_kind = signature, "down"
+                direction = -direction
                 continue
+            swipe_page(width, nav_top, direction * (nav_top // 2), x=x)
+            swipes[direction] += 1
+            last_direction = direction
+            pre_swipe_signature, swipe_kind = signature, "sweep"
+            swipe_direction = direction
     if last_tree is not None:
         dump_visible(description, last_tree)
     raise AssertionError(failure)
 
 
-def find_visible(predicate, description):
+def find_visible(predicate, description, *, verify=True):
     """Find a matching node fully on screen, scrolling to it.
 
     A centre barely above the bottom navigation bar is not enough: a
@@ -271,8 +519,10 @@ def find_visible(predicate, description):
     bar's area, and swiping to reveal its buttons would swipe the page
     behind it and dismiss it; inside a dialog a centre on screen is
     enough and waiting replaces scrolling. The scrolling itself is
-    search_page's exhaustive top-then-down sweep, so callers never
-    depend on where a previous step left the page scrolled.
+    search_page's hint-ordered but exhaustive both-direction sweep, so
+    callers never depend on where a previous step left the page
+    scrolled. `verify` is for tap targets, whose bounds must be
+    re-confirmed on a fresh hierarchy; pure assertions pass False.
     """
     _, height = screen_size()
 
@@ -297,7 +547,8 @@ def find_visible(predicate, description):
         return None, hints
 
     return search_page(description, extract,
-                       f"Visible control missing: {description!r}")
+                       f"Visible control missing: {description!r}",
+                       verify=verify)
 
 
 def tap(label, *, starts=False, button=False, resource_id=None, hold=False):
@@ -396,11 +647,13 @@ def card_title_point(tree, name, width, nav_top):
 def find_card_title(name, done=None):
     """Scroll a clip card's title fully into view and return its tap point.
 
-    Uses search_page's exhaustive sweep: the checks before a card tap
-    (library scan, Share-button lookup) leave the tall Home page at its
-    bottom, so the title is usually above the viewport and absent from
-    the hierarchy -- searching downwards from there, as earlier rounds
-    did, only finds it if a direction-flip heuristic happens to fire.
+    Uses search_page's hint-ordered exhaustive sweep: the checks
+    before a card tap (library scan, Share-button lookup) leave the
+    tall Home page at an end, so the title is usually absent from the
+    hierarchy -- searching only downwards from there, as earlier
+    rounds did, only finds it if a direction-flip heuristic happens
+    to fire. The hint starts the sweep the right way; both directions
+    are still covered before failing.
     """
     def extract(tree, width, nav_top):
         if dialog_open(tree):
@@ -668,9 +921,9 @@ def assert_dialog_items(labels, description):
                 if opening_polls > 10:
                     break
                 last_signature = None
-                time.sleep(0.6)
+                time.sleep(0.3)
                 continue
-            time.sleep(0.5)
+            time.sleep(0.25)
     if last_tree is not None:
         dump_visible(description, last_tree)
     raise AssertionError(
@@ -719,9 +972,9 @@ def tap_dialog_item(label):
             search_down = y >= container[3]
             break
         if not swipe_dialog_list(tree, down=search_down):
-            time.sleep(0.6)
+            time.sleep(0.3)
             continue
-        time.sleep(0.5)
+        time.sleep(0.25)
         swiped = True
     dump_visible(f"dialog item {label!r}", tree)
     raise AssertionError(f"Dialog item missing: {label!r}")
@@ -739,7 +992,8 @@ def assert_visible(label, *, enabled=False, starts=False):
         lambda node: (node.get("text", "").startswith(label) if starts
                       else node.get("text", "").casefold() == label.casefold())
         and (not enabled or node.get("enabled") == "true"),
-        f"visible {label!r}" + (" (enabled)" if enabled else ""))
+        f"visible {label!r}" + (" (enabled)" if enabled else ""),
+        verify=False)
 
 
 def scroll_to_page_top():
@@ -747,17 +1001,28 @@ def scroll_to_page_top():
     # a fixed swipe count, is the top of a tall page. (Four unverified
     # swipes silently stopped short whenever the page was longer, a
     # swipe was swallowed, or fling carried it back down.) Never swipe
-    # behind an open dialog.
+    # behind an open dialog. The one shortcut: if this page's top was
+    # already verified and no mutating adb command has run since,
+    # nothing can have scrolled it away, so the verification swipe
+    # (and its dump) is skipped -- the common scroll_to_page_top
+    # immediately after a top-of-page assertion. Any intervening tap,
+    # tab switch or restart invalidates that and the swipe runs.
     width, height = screen_size()
-    tree = until("hierarchy while scrolling to page top", snapshot)
+    tree = _reusable_tree() or until(
+        "hierarchy while scrolling to page top", snapshot)
     for _ in range(16):
         if dialog_open(tree):
             return
+        if verified_at(tree, "top"):
+            return
         signature = tree_signature(tree)
         nav_top = bottom_nav_top(tree, height)
-        swipe_page(width, nav_top, -nav_top // 2)
+        # Three-quarter-viewport steps: nothing is collected on the
+        # way up, so overshooting into the top is exactly the goal.
+        swipe_page(width, nav_top, -(nav_top * 3 // 4))
         tree = until("hierarchy while scrolling to page top", snapshot)
         if tree_signature(tree) == signature:
+            record_hint(tree, "top", 1)
             return
 
 
@@ -765,7 +1030,7 @@ def assert_share_enabled(expected):
     node, _, _ = find_visible(
         lambda node: node.get("text") == LIBRARY_SHARE
         and node.get("class", "").endswith("Button"),
-        "Share marked videos button on Home")
+        "Share marked videos button on Home", verify=False)
     actual = node.get("enabled") == "true"
     if actual != expected:
         raise AssertionError(
@@ -796,10 +1061,13 @@ def tap_bottom_tab(label):
     adb("shell", "input", "tap", str(x), str(y))
 
 
-def find_settings_control(predicate, description):
+def find_settings_control(predicate, description, *, verify=False):
     # Scroll only when the requested control is not already on screen.
+    # Most callers only assert presence; the ones that tap the result
+    # pass verify=True so the tap point is re-confirmed fresh.
     return find_visible(
-        lambda node: predicate(node) and node.get("enabled") == "true", description)
+        lambda node: predicate(node) and node.get("enabled") == "true",
+        description, verify=verify)
 
 
 def assert_connected_apps():
@@ -848,8 +1116,8 @@ def assert_recording_readiness(video_label, notification_label):
 
 def tap_picker_control(label):
     _, x, y = find_settings_control(
-        lambda node: label in (node.get("text"), node.get("content-desc")), label
-    )
+        lambda node: label in (node.get("text"), node.get("content-desc")),
+        label, verify=True)
     adb("shell", "input", "tap", str(x), str(y))
 
 
@@ -907,7 +1175,7 @@ def exercise_language_and_appearance(package):
     tap("App language", button=True)
     tap_dialog_item("עברית")
     until("Settings uses Hebrew and shows its selected choice",
-          lambda: nodes(snapshot(), "שפת האפליקציה") and nodes(snapshot(), "עברית"))
+          lambda: labels_present("שפת האפליקציה", "עברית"))
     def rtl_navigation():
         bar = next((node for node in snapshot().iter("node")
                     if node.get("resource-id", "").endswith(":id/beatdrop_bottom_navigation")), None)
@@ -925,7 +1193,7 @@ def exercise_language_and_appearance(package):
     tap("שפת האפליקציה", button=True)
     tap_dialog_item("Español")
     until("Settings uses Spanish and shows its selected choice",
-          lambda: nodes(snapshot(), "Idioma de la aplicación") and nodes(snapshot(), "Español"))
+          lambda: labels_present("Idioma de la aplicación", "Español"))
     assert_visible("Tema")
     scroll_to_page_top()
     adb("shell", "am", "force-stop", package)
@@ -938,7 +1206,8 @@ def exercise_language_and_appearance(package):
     tap_dialog_item("Follow system")
     until("Settings follows the emulator language", lambda: nodes(snapshot(), "App language"))
     until("Settings shows System language as the selected option",
-          lambda: nodes(snapshot(), "System language") and not nodes(snapshot(), "Done", attribute=("clickable", "true")))
+          lambda: (tree := snapshot()) is not None and nodes(tree, "System language")
+          and not nodes(tree, "Done", attribute=("clickable", "true")))
     tap_bottom_tab("Home")
     scroll_to_page_top()
     assert_visible("Ready when they are")
@@ -949,7 +1218,7 @@ def exercise_language_and_appearance(package):
 def start_spanish_library(package):
     if not is_foreground(r"com\.alroy\.beatdrop.*MainActivity"):
         adb("shell", "am", "start", "-W", "-n", f"{package}/com.alroy.beatdrop.MainActivity")
-    return nodes(snapshot(), "Listo cuando ellos lo estén") and nodes(snapshot(), "Inicio")
+    return labels_present("Listo cuando ellos lo estén", "Inicio")
 
 
 def is_foreground(component_pattern):
@@ -974,7 +1243,7 @@ def input_focus_matches(component_pattern):
 
 
 def scan_page():
-    """Collect every label on a tall page, scrolling from top to bottom.
+    """Collect every label on a tall page in one collected sweep.
 
     Home is several viewports tall once clips exist (hero, Needs
     recipients, Recent videos, Marked videos) and off-fold children are
@@ -989,17 +1258,32 @@ def scan_page():
     marking in one section left the other unchecked (invisible), then
     unmarking left it checked, so the library showed both clips
     checked while the status said Marked: 1 (round 12).
+
+    The old scan first scrolled to the top collecting nothing, then
+    swept down collecting: two traversals per assert_library, dozens
+    of times per smoke. This scan collects on every leg. It heads for
+    the nearer end first (per the page hint: the end the last scan or
+    search left it at, or the direction it was last heading),
+    collecting as it goes, verifies that end with a swipe that no
+    longer moves the page, then makes one full collecting sweep to
+    the other verified end. Coverage is therefore still a complete
+    end-to-end sweep on every call -- a desynced checkbox copy
+    anywhere on the page is seen -- but the common case (previous
+    scan left the page at an end, a tap or dialog in between did not
+    scroll it) is a single sweep plus one end-verification swipe.
+    The verification swipe is skipped only when that end was verified
+    for this page and no mutating adb command has run since (see
+    verified_at), so a mark toggle that grew the page below the old
+    bottom is still swept over. Steps are half the viewport, so
+    consecutive snapshots overlap by half a screen and no card can be
+    skipped between them. Consecutive scans alternate direction,
+    each starting where the last finished.
     """
-    scroll_to_page_top()
     width, height = screen_size()
     texts, checked, share_states, statuses = set(), set(), set(), set()
     mark_states = {}
-    last_signature = None
-    for _ in range(40):
-        tree = until("hierarchy while scanning page", snapshot)
-        signature = frozenset(
-            (node.get("text", ""), node.get("content-desc", ""), node.get("bounds", ""))
-            for node in tree.iter("node"))
+
+    def collect(tree):
         for node in tree.iter("node"):
             text = node.get("text", "")
             if text:
@@ -1015,13 +1299,54 @@ def scan_page():
                 share_states.add(node.get("enabled") == "true")
             if re.fullmatch(r"Videos: \d+ · Marked: \d+", text):
                 statuses.add(text)
-        if signature == last_signature:
-            break
-        last_signature = signature
-        # Overlapping settled steps, so no card can be flung past the
-        # viewport between snapshots and missed by the scan.
-        nav_top = bottom_nav_top(tree, height)
-        swipe_page(width, nav_top, nav_top // 3)
+
+    # Always start from a fresh dump: collected state must be current,
+    # never a reused tree from before an asynchronous refresh.
+    tree = until("hierarchy while scanning page", snapshot)
+    collect(tree)
+    if dialog_open(tree):
+        # A dialog over Home means the step before this scan did not
+        # finish what it opened. Collecting what is visible and
+        # letting assert_library fail/retry on it is stricter (and
+        # faster) than swiping the page behind the dialog, which
+        # could dismiss it and mask the stuck dialog.
+        # Empty share/status sets force assert_library to retry and
+        # then fail, rather than passing on the partial page visible
+        # behind the dialog (which could hide a desynced copy above).
+        return texts, checked, set(), set(), mark_states
+    hint = page_hint(tree)
+    if hint and hint["region"] == "top":
+        first = -1
+    elif hint and hint["region"] == "bottom":
+        first = 1
+    elif hint:
+        first = hint["direction"]
+    else:
+        first = 1
+    start_region = "bottom" if first > 0 else "top"
+    legs = [first, -first]
+    if verified_at(tree, start_region):
+        # Already at a verified end with nothing mutating since: the
+        # full sweep to the other end is the whole scan.
+        legs = [-first]
+    final_direction = legs[-1]
+    for direction in legs:
+        for step in range(24):
+            signature = tree_signature(tree)
+            nav_top = bottom_nav_top(tree, height)
+            # Alternate the swipe column, as in search_page, so a
+            # nested scroller or dead strip cannot stall the scan.
+            x = width // 2 if step % 2 == 0 else width // 3
+            swipe_page(width, nav_top, direction * (nav_top // 2), x=x)
+            tree = until("hierarchy while scanning page", snapshot)
+            collect(tree)
+            if tree_signature(tree) == signature:
+                break
+        # The next leg starts from this verified end (or, at the
+        # step cap, from wherever it reached -- still far taller
+        # than any BeatDrop page at half-viewport steps).
+    record_hint(tree, "bottom" if final_direction > 0 else "top",
+                -final_direction)
     return texts, checked, share_states, statuses, mark_states
 
 
@@ -1064,7 +1389,7 @@ def assert_library(count, package, filenames=()):
             return texts
         problem = "; ".join(problems)
         if attempt < 2:
-            time.sleep(1)
+            time.sleep(0.5)
     raise AssertionError(f"Home library with {count} marked video(s): {problem}")
 
 
@@ -1117,8 +1442,7 @@ def tap_test_receiver():
         return None
 
     def expand_sheet():
-        sizes = re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))
-        width, height = map(int, sizes[-1])
+        width, height = screen_size()
         adb("shell", "input", "swipe", str(width // 2), str(height * 87 // 100),
             str(width // 2), str(height * 35 // 100), "380")
 
@@ -1202,8 +1526,7 @@ def exercise_backlog_deleted_clip(package):
         adb("shell", "input", "text", timestamp + "%s-%sTest:%sSynthetic%s0500000001")
         tap("Use text", button=True, resource_id="android:id/button1")
         tap("Find matching videos", button=True)
-        geometry = re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))
-        width, height = map(int, geometry[-1])
+        width, height = screen_size()
         adb("shell", "input", "swipe", str(width // 2), str(height * 79 // 100),
             str(width // 2), str(height * 32 // 100), "400")
         candidate = datetime.fromtimestamp(epoch, ZoneInfo(zone)).strftime("%Y-%m-%d %H:%M:%S")
@@ -1311,7 +1634,8 @@ def exercise_status_import():
             return "browse" if ready_to_browse else None
 
         if until(f"rendered DocumentsUI for {filename}", rendered_picker) == "browse":
-            _, x, y = find_settings_control(roots_control, "DocumentsUI locations")
+            _, x, y = find_settings_control(roots_control, "DocumentsUI locations",
+                                        verify=True)
             adb("shell", "input", "tap", str(x), str(y))
             tap("Downloads")
         tap(filename)
@@ -1570,9 +1894,10 @@ def main():
         "recipient capture offers QR, WhatsApp, Instagram and email")
     tap_dialog_item("Email")
     until("email capture asks for an email address and sends nothing",
-          lambda: any(node.get("content-desc") == "email address"
-                      for node in snapshot().iter("node"))
-          and nodes(snapshot(), "Cancel", attribute=("enabled", "true")))
+          lambda: (tree := snapshot()) is not None
+          and any(node.get("content-desc") == "email address"
+                  for node in tree.iter("node"))
+          and nodes(tree, "Cancel", attribute=("enabled", "true")))
     tap("Cancel", button=True)
     assert_library(1, package, VIDEOS)
     assert not nodes(snapshot(), "Who gets this video?"), \
@@ -1624,7 +1949,7 @@ def main():
     stable_geometry("Settings")
     tap_bottom_tab("Queue")
     assert_visible("Import delivery status")
-    assert nodes(snapshot(), "Delivery") and nodes(snapshot(), "Backlog"), \
+    assert labels_present("Delivery", "Backlog"), \
         "Queue mode toggle stays above the delivery page"
     stable_geometry("Queue")
     tap("Backlog", button=True)
@@ -1700,7 +2025,7 @@ def main():
           lambda: confirmed_filenames(CONFIRMATION, VIDEOS[:1]))
     tap("Preview video", button=True)
     until("the single reviewed clip prepares without autoplay",
-          lambda: nodes(snapshot(), "Preview ready") and nodes(snapshot(), "Play preview"))
+          lambda: labels_present("Preview ready", "Play preview"))
     tap("Back to review", button=True)
     until("single-clip preview preserves its mark and review",
           lambda: confirmed_filenames(CONFIRMATION, VIDEOS[:1]))
@@ -1795,10 +2120,10 @@ def main():
     tap("Preview video", button=True)
     tap_dialog_item(VIDEOS[1])
     until("the selected synthetic clip prepares for local playback",
-          lambda: nodes(snapshot(), "Preview ready") and nodes(snapshot(), VIDEOS[1]))
+          lambda: labels_present("Preview ready", VIDEOS[1]))
     tap("Play preview", button=True)
     until("playback ends and can be replayed",
-          lambda: nodes(snapshot(), "Preview finished") and nodes(snapshot(), "Replay preview"))
+          lambda: labels_present("Preview finished", "Replay preview"))
     tap("Replay preview", button=True)
     until("the same selected clip can play again", lambda: nodes(snapshot(), "Preview finished"))
     tap("Back to review", button=True)
