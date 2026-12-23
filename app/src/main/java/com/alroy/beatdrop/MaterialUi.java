@@ -111,7 +111,7 @@ final class MaterialUi {
         details.setVisibility(View.GONE);
         com.google.android.material.button.MaterialButton toggle=
                 new com.google.android.material.button.MaterialButton(c,null,
-                        com.google.android.material.R.attr.materialButtonTextStyle);
+                        com.google.android.material.R.attr.materialButtonOutlinedStyle);
         toggle.setAllCaps(false);
         toggle.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
         toggle.setText(R.string.show_details);
