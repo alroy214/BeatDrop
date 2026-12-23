@@ -214,10 +214,11 @@ jobs:
           printf 'digest=%s\n' "${hash%% *}" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: beatdrop-trusted-unsigned-preview-${{ github.run_attempt }}
+          name: beatdrop-trusted-unsigned-preview
           path: app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
           retention-days: 1
+          overwrite: true
 
   sign-official-preview:
     if: ${{ github.repository == 'alroy214/BeatDrop' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
@@ -239,7 +240,7 @@ jobs:
           packages: 'build-tools;35.0.0'
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: beatdrop-trusted-unsigned-preview-${{ github.run_attempt }}
+          name: beatdrop-trusted-unsigned-preview
           path: unsigned/
       - name: Recheck exact unsigned input before making credentials available
         env:
@@ -294,3 +295,41 @@ jobs:
           path: signed/BeatDrop.Preview.${{ github.run_number }}.apk
           if-no-files-found: error
           retention-days: 30
+          overwrite: true
+
+  # Publish the signed Preview as the preview-N release the in-app updater
+  # feed reads (PreviewUpdateContract). Without this the signed APK stays a
+  # CI artifact and installed Preview builds never see an update.
+  publish-preview-release:
+    if: ${{ github.repository == 'alroy214/BeatDrop' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    needs: [sign-official-preview]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      # No checkout: publish the exact signed artifact, nothing from the tree.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: BeatDrop.Preview.${{ github.run_number }}-signed
+          path: signed/
+      - name: Publish preview-${{ github.run_number }} release for the updater feed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.run_number }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          apk="BeatDrop.Preview.${RUN}.apk"
+          test -s "signed/$apk"
+          (cd signed && sha256sum "$apk" > SHA256SUMS)
+          cat signed/SHA256SUMS
+          if gh release view "preview-${RUN}" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "preview-${RUN}" --repo "$GITHUB_REPOSITORY" --clobber "signed/$apk" signed/SHA256SUMS
+          else
+            gh release create "preview-${RUN}" --repo "$GITHUB_REPOSITORY" --prerelease \
+              --target "$SHA" --title "BeatDrop Preview ${RUN}" \
+              --notes "Signed BeatDrop Preview ${RUN} from main ${SHA}. Installed Preview builds update to this release through the in-app updater." \
+              "signed/$apk" signed/SHA256SUMS
+          fi
+          gh release view "preview-${RUN}" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'
