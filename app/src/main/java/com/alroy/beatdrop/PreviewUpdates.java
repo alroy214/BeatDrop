@@ -153,6 +153,8 @@ final class PreviewUpdates {
                     else status.setText(activity.getString(R.string.preview_update_found, latest.run));
                     renderIdle();
                 });
+            } catch (UntrustedInstalled failure) {
+                finish(operation, R.string.preview_update_reinstall, null);
             } catch (Exception failure) {
                 finish(operation, R.string.preview_update_failed, null);
             }
@@ -212,6 +214,8 @@ final class PreviewUpdates {
                     renderIdle();
                 });
                 file = null; // Owned by the installer handoff callback from here.
+            } catch (UntrustedInstalled failure) {
+                finish(operation, R.string.preview_update_reinstall, target);
             } catch (Exception failure) {
                 finish(operation, R.string.preview_update_failed, target);
             } finally {
@@ -353,10 +357,18 @@ final class PreviewUpdates {
                 hex(MessageDigest.getInstance("SHA-256").digest(signers[0].toByteArray()))))
             throw new IOException("Untrusted APK certificate");
     }
+    /** Installed build is not official-signed; only a clean reinstall fixes it. */
+    private static final class UntrustedInstalled extends IOException {
+        UntrustedInstalled() { super("Installed Preview is not official-signed"); }
+    }
     private static long installedVersion(Activity activity) throws Exception {
         PackageInfo installed = activity.getPackageManager().getPackageInfo(
                 PreviewUpdateContract.PACKAGE, flags());
-        verifySigner(installed);
+        try {
+            verifySigner(installed);
+        } catch (IOException untrusted) {
+            throw new UntrustedInstalled();
+        }
         return version(installed);
     }
     private static void verifyApk(Activity activity, Candidate target, File file, Operation op)
