@@ -38,6 +38,8 @@ public class MainActivity extends AppCompatActivity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final ExecutorService thumbnails = Executors.newSingleThreadExecutor();
     private final Map<String, android.graphics.Bitmap> thumbnailCache = new HashMap<>();
+    private final Map<String, List<com.google.android.material.checkbox.MaterialCheckBox>> markViews = new HashMap<>();
+    private boolean synchronizingMarkViews;
     private int thumbnailGeneration;
     private List<LocalMedia.Clip> clips = List.of();
     private List<LocalMedia.Clip> shownClips = List.of();
@@ -616,6 +618,7 @@ public class MainActivity extends AppCompatActivity {
     private void renderRows() {
         if (needsRows == null) return;
         thumbnailGeneration++;
+        markViews.clear();
         Map<String, List<DeliveryRequest.Item>> byVideo = deliveriesByVideo();
         if (markedOnly.isChecked()) {
             List<LocalMedia.Clip> marked = new ArrayList<>();
@@ -701,10 +704,26 @@ public class MainActivity extends AppCompatActivity {
                 new com.google.android.material.checkbox.MaterialCheckBox(this);
         mark.setChecked(selection.contains(clip.id()));
         mark.setContentDescription(getString(R.string.mark_video) + ": " + name);
+        markViews.computeIfAbsent(clip.id(), ignored -> new ArrayList<>()).add(mark);
         mark.setOnCheckedChangeListener((b, checked) -> {
+            if (synchronizingMarkViews) return;
             selection.setMarked(clip.id(), checked);
             marks.save(selection);
-            if (markedOnly.isChecked()) renderRows();
+            if (markedOnly.isChecked()) {
+                renderRows();
+            } else {
+                // The same clip may appear in both Home sections. Keep both
+                // checkboxes in sync without rebuilding or moving the page.
+                synchronizingMarkViews = true;
+                try {
+                    for (com.google.android.material.checkbox.MaterialCheckBox peer
+                            : markViews.getOrDefault(clip.id(), List.of())) {
+                        if (peer != mark && peer.isChecked() != checked) peer.setChecked(checked);
+                    }
+                } finally {
+                    synchronizingMarkViews = false;
+                }
+            }
             updateStatus();
         });
         row.addView(mark);
