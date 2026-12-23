@@ -56,6 +56,11 @@ final class MaterialUi {
         int pad=dp(c,20); body.setPadding(pad,pad,pad,pad); card.addView(body);
         return body;
     }
+    /** Hero sits on primaryContainer; its text must use the paired color. */
+    static void onHero(TextView view) {
+        view.setTextColor(MaterialColors.getColor(view,
+                com.google.android.material.R.attr.colorOnPrimaryContainer));
+    }
     static TextView title(Context c,int text) {
         TextView view=new TextView(c); view.setText(text);
         view.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleLarge);

@@ -1744,8 +1744,11 @@ def main():
     # of requiring the whole page in one snapshot. "Choose video access"
     # is the last control on the page; without scrolling it never appears.
     for label in ("How the camera button works",
-                  "Tap — one video. The next finished video asks for recipients, then the mode turns off.",
-                  "Long press — event. Every finished video asks for recipients until you stop.",
+                  "Tap — one video. The next finished video asks for recipients, then the mode turns off."):
+        assert_visible(label)
+    # Excess detail is collapsed by default; expand it before asserting.
+    tap("Show details")
+    for label in ("Long press — event. Every finished video asks for recipients until you stop.",
                   "Tap again — stop. No dialog opens and the camera stays in front while you film.",
                   "Event session",
                   "To detect new clips, allow access to all videos."):
@@ -1815,8 +1818,8 @@ def main():
         "stopping the event restores the start controls"
     tap("Start one video", button=True)
     until("one-video mode arms from the Event tab",
-          lambda: nodes(snapshot(), "The next video you finish will ask for its recipients, then this mode turns itself off. Tap the camera button again to cancel."))
-    assert_visible("The next video you finish will ask for its recipients, then this mode turns itself off. Tap the camera button again to cancel.")
+          lambda: nodes(snapshot(), "The next finished video will ask for its recipients, then this mode turns off."))
+    assert_visible("The next finished video will ask for its recipients, then this mode turns off.")
     assert_visible("Stop event", enabled=True)
     assert not nodes(snapshot(), "Start one video"), \
         "one-video mode hides its own start"
