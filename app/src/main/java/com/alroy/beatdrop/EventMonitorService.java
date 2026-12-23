@@ -61,7 +61,7 @@ public final class EventMonitorService extends Service {
     @Override public IBinder onBind(Intent intent) { return null; }
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && STOP.equals(intent.getAction())) {
-            events.stop(); EventTileService.refresh(this); stopSelf(); return START_NOT_STICKY;
+            events.stop(); EventControl.refreshSurfaces(this); stopSelf(); return START_NOT_STICKY;
         }
         if (intent != null && EventStartCapability.ACTION.equals(intent.getAction())) {
             startByCapability(intent);
@@ -102,7 +102,7 @@ public final class EventMonitorService extends Service {
             events.setMode(target);
             try {
                 startMonitoring();
-                EventTileService.refresh(this);
+                EventControl.refreshSurfaces(this);
             } catch (RuntimeException rejected) { stopSelf(); }
             return;
         }
@@ -143,7 +143,7 @@ public final class EventMonitorService extends Service {
         events.start(ids, pendingTarget);
         try {
             startMonitoring();
-            EventTileService.refresh(this);
+            EventControl.refreshSurfaces(this);
         } catch (RuntimeException rejected) {
             events.stop();
             stopSelf();
@@ -204,7 +204,7 @@ public final class EventMonitorService extends Service {
                         // One-video mode: that video ended, event is over. Its
                         // dedicated notification above stays for recipient capture.
                         events.stop();
-                        EventTileService.refresh(this);
+                        EventControl.refreshSurfaces(this);
                         stopSelf();
                         return;
                     }
@@ -247,8 +247,10 @@ public final class EventMonitorService extends Service {
             Notification notification = new Notification.Builder(this, READY_CHANNEL)
                     .setSmallIcon(R.drawable.ic_beatdrop)
                     .setContentTitle(getString(R.string.video_ready_title))
-                    .setContentText(getString(linkReady
-                            ? R.string.video_ready_link : R.string.video_ready_pending))
+                    .setContentText(getString(linkReady ? R.string.video_ready_link
+                            : TierDetector.linkSource(this) == CapabilityTier.LinkSource.PHOTOS
+                                    ? R.string.video_ready_pending
+                                    : R.string.video_ready_pending_drive))
                     .setContentIntent(pending).setAutoCancel(true)
                     .setVisibility(Notification.VISIBILITY_PRIVATE)
                     .build();
@@ -280,6 +282,7 @@ public final class EventMonitorService extends Service {
         if (observing) getContentResolver().unregisterContentObserver(observer);
         worker.shutdownNow();
         stopForeground(STOP_FOREGROUND_REMOVE);
+        EventControl.refreshSurfaces(this);
         super.onDestroy();
     }
 }

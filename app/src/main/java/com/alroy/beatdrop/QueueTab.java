@@ -201,12 +201,14 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
         card.addView(body);
         TextView title = new TextView(c);
         title.setText(getString(R.string.queue_row_title,
-                getString(channelLabel(item.channel())),
+                getString(item.channel() == DeliveryChannel.INSTAGRAM
+                        ? R.string.queue_instagram_muse_title
+                        : channelLabel(item.channel())),
                 item.channel().masked(item.identifier())));
         title.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleMedium);
         body.addView(title);
         ManagedQr.Entry entry = item.channel() == DeliveryChannel.QR ? managedQr.get(item.id()) : null;
-        int stateLabel = entry == null ? label(item.state()) : managedLabel(entry.state());
+        int stateLabel = entry == null ? label(item) : managedLabel(entry.state());
         boolean ready = item.state() == DeliveryRequest.State.READY
                 || item.state() == DeliveryRequest.State.SENT;
         LinearLayout chipRow = new LinearLayout(c);
@@ -224,6 +226,29 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
             case WHATSAPP_DRAFT -> R.string.delivery_channel_whatsapp;
             case EMAIL -> R.string.delivery_channel_email;
         };
+    }
+    /**
+     * Instagram items are a Muse handoff, never a manual share: the label
+     * carries the approval state. Pending labels name the tier's link
+     * source (Drive normally, Photos with the module).
+     */
+    private int label(DeliveryRequest.Item item) {
+        if (item.channel() == DeliveryChannel.INSTAGRAM) {
+            return switch (item.state()) {
+                case PENDING_LINK -> R.string.queue_instagram_pending;
+                case READY -> R.string.queue_instagram_ready;
+                case AWAITING_APPROVAL -> R.string.queue_instagram_approved;
+                case REVIEW_REQUIRED -> R.string.queue_review;
+                case SENT -> R.string.queue_sent;
+                case FAILED -> R.string.queue_failed;
+                case CANCELLED -> R.string.queue_cancelled;
+            };
+        }
+        if (item.state() == DeliveryRequest.State.PENDING_LINK
+                && TierDetector.linkSource(requireContext())
+                        == CapabilityTier.LinkSource.DRIVE)
+            return R.string.delivery_link_pending_drive;
+        return label(item.state());
     }
     private int label(DeliveryRequest.State state) {
         return switch (state) {
@@ -308,8 +333,13 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
             return;
         }
         MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(requireActivity())
-                .setTitle(getString(channelLabel(item.channel())) + " " + item.channel().masked(item.identifier()))
-                .setMessage((item.link() == null ? "" : item.link() + "\n\n") + getString(label(item.state())))
+                .setTitle(getString(item.channel() == DeliveryChannel.INSTAGRAM
+                                ? R.string.queue_instagram_muse_title
+                                : channelLabel(item.channel()))
+                        + " " + item.channel().masked(item.identifier()))
+                .setMessage((item.link() == null ? "" : item.link() + "\n\n") + getString(label(item))
+                        + (item.channel() == DeliveryChannel.INSTAGRAM
+                                ? "\n\n" + getString(R.string.queue_instagram_note) : ""))
                 .setNegativeButton(android.R.string.cancel, null);
         switch (item.state()) {
             case READY -> {

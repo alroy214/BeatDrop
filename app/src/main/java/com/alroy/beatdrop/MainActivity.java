@@ -79,6 +79,7 @@ public class MainActivity extends AppCompatActivity {
     private TextView eventNotificationState;
     private Button eventVideoAccess;
     private TextView eventSummary;
+    private TextView eventTier;
     private String photosOperationVideo;
     private String photosOperationName;
 
@@ -306,6 +307,10 @@ public class MainActivity extends AppCompatActivity {
         eventStop=actionButton(R.string.stop_event,this::stopEvent);
         session.addView(eventStop,MaterialUi.spaced(this,8));
         session.addView(outlinedAction(R.string.open_camera,this::openCamera),MaterialUi.spaced(this,8));
+        LinearLayout tier=MaterialUi.section(eventPage,R.string.event_tier_section);
+        eventTier=new TextView(this); MaterialUi.secondary(eventTier);
+        tier.addView(eventTier);
+        tier.addView(MaterialUi.body(this,R.string.event_tile_widget_hint),MaterialUi.spaced(this,8));
         LinearLayout permissions=MaterialUi.section(eventPage,R.string.event_permissions_title);
         eventNotificationState=MaterialUi.body(this,R.string.event_notifications_help);
         permissions.addView(eventNotificationState);
@@ -474,7 +479,7 @@ public class MainActivity extends AppCompatActivity {
         if (events.active()) {
             if (mode==EventMode.PERSISTENT && events.mode()==EventMode.ONE) {
                 events.setMode(EventMode.PERSISTENT);
-                EventTileService.refresh(this); startMonitor(); applyEventFilter();
+                EventControl.refreshSurfaces(this); startMonitor(); applyEventFilter();
             }
             return;
         }
@@ -489,7 +494,7 @@ public class MainActivity extends AppCompatActivity {
                     List<String> ids = new ArrayList<>();
                     for (LocalMedia.Clip clip : baseline)
                         if (clip.durationMillis() > 0) ids.add(clip.id());
-                    events.start(ids, mode); EventTileService.refresh(this);
+                    events.start(ids, mode); EventControl.refreshSurfaces(this);
                     eventOnly = true; allClips = baseline; busy = false;
                     applyEventFilter(); startMonitor();
                 });
@@ -502,7 +507,7 @@ public class MainActivity extends AppCompatActivity {
         });
     }
     private void stopEvent() {
-        events.stop(); EventTileService.refresh(this);
+        events.stop(); EventControl.refreshSurfaces(this);
         stopService(new Intent(this, EventMonitorService.class));
         eventOnly = false; applyEventFilter();
     }
@@ -544,6 +549,28 @@ public class MainActivity extends AppCompatActivity {
         try { startActivity(new Intent(android.provider.MediaStore.INTENT_ACTION_VIDEO_CAMERA)); }
         catch (ActivityNotFoundException | SecurityException e) { status.setText(R.string.camera_unavailable); }
     }
+    /** Current tier, what it enables, and where links come from. */
+    private String tierSummary() {
+        CapabilityTier.Tier tier = TierDetector.tier(this);
+        int current = switch (tier) {
+            case NORMAL -> R.string.tier_current_normal;
+            case ROOT -> R.string.tier_current_root;
+            case XPOSED -> R.string.tier_current_xposed;
+        };
+        int enables = switch (tier) {
+            case NORMAL -> R.string.tier_normal_body;
+            case ROOT -> R.string.tier_root_body;
+            case XPOSED -> R.string.tier_xposed_body;
+        };
+        int link = CapabilityTier.linkSource(tier) == CapabilityTier.LinkSource.PHOTOS
+                ? R.string.tier_link_photos : R.string.tier_link_drive;
+        return getString(current) + "\n" + getString(enables) + "\n" + getString(link)
+                + "\n" + getString(R.string.tier_instagram_muse);
+    }
+    private String linkSourceText() {
+        return getString(TierDetector.linkSource(this) == CapabilityTier.LinkSource.PHOTOS
+                ? R.string.tier_link_photos : R.string.tier_link_drive);
+    }
     private Map<String, List<DeliveryRequest.Item>> deliveriesByVideo() {
         Map<String, List<DeliveryRequest.Item>> byVideo = new HashMap<>();
         try {
@@ -565,7 +592,9 @@ public class MainActivity extends AppCompatActivity {
                 case FAILED, CANCELLED -> { }
             }
         }
-        if (pending) return getString(R.string.clip_link_pending);
+        if (pending) return getString(TierDetector.linkSource(this)
+                == CapabilityTier.LinkSource.PHOTOS
+                ? R.string.clip_link_pending : R.string.delivery_link_pending_drive);
         if (awaiting) return getString(R.string.clip_awaiting);
         if (ready) return getString(R.string.clip_link_ready);
         if (sent && !active) return getString(R.string.clip_sent);
@@ -751,6 +780,7 @@ public class MainActivity extends AppCompatActivity {
         Set<String> visible = available();
         for (String id : selection.snapshot()) if (!visible.contains(id)) unavailable++;
         share.setEnabled(!busy && count > 0 && unavailable == 0 && hasAccess());
+        if (eventTier!=null) eventTier.setText(tierSummary());
         shareByRecipient.setEnabled(!busy && hasAccess() && !recipientGroups().isEmpty());
         clearUnavailable.setVisibility(!busy && loadedFullLibrary && hasFullAccess() && unavailable > 0
                 ? View.VISIBLE : View.GONE);
@@ -926,7 +956,9 @@ public class MainActivity extends AppCompatActivity {
         CharSequence[] labels = new CharSequence[channels.length];
         for (int i = 0; i < channels.length; i++) labels[i] = getString(channelLabel(channels[i]));
         new MaterialAlertDialogBuilder(this).setTitle(R.string.delivery_add_recipient)
-                .setMessage(R.string.delivery_capture_message)
+                .setMessage(getString(R.string.delivery_capture_message)
+                        + "\n\n" + linkSourceText()
+                        + "\n" + getString(R.string.tier_instagram_muse))
                 .setItems(labels, (dialog, which) -> captureDelivery(clip, channels[which]))
                 .setNegativeButton(android.R.string.cancel, null).show();
     }
@@ -972,7 +1004,11 @@ public class MainActivity extends AppCompatActivity {
         field.setHint(hint);
         field.setContentDescription(getString(hint));
         androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(this)
-                .setTitle(channelLabel(channel)).setMessage(R.string.delivery_capture_message)
+                .setTitle(channelLabel(channel))
+                .setMessage(getString(R.string.delivery_capture_message)
+                        + "\n\n" + linkSourceText()
+                        + (channel == DeliveryChannel.INSTAGRAM
+                                ? "\n" + getString(R.string.tier_instagram_muse) : ""))
                 .setView(field).setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok, null).create();
         dialog.setOnShowListener(ignored -> dialog.getButton(
@@ -989,8 +1025,11 @@ public class MainActivity extends AppCompatActivity {
     }
     private void confirmDelivery(LocalMedia.Clip clip, DeliveryChannel channel, String identifier) {
         new MaterialAlertDialogBuilder(this).setTitle(R.string.delivery_add_recipient)
-                .setMessage(getString(R.string.delivery_confirm_message,
-                        identifier, getString(channelLabel(channel))))
+                .setMessage((channel == DeliveryChannel.INSTAGRAM
+                        ? getString(R.string.delivery_instagram_confirm, identifier)
+                        : getString(R.string.delivery_confirm_message,
+                                identifier, getString(channelLabel(channel))))
+                        + "\n\n" + linkSourceText())
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.queue_add, (d, w) -> enqueueDelivery(clip,
                         DeliveryRequest.capture(clip.id(), channel, identifier,
