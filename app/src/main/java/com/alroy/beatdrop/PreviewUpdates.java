@@ -46,11 +46,12 @@ final class PreviewUpdates {
         this.card = card;
         status = new TextView(activity);
         status.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyMedium);
-        card.addView(status, new LinearLayout.LayoutParams(-1, -2));
+        status.setLineSpacing(0, 1.15f);
+        card.addView(status, MaterialUi.spaced(activity, 4));
         progress = new LinearProgressIndicator(activity);
         progress.setMax(100);
         progress.setVisibility(View.GONE);
-        card.addView(progress, new LinearLayout.LayoutParams(-1, -2));
+        card.addView(progress, MaterialUi.spaced(activity, 12));
         check = button(R.string.preview_update_check);
         install = button(R.string.preview_update_install);
         cancel = button(android.R.string.cancel);
@@ -94,7 +95,7 @@ final class PreviewUpdates {
                 com.google.android.material.R.attr.materialButtonOutlinedStyle);
         button.setText(label);
         button.setAllCaps(false);
-        card.addView(button, new LinearLayout.LayoutParams(-1, -2));
+        card.addView(button, MaterialUi.spaced(activity, 8));
         return button;
     }
     private void renderIdle() {

@@ -1,11 +1,77 @@
 <resources>
+    <!-- Full paired Material 3 roles per selectable theme. Setting only
+         colorPrimary left containers/on-colors at baseline purple, so
+         outlined hero buttons (colorPrimary text on the primaryContainer
+         hero card) were unreadable, worst in dark mode. Every text pair,
+         including colorPrimary on colorPrimaryContainer, is >= 4.5:1;
+         tests/theme_contrast_test.py enforces it. Dark values live in
+         values-night/styles.xml. -->
     <style name="Theme.BeatDrop" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="colorPrimary">#6750A4</item><item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorPrimary">#6750A4</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorPrimaryContainer">#EADDFF</item>
+        <item name="colorOnPrimaryContainer">#21005D</item>
+        <item name="colorSecondary">#625B71</item>
+        <item name="colorOnSecondary">#FFFFFF</item>
+        <item name="colorSecondaryContainer">#E8DEF8</item>
+        <item name="colorOnSecondaryContainer">#1D192B</item>
+        <item name="colorSurface">#FFFBFE</item>
+        <item name="colorOnSurface">#1C1B1F</item>
+        <item name="colorSurfaceVariant">#E7E0EC</item>
+        <item name="colorOnSurfaceVariant">#49454F</item>
+        <item name="colorBackground">#FFFBFE</item>
+        <item name="colorOnBackground">#1C1B1F</item>
+        <item name="colorError">#BA1A1A</item>
+        <item name="colorOnError">#FFFFFF</item>
+        <item name="colorErrorContainer">#F9DEDC</item>
+        <item name="colorOnErrorContainer">#410E0B</item>
+        <item name="colorSurfaceContainerLow">#F7F2FA</item>
+        <item name="colorSurfaceContainer">#F3EDF7</item>
+        <item name="colorSurfaceContainerHighest">#E6E0E9</item>
+        <item name="colorOutline">#79747E</item>
+        <item name="colorOutlineVariant">#CAC4D0</item>
+        <item name="android:windowBackground">#FFFBFE</item>
     </style>
-    <style name="Theme.BeatDrop.Blue" parent="Theme.BeatDrop"><item name="colorPrimary">#285CA8</item></style>
-    <style name="Theme.BeatDrop.Green" parent="Theme.BeatDrop"><item name="colorPrimary">#246B4E</item></style>
-    <style name="Theme.BeatDrop.Rose" parent="Theme.BeatDrop"><item name="colorPrimary">#A13C68</item></style>
-    <style name="Theme.BeatDrop.Orange" parent="Theme.BeatDrop"><item name="colorPrimary">#A14B12</item></style>
+    <style name="Theme.BeatDrop.Blue" parent="Theme.BeatDrop">
+        <item name="colorPrimary">#285CA8</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorPrimaryContainer">#D6E4F7</item>
+        <item name="colorOnPrimaryContainer">#0B2A52</item>
+        <item name="colorSecondary">#3D5A80</item>
+        <item name="colorOnSecondary">#FFFFFF</item>
+        <item name="colorSecondaryContainer">#DCE8F5</item>
+        <item name="colorOnSecondaryContainer">#16283F</item>
+    </style>
+    <style name="Theme.BeatDrop.Green" parent="Theme.BeatDrop">
+        <item name="colorPrimary">#246B4E</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorPrimaryContainer">#D3EEDF</item>
+        <item name="colorOnPrimaryContainer">#0A3524</item>
+        <item name="colorSecondary">#3E6250</item>
+        <item name="colorOnSecondary">#FFFFFF</item>
+        <item name="colorSecondaryContainer">#D8EADF</item>
+        <item name="colorOnSecondaryContainer">#1A2E23</item>
+    </style>
+    <style name="Theme.BeatDrop.Rose" parent="Theme.BeatDrop">
+        <item name="colorPrimary">#A13C68</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorPrimaryContainer">#F7DCE8</item>
+        <item name="colorOnPrimaryContainer">#4A1229</item>
+        <item name="colorSecondary">#7A4A5E</item>
+        <item name="colorOnSecondary">#FFFFFF</item>
+        <item name="colorSecondaryContainer">#F2DEE6</item>
+        <item name="colorOnSecondaryContainer">#3A1E2A</item>
+    </style>
+    <style name="Theme.BeatDrop.Orange" parent="Theme.BeatDrop">
+        <item name="colorPrimary">#A14B12</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorPrimaryContainer">#FBE3D3</item>
+        <item name="colorOnPrimaryContainer">#4A2408</item>
+        <item name="colorSecondary">#7A5230</item>
+        <item name="colorOnSecondary">#FFFFFF</item>
+        <item name="colorSecondaryContainer">#F3E2D3</item>
+        <item name="colorOnSecondaryContainer">#3A2614</item>
+    </style>
     <style name="TextAppearance.BeatDrop.BottomTab" parent="TextAppearance.Material3.LabelMedium" />
     <!-- Broker activity must never pop BeatDrop over the camera: no
          window preview, no transition animation, nothing drawn. -->

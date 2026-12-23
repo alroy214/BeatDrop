@@ -72,27 +72,53 @@ final class Appearance {
     /** Custom color applies to visible primary Material buttons, including newly created rows. */
     void tint(android.view.View view) {
         if (wallpaperEnabled() && wallpaperAvailable()) return;
+        int surface = com.google.android.material.color.MaterialColors.getColor(view,
+                com.google.android.material.R.attr.colorSurface);
+        int hero = com.google.android.material.color.MaterialColors.getColor(view,
+                com.google.android.material.R.attr.colorPrimaryContainer);
         if (hasSharedAppearance()) {
             var colors = SharedAppearanceHost.resolve(this, view.getContext());
-            tintTheme(view, colors.getAccent(), colors.getForeground());
+            if (colors.getSurface() != null) surface = colors.getSurface();
+            tintTheme(view, colors.getAccent(), colors.getForeground(), surface, hero);
             if (colors.getSurface() != null) view.setBackgroundColor(colors.getSurface());
             return;
         }
         if (palette() != 6) return;
-        tintTheme(view, custom(), null);
+        tintTheme(view, custom(), null, surface, hero);
     }
-    private void tintTheme(android.view.View view, Integer accent, Integer textColor) {
+    private void tintTheme(android.view.View view, Integer accent, Integer textColor,
+                           int surface, int hero) {
         if (accent != null && view instanceof com.google.android.material.button.MaterialButton button) {
             int[][] states = {{-android.R.attr.state_enabled}, {}};
             android.content.res.ColorStateList original = button.getBackgroundTintList();
             int disabled = original == null ? 0xff777777 : original.getColorForState(states[0], 0xff777777);
             int disabledText = button.getTextColors().getColorForState(states[0], 0xff777777);
-            button.setBackgroundTintList(new android.content.res.ColorStateList(states, new int[]{disabled, accent}));
-            button.setTextColor(new android.content.res.ColorStateList(states, new int[]{disabledText, AccentColor.text(accent)}));
+            if (android.graphics.Color.alpha(disabled) == 0
+                    && (original == null
+                        || android.graphics.Color.alpha(original.getDefaultColor()) == 0)) {
+                // Outlined/text button: keep it unfilled (hero Event/Camera
+                // must stay distinct from the filled action) and shade the
+                // accent until its text/stroke read on surface and hero.
+                int readable = AccentColor.readableOn(accent, surface, hero);
+                button.setTextColor(new android.content.res.ColorStateList(
+                        states, new int[]{disabledText, readable}));
+                button.setStrokeColor(android.content.res.ColorStateList.valueOf(readable));
+            } else {
+                button.setBackgroundTintList(new android.content.res.ColorStateList(
+                        states, new int[]{disabled, accent}));
+                button.setTextColor(new android.content.res.ColorStateList(
+                        states, new int[]{disabledText, AccentColor.text(accent)}));
+            }
         }
         if (view instanceof android.view.ViewGroup group)
-            for (int i = 0; i < group.getChildCount(); i++) tintTheme(group.getChildAt(i), accent, textColor);
-        if (textColor != null && view instanceof android.widget.TextView label
+            for (int i = 0; i < group.getChildCount(); i++)
+                tintTheme(group.getChildAt(i), accent, textColor, surface, hero);
+        // A shared foreground is chosen for the surface; hero text sits on
+        // primaryContainer. Only apply it where it stays readable on both,
+        // otherwise keep the theme's paired on-color.
+        if (textColor != null && AccentColor.contrast(textColor, surface) >= 4.5
+                && AccentColor.contrast(textColor, hero) >= 4.5
+                && view instanceof android.widget.TextView label
                 && !(view instanceof android.widget.Button) && !(view instanceof android.widget.EditText)) {
             label.setTextColor(textColor);
         }
