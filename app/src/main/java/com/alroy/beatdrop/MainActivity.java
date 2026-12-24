@@ -72,6 +72,7 @@ public class MainActivity extends AppCompatActivity {
     private Button share, clear, clearUnavailable, refresh;
     private TextView markedUnavailable;
     private LinearLayout markedBar;
+    private Button byRecipient;
     private Button markedAction;
     private boolean busy, loadedFullLibrary;
     private int generation;
@@ -179,6 +180,8 @@ public class MainActivity extends AppCompatActivity {
         share=outlinedAction(R.string.share_marked,this::confirmShare);
         clear=outlinedAction(R.string.clear_marks,this::confirmClear);
         MaterialUi.weighted(markedActions,share); MaterialUi.weighted(markedActions,clear);
+        byRecipient=outlinedAction(R.string.share_by_recipient,this::chooseRecipient);
+        markedBar.addView(byRecipient,MaterialUi.spaced(this,4));
         markedBar.setVisibility(View.GONE);
         root.addView(markedBar);
         navigation=BeatDropNavigation.bar(this,activeTab,this::navigate);
@@ -1130,6 +1133,7 @@ public class MainActivity extends AppCompatActivity {
         if (unavailable > 0) markedUnavailable.setText(getResources().getQuantityString(
                 R.plurals.marked_unavailable, unavailable, unavailable));
         clearUnavailable.setVisibility(unavailable > 0 ? View.VISIBLE : View.GONE);
+        byRecipient.setVisibility(recipientGroups().isEmpty() ? View.GONE : View.VISIBLE);
     }
     private void chooseMarkedRecipients() {
         java.util.Set<String> marked = new java.util.HashSet<>(selection.snapshot());
