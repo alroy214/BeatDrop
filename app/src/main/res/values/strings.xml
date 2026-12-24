@@ -326,6 +326,7 @@
     <string name="backlog_options_changed">Matching options changed. Search again to review current matches.</string>
     <string name="share_review_changed">The marked videos changed or are unavailable. Review the selection again.</string>
     <string name="settings_recording_readiness">Before recording</string>
+    <string name="settings_ready_to_record">Ready to record</string>
     <string name="settings_video_access_granted">Full video access granted</string>
     <string name="settings_video_access_missing">Full video access needed</string>
     <string name="settings_notification_access_granted">BeatDrop notifications enabled</string>
@@ -413,6 +414,7 @@
     <string name="widget_persistent">Event</string>
     <string name="event_tier_section">What\'s active</string>
     <string name="active_camera_button">Camera button</string>
+    <string name="active_root_badge">Root</string>
     <string name="active_photos_link">Photos link</string>
     <string name="active_drive_link">Drive link</string>
     <string name="active_tile_widget">Tile &amp; widget start</string>
@@ -437,6 +439,8 @@
     <string name="preview_update_found">Preview %1$d available</string>
     <string name="preview_update_install">Download &amp; install</string>
     <string name="preview_update_installer">Confirm installation</string>
+    <string name="preview_update_installing">Installing update…</string>
+    <string name="preview_update_installed">Update installed</string>
     <string name="preview_update_permission">Allow installation, then retry</string>
     <string name="preview_update_ready">Installed: %1$s</string>
     <string name="preview_updates">Updates</string>
@@ -462,8 +466,8 @@
     <string name="muse_connect">Connect Muse</string>
     <string name="muse_disconnect">Disconnect Muse</string>
     <string name="muse_confirmed">Muse confirmed</string>
-    <string name="muse_connected">Muse connected. When a link is ready, Muse asks for your approval in chat.</string>
-    <string name="muse_not_connected">Connect once in Settings. Then Muse asks for your approval in chat when a link is ready.</string>
+    <string name="muse_connected">Connected. Muse asks before sending.</string>
+    <string name="muse_not_connected">Muse asks before sending.</string>
     <string name="muse_pairing_message">Connect BeatDrop to Muse. Pairing code: %1$s</string>
     <string name="choose_recipients">Choose recipients</string>
     <string name="choose_recipients_count">Choose recipients (%1$d)</string>

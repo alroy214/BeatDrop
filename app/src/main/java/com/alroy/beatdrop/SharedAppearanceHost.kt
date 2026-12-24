@@ -4,7 +4,6 @@ import android.os.Build
 import android.content.res.Configuration
 import android.widget.LinearLayout
 import androidx.appcompat.app.AppCompatActivity
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
@@ -70,13 +69,34 @@ internal object SharedAppearanceHost {
             } else {
                 lightColorScheme(primary = Color(0xff6750a4))
             }
-            val scheme = customizedColors(base, appearanceForMode(state.appearance, dark), dynamic)
+            val customized = customizedColors(base, appearanceForMode(state.appearance, dark), dynamic)
+            // One surface: the panel sits inside a Settings card painted with
+            // the user's custom background. Painting the Compose scheme's own
+            // (dynamic/wallpaper) surface here made a mismatched navy block
+            // inside that card (Preview 557). Anchor every surface role to
+            // the card color the rest of Settings actually uses.
+            val cardScheme = appearance.scheme(view)
+            val scheme = if (cardScheme == null) customized else customized.copy(
+                surface = Color(cardScheme.card),
+                background = Color(cardScheme.card),
+                surfaceContainerLowest = Color(cardScheme.card),
+                surfaceContainerLow = Color(cardScheme.card),
+                surfaceContainer = Color(cardScheme.nav),
+                surfaceContainerHigh = Color(cardScheme.nav),
+                surfaceContainerHighest = Color(cardScheme.nav),
+                surfaceVariant = Color(cardScheme.nav),
+                onSurface = Color(cardScheme.textOn(cardScheme.card)),
+                onBackground = Color(cardScheme.textOn(cardScheme.card)),
+                onSurfaceVariant = Color(cardScheme.textOn(cardScheme.nav)),
+                outline = Color(cardScheme.outline),
+                outlineVariant = Color(cardScheme.outline)
+            )
             fun changeSwatches(colors: List<Int>) {
                 swatches = colors.distinct().take(32)
                 appearance.saveSwatches(swatches.joinToString(","))
             }
             MaterialTheme(colorScheme = scheme) {
-                Box(Modifier.fillMaxWidth().background(scheme.surface)) {
+                Box(Modifier.fillMaxWidth()) {
                     AppearancePanel(state, AppearanceStrings { key, args ->
                         activity.getString(resource(key), *args)
                     }, { change ->

@@ -311,6 +311,7 @@
     <string name="backlog_options_changed">Las opciones de búsqueda cambiaron. Vuelve a buscar para revisar las coincidencias actuales.</string>
     <string name="share_review_changed">Los vídeos marcados cambiaron o no están disponibles. Revisa la selección de nuevo.</string>
     <string name="settings_recording_readiness">Antes de grabar</string>
+    <string name="settings_ready_to_record">Listo para grabar</string>
     <string name="settings_video_access_granted">Acceso completo a vídeos concedido</string>
     <string name="settings_video_access_missing">Se necesita acceso a todos los vídeos</string>
     <string name="settings_notification_access_granted">Notificaciones de BeatDrop activadas</string>
@@ -398,6 +399,7 @@
     <string name="widget_persistent">Evento</string>
     <string name="event_tier_section">Qué está activo</string>
     <string name="active_camera_button">Botón de cámara</string>
+    <string name="active_root_badge">Root</string>
     <string name="active_photos_link">Enlace de Photos</string>
     <string name="active_drive_link">Enlace de Drive</string>
     <string name="active_tile_widget">Inicio con mosaico y widget</string>
@@ -422,6 +424,8 @@
     <string name="preview_update_found">Preview %1$d disponible</string>
     <string name="preview_update_install">Descargar e instalar</string>
     <string name="preview_update_installer">Confirma la instalación</string>
+    <string name="preview_update_installing">Instalando actualización…</string>
+    <string name="preview_update_installed">Actualización instalada</string>
     <string name="preview_update_permission">Permite la instalación y reintenta</string>
     <string name="preview_update_ready">Instalada: %1$s</string>
     <string name="preview_updates">Actualizaciones</string>
@@ -447,8 +451,8 @@
     <string name="muse_connect">Conectar Muse</string>
     <string name="muse_disconnect">Desconectar Muse</string>
     <string name="muse_confirmed">Muse confirmó</string>
-    <string name="muse_connected">Muse conectado. Cuando un enlace esté listo, Muse pedirá tu aprobación en el chat.</string>
-    <string name="muse_not_connected">Conecta una vez en Ajustes. Luego Muse pedirá tu aprobación en el chat cuando un enlace esté listo.</string>
+    <string name="muse_connected">Conectado. Muse pregunta antes de enviar.</string>
+    <string name="muse_not_connected">Muse pregunta antes de enviar.</string>
     <string name="muse_pairing_message">Conecta BeatDrop con Muse. Código: %1$s</string>
     <string name="choose_recipients">Elegir destinatarios</string>
     <string name="choose_recipients_count">Elegir destinatarios (%1$d)</string>

@@ -71,6 +71,9 @@ final class PreviewUpdates {
             status.setText(R.string.preview_updates);
         }
         renderIdle();
+        // Root granted: opening Settings is enough. Check, download and
+        // install run without another press (Eitan, 24 Dec).
+        if (rootGranted(activity)) card.post(this::check);
         card.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             public void onViewAttachedToWindow(View view) {}
             public void onViewDetachedFromWindow(View view) {
@@ -84,6 +87,54 @@ final class PreviewUpdates {
         });
     }
 
+    static boolean rootGranted(Activity activity) {
+        return TierDetector.rootState(activity) == CapabilityTier.RootState.GRANTED;
+    }
+    private static final java.util.concurrent.atomic.AtomicBoolean AUTO_RUNNING =
+            new java.util.concurrent.atomic.AtomicBoolean();
+    /**
+     * Foreground auto-update, root only: throttled check, then silent
+     * download + verified install. No root grant on record means no su
+     * prompt and no network here; the manual Settings flow stays.
+     */
+    static void maybeAutoUpdate(Activity activity) {
+        if (!available(activity) || !rootGranted(activity)) return;
+        android.content.SharedPreferences prefs =
+                activity.getSharedPreferences("preview_updates", Activity.MODE_PRIVATE);
+        long now = System.currentTimeMillis();
+        if (now - prefs.getLong("last_auto_check", 0) < 6L * 60 * 60 * 1000) return;
+        if (!AUTO_RUNNING.compareAndSet(false, true)) return;
+        prefs.edit().putLong("last_auto_check", now).apply();
+        new Thread(() -> {
+            File file = null;
+            try {
+                Operation op = new Operation();
+                Candidate latest = discover(op, installedVersion(activity));
+                if (latest == null) return;
+                toast(activity, activity.getString(R.string.preview_update_found, latest.run));
+                file = downloadVerified(activity, latest, op, n -> {});
+                File verified = file;
+                RootActions.installApk(verified, (ok, detail) -> {
+                    verified.delete();
+                    if (ok) toast(activity,
+                            activity.getString(R.string.preview_update_installed));
+                });
+                file = null;
+            } catch (Exception failure) {
+                // Silent here; Settings shows the manual path and reason.
+            } finally {
+                if (file != null) file.delete();
+                AUTO_RUNNING.set(false);
+            }
+        }, "preview-auto-update").start();
+    }
+    private static void toast(Activity activity, String text) {
+        activity.runOnUiThread(() -> {
+            if (!activity.isDestroyed())
+                android.widget.Toast.makeText(activity, text,
+                        android.widget.Toast.LENGTH_LONG).show();
+        });
+    }
     static boolean available(Activity activity) {
         return PreviewUpdateContract.PACKAGE.equals(activity.getPackageName());
     }
@@ -153,6 +204,7 @@ final class PreviewUpdates {
                     else if (latest == null) status.setText(R.string.preview_update_current);
                     else status.setText(activity.getString(R.string.preview_update_found, latest.run));
                     renderIdle();
+                    if (latest != null && rootGranted(activity)) install();
                 });
             } catch (UntrustedInstalled failure) {
                 finish(operation, R.string.preview_update_reinstall, null);
@@ -164,7 +216,8 @@ final class PreviewUpdates {
     private void install() {
         Candidate target = candidate;
         if (target == null || current != null) return;
-        if (!activity.getPackageManager().canRequestPackageInstalls()) {
+        if (!rootGranted(activity)
+                && !activity.getPackageManager().canRequestPackageInstalls()) {
             status.setText(R.string.preview_update_permission);
             try {
                 activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
@@ -178,24 +231,32 @@ final class PreviewUpdates {
         new Thread(() -> {
             File file = null;
             try {
-                if (installedVersion(activity) >= PreviewUpdateContract.version(target.run))
-                    throw new IOException("Update is no longer newer");
-                File dir = new File(activity.getCacheDir(), "verified-preview");
-                if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Cache unavailable");
-                file = File.createTempFile("preview-", ".apk", dir);
-                try (OutputStream output = new FileOutputStream(file)) {
-                    long count = fetch(PreviewUpdateContract.url(target.run,
-                            PreviewUpdateContract.apkName(target.run)), false, target.size,
-                            operation, output, n -> report(operation, () -> progress.setProgressCompat(n, true)), target.size);
-                    if (count != target.size) throw new IOException("Wrong APK size");
-                }
-                operation.ensureActive();
-                verifyApk(activity, target, file, operation);
+                file = downloadVerified(activity, target, operation,
+                        n -> report(operation, () -> progress.setProgressCompat(n, true)));
                 File verified = file;
                 activity.runOnUiThread(() -> {
                     if (!active(operation) || operation.canceled()) {
                         verified.delete();
                         if (active(operation)) finish(operation, R.string.preview_update_canceled, target);
+                        return;
+                    }
+                    if (rootGranted(activity)) {
+                        // Verified APK + granted root: install silently, no
+                        // installer confirmation press. Failure falls back
+                        // to the manual button below.
+                        status.setText(R.string.preview_update_installing);
+                        RootActions.installApk(verified, (ok, detail) -> {
+                            verified.delete();
+                            if (!active(operation)) return;
+                            current = null;
+                            if (ok) {
+                                candidate = null;
+                                status.setText(R.string.preview_update_installed);
+                            } else {
+                                status.setText(R.string.preview_update_failed);
+                            }
+                            renderIdle();
+                        });
                         return;
                     }
                     try {
@@ -223,6 +284,28 @@ final class PreviewUpdates {
                 if (file != null) file.delete();
             }
         }, "preview-update-install").start();
+    }
+    private static File downloadVerified(Activity activity, Candidate target,
+            Operation operation, IntConsumer progress) throws Exception {
+        if (installedVersion(activity) >= PreviewUpdateContract.version(target.run))
+            throw new IOException("Update is no longer newer");
+        File dir = new File(activity.getCacheDir(), "verified-preview");
+        if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Cache unavailable");
+        File file = File.createTempFile("preview-", ".apk", dir);
+        try {
+            try (OutputStream output = new FileOutputStream(file)) {
+                long count = fetch(PreviewUpdateContract.url(target.run,
+                        PreviewUpdateContract.apkName(target.run)), false, target.size,
+                        operation, output, progress, target.size);
+                if (count != target.size) throw new IOException("Wrong APK size");
+            }
+            operation.ensureActive();
+            verifyApk(activity, target, file, operation);
+            return file;
+        } catch (Exception failure) {
+            file.delete();
+            throw failure;
+        }
     }
     private static final class Candidate {
         final int run;

@@ -452,6 +452,7 @@ public class MainActivity extends AppCompatActivity {
     }
     @Override protected void onResume() {
         super.onResume();
+        PreviewUpdates.maybeAutoUpdate(this);
         if(!appearanceKey().equals(appliedAppearance)){recreate();return;}
         if (pendingEventReview) {
             pendingEventReview = false;

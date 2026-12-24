@@ -1095,17 +1095,16 @@ def assert_connected_apps():
           lambda: nodes(snapshot(), "App language"))
     find_settings_control(lambda node: node.get("text") == "What's active",
                           "What's active")
-    find_settings_control(
-        lambda node: "Drive link" in node.get("text", "")
-        and "QR" in node.get("text", ""),
-        "active capabilities list without the module")
+    # One chips line: each capability is its own chip node.
+    for chip in ("Regular",):
+        find_settings_control(lambda node, chip=chip: node.get("text") == chip, chip)
+    # Status lines are truly collapsed now; expand before asserting them.
+    tap("Show details")
     for label in ("Normal — no root needed",
                   "BeatDrop module: not detected — the camera button and Photos link need it",
                   "Link source: Google Drive — pending until the Drive link is captured.",
                   "WhatsApp — draft with the link, you press send"):
         find_settings_control(lambda node, label=label: node.get("text") == label, label)
-    # Explanation detail is collapsed by default; expand before asserting.
-    tap("Show details")
     find_settings_control(
         lambda node: node.get("text", "").startswith(
             "Instagram: Muse handoff from @eitansshots"),
@@ -1114,7 +1113,7 @@ def assert_connected_apps():
           "(Camera module, Drive link, WhatsApp draft, Instagram handoff).", flush=True)
 
 
-def assert_recording_readiness(video_label, notification_label):
+def assert_recording_readiness(expected_label):
     # Settings keeps its scroll position across tab switches and the
     # connected-apps check leaves it at the capability-tier card, far
     # below the language card; start from the top so the entry assertion
@@ -1124,7 +1123,8 @@ def assert_recording_readiness(video_label, notification_label):
           lambda: nodes(snapshot(), "App language"))
     # Before recording is the last card on the page, below Appearance and
     # the whole capability-tier card; find each label scrolling to it.
-    for label in ("Before recording", video_label, notification_label):
+    # One summary line only, no status bullet wall.
+    for label in ("Before recording", expected_label):
         find_settings_control(lambda node: node.get("text") == label, label)
     assert not nodes(until("Settings hierarchy after recording readiness", snapshot), "Cancel")
     # Leave Settings at its normal entry position for later navigation checks.
@@ -1190,7 +1190,7 @@ def exercise_manual_palette_hebrew(package):
 
 def exercise_language_and_appearance(package):
     tap_bottom_tab("Settings")
-    tap("App language", button=True)
+    tap("App language")
     tap_dialog_item("עברית")
     until("Settings uses Hebrew and shows its selected choice",
           lambda: labels_present("שפת האפליקציה", "עברית"))
@@ -1220,7 +1220,7 @@ def exercise_language_and_appearance(package):
     tap("Idioma de la aplicación", button=True)
     tap_dialog_item("English")
     until("Settings returns to English", lambda: nodes(snapshot(), "App language"))
-    tap("App language", button=True)
+    tap("App language")
     tap_dialog_item("Follow system")
     until("Settings follows the emulator language", lambda: nodes(snapshot(), "App language"))
     until("Settings shows System language as the selected option",
@@ -1788,7 +1788,7 @@ def main():
     assert_visible("Choose video access", enabled=True)
     tap_bottom_tab("Settings")
     assert_connected_apps()
-    assert_recording_readiness("Full video access needed", "BeatDrop notifications turned off")
+    assert_recording_readiness("Full video access needed")
     tap_bottom_tab("Home")
     assert_initial_home()
     exercise_status_import()
@@ -1802,7 +1802,7 @@ def main():
     assert_visible("One video", enabled=True)
     assert_visible("Camera", enabled=True)
     tap_bottom_tab("Settings")
-    assert_recording_readiness("Full video access granted", "BeatDrop notifications turned off")
+    assert_recording_readiness("BeatDrop notifications turned off")
     tap_bottom_tab("Home")
     assert_library(0, package, VIDEOS)
     # Notifications are surfaced, not a gate: starting works without them,

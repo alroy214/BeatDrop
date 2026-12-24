@@ -312,6 +312,7 @@
     <string name="backlog_options_changed">הגדרות ההתאמה השתנו. חפש שוב כדי לראות את ההתאמות העדכניות.</string>
     <string name="share_review_changed">הסרטונים המסומנים השתנו או אינם זמינים. יש לבדוק את הבחירה שוב.</string>
     <string name="settings_recording_readiness">לפני הצילום</string>
+    <string name="settings_ready_to_record">מוכן לצילום</string>
     <string name="settings_video_access_granted">ניתנה גישה לכל הסרטונים</string>
     <string name="settings_video_access_missing">נדרשת גישה לכל הסרטונים</string>
     <string name="settings_notification_access_granted">התראות ביטדרופ מופעלות</string>
@@ -399,6 +400,7 @@
     <string name="widget_persistent">אירוע</string>
     <string name="event_tier_section">מה פעיל</string>
     <string name="active_camera_button">כפתור מצלמה</string>
+    <string name="active_root_badge">Root</string>
     <string name="active_photos_link">קישור Photos</string>
     <string name="active_drive_link">קישור Drive</string>
     <string name="active_tile_widget">הפעלה מאריח ווידג׳ט</string>
@@ -423,6 +425,8 @@
     <string name="preview_update_found">גרסת Preview %1$d זמינה</string>
     <string name="preview_update_install">הורדה והתקנה</string>
     <string name="preview_update_installer">אשר התקנה</string>
+    <string name="preview_update_installing">מתקין עדכון…</string>
+    <string name="preview_update_installed">העדכון הותקן</string>
     <string name="preview_update_permission">אפשר התקנה ונסה שוב</string>
     <string name="preview_update_ready">מותקנת: %1$s</string>
     <string name="preview_updates">עדכונים</string>
@@ -448,8 +452,8 @@
     <string name="muse_connect">חבר את Muse</string>
     <string name="muse_disconnect">נתק את Muse</string>
     <string name="muse_confirmed">Muse אישר</string>
-    <string name="muse_connected">Muse מחובר. כשקישור מוכן, Muse יבקש אישור בצ׳אט.</string>
-    <string name="muse_not_connected">חבר פעם אחת בהגדרות. אחר כך Muse יבקש אישור בצ׳אט כשקישור מוכן.</string>
+    <string name="muse_connected">מחובר. Muse שואל לפני שליחה.</string>
+    <string name="muse_not_connected">Muse שואל לפני שליחה.</string>
     <string name="muse_pairing_message">חבר את BeatDrop ל־Muse. קוד חיבור: %1$s</string>
     <string name="choose_recipients">בחר מקבלים</string>
     <string name="choose_recipients_count">בחר מקבלים (%1$d)</string>
