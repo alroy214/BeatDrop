@@ -44,7 +44,7 @@ final class QrRegistrationTest {
         // Managed QR entries now carry a registration key pair.
         var entry = ManagedQr.create(ManagedQr.DEFAULT_ORIGIN);
         check(entry.registration());
-        check(entry.origin().equals("https://beatdrop-qr-resolver.vercel.app"));
+        check(entry.origin().equals("https://beatdrop-qr.web.app"));
         check(ManagedQr.acknowledge(entry, ManagedQr.Action.RESERVE, true, true)
                 .recipientUrl().startsWith(ManagedQr.DEFAULT_ORIGIN + "/v/"));
 

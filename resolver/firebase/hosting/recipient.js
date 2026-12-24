@@ -46,7 +46,7 @@ async function init() {
 }
 function docUrl(path) {
   return 'https://firestore.googleapis.com/v1/projects/' + config.projectId +
-    '/databases/(default)/documents/' + path;
+    '/databases/(default)/documents/' + path + '?key=' + config.apiKey;
 }
 async function encryptRegistration(channel, identifier) {
   const subtle = crypto.subtle, enc = new TextEncoder();

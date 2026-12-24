@@ -21,16 +21,18 @@ directly and `firestore.rules` is the enforcement.
   is denied past `expiresAt` (max seven days); enable a Firestore TTL
   policy on `expiresAt` to delete expired docs.
 
-## One-time project setup (needs the owner's Google sign-in)
+## Project (created 2026-12-24)
 
-1. Create a Firebase project (Spark, no billing) and a web app.
-2. Enable Authentication → Anonymous sign-in (BeatDrop owner identity).
-3. Create the Firestore database (production mode) and a TTL policy on
-   the `expiresAt` field of the `qr` collection group.
-4. Deploy from this directory:
-   `firebase deploy --only firestore:rules,hosting --project <project-id>`
-5. Put the project id + web API key into the app transport config and
-   set the default QR origin to `https://<project-id>.web.app`.
+Project `beatdrop-qr`, Spark free plan, no billing. Anonymous Auth
+enabled (BeatDrop owner identity), Firestore production mode in
+me-west1, web app `beatdrop-qr-web`. The app transport config
+(`ManagedQr.DEFAULT_ORIGIN` = `https://beatdrop-qr.web.app`) and the
+public web API key are in the app; access is enforced by
+`firestore.rules`, not by hiding the key.
 
-Until step 5 lands, the app still points at the undeployed Vercel
-origin and QR registration does not work live. Do not claim otherwise.
+Deploy from this directory:
+`firebase deploy --only firestore:rules,hosting --project beatdrop-qr`
+
+TTL: enable a Firestore TTL policy on the `expiresAt` field of the
+`qr` collection group (and `registrations`) so expired docs are
+deleted; rules already deny access past expiry.

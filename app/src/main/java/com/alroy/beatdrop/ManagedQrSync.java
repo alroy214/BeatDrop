@@ -52,7 +52,9 @@ final class ManagedQrSync {
 
     private void save(String id, ManagedQr.Entry entry, String approvedLink) {
         try {
-            JSONObject json = new JSONObject().put("origin", entry.origin()).put("token", entry.token())
+            String existing = preferences.getString("qr:" + id, null);
+            JSONObject json = (existing == null ? new JSONObject() : new JSONObject(existing))
+                    .put("origin", entry.origin()).put("token", entry.token())
                     .put("owner", entry.owner()).put("state", entry.state().name())
                     .put("publicKey", entry.publicKey()).put("privateKey", entry.privateKey());
             if (approvedLink != null) json.put("approvedLink", approvedLink);
@@ -120,6 +122,7 @@ final class ManagedQrSync {
                 if (entry.state() != ManagedQr.State.REVOCATION_PENDING) throw new IllegalStateException();
             }
         }
+        if (ManagedQr.firebase(entry.origin())) return performFirestore(id, entry, action, input);
         JSONObject result;
         String route = switch (action) {
             case RESERVE -> entry.registration() ? "reserve" : "reserve-qr";
@@ -166,6 +169,7 @@ final class ManagedQrSync {
             throws IOException, JSONException {
         ManagedQr.Entry entry = requireEntry(id);
         if (!entry.registration()) return java.util.List.of();
+        if (ManagedQr.firebase(entry.origin())) return firestoreRegistrations(entry);
         JSONObject result = request(entry, "owner", null, null);
         if (!Boolean.TRUE.equals(result.opt("registration")))
             throw new IOException("Resolver did not confirm registration mode");
@@ -200,6 +204,251 @@ final class ManagedQrSync {
             }
         }
         return registrations;
+    }
+
+    // ---- Firestore transport (default origin, Spark plan, no server) ----
+    // Owner identity is a Firebase anonymous-auth uid kept on-device;
+    // firestore.rules only lets that uid publish/revoke/pull. The web
+    // API key identifies the project; it is not a credential.
+
+    private String[] firebaseAuth() throws IOException, JSONException {
+        String refresh = preferences.getString("firebaseRefresh", "");
+        String uid = preferences.getString("firebaseUid", "");
+        if (!refresh.isEmpty()) {
+            try {
+                JSONObject body = new JSONObject().put("grant_type", "refresh_token")
+                        .put("refresh_token", refresh);
+                JSONObject result = httpJson("https://securetoken.googleapis.com/v1/token?key="
+                        + ManagedQr.FIREBASE_API_KEY, "POST", body, null, true);
+                return new String[]{result.getString("access_token"),
+                        result.optString("user_id", uid)};
+            } catch (IOException ignored) {
+                // Fall through to a fresh anonymous identity. QRs reserved
+                // under the old uid can no longer be published/revoked;
+                // they expire within seven days.
+            }
+        }
+        JSONObject result = httpJson(
+                "https://identitytoolkit.googleapis.com/v1/accounts:signUp?key="
+                        + ManagedQr.FIREBASE_API_KEY, "POST",
+                new JSONObject().put("returnSecureToken", true), null, false);
+        uid = result.getString("localId");
+        if (!preferences.edit().putString("firebaseUid", uid)
+                .putString("firebaseRefresh", result.getString("refreshToken")).commit())
+            throw new IOException("Cannot save Firebase identity");
+        return new String[]{result.getString("idToken"), uid};
+    }
+
+    private static String firestoreDoc(String path) {
+        return "https://firestore.googleapis.com/v1/projects/" + ManagedQr.FIREBASE_PROJECT
+                + "/databases/(default)/documents/" + path;
+    }
+
+    private static String tokenHash(String token) throws IOException {
+        try {
+            byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(token.getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder();
+            for (byte b : digest) hex.append(String.format("%02x", b));
+            return hex.toString();
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IOException(e);
+        }
+    }
+
+    private static JSONObject field(String value) throws JSONException {
+        return new JSONObject().put("stringValue", value);
+    }
+
+    private static JSONObject timeField(String iso) throws JSONException {
+        return new JSONObject().put("timestampValue", iso);
+    }
+
+    private ManagedQr.Entry performFirestore(String id, ManagedQr.Entry entry,
+            ManagedQr.Action action, String input) throws IOException, JSONException {
+        if (!entry.registration()) throw new IllegalStateException("Firestore QR needs a key");
+        String[] auth = firebaseAuth();
+        String hash = tokenHash(entry.token());
+        String doc = firestoreDoc("qr/" + hash);
+        JSONObject fields;
+        String expectedState;
+        if (action == ManagedQr.Action.RESERVE) {
+            java.time.Instant now = java.time.Instant.now();
+            String created = now.toString();
+            String expires = now.plus(java.time.Duration.ofDays(7).minusHours(1)).toString();
+            fields = new JSONObject()
+                    .put("ownerUid", field(auth[1]))
+                    .put("publicKey", field(entry.publicKey()))
+                    .put("state", field("reserved"))
+                    .put("createdAt", timeField(created))
+                    .put("expiresAt", timeField(expires));
+            try {
+                httpJson(firestoreDoc("qr") + "?documentId=" + hash, "POST",
+                        new JSONObject().put("fields", fields), auth[0], false);
+            } catch (IOException e) {
+                // Idempotent retry: an existing doc of ours in reserved
+                // state is the same reservation.
+                JSONObject existing = httpJson(doc, "GET", null, auth[0], false);
+                JSONObject f = existing.getJSONObject("fields");
+                if (!auth[1].equals(f.getJSONObject("ownerUid").optString("stringValue"))
+                        || !entry.publicKey().equals(
+                                f.getJSONObject("publicKey").optString("stringValue"))
+                        || !"reserved".equals(f.getJSONObject("state").optString("stringValue")))
+                    throw e;
+                created = f.getJSONObject("createdAt").getString("timestampValue");
+                expires = f.getJSONObject("expiresAt").getString("timestampValue");
+            }
+            String raw = preferences.getString("qr:" + id, null);
+            JSONObject json = new JSONObject(raw).put("fsCreatedAt", created)
+                    .put("fsExpiresAt", expires);
+            if (!preferences.edit().putString("qr:" + id, json.toString()).commit())
+                throw new IOException("Cannot save QR timestamps");
+            expectedState = "reserved";
+        } else {
+            JSONObject current = httpJson(doc, "GET", null, auth[0], false)
+                    .getJSONObject("fields");
+            if (!auth[1].equals(current.getJSONObject("ownerUid").optString("stringValue"))
+                    || !entry.publicKey().equals(
+                            current.getJSONObject("publicKey").optString("stringValue")))
+                throw new IOException("QR belongs to another install identity");
+            fields = new JSONObject()
+                    .put("ownerUid", current.getJSONObject("ownerUid"))
+                    .put("publicKey", current.getJSONObject("publicKey"))
+                    .put("createdAt", current.getJSONObject("createdAt"))
+                    .put("expiresAt", current.getJSONObject("expiresAt"));
+            if (action == ManagedQr.Action.PUBLISH) {
+                String link = ManagedQr.providerLink(input);
+                if (!link.equals(approvedLink(id)))
+                    throw new IllegalStateException("QR link was not approved");
+                fields.put("state", field("ready")).put("link", field(link));
+                expectedState = "ready";
+            } else {
+                fields.put("state", field("revoked"));
+                expectedState = "revoked";
+            }
+            StringBuilder mask = new StringBuilder();
+            for (java.util.Iterator<String> keys = fields.keys(); keys.hasNext();) {
+                if (mask.length() > 0) mask.append('&');
+                mask.append("updateMask.fieldPaths=").append(keys.next());
+            }
+            // Revoke must also drop the link field, which the mask does
+            // by naming it without providing a value.
+            if (action == ManagedQr.Action.REVOKE) mask.append("&updateMask.fieldPaths=link");
+            httpJson(doc + "?" + mask, "PATCH",
+                    new JSONObject().put("fields", fields), auth[0], false);
+            if (action == ManagedQr.Action.REVOKE) deleteRegistrations(hash, auth[0]);
+        }
+        JSONObject readBack = httpJson(doc, "GET", null, auth[0], false)
+                .getJSONObject("fields");
+        boolean confirmed = expectedState.equals(
+                readBack.getJSONObject("state").optString("stringValue"))
+                && entry.publicKey().equals(
+                        readBack.getJSONObject("publicKey").optString("stringValue"));
+        if (!entry.equals(requireEntry(id))) throw new IllegalStateException("Managed QR changed");
+        ManagedQr.Entry updated = ManagedQr.acknowledge(entry, action, confirmed, confirmed);
+        save(id, updated);
+        return updated;
+    }
+
+    private void deleteRegistrations(String hash, String idToken)
+            throws IOException, JSONException {
+        JSONObject list = httpJson(firestoreDoc("qr/" + hash + "/registrations")
+                + "?pageSize=100", "GET", null, idToken, false);
+        org.json.JSONArray docs = list.optJSONArray("documents");
+        if (docs == null) return;
+        for (int i = 0; i < docs.length(); i++) {
+            String name = docs.getJSONObject(i).getString("name");
+            httpJson("https://firestore.googleapis.com/v1/" + name, "DELETE",
+                    null, idToken, false);
+        }
+    }
+
+    private java.util.List<DeliveryRequest.RegisteredRecipient> firestoreRegistrations(
+            ManagedQr.Entry entry) throws IOException, JSONException {
+        String[] auth = firebaseAuth();
+        String hash = tokenHash(entry.token());
+        JSONObject list = httpJson(firestoreDoc("qr/" + hash + "/registrations")
+                + "?pageSize=100", "GET", null, auth[0], false);
+        org.json.JSONArray docs = list.optJSONArray("documents");
+        java.util.List<DeliveryRequest.RegisteredRecipient> registrations =
+                new java.util.ArrayList<>();
+        if (docs == null) return registrations;
+        for (int i = 0; i < docs.length() && i < 50; i++) {
+            try {
+                JSONObject f = docs.getJSONObject(i).getJSONObject("fields");
+                String plaintext = QrRegistrationCrypto.decrypt(entry.privateKey(), entry.token(),
+                        f.getJSONObject("ephemeralKey").getString("stringValue"),
+                        f.getJSONObject("iv").getString("stringValue"),
+                        f.getJSONObject("ciphertext").getString("stringValue"));
+                JSONObject payload = new JSONObject(plaintext);
+                if (!payload.optBoolean("consent")) continue;
+                DeliveryChannel channel = switch (payload.optString("channel")) {
+                    case "whatsapp" -> DeliveryChannel.WHATSAPP_DRAFT;
+                    case "instagram" -> DeliveryChannel.INSTAGRAM;
+                    case "email" -> DeliveryChannel.EMAIL;
+                    default -> null;
+                };
+                if (channel == null) continue;
+                long consent = payload.optLong("consentEpochMillis", 0);
+                if (consent <= 0) {
+                    String received = f.getJSONObject("receivedAt")
+                            .optString("timestampValue", "");
+                    if (!received.isEmpty())
+                        consent = java.time.Instant.parse(received).toEpochMilli();
+                }
+                if (consent <= 0) continue;
+                registrations.add(new DeliveryRequest.RegisteredRecipient(
+                        channel, channel.normalizeIdentifier(payload.getString("identifier")),
+                        consent));
+            } catch (JSONException | IllegalArgumentException | IllegalStateException ignored) {
+                // Skip undecryptable entries; anyone with the QR can post.
+            }
+        }
+        return registrations;
+    }
+
+    private static JSONObject httpJson(String url, String method, JSONObject data,
+            String bearer, boolean form) throws IOException, JSONException {
+        HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
+        connection.setInstanceFollowRedirects(false);
+        connection.setUseCaches(false);
+        connection.setConnectTimeout(8000);
+        connection.setReadTimeout(8000);
+        connection.setRequestMethod(method);
+        if (bearer != null) connection.setRequestProperty("Authorization", "Bearer " + bearer);
+        try {
+            if (data != null) {
+                connection.setDoOutput(true);
+                String body;
+                if (form) {
+                    connection.setRequestProperty("Content-Type",
+                            "application/x-www-form-urlencoded");
+                    body = "grant_type=refresh_token&refresh_token="
+                            + java.net.URLEncoder.encode(data.getString("refresh_token"),
+                                    StandardCharsets.UTF_8.name());
+                } else {
+                    connection.setRequestProperty("Content-Type", "application/json");
+                    body = data.toString();
+                }
+                byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+                connection.setFixedLengthStreamingMode(bytes.length);
+                try (var out = connection.getOutputStream()) { out.write(bytes); }
+            }
+            int code = connection.getResponseCode();
+            if (code < 200 || code >= 300)
+                throw new IOException("Firestore request failed: " + code);
+            try (var in = connection.getInputStream(); var out = new ByteArrayOutputStream()) {
+                byte[] bytes = new byte[4096];
+                for (int n; (n = in.read(bytes)) != -1;) {
+                    if (out.size() + n > 262144) throw new IOException("Unexpected response");
+                    out.write(bytes, 0, n);
+                }
+                String text = out.toString(StandardCharsets.UTF_8.name());
+                return text.isEmpty() ? new JSONObject() : new JSONObject(text);
+            }
+        } finally {
+            connection.disconnect();
+        }
     }
 
     private static JSONObject request(ManagedQr.Entry entry, String route, JSONObject data, String createKey)
