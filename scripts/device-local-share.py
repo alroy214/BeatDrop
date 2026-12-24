@@ -1076,6 +1076,8 @@ def tap_bottom_tab(label):
             adb("shell", "input", "keyevent", "KEYCODE_BACK")
         scroll_to_page_top()
         return
+    if label in ("Event", "Queue") and nodes(snapshot(), "App language"):
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
     if label == "Event":
         scroll_to_page_top()
         find_visible(lambda node: node.get("text") in ("Start one video", "Event session"),
