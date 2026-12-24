@@ -471,6 +471,11 @@
     <string name="setup_check_videos">Video access</string>
     <string name="setup_rerun">Run setup again</string>
     <string name="settings_guide">Guide</string>
+    <string name="guide_step_film">1. Film with your usual camera.</string>
+    <string name="guide_step_tap">2. Tap BeatDrop for one video, long-press for an event.</string>
+    <string name="guide_step_recipients">3. Finish filming, pick recipients: QR, Instagram, WhatsApp or email.</string>
+    <string name="guide_step_send">4. The link is sent when ready, only after you approve.</string>
+    <string name="guide_step_modes">Regular needs nothing extra. Xposed adds the camera button and Photos links; root is optional and restarts the camera for you.</string>
     <string name="setup_rerun_hint">Setup will show once on the Event screen.</string>
     <string name="muse_connect_title">Muse</string>
     <string name="muse_connect">Connect Muse</string>

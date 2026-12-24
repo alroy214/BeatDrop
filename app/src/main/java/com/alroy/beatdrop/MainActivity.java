@@ -383,12 +383,17 @@ public class MainActivity extends AppCompatActivity {
                 addCheck(checklist,R.string.setup_check_scope,
                         setup.checked("scope"),false,
                         value->setup.setChecked("scope",value));
+                // With root granted the app restarts the camera itself
+                // and checks this row; never ask for a manual restart.
+                boolean rootGranted=TierDetector.rootState(this)
+                        ==CapabilityTier.RootState.GRANTED;
+                if (rootGranted && !setup.checked("restart")) {
+                    setup.setChecked("restart",true);
+                    RootActions.restartCameras(this,(ok,stopped)->{});
+                }
                 addCheck(checklist,R.string.setup_check_restart,
-                        setup.checked("restart"),false,value->{
+                        setup.checked("restart"),rootGranted,value->{
                             setup.setChecked("restart",value);
-                            if (value && TierDetector.rootState(this)
-                                    ==CapabilityTier.RootState.GRANTED)
-                                RootActions.restartCameras(this,(ok,stopped)->{});
                         });
             } else {
                 addCheck(checklist,R.string.setup_check_tile,true,true,null);

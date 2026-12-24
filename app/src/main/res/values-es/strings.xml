@@ -456,6 +456,11 @@
     <string name="setup_check_videos">Acceso a vídeos</string>
     <string name="setup_rerun">Repetir configuración</string>
     <string name="settings_guide">Guía</string>
+    <string name="guide_step_film">1. Graba con tu cámara habitual.</string>
+    <string name="guide_step_tap">2. Toca BeatDrop para un video, mantén pulsado para un evento.</string>
+    <string name="guide_step_recipients">3. Termina de grabar y elige destinatarios: QR, Instagram, WhatsApp o correo.</string>
+    <string name="guide_step_send">4. El enlace se envía cuando está listo, solo tras tu aprobación.</string>
+    <string name="guide_step_modes">Regular no necesita nada extra. Xposed añade el botón de cámara y enlaces de Photos; root es opcional y reinicia la cámara por ti.</string>
     <string name="setup_rerun_hint">La configuración aparecerá una vez en la pantalla de evento.</string>
     <string name="muse_connect_title">Muse</string>
     <string name="muse_connect">Conectar Muse</string>
