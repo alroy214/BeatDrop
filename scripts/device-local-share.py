@@ -1769,7 +1769,7 @@ def main():
     assert not nodes(snapshot(), "Stop event"), \
         "Event entry must not start a session"
     # Tier card: one summary line visible, explanation collapsed.
-    assert_visible("Your tier")
+    assert_visible("What's active")
     assert_visible("Current tier:", starts=True)
     assert not nodes(snapshot(), "Link source:"), \
         "tier explanation must stay collapsed by default"

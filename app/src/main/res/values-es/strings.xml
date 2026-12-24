@@ -396,7 +396,13 @@
     <string name="widget_state_persistent">Evento activo</string>
     <string name="widget_one_video">Un video</string>
     <string name="widget_persistent">Evento</string>
-    <string name="event_tier_section">Tu nivel</string>
+    <string name="event_tier_section">Qué está activo</string>
+    <string name="active_camera_button">Botón de cámara</string>
+    <string name="active_photos_link">Enlace de Photos</string>
+    <string name="active_drive_link">Enlace de Drive</string>
+    <string name="active_tile_widget">Inicio con mosaico y widget</string>
+    <string name="active_camera_restart">Reinicio de cámara</string>
+    <string name="active_recipient_options">QR · WhatsApp · Instagram · correo</string>
     <string name="event_tile_widget_hint">Sin abrir BeatDrop: añade el mosaico de BeatDrop a los ajustes rápidos o el widget a la pantalla de inicio. Los toques en el mosaico alternan un video, evento y detener.</string>
     <string name="delivery_link_pending_drive">Enlace pendiente · esperando el enlace de Google Drive</string>
     <string name="video_ready_pending_drive">Enlace pendiente hasta que se capture el enlace de Google Drive.</string>

@@ -37,18 +37,27 @@ final class AccentColor {
      * >= 4.5:1, keeping as much of the chosen hue as readability allows.
      */
     static int readableOn(int color, int... backgrounds) {
-        int target = backgrounds.length == 0 || luminance(backgrounds[0]) > 0.179
-                ? 0x000000 : 0xffffff;
-        for (int step = 0; step <= 100; step++) {
-            int candidate = blend(color, target, step / 100.0);
-            boolean readable = true;
-            for (int background : backgrounds)
-                if (contrast(candidate, background) < 4.5) readable = false;
-            if (readable) return candidate;
+        int best = color; double bestMin = -1;
+        // Search toward both black and white: the first background alone
+        // does not decide the direction when backgrounds disagree.
+        for (int target : new int[]{0x000000, 0xffffff}) {
+            for (int step = 0; step <= 100; step++) {
+                int candidate = blend(color, target, step / 100.0);
+                double min = Double.MAX_VALUE;
+                for (int background : backgrounds)
+                    min = Math.min(min, contrast(candidate, background));
+                if (min >= 4.5) return candidate;
+                if (min > bestMin) { bestMin = min; best = candidate; }
+            }
         }
-        return 0xff000000 | target;
+        // No single color can be >= 4.5:1 on both a near-black and a light
+        // background; return the best compromise instead of pure white,
+        // which was invisible on the light hero card (Preview 535).
+        // Callers color against the button's actual background, where a
+        // single background always has a >= 4.5:1 answer.
+        return best;
     }
-    private static int blend(int color, int target, double amount) {
+    static int blend(int color, int target, double amount) {
         int r = channel((color >> 16) & 255, (target >> 16) & 255, amount);
         int g = channel((color >> 8) & 255, (target >> 8) & 255, amount);
         int b = channel(color & 255, target & 255, amount);

@@ -69,58 +69,138 @@ final class Appearance {
         activity.setTheme(themes[palette()]);
         if (wallpaperEnabled() && wallpaperAvailable()) DynamicColors.applyToActivityIfAvailable(activity);
     }
-    /** Custom color applies to visible primary Material buttons, including newly created rows. */
-    void tint(android.view.View view) {
-        if (wallpaperEnabled() && wallpaperAvailable()) return;
-        int surface = com.google.android.material.color.MaterialColors.getColor(view,
-                com.google.android.material.R.attr.colorSurface);
-        int hero = com.google.android.material.color.MaterialColors.getColor(view,
-                com.google.android.material.R.attr.colorPrimaryContainer);
+    /**
+     * The user's chosen colors as a full scheme, mirroring the Settings
+     * appearance panel: background = chosen surface, cards/nav are layers
+     * of it, hero is the accent container over it. Before this, only the
+     * root was painted and cards/hero/nav kept theme colors, so the chosen
+     * background color effectively vanished on Home (Preview 535).
+     * Null when no explicit shared/custom color is chosen; theme pairs
+     * (tests/theme_contrast_test.py) already guarantee >= 4.5:1 then.
+     */
+    static final class Scheme {
+        final Integer accent; final Integer foreground;
+        final int background, card, hero, nav, outline;
+        Scheme(Integer accent, Integer foreground, int background, int card,
+               int hero, int nav, int outline) {
+            this.accent = accent; this.foreground = foreground;
+            this.background = background; this.card = card; this.hero = hero;
+            this.nav = nav; this.outline = outline;
+        }
+        int textOn(int bg) {
+            return foreground != null && AccentColor.contrast(foreground, bg) >= 4.5
+                    ? foreground : AccentColor.text(bg);
+        }
+    }
+    Scheme scheme(android.view.View view) {
+        Integer accent = null, surface = null, foreground = null;
         if (hasSharedAppearance()) {
             var colors = SharedAppearanceHost.resolve(this, view.getContext());
-            if (colors.getSurface() != null) surface = colors.getSurface();
-            tintTheme(view, colors.getAccent(), colors.getForeground(), surface, hero);
-            if (colors.getSurface() != null) view.setBackgroundColor(colors.getSurface());
-            return;
+            accent = colors.getAccent(); surface = colors.getSurface();
+            foreground = colors.getForeground();
+        } else if (palette() == 6) {
+            accent = custom();
         }
-        if (palette() != 6) return;
-        tintTheme(view, custom(), null, surface, hero);
+        if (accent == null && surface == null) return null;
+        int background = surface != null ? surface
+                : com.google.android.material.color.MaterialColors.getColor(view,
+                        com.google.android.material.R.attr.colorSurface);
+        int text = foreground != null && AccentColor.contrast(foreground, background) >= 4.5
+                ? foreground : AccentColor.text(background);
+        int card = surface != null ? AccentColor.blend(background, text, 0.035)
+                : com.google.android.material.color.MaterialColors.getColor(view,
+                        com.google.android.material.R.attr.colorSurfaceContainerLow);
+        int hero = accent != null ? AccentColor.blend(background, accent, 0.30)
+                : com.google.android.material.color.MaterialColors.getColor(view,
+                        com.google.android.material.R.attr.colorPrimaryContainer);
+        int nav = surface != null ? AccentColor.blend(background, text, 0.065)
+                : com.google.android.material.color.MaterialColors.getColor(view,
+                        com.google.android.material.R.attr.colorSurfaceContainer);
+        int outline = AccentColor.blend(background, text, 0.30);
+        return new Scheme(accent, foreground, background, card, hero, nav, outline);
     }
-    private void tintTheme(android.view.View view, Integer accent, Integer textColor,
-                           int surface, int hero) {
-        if (accent != null && view instanceof com.google.android.material.button.MaterialButton button) {
+    /** Apply the chosen scheme to a whole tree, by actual background. */
+    void tint(android.view.View view) {
+        Scheme scheme = scheme(view);
+        if (scheme == null) return;
+        view.setBackgroundColor(scheme.background);
+        tintTheme(view, scheme, scheme.background);
+    }
+    private void tintTheme(android.view.View view, Scheme scheme, int background) {
+        int bg = background;
+        if (view instanceof com.google.android.material.card.MaterialCardView card) {
+            if (MaterialUi.HERO_TAG.equals(view.getTag())) bg = scheme.hero;
+            else if (MaterialUi.CARD_TAG.equals(view.getTag())) bg = scheme.card;
+            card.setCardBackgroundColor(bg);
+            card.setStrokeColor(scheme.outline);
+        } else if (view instanceof com.google.android.material.navigation.NavigationBarView bar) {
+            bg = scheme.nav;
+            bar.setBackgroundColor(bg);
+            int active = scheme.accent != null
+                    ? AccentColor.readableOn(scheme.accent, bg) : scheme.textOn(bg);
+            int inactive = scheme.textOn(bg);
+            int[][] states = {{android.R.attr.state_checked}, {}};
+            var colors = new android.content.res.ColorStateList(
+                    states, new int[]{active, inactive});
+            bar.setItemTextColor(colors);
+            bar.setItemIconTintList(colors);
+            if (scheme.accent != null)
+                bar.setItemActiveIndicatorColor(android.content.res.ColorStateList.valueOf(
+                        AccentColor.blend(bg, scheme.accent, 0.30)));
+        }
+        if (scheme.accent != null
+                && view instanceof com.google.android.material.button.MaterialButton button) {
             int[][] states = {{-android.R.attr.state_enabled}, {}};
             android.content.res.ColorStateList original = button.getBackgroundTintList();
-            int disabled = original == null ? 0xff777777 : original.getColorForState(states[0], 0xff777777);
+            int disabled = original == null ? 0xff777777
+                    : original.getColorForState(states[0], 0xff777777);
             int disabledText = button.getTextColors().getColorForState(states[0], 0xff777777);
             if (android.graphics.Color.alpha(disabled) == 0
                     && (original == null
                         || android.graphics.Color.alpha(original.getDefaultColor()) == 0)) {
-                // Outlined/text button: keep it unfilled (hero Event/Camera
-                // must stay distinct from the filled action) and shade the
-                // accent until its text/stroke read on surface and hero.
-                int readable = AccentColor.readableOn(accent, surface, hero);
+                // Outlined/text button: unfilled, colored against the
+                // background it actually sits on (hero vs card vs page).
+                // One color for both dark page and light hero cannot reach
+                // 4.5:1 on both and fell back to invisible white.
+                int readable = AccentColor.readableOn(scheme.accent, bg);
                 button.setTextColor(new android.content.res.ColorStateList(
                         states, new int[]{disabledText, readable}));
                 button.setStrokeColor(android.content.res.ColorStateList.valueOf(readable));
             } else {
                 button.setBackgroundTintList(new android.content.res.ColorStateList(
-                        states, new int[]{disabled, accent}));
+                        states, new int[]{disabled, scheme.accent}));
                 button.setTextColor(new android.content.res.ColorStateList(
-                        states, new int[]{disabledText, AccentColor.text(accent)}));
+                        states, new int[]{disabledText, AccentColor.text(scheme.accent)}));
+            }
+        } else if (view instanceof android.widget.Button button) {
+            // Borderless buttons (dismiss, show all): readable accent text.
+            if (scheme.accent != null)
+                button.setTextColor(AccentColor.readableOn(scheme.accent, bg));
+        } else if (view instanceof com.google.android.material.checkbox.MaterialCheckBox box) {
+            box.setTextColor(scheme.textOn(bg));
+            if (scheme.accent != null) {
+                int readable = AccentColor.readableOn(scheme.accent, bg);
+                box.setButtonTintList(new android.content.res.ColorStateList(
+                        new int[][]{{android.R.attr.state_checked}, {}},
+                        new int[]{readable, scheme.textOn(bg)}));
+            }
+        } else if (view instanceof android.widget.EditText edit) {
+            edit.setTextColor(scheme.textOn(bg));
+            edit.setHintTextColor(AccentColor.blend(scheme.textOn(bg), bg, 0.25));
+        } else if (view instanceof android.widget.TextView label) {
+            if (MaterialUi.CHIP_TAG.equals(view.getTag())
+                    && view.getBackground() instanceof android.graphics.drawable.GradientDrawable pill) {
+                int pillBg = scheme.accent != null
+                        ? AccentColor.blend(bg, scheme.accent, 0.25)
+                        : AccentColor.blend(bg, scheme.textOn(bg), 0.13);
+                pill.mutate(); pill.setColor(pillBg);
+                label.setTextColor(scheme.textOn(pillBg));
+            } else {
+                label.setTextColor(scheme.textOn(bg));
             }
         }
         if (view instanceof android.view.ViewGroup group)
             for (int i = 0; i < group.getChildCount(); i++)
-                tintTheme(group.getChildAt(i), accent, textColor, surface, hero);
-        // A shared foreground is chosen for the surface; hero text sits on
-        // primaryContainer. Only apply it where it stays readable on both,
-        // otherwise keep the theme's paired on-color.
-        if (textColor != null && AccentColor.contrast(textColor, surface) >= 4.5
-                && AccentColor.contrast(textColor, hero) >= 4.5
-                && view instanceof android.widget.TextView label
-                && !(view instanceof android.widget.Button) && !(view instanceof android.widget.EditText)) {
-            label.setTextColor(textColor);
-        }
+                tintTheme(group.getChildAt(i), scheme, bg);
     }
 }

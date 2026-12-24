@@ -397,7 +397,13 @@
     <string name="widget_state_persistent">אירוע פעיל</string>
     <string name="widget_one_video">סרטון אחד</string>
     <string name="widget_persistent">אירוע</string>
-    <string name="event_tier_section">הרמה שלך</string>
+    <string name="event_tier_section">מה פעיל</string>
+    <string name="active_camera_button">כפתור מצלמה</string>
+    <string name="active_photos_link">קישור Photos</string>
+    <string name="active_drive_link">קישור Drive</string>
+    <string name="active_tile_widget">הפעלה מאריח ווידג׳ט</string>
+    <string name="active_camera_restart">הפעלה מחדש של המצלמה</string>
+    <string name="active_recipient_options">QR · WhatsApp · Instagram · אימייל</string>
     <string name="event_tile_widget_hint">בלי לפתוח את BeatDrop: הוסף את אריח BeatDrop להגדרות המהירות או את הווידג\'ט למסך הבית. הקשות על האריח עוברות בין סרטון אחד, אירוע ועצירה.</string>
     <string name="delivery_link_pending_drive">קישור בהמתנה · ממתין לקישור Google Drive</string>
     <string name="video_ready_pending_drive">קישור בהמתנה עד שקישור Google Drive יילכד.</string>

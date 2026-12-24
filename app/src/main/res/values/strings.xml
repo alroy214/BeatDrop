@@ -411,7 +411,13 @@
     <string name="widget_state_persistent">Event active</string>
     <string name="widget_one_video">One video</string>
     <string name="widget_persistent">Event</string>
-    <string name="event_tier_section">Your tier</string>
+    <string name="event_tier_section">What\'s active</string>
+    <string name="active_camera_button">Camera button</string>
+    <string name="active_photos_link">Photos link</string>
+    <string name="active_drive_link">Drive link</string>
+    <string name="active_tile_widget">Tile &amp; widget start</string>
+    <string name="active_camera_restart">Camera restart</string>
+    <string name="active_recipient_options">QR · WhatsApp · Instagram · email</string>
     <string name="event_tile_widget_hint">Without opening BeatDrop: add the BeatDrop Quick Settings tile or the home-screen widget. Tile taps cycle one video, then event, then stop.</string>
     <string name="delivery_link_pending_drive">Link pending · waiting for the Google Drive link</string>
     <string name="video_ready_pending_drive">Link pending until the Google Drive link is captured.</string>

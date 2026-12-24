@@ -581,13 +581,24 @@ public class MainActivity extends AppCompatActivity {
         try { startActivity(new Intent(android.provider.MediaStore.INTENT_ACTION_VIDEO_CAMERA)); }
         catch (ActivityNotFoundException | SecurityException e) { status.setText(R.string.camera_unavailable); }
     }
-    /** Visible tier line only; explanation lives behind Show details. */
+    /**
+     * One visible line naming what is actually active, detected now;
+     * explanation lives behind Show details. No "tier" wording.
+     */
     private String tierSummary() {
-        return getString(switch (TierDetector.tier(this)) {
-            case NORMAL -> R.string.tier_current_normal;
-            case ROOT -> R.string.tier_current_root;
-            case XPOSED -> R.string.tier_current_xposed;
-        });
+        CapabilityTier.Tier tier = TierDetector.tier(this);
+        java.util.List<String> active = new java.util.ArrayList<>();
+        if (CapabilityTier.cameraButton(tier))
+            active.add(getString(R.string.active_camera_button));
+        active.add(getString(CapabilityTier.linkSource(tier)
+                == CapabilityTier.LinkSource.PHOTOS
+                ? R.string.active_photos_link : R.string.active_drive_link));
+        if (tier == CapabilityTier.Tier.NORMAL)
+            active.add(getString(R.string.active_tile_widget));
+        if (CapabilityTier.canRestartCamera(TierDetector.rootState(this)))
+            active.add(getString(R.string.active_camera_restart));
+        active.add(getString(R.string.active_recipient_options));
+        return String.join(" · ", active);
     }
     private String tierDetails() {
         CapabilityTier.Tier tier = TierDetector.tier(this);
@@ -684,6 +695,11 @@ public class MainActivity extends AppCompatActivity {
         int shown = Math.min(shownClips.size(), 60);
         for (int i = 0; i < shown; i++) recentRows.addView(clipRow(shownClips.get(i), byVideo, false));
         homeEmpty.setVisibility(shownClips.isEmpty() && !busy ? View.VISIBLE : View.GONE);
+        // Rows are rebuilt after the one-time root tint; re-apply the
+        // chosen colors so new cards/buttons match the background.
+        Appearance appearance = new Appearance(this);
+        appearance.tint(needsRows);
+        appearance.tint(recentRows);
     }
 
     private View clipRow(LocalMedia.Clip clip, Map<String, List<DeliveryRequest.Item>> byVideo, boolean dismissible) {
