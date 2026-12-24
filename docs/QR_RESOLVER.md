@@ -44,8 +44,15 @@ Links cannot be swapped after publish. Revoke hides the QR and deletes
 registrations server-side; it cannot revoke a provider link already
 copied or change Google sharing. Everything expires after seven days.
 
-Deployment: `resolver/vercel/` (Vercel Hobby + private Blob, free, no
-card) is the Preview resolver; `resolver/server.py` is the self-hosted
-equivalent with the same contract and is what the device proof runs.
+Deployment: Firestore + Firebase Hosting on the free Spark plan
+(`resolver/firebase/`), chosen 2026-12-24 instead of Vercel — deploying
+there would have meant turning off the account's 2FA, so that path is
+abandoned and `resolver/vercel/` is kept only as reference. Spark has
+no Cloud Functions (Blaze + card), so clients use Firestore directly
+and `firestore.rules` enforces owner-only publish/revoke/registration
+reads; the recipient page is static Hosting. `resolver/server.py` is
+the self-hosted equivalent with the same contract and is what the
+device proof runs. Live deployment still needs the owner's Google
+sign-in to create the Firebase project; see `resolver/firebase/README.md`.
 Legacy contact-free (`reserve-qr`) and legacy phone modes keep working
 for already-created QRs. See [managed QR draft](MANAGED_QR_DRAFT.md).

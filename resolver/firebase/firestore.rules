@@ -1,0 +1,111 @@
+rules_version = '2';
+
+// BeatDrop QR resolver on Firestore (#6), Spark plan: no Cloud Functions
+// (those need Blaze + a card), so clients talk to Firestore directly and
+// these rules are the whole server-side enforcement.
+//
+// Model:
+// - qr/{tokenHash}: tokenHash = sha256(public token). The raw token only
+//   exists in the QR and on the owner's phone. Fields: ownerUid
+//   (anonymous-auth uid of the BeatDrop install), publicKey (per-QR
+//   P-256 SPKI, base64url), state ('reserved'|'ready'|'revoked'),
+//   link (provider link, only once ready), createdAt, expiresAt.
+// - qr/{tokenHash}/registrations/{id}: ciphertext only. The identifier is
+//   encrypted in the recipient's browser to publicKey; Firestore never
+//   sees phone/Instagram/email. Only the owner uid can list/read/delete.
+// - Everything expires after seven days: rules deny access past
+//   expiresAt and a Firestore TTL policy on expiresAt deletes the docs.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function live(qr) {
+      return qr.data.expiresAt > request.time;
+    }
+    function isOwner(qr) {
+      return request.auth != null && request.auth.uid == qr.data.ownerUid;
+    }
+    function providerLink(link) {
+      return link is string && link.size() <= 300 && (
+        link.matches('https://photos\\.app\\.goo\\.gl/[A-Za-z0-9_-]+/?') ||
+        link.matches('https://photos\\.google\\.com/share/[A-Za-z0-9_-]+/?(\\?key=[A-Za-z0-9_-]+)?') ||
+        link.matches('https://drive\\.google\\.com/file/d/[A-Za-z0-9_-]{1,200}/view(\\?resourcekey=[A-Za-z0-9_-]{1,200})?')
+      );
+    }
+
+    match /qr/{tokenHash} {
+      // Anyone who scanned the QR can read the waiting/ready state.
+      // The doc holds no identifier and no owner secret.
+      allow get: if live(resource);
+      allow list: if false;
+
+      // Reserve: signed-in (anonymous) owner creates exactly this shape,
+      // expiring within seven days, not already ready/revoked.
+      allow create: if request.auth != null
+        && tokenHash.matches('[0-9a-f]{64}')
+        && request.resource.data.keys().hasOnly(
+             ['ownerUid', 'publicKey', 'state', 'createdAt', 'expiresAt'])
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.publicKey is string
+        && request.resource.data.publicKey.size() >= 100
+        && request.resource.data.publicKey.size() <= 200
+        && request.resource.data.state == 'reserved'
+        && request.resource.data.createdAt <= request.time
+        && request.resource.data.createdAt > request.time - duration.value(5, 'm')
+        && request.resource.data.expiresAt > request.time
+        && request.resource.data.expiresAt
+             <= request.time + duration.value(7, 'd');
+
+      // Publish once (reserved -> ready with an allowlisted link, link
+      // immutable afterwards) or revoke. Owner only, while live.
+      allow update: if isOwner(resource) && live(resource)
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && request.resource.data.publicKey == resource.data.publicKey
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.expiresAt == resource.data.expiresAt
+        && (
+          (resource.data.state == 'reserved'
+            && request.resource.data.state == 'ready'
+            && request.resource.data.keys().hasOnly(
+                 ['ownerUid', 'publicKey', 'state', 'createdAt',
+                  'expiresAt', 'link'])
+            && providerLink(request.resource.data.link))
+          ||
+          (request.resource.data.state == 'revoked'
+            && request.resource.data.keys().hasOnly(
+                 ['ownerUid', 'publicKey', 'state', 'createdAt',
+                  'expiresAt']))
+        );
+
+      allow delete: if isOwner(resource);
+
+      match /registrations/{registrationId} {
+        // Recipient creates ciphertext while the QR is live and not
+        // revoked. Exact shape, bounded sizes; no reads for recipients.
+        allow create: if live(get(/databases/$(database)/documents/qr/$(tokenHash)))
+          && get(/databases/$(database)/documents/qr/$(tokenHash)).data.state != 'revoked'
+          && request.resource.data.keys().hasOnly(
+               ['ephemeralKey', 'iv', 'ciphertext', 'receivedAt'])
+          && request.resource.data.ephemeralKey is string
+          && request.resource.data.ephemeralKey.size() >= 100
+          && request.resource.data.ephemeralKey.size() <= 200
+          && request.resource.data.iv is string
+          && request.resource.data.iv.size() >= 12
+          && request.resource.data.iv.size() <= 32
+          && request.resource.data.ciphertext is string
+          && request.resource.data.ciphertext.size() >= 40
+          && request.resource.data.ciphertext.size() <= 4096
+          && request.resource.data.receivedAt <= request.time
+          && request.resource.data.receivedAt > request.time - duration.value(5, 'm');
+
+        // Only the BeatDrop owner pulls and deletes registrations.
+        allow get, list, delete: if isOwner(
+          get(/databases/$(database)/documents/qr/$(tokenHash)));
+        allow update: if false;
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
