@@ -10,6 +10,9 @@ import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.color.MaterialColors;
 
 final class MaterialUi {
+    static final String CARD_TAG = "beatdrop_card";
+    static final String HERO_TAG = "beatdrop_hero";
+    static final String CHIP_TAG = "beatdrop_chip";
     private MaterialUi() {}
     static int dp(Context c,int value) { return Math.round(value*c.getResources().getDisplayMetrics().density); }
     static LinearLayout column(Context c) {
@@ -20,7 +23,11 @@ final class MaterialUi {
         card.setRadius(dp(c,20)); card.setCardElevation(0);
         card.setStrokeWidth(dp(c,1));
         card.setStrokeColor(MaterialColors.getColor(card,com.google.android.material.R.attr.colorOutlineVariant));
-        card.setCardBackgroundColor(MaterialColors.getColor(card,com.google.android.material.R.attr.colorSurfaceContainerLow));
+        card.setTag(CARD_TAG);
+        Appearance.Scheme scheme = new Appearance(c).scheme(card);
+        card.setCardBackgroundColor(scheme != null ? scheme.card
+                : MaterialColors.getColor(card,com.google.android.material.R.attr.colorSurfaceContainerLow));
+        if (scheme != null) card.setStrokeColor(scheme.outline);
         return card;
     }
     static LinearLayout section(LinearLayout parent,int title) {
@@ -49,7 +56,10 @@ final class MaterialUi {
     static LinearLayout hero(LinearLayout parent) {
         Context c=parent.getContext(); MaterialCardView card=card(c);
         card.setStrokeWidth(0);
-        card.setCardBackgroundColor(MaterialColors.getColor(card,
+        card.setTag(HERO_TAG);
+        Appearance.Scheme scheme = new Appearance(c).scheme(card);
+        card.setCardBackgroundColor(scheme != null ? scheme.hero
+                : MaterialColors.getColor(card,
                 com.google.android.material.R.attr.colorPrimaryContainer));
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2); p.bottomMargin=dp(c,16);
         parent.addView(card,p); LinearLayout body=column(c);
@@ -89,6 +99,7 @@ final class MaterialUi {
         view.setTextColor(MaterialColors.getColor(view, ready
                 ? com.google.android.material.R.attr.colorOnSecondaryContainer
                 : com.google.android.material.R.attr.colorOnSurfaceVariant));
+        view.setTag(CHIP_TAG);
         return view;
     }
     static LinearLayout emptyState(LinearLayout parent,int title,int body) {

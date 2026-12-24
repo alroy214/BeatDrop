@@ -1093,12 +1093,12 @@ def assert_connected_apps():
     scroll_to_page_top()
     until("Settings before checking connected apps",
           lambda: nodes(snapshot(), "App language"))
-    find_settings_control(lambda node: node.get("text") == "Capability tier",
-                          "Capability tier")
+    find_settings_control(lambda node: node.get("text") == "What's active",
+                          "What's active")
     find_settings_control(
-        lambda node: node.get("text", "").startswith("Current tier: ")
-        and node.get("text") in ("Current tier: Normal (no root)", "Current tier: Root"),
-        "current capability tier without the module")
+        lambda node: "Drive link" in node.get("text", "")
+        and "QR" in node.get("text", ""),
+        "active capabilities list without the module")
     for label in ("Normal — no root needed",
                   "BeatDrop module: not detected — the camera button and Photos link need it",
                   "Link source: Google Drive — pending until the Drive link is captured.",
@@ -1315,7 +1315,7 @@ def scan_page():
                     checked.add(name)
             if text == LIBRARY_SHARE and node.get("class", "").endswith("Button"):
                 share_states.add(node.get("enabled") == "true")
-            if re.fullmatch(r"Videos: \d+ · Marked: \d+", text):
+            if re.fullmatch(r"\d+ videos · \d+ marked", text):
                 statuses.add(text)
 
     # Always start from a fresh dump: collected state must be current,
@@ -1394,7 +1394,7 @@ def assert_library(count, package, filenames=()):
             problems.append(
                 f"mark checkbox copies disagree for {disagreeing!r}")
         if not statuses or not all(
-                re.fullmatch(rf"Videos: \d+ · Marked: {count}", text)
+                re.fullmatch(rf"\d+ videos · {count} marked", text)
                 for text in statuses):
             problems.append(f"status lines {sorted(statuses)!r}, expected Marked: {count}")
         if share_states != {bool(count)}:
@@ -1664,8 +1664,13 @@ def exercise_status_import():
         # position is retained wherever Import was last tapped.
         scroll_to_page_top()
         for label in ("Sharing queue", "Delivery", "Backlog",
-                      "No deliveries waiting.", "Nothing waiting",
-                      "Export queue for Muse", "Import delivery status"):
+                      "No deliveries waiting.", "Nothing waiting", "Muse"):
+            assert_visible(label)
+        # Manual export/import is an advanced fallback, collapsed until
+        # expanded (this helper runs twice; the second time it stays open).
+        if nodes(snapshot(), "Show details"):
+            tap("Show details")
+        for label in ("Export queue for Muse", "Import delivery status"):
             assert_visible(label)
 
     try:
@@ -1768,25 +1773,17 @@ def main():
     # its absence from this snapshot means no session was started.
     assert not nodes(snapshot(), "Stop event"), \
         "Event entry must not start a session"
-    # Tier card: one summary line visible, explanation collapsed.
-    assert_visible("Your tier")
-    assert_visible("Current tier:", starts=True)
-    assert not nodes(snapshot(), "Link source:"), \
-        "tier explanation must stay collapsed by default"
-    # Expand Tier first: its Show details is the first on the page.
-    # After that the only remaining Show details is How's.
-    tap("Show details")
-    assert_visible("The Quick Settings tile", starts=True)
-    for label in ("How the camera button works",
-                  "Tap for one video, long-press for an event."):
-        assert_visible(label)
-    tap("Show details")
-    for label in ("Long press — event. Every finished video asks for recipients until you stop.",
-                  "Tap again — stop. No dialog opens and the camera stays in front while you film."):
-        assert_visible(label)
-    for label in ("Permissions",
-                  "Allow notifications so each finished video can ask for its recipients."):
-        assert_visible(label)
+    # Event is actions/state only: active line in the session card, then
+    # one-time setup (fresh install). No tier/how/permissions cards.
+    assert_visible("Drive link", starts=True)
+    assert not nodes(snapshot(), "Your tier"), "tier card must be gone"
+    assert_visible("Set up once")
+    assert_visible("Regular")
+    assert_visible("Xposed", enabled=True)
+    assert_visible("No root, nothing extra to install.", starts=True)
+    tap("Xposed", button=True)
+    assert_visible("Enable BeatDrop in your Xposed manager", starts=True)
+    tap("Regular", button=True)
     assert_visible("Allow notifications", enabled=True)
     assert_visible("Choose video access", enabled=True)
     tap_bottom_tab("Settings")
@@ -1934,12 +1931,12 @@ def main():
     print("PASS: card tap opens recipient capture with all four channels; "
           "Cancel keeps the mark.", flush=True)
     tap("Marked only")
-    assert_visible("Videos: 1 · Marked: 1")
+    assert_visible("1 videos · 1 marked")
     assert_visible(VIDEOS[0])
     assert_share_enabled(True)
     assert not nodes(snapshot(), "Show all local videos")
     tap("Marked only")
-    assert_visible("Videos: 2 · Marked: 1")
+    assert_visible("2 videos · 1 marked")
     assert_library(1, package, VIDEOS)
     print("PASS: marked-only filter narrows Recent videos and restores both "
           "without clearing the mark.", flush=True)
@@ -1977,7 +1974,8 @@ def main():
     assert_visible("App language")
     stable_geometry("Settings")
     tap_bottom_tab("Queue")
-    assert_visible("Import delivery status")
+    assert_visible("Muse")
+    assert_visible("Show details")
     assert labels_present("Delivery", "Backlog"), \
         "Queue mode toggle stays above the delivery page"
     stable_geometry("Queue")
@@ -2015,7 +2013,7 @@ def main():
     # card at its bottom: not one snapshot at any scroll position.
     scroll_to_page_top()
     assert_visible("No deliveries waiting.")
-    assert_visible("Import delivery status")
+    assert_visible("Muse")
     stable_geometry("Delivery toggle")
     # The Event page keeps its scroll position from the start/stop flow,
     # so bring the top
@@ -2105,7 +2103,7 @@ def main():
     start_library(package)
     assert_library(1, package, VIDEOS)
     tap("Marked only")
-    assert_visible("Videos: 1 · Marked: 1")
+    assert_visible("1 videos · 1 marked")
     assert_visible(VIDEOS[0])
     assert_share_enabled(True)
     tap("Marked only")
@@ -2131,7 +2129,14 @@ def main():
     print("PASS: the empty marked-only view recovered to all videos.", flush=True)
     tap_mark(VIDEOS[0])
     assert_library(1, package, VIDEOS)
+    # Marking shows the sticky next action immediately, with the count.
+    assert_visible("Choose recipients (1)", enabled=True)
     tap_mark(VIDEOS[1])
+    assert_library(2, package, VIDEOS)
+    assert_visible("Choose recipients (2)", enabled=True)
+    tap("Choose recipients (2)", button=True)
+    assert_visible("Who gets this video?")
+    tap("Cancel", button=True)
     assert_library(2, package, VIDEOS)
     tap(LIBRARY_SHARE, button=True)
     until("two-clip confirmation names both marked videos", lambda: confirmed_filenames(
@@ -2279,8 +2284,7 @@ def main():
     until("removed synthetic video is no longer indexed", lambda: "No result found" in adb("shell", query))
     tap("Share video", button=True)
     action = "Clear unavailable marks"
-    unavailable_status = ("Videos: 1 · Marked: 2 · Unavailable: 1. "
-                          "Restore access or clear unavailable marks to share.")
+    unavailable_status = "1 videos · 2 marked · 1 unavailable"
     assert_visible(unavailable_status)
     assert_visible(action)
     assert_share_enabled(False)

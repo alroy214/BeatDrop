@@ -48,6 +48,7 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         androidx.core.view.ViewCompat.setAccessibilityHeading(theme.getChildAt(0), true);
         SharedAppearanceHost.add((AppCompatActivity) requireActivity(), theme, appearance);
         addIntegrationStatus(root);
+        addMuseConnect(root);
         addRecordingReadiness(root);
         // Official Preview updater (main): only present in Preview builds.
         if (PreviewUpdates.available(requireActivity()))
@@ -69,8 +70,8 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         LinearLayout row = new LinearLayout(requireActivity());
         row.setGravity(Gravity.CENTER_VERTICAL);
         card.addView(row, new LinearLayout.LayoutParams(-1, -2));
-        android.widget.Button language = new android.widget.Button(requireActivity(), null,
-                android.R.attr.borderlessButtonStyle);
+        android.widget.Button language = new MaterialButton(requireActivity(), null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle);
         language.setText(R.string.choose_language);
         language.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         language.setPaddingRelative(0, 0, MaterialUi.dp(requireContext(), 8), 0);
@@ -111,6 +112,66 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         super.onDestroyView();
     }
 
+    /**
+     * One-time Muse connection. Connect shares a pairing code once;
+     * after Muse confirms in chat, queue items hand off automatically
+     * when their link is ready and approval happens in chat. Manual
+     * export/import stays as an advanced fallback in Queue.
+     */
+    private void addMuseConnect(LinearLayout root) {
+        LinearLayout card = MaterialUi.section(root, R.string.muse_connect_title);
+        SetupState setup = new SetupState(requireContext());
+        TextView state = MaterialUi.body(requireContext(),
+                setup.museConnected() ? R.string.muse_connected : R.string.muse_not_connected);
+        card.addView(state);
+        LinearLayout row = new LinearLayout(requireActivity());
+        card.addView(row, MaterialUi.spaced(requireContext(), 12));
+        MaterialButton connect = new MaterialButton(requireActivity(), null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        connect.setText(setup.museConnected() ? R.string.muse_disconnect : R.string.muse_connect);
+        connect.setAllCaps(false);
+        MaterialUi.weighted(row, connect);
+        MaterialButton confirmed = new MaterialButton(requireActivity(), null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        confirmed.setText(R.string.muse_confirmed);
+        confirmed.setAllCaps(false);
+        confirmed.setVisibility(setup.museConnected() ? View.GONE : View.VISIBLE);
+        MaterialUi.weighted(row, confirmed);
+        connect.setOnClickListener(v -> {
+            if (setup.museConnected()) {
+                setup.setMuseConnected(false);
+                state.setText(R.string.muse_not_connected);
+                connect.setText(R.string.muse_connect);
+                confirmed.setVisibility(View.VISIBLE);
+                return;
+            }
+            android.content.Intent share = new android.content.Intent(
+                    android.content.Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(android.content.Intent.EXTRA_TEXT,
+                            getString(R.string.muse_pairing_message, setup.musePairingCode()));
+            try {
+                startActivity(android.content.Intent.createChooser(share,
+                        getString(R.string.muse_connect)));
+            } catch (android.content.ActivityNotFoundException ignored) { }
+        });
+        confirmed.setOnClickListener(v -> {
+            setup.setMuseConnected(true);
+            state.setText(R.string.muse_connected);
+            connect.setText(R.string.muse_disconnect);
+            confirmed.setVisibility(View.GONE);
+        });
+        MaterialButton rerun = new MaterialButton(requireActivity(), null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        rerun.setText(R.string.setup_rerun);
+        rerun.setAllCaps(false);
+        card.addView(rerun, MaterialUi.spaced(requireContext(), 8));
+        rerun.setOnClickListener(v -> {
+            setup.reset();
+            android.widget.Toast.makeText(requireActivity(),
+                    R.string.setup_rerun_hint, android.widget.Toast.LENGTH_LONG).show();
+        });
+    }
+
     private void addRecordingReadiness(LinearLayout root) {
         LinearLayout card = MaterialUi.section(root, R.string.settings_recording_readiness);
         androidx.core.view.ViewCompat.setAccessibilityHeading(card.getChildAt(0), true);
@@ -140,7 +201,7 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
      * from the explicit check button below, never on opening Settings.
      */
     private void addIntegrationStatus(LinearLayout root) {
-        LinearLayout card = MaterialUi.section(root, R.string.tier_heading);
+        LinearLayout card = MaterialUi.section(root, R.string.event_tier_section);
         androidx.core.view.ViewCompat.setAccessibilityHeading(card.getChildAt(0), true);
         tierCurrent = new TextView(requireActivity());
         tierCurrent.setTextAppearance(
@@ -173,8 +234,9 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
     }
 
     private android.widget.Button tierAction(int label) {
-        android.widget.Button button = new android.widget.Button(requireActivity(), null,
-                android.R.attr.borderlessButtonStyle);
+        // Every tappable action gets a clear outlined pill shape.
+        android.widget.Button button = new MaterialButton(requireActivity(), null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle);
         button.setText(label);
         button.setAllCaps(false);
         return button;
@@ -191,11 +253,15 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         CapabilityTier.Tier tier = TierDetector.tier(context);
         CapabilityTier.RootState root = TierDetector.rootState(context);
         boolean loaded = TierDetector.moduleLoaded();
-        tierCurrent.setText(switch (tier) {
-            case NORMAL -> R.string.tier_current_normal;
-            case ROOT -> R.string.tier_current_root;
-            case XPOSED -> R.string.tier_current_xposed;
-        });
+        java.util.List<String> active = new java.util.ArrayList<>();
+        if (CapabilityTier.cameraButton(tier)) active.add(getString(R.string.active_camera_button));
+        active.add(getString(CapabilityTier.linkSource(tier)
+                == CapabilityTier.LinkSource.PHOTOS
+                ? R.string.active_photos_link : R.string.active_drive_link));
+        if (tier == CapabilityTier.Tier.NORMAL) active.add(getString(R.string.active_tile_widget));
+        if (CapabilityTier.canRestartCamera(root)) active.add(getString(R.string.active_camera_restart));
+        active.add(getString(R.string.active_recipient_options));
+        tierCurrent.setText(String.join(" · ", active));
         setStatusLine(tierNormal, R.string.tier_normal_title, true);
         setStatusLine(tierRoot, switch (root) {
             case NOT_CHECKED -> R.string.tier_root_not_checked;
