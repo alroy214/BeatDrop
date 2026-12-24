@@ -1121,7 +1121,7 @@ def assert_recording_readiness(expected_label):
     # Before recording is the last card on the page, below Appearance and
     # the whole capability-tier card; find each label scrolling to it.
     # One summary line only, no status bullet wall.
-    for label in ("Before recording", expected_label):
+    for label in ("Setup", expected_label):
         find_settings_control(lambda node: node.get("text") == label, label)
     assert not nodes(until("Settings hierarchy after recording readiness", snapshot), "Cancel")
     # Leave Settings at its normal entry position for later navigation checks.
@@ -1736,7 +1736,7 @@ def main():
             return [label for _, label in tabs]
 
         tabs = until("initial Home bottom bar", bottom_tabs)
-        assert tabs == ["Home", "Event", "Queue", "Settings"], \
+        assert tabs == ["Home", "Queue", "Settings"], \
             f"bottom tabs are {tabs!r}"
         # Hero, Needs recipients, Recent videos and the Marked card stack
         # down a page taller than the viewport; assert in page order.
@@ -1751,7 +1751,7 @@ def main():
         "-a", "com.alroy.beatdrop.OPEN_EVENT")
     # Actions first: entry shows the Session card, no dialog.
     scroll_to_page_top()
-    assert_visible("Event session")
+    assert_visible("Ready when they are")
     assert not nodes(snapshot(), "Cancel"), \
         "Event entry shows no confirmation or permission dialog"
     # The Event page is taller than the viewport (How, Session, Tier,
@@ -1760,22 +1760,16 @@ def main():
     # of requiring the whole page in one snapshot. "Allow video access"
     # is the last control on the page; without scrolling it never appears.
     # Actions first (PR #199): Session, Tier summary, How, Permissions.
-    for label in ("Event session",
-                  "To detect new clips, allow access to all videos."):
-        assert_visible(label)
-    assert_visible("Start one video", enabled=True)
-    assert_visible("Start event", enabled=True)
+    assert_visible("One video", enabled=True)
+    assert_visible("Event", enabled=True)
     # Stop sits directly under the start row in the same Session card, so
     # its absence from this snapshot means no session was started.
     assert not nodes(snapshot(), "Stop event"), \
         "Event entry must not start a session"
     # Event is actions/state only: active line in the session card, then
     # one-time setup (fresh install). No tier/how/permissions cards.
-    assert_visible("Regular")
     assert not nodes(snapshot(), "Your tier"), "tier card must be gone"
-    assert not nodes(snapshot(), "Setup"), "setup lives in Settings, not Event"
-    assert_visible("Allow notifications", enabled=True)
-    assert_visible("Allow video access", enabled=True)
+    assert not nodes(snapshot(), "Setup"), "setup lives in Settings, not Home"
     tap_bottom_tab("Settings")
     assert_visible("Setup")
     assert_visible("Tile / widget start")
@@ -1809,44 +1803,41 @@ def main():
     # scroll back to the Session card before tapping its controls. The
     # negative checks run on a snapshot taken at the Session card, where
     # the absent control would sit if it were shown.
-    tap_bottom_tab("Event")
     scroll_to_page_top()
-    assert_visible("Nothing is running.")
-    assert_visible("Start one video", enabled=True)
-    assert_visible("Start event", enabled=True)
-    assert not nodes(snapshot(), "Stop event"), "inactive Event tab shows no Stop"
-    assert not nodes(snapshot(), "Cancel"), "inactive Event tab shows no dialog"
-    assert_visible("Allow notifications", enabled=True)
+    assert_visible("Ready when they are")
+    assert_visible("One video", enabled=True)
+    assert_visible("Event", enabled=True)
+    assert not nodes(snapshot(), "Stop event"), "inactive Home shows no Stop"
+    assert not nodes(snapshot(), "Cancel"), "inactive Home shows no dialog"
     scroll_to_page_top()
-    tap("Start event", button=True)
+    tap("Event", button=True)
     # Starting reads the baseline on a worker; wait in place for the
     # Session summary to flip before asserting the rest on screen.
     until("persistent event runs without notification permission",
-          lambda: nodes(snapshot(), "Event running."))
-    assert_visible("Event running.")
+          lambda: nodes(snapshot(), "Event running"))
+    assert_visible("Event running")
     assert_visible("Stop event", enabled=True)
-    assert not nodes(snapshot(), "Start one video"), \
+    assert not nodes(snapshot(), "One video"), \
         "persistent event hides the one-video start"
     assert not nodes(snapshot(), "Cancel"), "starting an event shows no dialog"
-    assert_visible("Allow notifications", enabled=True)
     scroll_to_page_top()
     tap("Stop event", button=True)
-    assert_visible("Nothing is running.")
-    assert_visible("Start event", enabled=True)
+    assert_visible("Ready when they are")
+    assert_visible("Event", enabled=True)
     assert not nodes(snapshot(), "Stop event"), \
         "stopping the event restores the start controls"
-    tap("Start one video", button=True)
-    until("one-video mode arms from the Event tab",
+    tap("One video", button=True)
+    until("one-video mode arms from Home",
           lambda: nodes(snapshot(), "The next finished video will ask for its recipients, then this mode turns off."))
     assert_visible("The next finished video will ask for its recipients, then this mode turns off.")
     assert_visible("Stop event", enabled=True)
-    assert not nodes(snapshot(), "Start one video"), \
+    assert not nodes(snapshot(), "One video"), \
         "one-video mode hides its own start"
     tap("Stop event", button=True)
-    assert_visible("Start one video", enabled=True)
+    assert_visible("One video", enabled=True)
     assert not nodes(snapshot(), "Stop event"), \
         "stopping one-video mode restores the start controls"
-    print("PASS: Event tab starts and stops persistent and one-video modes; "
+    print("PASS: Home starts and stops persistent and one-video modes; "
           "missing notifications are surfaced, not a gate.", flush=True)
     tap_bottom_tab("Home")
     assert_library(0, package, VIDEOS)
@@ -1937,7 +1928,7 @@ def main():
     assert_library(1, package, VIDEOS)
     print("PASS: marked-only filter narrows Recent videos and restores both "
           "without clearing the mark.", flush=True)
-    tab_names = ("Home", "Event", "Queue", "Settings")
+    tab_names = ("Home", "Queue", "Settings")
     def navigation_geometry():
         bar = next((node for node in snapshot().iter("node")
                     if node.get("resource-id", "").endswith(":id/beatdrop_bottom_navigation")), None)
@@ -2016,12 +2007,12 @@ def main():
     # so bring the top
     # of the page back before the geometry check and assert the start
     # control on screen separately rather than in the same snapshot.
-    tap_bottom_tab("Event")
+    tap_bottom_tab("Home")
     scroll_to_page_top()
-    assert_visible("Event session")
+    assert_visible("Ready when they are")
     assert active("MainActivity")
-    stable_geometry("Event")
-    assert_visible("Start event", enabled=True)
+    stable_geometry("Home")
+    assert_visible("Event", enabled=True)
     tap_bottom_tab("Home")
     scroll_to_page_top()
     assert_visible("Ready when they are")

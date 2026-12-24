@@ -41,10 +41,8 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         // Panel carries its own Theme heading; an outer Appearance title made a nested-card look.
         LinearLayout theme = MaterialUi.section(root, 0);
         SharedAppearanceHost.add((AppCompatActivity) requireActivity(), theme, appearance);
-        addIntegrationStatus(root);
         addSetup(root);
         addMuseConnect(root);
-        addRecordingReadiness(root);
         // Official Preview updater (main): only present in Preview builds.
         if (PreviewUpdates.available(requireActivity()))
             PreviewUpdates.add(requireActivity(),
@@ -327,8 +325,24 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
 
     /** Setup always visible in Settings (not Home/Event). Root optional. */
     private void addSetup(LinearLayout root) {
+        // One elegant card: mode, what's running, checklist, ready.
+        // Setup + Before recording + integration status were three
+        // cards repeating notifications/video access (Eitan, 25 Dec).
         LinearLayout card = MaterialUi.section(root, R.string.setup_title);
         SetupState setup = new SetupState(requireContext());
+        android.widget.HorizontalScrollView chipScroll =
+                new android.widget.HorizontalScrollView(requireActivity());
+        chipScroll.setHorizontalScrollBarEnabled(false);
+        tierChips = new LinearLayout(requireActivity());
+        chipScroll.addView(tierChips);
+        card.addView(chipScroll);
+        tierNormal = addStatusLine(card, R.string.tier_normal_title, true);
+        tierRoot = addStatusLine(card, R.string.tier_root_not_checked, false);
+        tierXposed = addStatusLine(card, R.string.integration_module_not_detected, false);
+        tierLink = addStatusLine(card, R.string.tier_link_drive, true);
+        videoAccess = addStatusLine(card, R.string.settings_video_access_missing, false);
+        notificationAccess = addStatusLine(card,
+                R.string.settings_notification_access_missing, false);
         com.google.android.material.button.MaterialButtonToggleGroup choices =
                 new com.google.android.material.button.MaterialButtonToggleGroup(requireActivity());
         choices.setSingleSelection(true); choices.setSelectionRequired(true);
@@ -375,6 +389,19 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         });
         (xposedMode[0] ? xposed : regular).setChecked(true);
         render[0].run();
+        LinearLayout actions = new LinearLayout(requireActivity());
+        card.addView(actions, MaterialUi.spaced(requireContext(), 8));
+        android.widget.Button checkRoot = tierAction(R.string.tier_root_check);
+        MaterialUi.weighted(actions, checkRoot);
+        checkRoot.setOnClickListener(v -> confirmRootCheck());
+        MaterialButton guide = new MaterialButton(requireActivity(), null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        guide.setText(R.string.settings_guide);
+        guide.setAllCaps(false);
+        MaterialUi.weighted(actions, guide);
+        guide.setOnClickListener(v -> showGuide());
+        refreshTier();
+        refreshRecordingReadiness();
     }
 
     private void addCheck(LinearLayout parent, int label, boolean checked,

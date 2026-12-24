@@ -71,9 +71,9 @@ final class PreviewUpdates {
             status.setText(R.string.preview_updates);
         }
         renderIdle();
-        // Root granted: opening Settings is enough. Check, download and
-        // install run without another press (Eitan, 24 Dec).
-        if (rootGranted(activity)) card.post(this::check);
+        // One press total: check runs on open, Install is the single
+        // approval press (not zero, not two).
+        card.post(this::check);
         card.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             public void onViewAttachedToWindow(View view) {}
             public void onViewDetachedFromWindow(View view) {
@@ -98,7 +98,9 @@ final class PreviewUpdates {
      * prompt and no network here; the manual Settings flow stays.
      */
     static void maybeAutoUpdate(Activity activity) {
-        if (!available(activity) || !rootGranted(activity)) return;
+        // One-press rule: foreground only notifies; installing always
+        // needs the single Install press in Settings, root or not.
+        if (!available(activity)) return;
         android.content.SharedPreferences prefs =
                 activity.getSharedPreferences("preview_updates", Activity.MODE_PRIVATE);
         long now = System.currentTimeMillis();
@@ -106,26 +108,12 @@ final class PreviewUpdates {
         if (!AUTO_RUNNING.compareAndSet(false, true)) return;
         prefs.edit().putLong("last_auto_check", now).apply();
         new Thread(() -> {
-            File file = null;
             try {
-                Operation op = new Operation();
-                Candidate latest = discover(op, installedVersion(activity));
-                if (latest == null) return;
-                toast(activity, activity.getString(R.string.preview_update_found, latest.run));
-                file = downloadVerified(activity, latest, op, n -> {});
-                File verified = file;
-                RootActions.installApk(verified, (ok, detail) -> {
-                    verified.delete();
-                    if (ok) toast(activity,
-                            activity.getString(R.string.preview_update_installed));
-                });
-                file = null;
-            } catch (Exception failure) {
-                // Silent here; Settings shows the manual path and reason.
-            } finally {
-                if (file != null) file.delete();
-                AUTO_RUNNING.set(false);
-            }
+                Candidate latest = discover(new Operation(), installedVersion(activity));
+                if (latest != null) toast(activity,
+                        activity.getString(R.string.preview_update_found, latest.run));
+            } catch (Exception ignored) {
+            } finally { AUTO_RUNNING.set(false); }
         }, "preview-auto-update").start();
     }
     private static void toast(Activity activity, String text) {
@@ -204,7 +192,6 @@ final class PreviewUpdates {
                     else if (latest == null) status.setText(R.string.preview_update_current);
                     else status.setText(activity.getString(R.string.preview_update_found, latest.run));
                     renderIdle();
-                    if (latest != null && rootGranted(activity)) install();
                 });
             } catch (UntrustedInstalled failure) {
                 finish(operation, R.string.preview_update_reinstall, null);

@@ -120,7 +120,7 @@ public class MainActivity extends AppCompatActivity {
                 pendingBacklogMode=state.getBoolean("pendingBacklogMode");
         }
         if (EventTileService.OPEN_EVENT.equals(getIntent().getAction()))
-            pendingDestination = BeatDropNavigation.EVENT;
+            pendingDestination = BeatDropNavigation.HOME;
         if (activeTab==BeatDropNavigation.BACKLOG) {
             activeTab=BeatDropNavigation.QUEUE; pendingBacklogMode=true;
         }
@@ -214,17 +214,17 @@ public class MainActivity extends AppCompatActivity {
         return intent.getIntExtra(BeatDropNavigation.DESTINATION,0);
     }
     private void showPage(int id) {
-        if (id == BeatDropNavigation.EVENT && cancelPendingLibraryShare()) updateStatus();
-        page=id==BeatDropNavigation.EVENT?BeatDropNavigation.EVENT:BeatDropNavigation.HOME;
-        ((View)libraryPage.getTag()).setVisibility(page==BeatDropNavigation.HOME?View.VISIBLE:View.GONE);
-        ((View)eventPage.getTag()).setVisibility(page==BeatDropNavigation.EVENT?View.VISIBLE:View.GONE);
-        pageTitle.setText(page==BeatDropNavigation.EVENT?R.string.event_tab:R.string.nav_home);
+        // No Event screen: Home hero owns start/stop/camera.
+        page=BeatDropNavigation.HOME;
+        ((View)libraryPage.getTag()).setVisibility(View.VISIBLE);
+        ((View)eventPage.getTag()).setVisibility(View.GONE);
+        pageTitle.setText(R.string.nav_home);
     }
     void returnToPrimaryTab() { navigation.setSelectedItemId(page); }
 
     private boolean navigate(int id) {
         if (id==BeatDropNavigation.BACKLOG) { pendingBacklogMode=true; id=BeatDropNavigation.QUEUE; }
-        boolean primary = id==BeatDropNavigation.HOME || id==BeatDropNavigation.EVENT;
+        boolean primary = id==BeatDropNavigation.HOME;
         if (!primary && !TabHost.isSecondary(id)) return false;
         var manager = getSupportFragmentManager();
         if (manager.isStateSaved()) return false;
@@ -408,7 +408,7 @@ public class MainActivity extends AppCompatActivity {
         int target=destination(intent);
         if(target!=0){pendingDestination=target;return;}
         if (EventTileService.OPEN_EVENT.equals(intent.getAction()))
-            pendingDestination = BeatDropNavigation.EVENT;
+            pendingDestination = BeatDropNavigation.HOME;
     }
     @Override protected void onResume() {
         super.onResume();
