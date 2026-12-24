@@ -1,6 +1,51 @@
-# Visual direction (initial)
-Brand: deep violet #30215F, mint #BFFBDB, pale lavender #EADDFF. Material 3 surface tones, dynamic color option. Wordmark and waveform/share-corner icon are original draft. Screen grid: Live has event toggle and last captured clip, one-tap assign; Backlog uses time-ordered cards with thumbnail and candidates; Queue groups waiting/ready/needs review; Dancers and History accessible through navigation; Settings contains appearance/integrations/updates. Phone bottom navigation, tablet rail. 48dp touch targets, meaningful content descriptions, RTL, dark mode and no transient layout jump. No final UI mockup approved yet.
+# BeatDrop design — every button, why it exists
 
-Appearance settings first implementation: five accent presets, dynamic system colors on supported devices, light/dark/system. Custom color picker and complete palette polish remain follow-up.
+Principle: dance floor, tired, one hand, glance. One primary action per
+surface, filled. Everything else outlined pill, same height, one line,
+never wrapped. No hint where no hint is needed; channel difference is
+icon + word in the choice itself. No dissertations in the app.
 
-Custom accent editor: synchronized HEX/RGB/HSV controls, preview, contrast-aware primary button text and persistent accent; existing presets and wallpaper mode retained. Custom accent currently tints primary Material buttons, not a complete generated Material 3 tonal scheme. Visual/device validation remains pending.
+## Hierarchy
+1. Filled = the next step (One video, Choose recipients, Install, Done).
+2. Outlined pill = alternative (Event, Camera, Clear, Check root, Guide).
+3. Icon circle = utility (Refresh, Settings gear, quick share per video).
+4. Text row = navigation/setting (App language, mode selector segment).
+Disabled = outlined, dimmed, still readable; never pale-on-accent.
+Selected segment = filled + check; unselected = outlined. Exactly one
+selected, matching the checklist below it.
+
+## Home
+- One video (filled): arm next video only. Hides while armed.
+- Event (outlined): persistent event. Becomes Stop event (filled) while running.
+- Camera (outlined): open video camera, never resets filming.
+- Refresh (icon circle): reload library. Allow video access replaces it
+  only when permission is missing — one label, one meaning.
+- Marked only / Show new event videos: filters, checkboxes, secondary.
+- Per-video quick share (icon): recipient choice for that video.
+- Sticky bar (only when marked): Choose recipients (filled, widest),
+  Share, By recipient (only when groups exist), Clear. Equal height,
+  single line, aligned baseline. Share marked videos shortened to Share
+  so nothing wraps.
+- Bottom nav: Home, Queue, Settings. No Event tab — hero owns it.
+
+## Recipient choice
+Four icon+word rows: QR, Instagram, WhatsApp, Email. Dialog per channel:
+title, one field, at most one hint, Cancel / OK pills.
+
+## Queue
+Delivery | Backlog segment. Muse handoff actions outlined; manual
+export/import in advanced details only.
+
+## Settings (one Setup card)
+- Mode segment Regular | Xposed: clear selected state, checklist matches.
+- Status bullets: what's running (mode, root, module, link, video,
+  notifications, ready to record) — one line each, dot = active.
+- Checklist: auto-detected checks disabled-checked; manual checks toggle.
+- Check root | Guide: equal outlined pills. Root restart is automatic.
+- Muse: one sentence, one Connect/Confirmed/Disconnect button.
+- Updates: Check updates outlined; Install filled = the single approval
+  press. Never zero presses, never two.
+
+## States
+Running: hero title/body swap, Stop replaces starts. Waiting recipient:
+only mode-filmed videos, dismissable. Unavailable: simply absent.

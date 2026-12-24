@@ -182,10 +182,13 @@ public class MainActivity extends AppCompatActivity {
         clear=outlinedAction(R.string.clear_marks,this::confirmClear);
         share=outlinedAction(R.string.share_marked,this::confirmShare);
         byRecipient=outlinedAction(R.string.share_by_recipient,this::chooseRecipient);
-        markedActions.addView(markedAction,new LinearLayout.LayoutParams(0,-2,2));
+        int actionHeight=MaterialUi.dp(this,48);
+        markedAction.setSingleLine(true);
+        markedActions.addView(markedAction,new LinearLayout.LayoutParams(0,actionHeight,2));
         for (Button extra:new Button[]{share,byRecipient,clear}) {
+            extra.setSingleLine(true);
             extra.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP,13);
-            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,-2,1);
+            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,actionHeight,1);
             params.setMarginStart(MaterialUi.dp(this,8));
             markedActions.addView(extra,params);
         }
