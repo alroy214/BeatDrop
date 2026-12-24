@@ -2240,8 +2240,7 @@ def main():
             assert_library(2, package, VIDEOS)
             tap("Share by recipient", button=True)
             tap_dialog_item("Synthetic group · 1 videos")
-            until("only the grouped clip is proposed for the local label",
-                  lambda: nodes(snapshot(), "Share 1 marked videos for Synthetic group?", starts=True))
+            assert_visible("Share 1 videos for Synthetic group?", starts=True)
             tap("Share video", button=True)
             until("recipient subset opens Android Sharesheet without a target being selected",
                   chooser_input_ready)
