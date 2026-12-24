@@ -465,4 +465,6 @@
     <string name="muse_connected">Muse connected. When a link is ready, Muse asks for your approval in chat.</string>
     <string name="muse_not_connected">Connect once in Settings. Then Muse asks for your approval in chat when a link is ready.</string>
     <string name="muse_pairing_message">Connect BeatDrop to Muse. Pairing code: %1$s</string>
+    <string name="choose_recipients">Choose recipients</string>
+    <string name="choose_recipients_count">Choose recipients (%1$d)</string>
 </resources>

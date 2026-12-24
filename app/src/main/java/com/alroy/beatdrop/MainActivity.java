@@ -70,6 +70,8 @@ public class MainActivity extends AppCompatActivity {
     private Button showAllVideos;
     private TextView status;
     private Button share, shareByRecipient, clear, clearUnavailable, refresh;
+    private LinearLayout markedBar;
+    private Button markedAction;
     private boolean busy, loadedFullLibrary;
     private int generation;
     private Object pendingLibraryShare;
@@ -172,7 +174,16 @@ public class MainActivity extends AppCompatActivity {
         eventPage.setTag(eventScroll);
         buildEventPage();
         buildHomePage(state);
-                navigation=BeatDropNavigation.bar(this,activeTab,this::navigate);
+        // Sticky next action: marking a video must immediately show where
+        // to press next, without scrolling to the marked card.
+        markedBar=new LinearLayout(this);
+        int barPad=MaterialUi.dp(this,16);
+        markedBar.setPaddingRelative(barPad,MaterialUi.dp(this,8),barPad,MaterialUi.dp(this,8));
+        markedAction=actionButton(R.string.choose_recipients,this::chooseMarkedRecipients);
+        markedBar.addView(markedAction,new LinearLayout.LayoutParams(-1,-2));
+        markedBar.setVisibility(View.GONE);
+        root.addView(markedBar);
+        navigation=BeatDropNavigation.bar(this,activeTab,this::navigate);
         BeatDropNavigation.mount(root,navigation);
         showPage(page);
         root.setFocusableInTouchMode(true);
@@ -224,6 +235,7 @@ public class MainActivity extends AppCompatActivity {
         primaryTabs.setVisibility(primary ? View.VISIBLE : View.GONE);
         secondaryTabs.setVisibility(primary ? View.GONE : View.VISIBLE);
         TabHost.show(manager,id,pendingBacklogMode); pendingBacklogMode=null;
+        refreshMarkedBar();
         activeTab=id;
         tabBack.setEnabled(!primary);
         if (moved && id==BeatDropNavigation.HOME) {
@@ -881,6 +893,7 @@ public class MainActivity extends AppCompatActivity {
         for (String id : selection.snapshot()) if (!visible.contains(id)) unavailable++;
         share.setEnabled(!busy && count > 0 && unavailable == 0 && hasAccess());
         if (eventTier!=null) eventTier.setText(tierSummary());
+        refreshMarkedBar();
         shareByRecipient.setEnabled(!busy && hasAccess() && !recipientGroups().isEmpty());
         clearUnavailable.setVisibility(!busy && loadedFullLibrary && hasFullAccess() && unavailable > 0
                 ? View.VISIBLE : View.GONE);
@@ -1051,7 +1064,23 @@ public class MainActivity extends AppCompatActivity {
                 }).show();
     }
 
+    private void refreshMarkedBar() {
+        if (markedBar == null) return;
+        int count = selection == null ? 0 : selection.snapshot().size();
+        boolean show = count > 0 && activeTab == BeatDropNavigation.HOME;
+        markedBar.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (show) markedAction.setText(getString(R.string.choose_recipients_count, count));
+    }
+    private void chooseMarkedRecipients() {
+        java.util.Set<String> marked = new java.util.HashSet<>(selection.snapshot());
+        List<LocalMedia.Clip> chosen = new ArrayList<>();
+        for (LocalMedia.Clip clip : allClips) if (marked.contains(clip.id())) chosen.add(clip);
+        if (!chosen.isEmpty()) chooseDeliveryChannel(chosen);
+    }
     private void chooseDeliveryChannel(LocalMedia.Clip clip) {
+        chooseDeliveryChannel(List.of(clip));
+    }
+    private void chooseDeliveryChannel(List<LocalMedia.Clip> clips) {
         // setMessage + setItems collapses the list to zero height when
         // the message is long: the recipient dialog showed title,
         // message and Cancel with no channel rows at emulator height.
@@ -1086,7 +1115,7 @@ public class MainActivity extends AppCompatActivity {
             row.setGravity(android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL);
             row.setOnClickListener(v -> {
                 dialog.dismiss();
-                captureDelivery(clip, channel);
+                captureDelivery(clips, channel);
             });
             content.addView(row, MaterialUi.spaced(this, 8));
         }
@@ -1108,17 +1137,21 @@ public class MainActivity extends AppCompatActivity {
             case EMAIL -> R.drawable.ic_channel_email;
         };
     }
-    private void captureDelivery(LocalMedia.Clip clip, DeliveryChannel channel) {
+    private void captureDelivery(List<LocalMedia.Clip> clips, DeliveryChannel channel) {
         if (channel == DeliveryChannel.QR) {
             new MaterialAlertDialogBuilder(this).setTitle(R.string.delivery_channel_qr)
                     .setMessage(R.string.delivery_qr_confirm_message)
                     .setNegativeButton(android.R.string.cancel, null)
                     .setPositiveButton(R.string.queue_add, (d, w) -> {
                         try {
-                            String id = new QrIdentityStore(this).getOrCreate(clip.id());
-                            enqueueDelivery(clip, DeliveryRequest.captureWithId(id, clip.id(),
-                                    channel, null, System.currentTimeMillis()));
-                            QrPreview.show(this, QrIdentity.localPayload(id), false);
+                            String firstId = null;
+                            for (LocalMedia.Clip clip : clips) {
+                                String id = new QrIdentityStore(this).getOrCreate(clip.id());
+                                if (firstId == null) firstId = id;
+                                enqueueDelivery(clip, DeliveryRequest.captureWithId(id, clip.id(),
+                                        channel, null, System.currentTimeMillis()));
+                            }
+                            QrPreview.show(this, QrIdentity.localPayload(firstId), false);
                         } catch (IllegalArgumentException | IllegalStateException e) {
                             status.setText(R.string.queue_error);
                         }
@@ -1154,14 +1187,14 @@ public class MainActivity extends AppCompatActivity {
             try {
                 String identifier = channel.normalizeIdentifier(field.getText().toString());
                 dialog.dismiss();
-                confirmDelivery(clip, channel, identifier);
+                confirmDelivery(clips, channel, identifier);
             } catch (IllegalArgumentException e) {
                 field.setError(getString(R.string.delivery_identifier_invalid));
             }
         }));
         dialog.show();
     }
-    private void confirmDelivery(LocalMedia.Clip clip, DeliveryChannel channel, String identifier) {
+    private void confirmDelivery(List<LocalMedia.Clip> clips, DeliveryChannel channel, String identifier) {
         new MaterialAlertDialogBuilder(this).setTitle(R.string.delivery_add_recipient)
                 .setMessage((channel == DeliveryChannel.INSTAGRAM
                         ? getString(R.string.delivery_instagram_confirm, identifier)
@@ -1169,9 +1202,11 @@ public class MainActivity extends AppCompatActivity {
                                 identifier, getString(channelLabel(channel))))
                         + "\n\n" + linkSourceText())
                 .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.queue_add, (d, w) -> enqueueDelivery(clip,
-                        DeliveryRequest.capture(clip.id(), channel, identifier,
-                                System.currentTimeMillis()))).show();
+                .setPositiveButton(R.string.queue_add, (d, w) -> {
+                    for (LocalMedia.Clip clip : clips)
+                        enqueueDelivery(clip, DeliveryRequest.capture(clip.id(), channel,
+                                identifier, System.currentTimeMillis()));
+                }).show();
     }
     private void enqueueDelivery(LocalMedia.Clip clip, DeliveryRequest.Item item) {
         try {

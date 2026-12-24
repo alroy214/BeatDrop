@@ -451,4 +451,6 @@
     <string name="muse_connected">Muse מחובר. כשקישור מוכן, Muse יבקש אישור בצ׳אט.</string>
     <string name="muse_not_connected">חבר פעם אחת בהגדרות. אחר כך Muse יבקש אישור בצ׳אט כשקישור מוכן.</string>
     <string name="muse_pairing_message">חבר את BeatDrop ל־Muse. קוד חיבור: %1$s</string>
+    <string name="choose_recipients">בחר מקבלים</string>
+    <string name="choose_recipients_count">בחר מקבלים (%1$d)</string>
 </resources>

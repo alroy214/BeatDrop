@@ -2129,7 +2129,14 @@ def main():
     print("PASS: the empty marked-only view recovered to all videos.", flush=True)
     tap_mark(VIDEOS[0])
     assert_library(1, package, VIDEOS)
+    # Marking shows the sticky next action immediately, with the count.
+    assert_visible("Choose recipients (1)", button=True)
     tap_mark(VIDEOS[1])
+    assert_library(2, package, VIDEOS)
+    assert_visible("Choose recipients (2)", button=True)
+    tap("Choose recipients (2)", button=True)
+    assert_visible("Add recipient")
+    tap("Cancel", button=True)
     assert_library(2, package, VIDEOS)
     tap(LIBRARY_SHARE, button=True)
     until("two-clip confirmation names both marked videos", lambda: confirmed_filenames(

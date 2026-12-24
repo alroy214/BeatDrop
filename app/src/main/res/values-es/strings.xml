@@ -450,4 +450,6 @@
     <string name="muse_connected">Muse conectado. Cuando un enlace esté listo, Muse pedirá tu aprobación en el chat.</string>
     <string name="muse_not_connected">Conecta una vez en Ajustes. Luego Muse pedirá tu aprobación en el chat cuando un enlace esté listo.</string>
     <string name="muse_pairing_message">Conecta BeatDrop con Muse. Código: %1$s</string>
+    <string name="choose_recipients">Elegir destinatarios</string>
+    <string name="choose_recipients_count">Elegir destinatarios (%1$d)</string>
 </resources>
