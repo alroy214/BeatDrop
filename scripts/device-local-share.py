@@ -1773,18 +1773,17 @@ def main():
     # one-time setup (fresh install). No tier/how/permissions cards.
     assert_visible("Regular")
     assert not nodes(snapshot(), "Your tier"), "tier card must be gone"
+    assert not nodes(snapshot(), "Setup"), "setup lives in Settings, not Event"
+    assert_visible("Allow notifications", enabled=True)
+    assert_visible("Allow video access", enabled=True)
+    tap_bottom_tab("Settings")
     assert_visible("Setup")
-    assert_visible("Regular")
-    assert_visible("Xposed", enabled=True)
     assert_visible("Tile / widget start")
     tap("Xposed", button=True)
     assert_visible("Enable module")
     assert_visible("Scope Camera + Photos")
     assert_visible("Restart camera")
     tap("Regular", button=True)
-    assert_visible("Allow notifications", enabled=True)
-    assert_visible("Allow video access", enabled=True)
-    tap_bottom_tab("Settings")
     assert_connected_apps()
     assert_recording_readiness("Full video access needed")
     tap_bottom_tab("Home")
