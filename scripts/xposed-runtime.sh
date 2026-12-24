@@ -84,12 +84,12 @@ start_settings() {
 ui_status() {
   # $2 is the module state Settings must report: loaded or not_detected.
   # The redesigned Settings is a tall ScrollView (language and Appearance
-  # cards precede the Capability tier card) and off-fold children are
+  # cards precede the What's active card) and off-fold children are
   # absent from the uiautomator hierarchy, so polling the first viewport
   # can never see the module line. Scroll-search top-down instead, in
-  # page order: Capability tier heading, current-tier line, then the
+  # page order: What's active heading, active-capabilities line, then the
   # exact module status line (strings integration_module_* /
-  # tier_current_*; the old "LSPosed module: ..." labels are no longer
+  # active_*; the old "LSPosed module: ..." labels are no longer
   # shown). Seeing the opposite module or tier line fails immediately,
   # so this is stricter than the old single-label poll, not weaker.
   local phase="$1" state="$2" expected forbidden tier forbidden_tier
@@ -97,15 +97,14 @@ ui_status() {
     loaded)
       expected='BeatDrop module: loaded'
       forbidden='BeatDrop module: not detected — the camera button and Photos link need it'
-      tier='text="Current tier: Xposed"'
-      forbidden_tier='text="Current tier: (Normal \(no root\)|Root)"'
+      tier='text="Camera button'
+      forbidden_tier='text="Drive link'
       ;;
     not_detected)
       expected='BeatDrop module: not detected — the camera button and Photos link need it'
       forbidden='BeatDrop module: loaded'
-      # Passive root signs (Magisk present) legitimately read as Root.
-      tier='text="Current tier: (Normal \(no root\)|Root)"'
-      forbidden_tier='text="Current tier: Xposed"'
+      tier='text="Drive link'
+      forbidden_tier='text="Camera button'
       ;;
     *)
       echo "XPOSED_PHASE_FAIL=$phase unknown-state=$state"
@@ -163,11 +162,11 @@ ui_status() {
         return 1
       fi
       if grep -Fq 'text="App language"' "xposed-evidence/$phase.xml" ||
-         grep -Fq 'text="Capability tier"' "xposed-evidence/$phase.xml"; then
+         grep -Fq "text=\"What's active\"" "xposed-evidence/$phase.xml"; then
         seen_page=true
       fi
       if [[ "$stage" == heading ]] &&
-         grep -Fq 'text="Capability tier"' "xposed-evidence/$phase.xml"; then
+         grep -Fq "text=\"What's active\"" "xposed-evidence/$phase.xml"; then
         stage=tier
       fi
       if [[ "$stage" == tier ]] &&
