@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="foreground_update_offer_enabled">Ofrecer actualizaciones automáticamente</string>
+    <string name="foreground_update_offer_channel">Actualizaciones de la app</string>
+    <string name="foreground_update_offer_title">Actualización de BeatDrop disponible</string>
+    <string name="foreground_update_offer_action">Ver actualización</string>
+</resources>
