@@ -1391,10 +1391,10 @@ def assert_library(count, package, filenames=()):
             problems.append(
                 f"mark checkbox copies disagree for {disagreeing!r}")
         if not statuses or not all(
-                re.fullmatch(rf"\d+ videos · {count} marked", text)
+                re.fullmatch(rf"\d+ videos? · {count} marked", text)
                 for text in statuses):
             problems.append(f"status lines {sorted(statuses)!r}, expected Marked: {count}")
-        if share_states != {bool(count)}:
+        if share_states != ({bool(count)} if count else set()):
             problems.append(f"Share enabled states {sorted(share_states)!r}, "
                             f"expected {bool(count)}")
         for name in filenames:
