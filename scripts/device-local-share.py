@@ -2135,7 +2135,7 @@ def main():
     assert_library(2, package, VIDEOS)
     assert_visible("Choose recipients (2)", enabled=True)
     tap("Choose recipients (2)", button=True)
-    assert_visible("Add recipient")
+    assert_visible("Who gets this video?")
     tap("Cancel", button=True)
     assert_library(2, package, VIDEOS)
     tap(LIBRARY_SHARE, button=True)
