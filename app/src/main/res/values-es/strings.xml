@@ -434,4 +434,20 @@
     <string name="self_forward_save_error">No se pudo guardar tu número en este dispositivo. No se abrió nada.</string>
     <string name="self_forward_save_open">Guardar y abrir WhatsApp</string>
     <string name="qr_registrations_added">%1$d registro(s) QR nuevo(s) añadido(s) a la cola</string>
+    <string name="setup_title">Configurar una vez</string>
+    <string name="setup_intro">Elige cómo funciona BeatDrop. Puedes cambiarlo luego en Ajustes.</string>
+    <string name="setup_regular">Normal</string>
+    <string name="setup_xposed">Xposed</string>
+    <string name="setup_regular_steps">Sin root ni instalaciones extra. Inicia desde el mosaico o el widget, graba y elige destinatarios. Los enlaces vienen de Google Drive.</string>
+    <string name="setup_xposed_steps">Activa BeatDrop en tu gestor Xposed con alcance a BeatDrop, Google Camera y Google Photos, y reinicia la cámara o el teléfono. Obtienes el botón de cámara y enlaces de Photos. Root es opcional: solo para reiniciar la cámara al cambiar el alcance.</string>
+    <string name="setup_done">Listo</string>
+    <string name="setup_rerun">Repetir configuración</string>
+    <string name="setup_rerun_hint">La configuración aparecerá una vez en la pantalla de evento.</string>
+    <string name="muse_connect_title">Muse</string>
+    <string name="muse_connect">Conectar Muse</string>
+    <string name="muse_disconnect">Desconectar Muse</string>
+    <string name="muse_confirmed">Muse confirmó</string>
+    <string name="muse_connected">Muse conectado. Cuando un enlace esté listo, Muse pedirá tu aprobación en el chat.</string>
+    <string name="muse_not_connected">Conecta una vez en Ajustes. Luego Muse pedirá tu aprobación en el chat cuando un enlace esté listo.</string>
+    <string name="muse_pairing_message">Conecta BeatDrop con Muse. Código: %1$s</string>
 </resources>

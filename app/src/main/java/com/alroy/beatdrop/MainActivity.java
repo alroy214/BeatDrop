@@ -85,11 +85,9 @@ public class MainActivity extends AppCompatActivity {
     private int pendingDestination;
     private String appliedAppearance;
     private Button eventNotificationButton;
-    private TextView eventNotificationState;
     private Button eventVideoAccess;
     private TextView eventSummary;
     private TextView eventTier;
-    private TextView eventTierDetails;
     private String photosOperationVideo;
     private String photosOperationName;
 
@@ -298,7 +296,7 @@ public class MainActivity extends AppCompatActivity {
         eventOnlyCheck.setOnCheckedChangeListener((b,checked)->{
             if (eventOnly!=checked) { eventOnly=checked; applyEventFilter(); }
         });
-        showAllVideos=new Button(this,null,android.R.attr.borderlessButtonStyle);
+        showAllVideos=new com.google.android.material.button.MaterialButton(this,null,com.google.android.material.R.attr.materialButtonOutlinedStyle);
         showAllVideos.setText(R.string.show_all); showAllVideos.setAllCaps(false);
         showAllVideos.setVisibility(View.GONE);
         showAllVideos.setOnClickListener(v->markedOnly.setChecked(false));
@@ -320,10 +318,13 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void buildEventPage() {
-        // Actions first; every explanation is one visible sentence or collapsed.
+        // Event is for using the service: actions and state only.
+        // Explanations live in one-time setup below, never repeated.
         LinearLayout session=MaterialUi.section(eventPage,R.string.event_session_section);
         eventSummary=new TextView(this); MaterialUi.secondary(eventSummary);
         session.addView(eventSummary);
+        eventTier=new TextView(this); MaterialUi.secondary(eventTier);
+        session.addView(eventTier,MaterialUi.spaced(this,4));
         eventVideoAccess=outlinedAction(R.string.choose_library_access,this::requestOrRefresh);
         session.addView(eventVideoAccess,MaterialUi.spaced(this,8));
         LinearLayout row=new LinearLayout(this); session.addView(row,MaterialUi.spaced(this,12));
@@ -333,23 +334,49 @@ public class MainActivity extends AppCompatActivity {
         eventStop=actionButton(R.string.stop_event,this::stopEvent);
         session.addView(eventStop,MaterialUi.spaced(this,8));
         session.addView(outlinedAction(R.string.open_camera,this::openCamera),MaterialUi.spaced(this,8));
-        LinearLayout tier=MaterialUi.section(eventPage,R.string.event_tier_section);
-        eventTier=new TextView(this); MaterialUi.secondary(eventTier);
-        tier.addView(eventTier);
-        LinearLayout tierDetails=MaterialUi.expandableDetails(tier);
-        eventTierDetails=new TextView(this); MaterialUi.secondary(eventTierDetails);
-        tierDetails.addView(eventTierDetails,MaterialUi.spaced(this,8));
-        LinearLayout how=MaterialUi.section(eventPage,R.string.event_how_title);
-        how.addView(MaterialUi.body(this,R.string.event_gesture_tap));
-        LinearLayout howDetails=MaterialUi.expandableDetails(how);
-        howDetails.addView(MaterialUi.body(this,R.string.event_gesture_long),MaterialUi.spaced(this,8));
-        howDetails.addView(MaterialUi.body(this,R.string.event_gesture_stop),MaterialUi.spaced(this,8));
-        howDetails.addView(MaterialUi.body(this,R.string.event_tile_widget_hint),MaterialUi.spaced(this,8));
-        LinearLayout permissions=MaterialUi.section(eventPage,R.string.event_permissions_title);
-        eventNotificationState=MaterialUi.body(this,R.string.event_notifications_help);
-        permissions.addView(eventNotificationState);
-        eventNotificationButton=actionButton(R.string.allow_event_notifications,this::requestNotifications);
-        permissions.addView(eventNotificationButton,MaterialUi.spaced(this,12));
+        eventNotificationButton=outlinedAction(R.string.allow_event_notifications,this::requestNotifications);
+        session.addView(eventNotificationButton,MaterialUi.spaced(this,8));
+        buildSetupCard();
+    }
+
+    /**
+     * One-time setup, shown only until finished: choose Regular (clean
+     * default) or Xposed. Root is an optional extra if present, never
+     * required. After Done this card never appears again; Settings can
+     * re-run it.
+     */
+    private void buildSetupCard() {
+        SetupState setup=new SetupState(this);
+        if (setup.done()) return;
+        LinearLayout card=MaterialUi.section(eventPage,R.string.setup_title);
+        card.addView(MaterialUi.body(this,R.string.setup_intro));
+        LinearLayout choices=new LinearLayout(this);
+        card.addView(choices,MaterialUi.spaced(this,12));
+        Button regular=actionButton(R.string.setup_regular,()->{});
+        Button xposed=outlinedAction(R.string.setup_xposed,()->{});
+        MaterialUi.weighted(choices,regular); MaterialUi.weighted(choices,xposed);
+        TextView steps=MaterialUi.body(this,0);
+        card.addView(steps,MaterialUi.spaced(this,12));
+        Runnable showRegular=()->{
+            setup.choose(false);
+            steps.setText(R.string.setup_regular_steps);
+            regular.setEnabled(false); xposed.setEnabled(true);
+        };
+        Runnable showXposed=()->{
+            setup.choose(true);
+            steps.setText(R.string.setup_xposed_steps);
+            regular.setEnabled(true); xposed.setEnabled(false);
+        };
+        regular.setOnClickListener(v->showRegular.run());
+        xposed.setOnClickListener(v->showXposed.run());
+        if (setup.xposedChosen()) showXposed.run(); else showRegular.run();
+        card.addView(outlinedAction(R.string.allow_event_notifications,this::requestNotifications),
+                MaterialUi.spaced(this,12));
+        card.addView(actionButton(R.string.setup_done,()->{
+            setup.finish();
+            card.setVisibility(View.GONE);
+            updateStatus();
+        }),MaterialUi.spaced(this,8));
     }
 
     private Button outlinedAction(int label,Runnable action) {
@@ -600,18 +627,6 @@ public class MainActivity extends AppCompatActivity {
         active.add(getString(R.string.active_recipient_options));
         return String.join(" · ", active);
     }
-    private String tierDetails() {
-        CapabilityTier.Tier tier = TierDetector.tier(this);
-        int enables = switch (tier) {
-            case NORMAL -> R.string.tier_normal_body;
-            case ROOT -> R.string.tier_root_body;
-            case XPOSED -> R.string.tier_xposed_body;
-        };
-        int link = CapabilityTier.linkSource(tier) == CapabilityTier.LinkSource.PHOTOS
-                ? R.string.tier_link_photos : R.string.tier_link_drive;
-        return getString(enables) + "\n\n" + getString(link)
-                + "\n\n" + getString(R.string.tier_instagram_muse);
-    }
     private String linkSourceText() {
         return getString(TierDetector.linkSource(this) == CapabilityTier.LinkSource.PHOTOS
                 ? R.string.tier_link_photos : R.string.tier_link_drive);
@@ -761,7 +776,7 @@ public class MainActivity extends AppCompatActivity {
             texts.addView(chipRow, MaterialUi.spaced(this, 6));
         }
         if (dismissible) {
-            Button dismiss = new Button(this, null, android.R.attr.borderlessButtonStyle);
+            Button dismiss = new com.google.android.material.button.MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
             dismiss.setText(R.string.dismiss_video);
             dismiss.setAllCaps(false);
             dismiss.setContentDescription(getString(R.string.dismiss_video) + ": " + name);
@@ -851,8 +866,6 @@ public class MainActivity extends AppCompatActivity {
         eventOne.setEnabled(!busy); eventPersistent.setEnabled(!busy); eventStop.setEnabled(!busy);
         boolean notificationAccess = hasEventNotificationAccess();
         eventNotificationButton.setVisibility(notificationAccess ? View.GONE : View.VISIBLE);
-        eventNotificationState.setText(notificationAccess
-                ? R.string.settings_notification_access_granted : R.string.event_notifications_help);
         boolean fullVideoAccess = hasFullAccess();
         eventVideoAccess.setVisibility(fullVideoAccess ? View.GONE : View.VISIBLE);
         eventVideoAccess.setEnabled(!busy);
@@ -868,7 +881,6 @@ public class MainActivity extends AppCompatActivity {
         for (String id : selection.snapshot()) if (!visible.contains(id)) unavailable++;
         share.setEnabled(!busy && count > 0 && unavailable == 0 && hasAccess());
         if (eventTier!=null) eventTier.setText(tierSummary());
-        if (eventTierDetails!=null) eventTierDetails.setText(tierDetails());
         shareByRecipient.setEnabled(!busy && hasAccess() && !recipientGroups().isEmpty());
         clearUnavailable.setVisibility(!busy && loadedFullLibrary && hasFullAccess() && unavailable > 0
                 ? View.VISIBLE : View.GONE);
@@ -1251,7 +1263,7 @@ public class MainActivity extends AppCompatActivity {
             android.widget.FrameLayout actions = new android.widget.FrameLayout(this);
             int inset = (int) (24 * getResources().getDisplayMetrics().density);
             actions.setPaddingRelative(inset, 0, inset, 0);
-            Button preview = new Button(this, null, android.R.attr.borderlessButtonStyle);
+            Button preview = new com.google.android.material.button.MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
             preview.setText(R.string.review_preview_video);
             actions.addView(preview, new android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.START));
             var dialog = builder.setView(actions).create();

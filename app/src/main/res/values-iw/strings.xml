@@ -435,4 +435,20 @@
     <string name="self_forward_save_error">לא הצלחנו לשמור את המספר במכשיר הזה. לא נפתח דבר.</string>
     <string name="self_forward_save_open">שמירה ופתיחת WhatsApp</string>
     <string name="qr_registrations_added">%1$d הרשמות QR חדשות נוספו לתור</string>
+    <string name="setup_title">הגדרה חד־פעמית</string>
+    <string name="setup_intro">בחר איך BeatDrop עובד. אפשר לשנות אחר כך בהגדרות.</string>
+    <string name="setup_regular">רגיל</string>
+    <string name="setup_xposed">Xposed</string>
+    <string name="setup_regular_steps">בלי רוט ובלי התקנות נוספות. מתחילים מהאריח או הווידג׳ט, מצלמים ובוחרים מקבלים. הקישורים מ־Google Drive.</string>
+    <string name="setup_xposed_steps">הפעל את BeatDrop במנהל ה־Xposed, תן לו גישה ל־BeatDrop, Google Camera ו־Google Photos, ואז הפעל מחדש את המצלמה או את המכשיר. תקבל כפתור מצלמה וקישורי Photos. רוט אופציונלי: רק להפעלה מחדש של המצלמה אחרי שינוי הגדרות.</string>
+    <string name="setup_done">סיום</string>
+    <string name="setup_rerun">הרץ הגדרה שוב</string>
+    <string name="setup_rerun_hint">ההגדרה תופיע פעם אחת במסך האירוע.</string>
+    <string name="muse_connect_title">Muse</string>
+    <string name="muse_connect">חבר את Muse</string>
+    <string name="muse_disconnect">נתק את Muse</string>
+    <string name="muse_confirmed">Muse אישר</string>
+    <string name="muse_connected">Muse מחובר. כשקישור מוכן, Muse יבקש אישור בצ׳אט.</string>
+    <string name="muse_not_connected">חבר פעם אחת בהגדרות. אחר כך Muse יבקש אישור בצ׳אט כשקישור מוכן.</string>
+    <string name="muse_pairing_message">חבר את BeatDrop ל־Muse. קוד חיבור: %1$s</string>
 </resources>

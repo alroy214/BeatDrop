@@ -111,9 +111,13 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
         deliveryPage.addView(rows, MaterialUi.spaced(c, 12));
         emptyState = MaterialUi.emptyState(deliveryPage,
                 R.string.queue_empty_title, R.string.queue_empty_body);
-        LinearLayout agent = MaterialUi.section(deliveryPage, R.string.queue_agent_title);
+        LinearLayout agent = MaterialUi.section(deliveryPage, R.string.muse_connect_title);
+        agent.addView(MaterialUi.body(c, new SetupState(c).museConnected()
+                ? R.string.muse_connected : R.string.muse_not_connected));
+        // Manual export/import is only an advanced fallback now.
+        LinearLayout advanced = MaterialUi.expandableDetails(agent);
         LinearLayout agentRow = new LinearLayout(c);
-        agent.addView(agentRow);
+        advanced.addView(agentRow, MaterialUi.spaced(c, 8));
         MaterialButton export = outlined(R.string.handoff_export_queue, this::confirmExport);
         MaterialButton importStatus = outlined(R.string.handoff_import_status, this::openStatusPicker);
         MaterialUi.weighted(agentRow, export); MaterialUi.weighted(agentRow, importStatus);

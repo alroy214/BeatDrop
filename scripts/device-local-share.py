@@ -1093,12 +1093,12 @@ def assert_connected_apps():
     scroll_to_page_top()
     until("Settings before checking connected apps",
           lambda: nodes(snapshot(), "App language"))
-    find_settings_control(lambda node: node.get("text") == "Capability tier",
-                          "Capability tier")
+    find_settings_control(lambda node: node.get("text") == "What's active",
+                          "What's active")
     find_settings_control(
-        lambda node: node.get("text", "").startswith("Current tier: ")
-        and node.get("text") in ("Current tier: Normal (no root)", "Current tier: Root"),
-        "current capability tier without the module")
+        lambda node: "Drive link" in node.get("text", "")
+        and "QR" in node.get("text", ""),
+        "active capabilities list without the module")
     for label in ("Normal — no root needed",
                   "BeatDrop module: not detected — the camera button and Photos link need it",
                   "Link source: Google Drive — pending until the Drive link is captured.",
@@ -1664,8 +1664,13 @@ def exercise_status_import():
         # position is retained wherever Import was last tapped.
         scroll_to_page_top()
         for label in ("Sharing queue", "Delivery", "Backlog",
-                      "No deliveries waiting.", "Nothing waiting",
-                      "Export queue for Muse", "Import delivery status"):
+                      "No deliveries waiting.", "Nothing waiting", "Muse"):
+            assert_visible(label)
+        # Manual export/import is an advanced fallback, collapsed.
+        assert not nodes(snapshot(), "Export queue for Muse"), \
+            "export must stay collapsed under advanced details"
+        tap("Show details")
+        for label in ("Export queue for Muse", "Import delivery status"):
             assert_visible(label)
 
     try:
@@ -1768,25 +1773,18 @@ def main():
     # its absence from this snapshot means no session was started.
     assert not nodes(snapshot(), "Stop event"), \
         "Event entry must not start a session"
-    # Tier card: one summary line visible, explanation collapsed.
-    assert_visible("What's active")
-    assert_visible("Current tier:", starts=True)
-    assert not nodes(snapshot(), "Link source:"), \
-        "tier explanation must stay collapsed by default"
-    # Expand Tier first: its Show details is the first on the page.
-    # After that the only remaining Show details is How's.
-    tap("Show details")
-    assert_visible("The Quick Settings tile", starts=True)
-    for label in ("How the camera button works",
-                  "Tap for one video, long-press for an event."):
-        assert_visible(label)
-    tap("Show details")
-    for label in ("Long press — event. Every finished video asks for recipients until you stop.",
-                  "Tap again — stop. No dialog opens and the camera stays in front while you film."):
-        assert_visible(label)
-    for label in ("Permissions",
-                  "Allow notifications so each finished video can ask for its recipients."):
-        assert_visible(label)
+    # Event is actions/state only: active line in the session card, then
+    # one-time setup (fresh install). No tier/how/permissions cards.
+    assert_visible("Drive link", starts=False)
+    assert not nodes(snapshot(), "Your tier"), "tier card must be gone"
+    assert_visible("Set up once")
+    assert_visible("Regular", button=True)
+    assert_visible("Xposed", button=True)
+    assert_visible("No root, nothing extra to install.", starts=True)
+    tap("Xposed", button=True)
+    assert_visible("Enable BeatDrop in your Xposed manager", starts=True)
+    assert_visible("Root is optional", starts=False)
+    tap("Regular", button=True)
     assert_visible("Allow notifications", enabled=True)
     assert_visible("Choose video access", enabled=True)
     tap_bottom_tab("Settings")
