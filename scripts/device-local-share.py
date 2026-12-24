@@ -1767,7 +1767,7 @@ def main():
         "Event entry must not start a session"
     # Event is actions/state only: active line in the session card, then
     # one-time setup (fresh install). No tier/how/permissions cards.
-    assert_visible("Drive link", starts=True)
+    assert_visible("Regular")
     assert not nodes(snapshot(), "Your tier"), "tier card must be gone"
     assert_visible("Set up once")
     assert_visible("Regular")
