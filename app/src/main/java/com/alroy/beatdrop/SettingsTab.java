@@ -37,7 +37,6 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         addLanguage(root);
         // Panel carries its own Theme heading; an outer Appearance title made a nested-card look.
         LinearLayout theme = MaterialUi.section(root, 0);
-        androidx.core.view.ViewCompat.setAccessibilityHeading(theme.getChildAt(0), true);
         SharedAppearanceHost.add((AppCompatActivity) requireActivity(), theme, appearance);
         addIntegrationStatus(root);
         addMuseConnect(root);
