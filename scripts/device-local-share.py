@@ -1205,7 +1205,7 @@ def exercise_language_and_appearance(package):
         return any(x(node) < x(home[-1]) for node in settings)
     until("bottom navigation mirrors in Hebrew", rtl_navigation)
     exercise_manual_palette_hebrew(package)
-    tap("שפת האפליקציה", button=True)
+    tap("שפת האפליקציה")
     tap_dialog_item("Español")
     until("Settings uses Spanish and shows its selected choice",
           lambda: labels_present("Idioma de la aplicación", "Español"))
@@ -1214,7 +1214,7 @@ def exercise_language_and_appearance(package):
     adb("shell", "am", "force-stop", package)
     until("Spanish survives a cold start", lambda: start_spanish_library(package))
     tap_bottom_tab("Ajustes")
-    tap("Idioma de la aplicación", button=True)
+    tap("Idioma de la aplicación")
     tap_dialog_item("English")
     until("Settings returns to English", lambda: nodes(snapshot(), "App language"))
     tap("App language")
