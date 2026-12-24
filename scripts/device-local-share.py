@@ -1091,8 +1091,8 @@ def assert_connected_apps():
     # tier that decides the link source. The emulator has no loaded module,
     # so the link source is Drive whether or not passive root signs exist.
     scroll_to_page_top()
-    until("Settings before checking connected apps",
-          lambda: nodes(snapshot(), "App language"))
+    find_settings_control(lambda node: node.get("text") == "App language",
+                          "App language")
     find_settings_control(lambda node: node.get("text") == "What's active",
                           "What's active")
     # One chips line: each capability is its own chip node.
