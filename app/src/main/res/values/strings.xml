@@ -42,9 +42,9 @@
     <string name="library_permission">Allow video access to browse your library. Existing marks are kept.</string>
     <string name="library_loading">Reading local videos…</string>
     <string name="library_failed">Could not read local videos. Check access and refresh.</string>
-    <string name="library_ready_summary">Videos: %1$d · Marked: %2$d</string>
+    <string name="library_ready_summary">%1$d videos · %2$d marked</string>
     <string name="library_empty">No local videos found.</string>
-    <string name="library_unavailable_summary">Videos: %1$d · Marked: %2$d · Unavailable: %3$d. Restore access or clear unavailable marks to share.</string>
+    <string name="library_unavailable_summary">%1$d videos · %2$d marked · %3$d unavailable</string>
     <string name="library_duration_unknown">Unknown duration</string>
     <string name="unknown_date">Unknown date</string>
     <string name="clear_unavailable_marks">Clear unavailable marks</string>

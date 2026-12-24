@@ -1315,7 +1315,7 @@ def scan_page():
                     checked.add(name)
             if text == LIBRARY_SHARE and node.get("class", "").endswith("Button"):
                 share_states.add(node.get("enabled") == "true")
-            if re.fullmatch(r"Videos: \d+ · Marked: \d+", text):
+            if re.fullmatch(r"\d+ videos · \d+ marked", text):
                 statuses.add(text)
 
     # Always start from a fresh dump: collected state must be current,
@@ -1394,7 +1394,7 @@ def assert_library(count, package, filenames=()):
             problems.append(
                 f"mark checkbox copies disagree for {disagreeing!r}")
         if not statuses or not all(
-                re.fullmatch(rf"Videos: \d+ · Marked: {count}", text)
+                re.fullmatch(rf"\d+ videos · {count} marked", text)
                 for text in statuses):
             problems.append(f"status lines {sorted(statuses)!r}, expected Marked: {count}")
         if share_states != {bool(count)}:
@@ -1932,12 +1932,12 @@ def main():
     print("PASS: card tap opens recipient capture with all four channels; "
           "Cancel keeps the mark.", flush=True)
     tap("Marked only")
-    assert_visible("Videos: 1 · Marked: 1")
+    assert_visible("1 videos · 1 marked")
     assert_visible(VIDEOS[0])
     assert_share_enabled(True)
     assert not nodes(snapshot(), "Show all local videos")
     tap("Marked only")
-    assert_visible("Videos: 2 · Marked: 1")
+    assert_visible("2 videos · 1 marked")
     assert_library(1, package, VIDEOS)
     print("PASS: marked-only filter narrows Recent videos and restores both "
           "without clearing the mark.", flush=True)
@@ -2103,7 +2103,7 @@ def main():
     start_library(package)
     assert_library(1, package, VIDEOS)
     tap("Marked only")
-    assert_visible("Videos: 1 · Marked: 1")
+    assert_visible("1 videos · 1 marked")
     assert_visible(VIDEOS[0])
     assert_share_enabled(True)
     tap("Marked only")
@@ -2284,8 +2284,7 @@ def main():
     until("removed synthetic video is no longer indexed", lambda: "No result found" in adb("shell", query))
     tap("Share video", button=True)
     action = "Clear unavailable marks"
-    unavailable_status = ("Videos: 1 · Marked: 2 · Unavailable: 1. "
-                          "Restore access or clear unavailable marks to share.")
+    unavailable_status = "1 videos · 2 marked · 1 unavailable"
     assert_visible(unavailable_status)
     assert_visible(action)
     assert_share_enabled(False)

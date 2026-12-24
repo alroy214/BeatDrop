@@ -288,10 +288,15 @@ public class MainActivity extends AppCompatActivity {
         recentHead.addView(MaterialUi.sectionTitle(this,R.string.home_recent),
                 new LinearLayout.LayoutParams(0,-2,1));
         refresh=outlinedAction(R.string.refresh_library,this::requestOrRefresh);
+        if (refresh instanceof com.google.android.material.button.MaterialButton refreshButton) {
+            refreshButton.setIconResource(R.drawable.ic_refresh);
+            refreshButton.setIconPadding(MaterialUi.dp(this,6));
+        }
         recentHead.addView(refresh);
         TextView hint=MaterialUi.body(this,R.string.home_recent_hint);
         libraryPage.addView(hint,MaterialUi.spaced(this,4));
         status=new TextView(this); MaterialUi.secondary(status);
+        status.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP,12);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         libraryPage.addView(status,MaterialUi.spaced(this,4));
         LinearLayout filters=new LinearLayout(this);

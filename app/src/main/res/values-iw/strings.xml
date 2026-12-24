@@ -40,9 +40,9 @@
     <string name="library_permission">יש לאפשר גישה כדי לראות את הסרטונים. הסימונים הקיימים נשמרים.</string>
     <string name="library_loading">טוענת סרטונים מהמכשיר…</string>
     <string name="library_failed">לא ניתן לקרוא את הסרטונים. יש לבדוק את הגישה ולרענן.</string>
-    <string name="library_ready_summary">סרטונים: %1$d · מסומנים: %2$d</string>
+    <string name="library_ready_summary">%1$d סרטונים · %2$d מסומנים</string>
     <string name="library_empty">לא נמצאו סרטונים במכשיר.</string>
-    <string name="library_unavailable_summary">סרטונים: %1$d · מסומנים: %2$d · לא זמינים: %3$d. כדי לשתף, יש לשחזר את הגישה או לנקות סימונים לא זמינים.</string>
+    <string name="library_unavailable_summary">%1$d סרטונים · %2$d מסומנים · %3$d לא זמינים</string>
     <string name="library_duration_unknown">משך לא ידוע</string>
     <string name="unknown_date">תאריך לא ידוע</string>
     <string name="clear_unavailable_marks">ניקוי סימונים מסרטונים לא זמינים</string>
