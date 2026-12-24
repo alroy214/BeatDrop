@@ -34,8 +34,8 @@
     <string name="library_hint">לחיצה על סרטון לבחירת נמענים. לחיצה ארוכה לניגון, קישור וקוד QR.</string>
     <string name="share_marked">שיתוף הסרטונים המסומנים</string>
     <string name="clear_marks">ניקוי סימונים</string>
-    <string name="refresh_library">רענון או מתן גישה לסרטונים</string>
-    <string name="choose_library_access">בחירת גישה לסרטונים</string>
+    <string name="refresh_library">רענון</string>
+    <string name="choose_library_access">אפשר גישה לסרטונים</string>
     <string name="library_partial_selection_help">חלק מהסרטונים המסומנים לא נגישים כרגע. אפשר לשנות את הגישה ולבדוק שוב. הסימונים נשמרים.</string>
     <string name="library_permission">יש לאפשר גישה כדי לראות את הסרטונים. הסימונים הקיימים נשמרים.</string>
     <string name="library_loading">טוענת סרטונים מהמכשיר…</string>
@@ -446,6 +446,11 @@
     <string name="setup_regular_steps">בלי רוט ובלי התקנות נוספות. מתחילים מהאריח או הווידג׳ט, מצלמים ובוחרים מקבלים. הקישורים מ־Google Drive.</string>
     <string name="setup_xposed_steps">הפעל את BeatDrop במנהל ה־Xposed, תן לו גישה ל־BeatDrop, Google Camera ו־Google Photos, ואז הפעל מחדש את המצלמה או את המכשיר. תקבל כפתור מצלמה וקישורי Photos. רוט אופציונלי: רק להפעלה מחדש של המצלמה אחרי שינוי הגדרות.</string>
     <string name="setup_done">סיום</string>
+    <string name="setup_check_module">הפעל מודול</string>
+    <string name="setup_check_scope">Scope למצלמה + Photos</string>
+    <string name="setup_check_restart">הפעל מחדש מצלמה</string>
+    <string name="setup_check_tile">התחלה מטייל / ווידג׳ט</string>
+    <string name="setup_check_videos">גישה לסרטונים</string>
     <string name="setup_rerun">הרץ הגדרה שוב</string>
     <string name="settings_guide">מדריך</string>
     <string name="setup_rerun_hint">ההגדרה תופיע פעם אחת במסך האירוע.</string>

@@ -1754,7 +1754,7 @@ def main():
     # The Event page is taller than the viewport (How, Session, Tier,
     # Permissions), and off-fold children are absent from the hierarchy,
     # so assert each label on screen in top-to-bottom page order instead
-    # of requiring the whole page in one snapshot. "Choose video access"
+    # of requiring the whole page in one snapshot. "Allow video access"
     # is the last control on the page; without scrolling it never appears.
     # Actions first (PR #199): Session, Tier summary, How, Permissions.
     for label in ("Event session",
@@ -1773,12 +1773,14 @@ def main():
     assert_visible("Set up once")
     assert_visible("Regular")
     assert_visible("Xposed", enabled=True)
-    assert_visible("No root, nothing extra to install.", starts=True)
+    assert_visible("Tile / widget start")
     tap("Xposed", button=True)
-    assert_visible("Enable BeatDrop in your Xposed manager", starts=True)
+    assert_visible("Enable module")
+    assert_visible("Scope Camera + Photos")
+    assert_visible("Restart camera")
     tap("Regular", button=True)
     assert_visible("Allow notifications", enabled=True)
-    assert_visible("Choose video access", enabled=True)
+    assert_visible("Allow video access", enabled=True)
     tap_bottom_tab("Settings")
     assert_connected_apps()
     assert_recording_readiness("Full video access needed")
@@ -2304,7 +2306,7 @@ def main():
         scroll_to_page_top()
         assert_visible("Ready when they are")
         assert_visible("Recent videos")
-        assert_visible("Choose video access", enabled=True)
+        assert_visible("Allow video access", enabled=True)
         assert_share_enabled(False)
         assert not nodes(snapshot(), action), \
             "access recovery shows no selective clear action"

@@ -19,6 +19,10 @@ final class SetupState {
     void choose(boolean xposed) {
         preferences.edit().putBoolean("xposed", xposed).apply();
     }
+    boolean checked(String key) { return preferences.getBoolean("check_" + key, false); }
+    void setChecked(String key, boolean value) {
+        preferences.edit().putBoolean("check_" + key, value).apply();
+    }
     void finish() { preferences.edit().putBoolean("done", true).apply(); }
     void reset() { preferences.edit().putBoolean("done", false).apply(); }
     boolean museConnected() { return preferences.getBoolean("muse_connected", false); }

@@ -36,9 +36,9 @@
     <string name="library_hint">Tap a video to choose recipients. Long-press for play, link and QR options.</string>
     <string name="share_marked">Share marked videos</string>
     <string name="clear_marks">Clear marks</string>
-    <string name="refresh_library">Refresh / allow videos</string>
-    <string name="choose_library_access">Choose video access</string>
-    <string name="library_partial_selection_help">Some marked videos aren’t visible with your current access. Choose video access to check again. Your marks are kept.</string>
+    <string name="refresh_library">Refresh</string>
+    <string name="choose_library_access">Allow video access</string>
+    <string name="library_partial_selection_help">Some marked videos aren’t visible with your current access. Allow video access to check again. Your marks are kept.</string>
     <string name="library_permission">Allow video access to browse your library. Existing marks are kept.</string>
     <string name="library_loading">Reading local videos…</string>
     <string name="library_failed">Could not read local videos. Check access and refresh.</string>
@@ -460,6 +460,11 @@
     <string name="setup_regular_steps">No root, nothing extra to install. Start from the tile or widget, film, then pick recipients. Links come from Google Drive.</string>
     <string name="setup_xposed_steps">Enable BeatDrop in your Xposed manager and scope it to BeatDrop, Google Camera and Google Photos, then restart the camera or reboot. You get the camera button and Photos links. Root is optional: only for restarting the camera to apply scope changes.</string>
     <string name="setup_done">Done</string>
+    <string name="setup_check_module">Enable module</string>
+    <string name="setup_check_scope">Scope Camera + Photos</string>
+    <string name="setup_check_restart">Restart camera</string>
+    <string name="setup_check_tile">Tile / widget start</string>
+    <string name="setup_check_videos">Video access</string>
     <string name="setup_rerun">Run setup again</string>
     <string name="settings_guide">Guide</string>
     <string name="setup_rerun_hint">Setup will show once on the Event screen.</string>

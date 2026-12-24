@@ -89,7 +89,7 @@ public class MainActivity extends AppCompatActivity {
     private Button eventNotificationButton;
     private Button eventVideoAccess;
     private TextView eventSummary;
-    private TextView eventTier;
+    private LinearLayout eventTier;
     private String photosOperationVideo;
     private String photosOperationName;
 
@@ -340,8 +340,8 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout session=MaterialUi.section(eventPage,R.string.event_session_section);
         eventSummary=new TextView(this); MaterialUi.secondary(eventSummary);
         session.addView(eventSummary);
-        eventTier=new TextView(this); MaterialUi.secondary(eventTier);
-        session.addView(eventTier,MaterialUi.spaced(this,4));
+        eventTier=new LinearLayout(this);
+        session.addView(eventTier,MaterialUi.spaced(this,8));
         eventVideoAccess=outlinedAction(R.string.choose_library_access,this::requestOrRefresh);
         session.addView(eventVideoAccess,MaterialUi.spaced(this,8));
         LinearLayout row=new LinearLayout(this); session.addView(row,MaterialUi.spaced(this,12));
@@ -366,34 +366,72 @@ public class MainActivity extends AppCompatActivity {
         SetupState setup=new SetupState(this);
         if (setup.done()) return;
         LinearLayout card=MaterialUi.section(eventPage,R.string.setup_title);
-        card.addView(MaterialUi.body(this,R.string.setup_intro));
         LinearLayout choices=new LinearLayout(this);
-        card.addView(choices,MaterialUi.spaced(this,12));
+        card.addView(choices,MaterialUi.spaced(this,4));
         Button regular=actionButton(R.string.setup_regular,()->{});
         Button xposed=outlinedAction(R.string.setup_xposed,()->{});
         MaterialUi.weighted(choices,regular); MaterialUi.weighted(choices,xposed);
-        TextView steps=MaterialUi.body(this,0);
-        card.addView(steps,MaterialUi.spaced(this,12));
+        LinearLayout checklist=MaterialUi.column(this);
+        card.addView(checklist,MaterialUi.spaced(this,8));
+        Runnable[] render=new Runnable[1];
+        render[0]=()->{
+            checklist.removeAllViews();
+            if (setup.xposedChosen()) {
+                addCheck(checklist,R.string.setup_check_module,
+                        TierDetector.moduleLoaded(),true,null);
+                addCheck(checklist,R.string.setup_check_scope,
+                        setup.checked("scope"),false,
+                        value->setup.setChecked("scope",value));
+                addCheck(checklist,R.string.setup_check_restart,
+                        setup.checked("restart"),false,value->{
+                            setup.setChecked("restart",value);
+                            if (value && TierDetector.rootState(this)
+                                    ==CapabilityTier.RootState.GRANTED)
+                                RootActions.restartCameras(this,(ok,stopped)->{});
+                        });
+            } else {
+                addCheck(checklist,R.string.setup_check_tile,true,true,null);
+                addCheck(checklist,R.string.setup_check_videos,
+                        hasFullAccess(),true,value->{ if (value) requestOrRefresh(); });
+            }
+            addCheck(checklist,R.string.allow_event_notifications,
+                    hasEventNotificationAccess(),true,
+                    value->{ if (value) requestNotifications(); });
+            new Appearance(this).tintOnCard(checklist);
+        };
         Runnable showRegular=()->{
             setup.choose(false);
-            steps.setText(R.string.setup_regular_steps);
             regular.setEnabled(false); xposed.setEnabled(true);
+            render[0].run();
         };
         Runnable showXposed=()->{
             setup.choose(true);
-            steps.setText(R.string.setup_xposed_steps);
             regular.setEnabled(true); xposed.setEnabled(false);
+            render[0].run();
         };
         regular.setOnClickListener(v->showRegular.run());
         xposed.setOnClickListener(v->showXposed.run());
         if (setup.xposedChosen()) showXposed.run(); else showRegular.run();
-        card.addView(outlinedAction(R.string.allow_event_notifications,this::requestNotifications),
-                MaterialUi.spaced(this,12));
         card.addView(actionButton(R.string.setup_done,()->{
             setup.finish();
             card.setVisibility(View.GONE);
             updateStatus();
         }),MaterialUi.spaced(this,8));
+    }
+
+    /** Checklist row: auto-detected rows are locked, manual rows toggle. */
+    private void addCheck(LinearLayout parent,int label,boolean checked,
+            boolean auto,java.util.function.Consumer<Boolean> onToggle) {
+        com.google.android.material.checkbox.MaterialCheckBox box=
+                new com.google.android.material.checkbox.MaterialCheckBox(this);
+        box.setText(label);
+        box.setChecked(checked);
+        if (auto && checked) box.setEnabled(false);
+        box.setOnCheckedChangeListener((button,value)->{
+            if (onToggle!=null) onToggle.accept(value);
+            if (auto && !value) button.setChecked(checked);
+        });
+        parent.addView(box);
     }
 
     private Button outlinedAction(int label,Runnable action) {
@@ -630,20 +668,21 @@ public class MainActivity extends AppCompatActivity {
      * One visible line naming what is actually active, detected now;
      * explanation lives behind Show details. No "tier" wording.
      */
-    private String tierSummary() {
-        CapabilityTier.Tier tier = TierDetector.tier(this);
-        java.util.List<String> active = new java.util.ArrayList<>();
-        if (CapabilityTier.cameraButton(tier))
-            active.add(getString(R.string.active_camera_button));
-        active.add(getString(CapabilityTier.linkSource(tier)
-                == CapabilityTier.LinkSource.PHOTOS
-                ? R.string.active_photos_link : R.string.active_drive_link));
-        if (tier == CapabilityTier.Tier.NORMAL)
-            active.add(getString(R.string.active_tile_widget));
-        if (CapabilityTier.canRestartCamera(TierDetector.rootState(this)))
-            active.add(getString(R.string.active_camera_restart));
-        active.add(getString(R.string.active_recipient_options));
-        return String.join(" · ", active);
+    /** One active mode chip (+ Root badge), never a capability grocery list. */
+    private void renderModeChip() {
+        if (eventTier==null) return;
+        eventTier.removeAllViews();
+        boolean xposed=TierDetector.tier(this)==CapabilityTier.Tier.XPOSED;
+        TextView chip=MaterialUi.chip(this,
+                getString(xposed?R.string.setup_xposed:R.string.setup_regular),true);
+        eventTier.addView(chip);
+        if (TierDetector.rootState(this)==CapabilityTier.RootState.GRANTED) {
+            TextView badge=MaterialUi.chip(this,getString(R.string.active_root_badge),true);
+            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-2,-2);
+            params.setMarginStart(MaterialUi.dp(this,8));
+            eventTier.addView(badge,params);
+        }
+        new Appearance(this).tintOnCard(eventTier);
     }
     private String linkSourceText() {
         return getString(TierDetector.linkSource(this) == CapabilityTier.LinkSource.PHOTOS
@@ -898,13 +937,25 @@ public class MainActivity extends AppCompatActivity {
         Set<String> visible = available();
         for (String id : selection.snapshot()) if (!visible.contains(id)) unavailable++;
         share.setEnabled(!busy && count > 0 && unavailable == 0 && hasAccess());
-        if (eventTier!=null) eventTier.setText(tierSummary());
+        renderModeChip();
         refreshMarkedBar();
         shareByRecipient.setEnabled(!busy && hasAccess() && !recipientGroups().isEmpty());
         clearUnavailable.setVisibility(!busy && loadedFullLibrary && hasFullAccess() && unavailable > 0
                 ? View.VISIBLE : View.GONE);
         clear.setEnabled(!busy && count > 0); refresh.setEnabled(!busy);
-        refresh.setText(hasFullAccess() ? R.string.refresh_library : R.string.choose_library_access);
+        // Granted: refresh icon only. Missing: plain Allow video access.
+        // Never the combined confusing label.
+        if (hasFullAccess()) {
+            refresh.setText("");
+            refresh.setContentDescription(getString(R.string.refresh_library));
+            if (refresh instanceof com.google.android.material.button.MaterialButton rb)
+                rb.setIconResource(R.drawable.ic_refresh);
+        } else {
+            refresh.setText(R.string.choose_library_access);
+            refresh.setContentDescription(getString(R.string.choose_library_access));
+            if (refresh instanceof com.google.android.material.button.MaterialButton rb)
+                rb.setIcon(null);
+        }
         markedOnly.setEnabled(!busy && hasAccess());
         eventOnlyCheck.setVisibility(events.active() ? View.VISIBLE : View.GONE);
         showAllVideos.setVisibility(!busy && hasAccess() && markedOnly.isChecked()

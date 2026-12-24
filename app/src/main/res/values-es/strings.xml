@@ -34,8 +34,8 @@
     <string name="library_hint">Toca un video para elegir destinatarios. Mantén presionado para reproducir, enlace y QR.</string>
     <string name="share_marked">Compartir videos marcados</string>
     <string name="clear_marks">Borrar marcas</string>
-    <string name="refresh_library">Actualizar o permitir acceso a videos</string>
-    <string name="choose_library_access">Elegir acceso a videos</string>
+    <string name="refresh_library">Actualizar</string>
+    <string name="choose_library_access">Permitir acceso a videos</string>
     <string name="library_partial_selection_help">Algunos videos marcados no son visibles con el acceso actual. Cambia el acceso y vuelve a comprobar. Las marcas se conservan.</string>
     <string name="library_permission">Permite el acceso para ver la biblioteca. Se conservan las marcas existentes.</string>
     <string name="library_loading">Cargando videos del dispositivo…</string>
@@ -445,6 +445,11 @@
     <string name="setup_regular_steps">Sin root ni instalaciones extra. Inicia desde el mosaico o el widget, graba y elige destinatarios. Los enlaces vienen de Google Drive.</string>
     <string name="setup_xposed_steps">Activa BeatDrop en tu gestor Xposed con alcance a BeatDrop, Google Camera y Google Photos, y reinicia la cámara o el teléfono. Obtienes el botón de cámara y enlaces de Photos. Root es opcional: solo para reiniciar la cámara al cambiar el alcance.</string>
     <string name="setup_done">Listo</string>
+    <string name="setup_check_module">Activar módulo</string>
+    <string name="setup_check_scope">Scope Cámara + Photos</string>
+    <string name="setup_check_restart">Reiniciar cámara</string>
+    <string name="setup_check_tile">Inicio por tile / widget</string>
+    <string name="setup_check_videos">Acceso a vídeos</string>
     <string name="setup_rerun">Repetir configuración</string>
     <string name="settings_guide">Guía</string>
     <string name="setup_rerun_hint">La configuración aparecerá una vez en la pantalla de evento.</string>
