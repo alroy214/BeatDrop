@@ -35,7 +35,7 @@ final class QrPreview {
         image.setScaleType(ImageView.ScaleType.FIT_CENTER); image.setAdjustViewBounds(true);
         image.setContentDescription(context.getString(direct ? R.string.qr_direct : R.string.qr_local));
         root.addView(image, new LinearLayout.LayoutParams(-1, -2));
-        new MaterialAlertDialogBuilder(context).setTitle(direct ? R.string.qr_direct : R.string.qr_local)
+        MaterialUi.dialog(context).setTitle(direct ? R.string.qr_direct : R.string.qr_local)
                 .setView(root).setPositiveButton(android.R.string.ok, null).show();
     }
 }

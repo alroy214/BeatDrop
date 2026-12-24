@@ -93,7 +93,7 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         row.setBackgroundResource(ripple.resourceId);
         int rowPad = MaterialUi.dp(requireContext(), 8);
         row.setPaddingRelative(0, rowPad, 0, rowPad);
-        row.setOnClickListener(v -> new MaterialAlertDialogBuilder(requireActivity())
+        row.setOnClickListener(v -> MaterialUi.dialog(requireActivity())
                 .setTitle(R.string.choose_language)
                 .setSingleChoiceItems(choices, AppLanguage.selectedIndex(), (d, i) -> {
                     d.dismiss();
@@ -272,7 +272,7 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
     }
 
     private void confirmRootCheck() {
-        new MaterialAlertDialogBuilder(requireActivity())
+        MaterialUi.dialog(requireActivity())
                 .setTitle(R.string.tier_root_check_title)
                 .setMessage(R.string.tier_root_check_message)
                 .setNegativeButton(android.R.string.cancel, null)
@@ -299,7 +299,7 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
     }
 
     private void confirmRestartCamera() {
-        new MaterialAlertDialogBuilder(requireActivity())
+        MaterialUi.dialog(requireActivity())
                 .setTitle(R.string.tier_restart_title)
                 .setMessage(R.string.tier_restart_message)
                 .setNegativeButton(android.R.string.cancel, null)

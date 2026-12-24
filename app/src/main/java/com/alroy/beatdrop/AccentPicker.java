@@ -95,7 +95,7 @@ final class AccentPicker {
         int pad = (int)(20 * context.getResources().getDisplayMetrics().density);
         content.setPadding(pad, pad, pad, pad); scroll.addView(content);
         AccentPicker picker = new AccentPicker(context, content, initial);
-        AlertDialog dialog = new MaterialAlertDialogBuilder(context).setTitle(R.string.custom_color)
+        AlertDialog dialog = MaterialUi.dialog(context).setTitle(R.string.custom_color)
                 .setView(scroll).setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok, null).create();
         dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {

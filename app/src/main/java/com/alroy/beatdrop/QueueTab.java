@@ -265,7 +265,7 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
     }
 
     private void confirmExport() {
-        new MaterialAlertDialogBuilder(requireActivity()).setTitle(R.string.handoff_export_queue)
+        MaterialUi.dialog(requireActivity()).setTitle(R.string.handoff_export_queue)
                 .setMessage(R.string.handoff_export_warning)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.handoff_export_queue, (d,w) -> exportQueue()).show();
@@ -334,7 +334,7 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
             catch (IllegalStateException e) { status.setText(R.string.queue_error); }
             return;
         }
-        MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(requireActivity())
+        MaterialAlertDialogBuilder dialog = MaterialUi.dialog(requireActivity())
                 .setTitle(getString(item.channel() == DeliveryChannel.INSTAGRAM
                                 ? R.string.queue_instagram_muse_title
                                 : channelLabel(item.channel()))
@@ -403,7 +403,7 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
 
     private void reviewQr(DeliveryRequest.Item item) {
         ManagedQr.Entry entry = managedQr.get(item.id());
-        var dialog = new MaterialAlertDialogBuilder(requireActivity()).setTitle(R.string.delivery_channel_qr)
+        var dialog = MaterialUi.dialog(requireActivity()).setTitle(R.string.delivery_channel_qr)
                 .setNegativeButton(android.R.string.cancel, null);
         if (entry == null) {
             List<String> actions = new ArrayList<>();
@@ -456,7 +456,7 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
 
     private void chooseLinkSource(DeliveryRequest.Item item) {
         if (!canUseManagedQr()) { associateLink(item); return; }
-        new MaterialAlertDialogBuilder(requireActivity()).setTitle(R.string.queue_associate_link)
+        MaterialUi.dialog(requireActivity()).setTitle(R.string.queue_associate_link)
                 .setItems(new String[]{getString(R.string.qr_link_drive), getString(R.string.qr_link_paste)},
                         (d,w) -> {
                             if (w == 1) { associateLink(item); return; }
@@ -509,7 +509,7 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
         key.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                 | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
         fields.addView(key);
-        androidx.appcompat.app.AlertDialog prompt = new MaterialAlertDialogBuilder(requireActivity())
+        androidx.appcompat.app.AlertDialog prompt = MaterialUi.dialog(requireActivity())
                 .setTitle(R.string.qr_managed_enable).setMessage(R.string.qr_managed_config_note)
                 .setView(fields).setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.qr_managed_reserve, null).create();
@@ -530,7 +530,7 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
     private void confirmRemotePublish(DeliveryRequest.Item item) {
         try {
             String link = ManagedQr.providerLink(item.link());
-            new MaterialAlertDialogBuilder(requireActivity()).setTitle(R.string.qr_managed_publish)
+            MaterialUi.dialog(requireActivity()).setTitle(R.string.qr_managed_publish)
                     .setMessage(getString(R.string.qr_managed_publish_note, link))
                     .setNegativeButton(android.R.string.cancel, null)
                     .setPositiveButton(R.string.qr_managed_publish, (d,w) -> {
@@ -544,7 +544,7 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
     }
 
     private void confirmRemoteRevoke(DeliveryRequest.Item item) {
-        new MaterialAlertDialogBuilder(requireActivity()).setTitle(R.string.queue_qr_revoke)
+        MaterialUi.dialog(requireActivity()).setTitle(R.string.queue_qr_revoke)
                 .setMessage(R.string.qr_managed_revoke_note)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.queue_qr_revoke, (d,w) -> {
@@ -639,7 +639,7 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
                 | android.text.InputType.TYPE_TEXT_VARIATION_URI);
         field.setHint(R.string.delivery_link_hint);
         field.setContentDescription(getString(R.string.queue_associate_link));
-        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(requireActivity())
+        androidx.appcompat.app.AlertDialog dialog = MaterialUi.dialog(requireActivity())
                 .setTitle(R.string.queue_associate_link)
                 .setMessage(R.string.delivery_link_message)
                 .setView(field).setNegativeButton(android.R.string.cancel, null)
@@ -662,7 +662,7 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
             case DRIVE -> R.string.delivery_link_kind_drive;
             case RESOLVER -> R.string.delivery_link_kind_resolver;
         };
-        new MaterialAlertDialogBuilder(requireActivity()).setTitle(R.string.queue_associate_link)
+        MaterialUi.dialog(requireActivity()).setTitle(R.string.queue_associate_link)
                 .setMessage(getString(R.string.delivery_link_confirm, getString(kind),
                         item.channel().masked(item.identifier()), link.url()))
                 .setNegativeButton(android.R.string.cancel, null)
@@ -702,7 +702,7 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
         }
         if (owner == null) { promptOwnerNumber(item); return; }
         String saved = owner;
-        new MaterialAlertDialogBuilder(requireActivity()).setTitle(R.string.queue_self_forward)
+        MaterialUi.dialog(requireActivity()).setTitle(R.string.queue_self_forward)
                 .setMessage(getString(R.string.self_forward_confirm, OwnerWhatsApp.masked(saved)))
                 .setNegativeButton(android.R.string.cancel, null)
                 .setNeutralButton(R.string.self_forward_change_number,
@@ -716,7 +716,7 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
         field.setInputType(android.text.InputType.TYPE_CLASS_PHONE);
         field.setHint(R.string.whatsapp_number_hint);
         field.setContentDescription(getString(R.string.queue_self_forward));
-        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(requireActivity())
+        androidx.appcompat.app.AlertDialog dialog = MaterialUi.dialog(requireActivity())
                 .setTitle(R.string.queue_self_forward)
                 .setMessage(R.string.self_forward_explain)
                 .setView(field).setNegativeButton(android.R.string.cancel, null)
@@ -763,7 +763,7 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
     }
     private void chooseLaunch(DeliveryRequest.Item item, boolean business) {
         if (!XposedStatus.isModuleLoaded()) { launch(item,business,false); return; }
-        new MaterialAlertDialogBuilder(requireActivity()).setTitle(R.string.xposed_send)
+        MaterialUi.dialog(requireActivity()).setTitle(R.string.xposed_send)
                 .setMessage(getString(R.string.xposed_send_confirmation,item.identifier(),item.link()))
                 .setNegativeButton(android.R.string.cancel,null)
                 .setNeutralButton(R.string.xposed_manual_draft,(d,w) -> launch(item,business,false))
@@ -800,7 +800,7 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
                     : R.string.xposed_action_unavailable,android.widget.Toast.LENGTH_LONG).show();
     }
     private void reconcile(DeliveryRequest.Item item, boolean sent) {
-        new MaterialAlertDialogBuilder(requireActivity()).setTitle(sent ? R.string.queue_confirm_sent : R.string.queue_confirm_not_sent)
+        MaterialUi.dialog(requireActivity()).setTitle(sent ? R.string.queue_confirm_sent : R.string.queue_confirm_not_sent)
                 .setMessage(R.string.queue_reconcile_confirmation).setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok, (d,w) -> change(item,
                         item.state() == DeliveryRequest.State.AWAITING_APPROVAL
@@ -813,12 +813,12 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
         catch (IllegalStateException e) { status.setText(R.string.queue_error); }
     }
     private void confirmCancel(DeliveryRequest.Item item) {
-        new MaterialAlertDialogBuilder(requireActivity()).setTitle(R.string.queue_cancel_item)
+        MaterialUi.dialog(requireActivity()).setTitle(R.string.queue_cancel_item)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok, (d,w) -> change(item, DeliveryRequest.cancel(item))).show();
     }
     private void confirmRemove(DeliveryRequest.Item item) {
-        new MaterialAlertDialogBuilder(requireActivity()).setTitle(R.string.queue_remove)
+        MaterialUi.dialog(requireActivity()).setTitle(R.string.queue_remove)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok, (d,w) -> {
                     try { store.remove(item); render(); }

@@ -113,7 +113,7 @@ public final class BacklogTab extends androidx.fragment.app.Fragment {
         input.setMinLines(4);
         input.setMaxLines(8);
         input.setHint(R.string.backlog_paste_hint);
-        AlertDialog dialog = new MaterialAlertDialogBuilder(requireActivity())
+        AlertDialog dialog = MaterialUi.dialog(requireActivity())
                 .setTitle(R.string.backlog_paste_chat)
                 .setView(input)
                 .setNegativeButton(android.R.string.cancel, null)
@@ -268,7 +268,7 @@ public final class BacklogTab extends androidx.fragment.app.Fragment {
         String time = CLIP_TIMESTAMP.format(video.start().atZone(tz));
         String name = video.name() != null && !video.name().trim().isEmpty()
                 ? video.name() : getString(R.string.unnamed_video);
-        return new MaterialAlertDialogBuilder(requireActivity())
+        return MaterialUi.dialog(requireActivity())
                 .setTitle(getString(R.string.library_review_title, name, time))
                 .setItems(new CharSequence[]{getString(R.string.play_video), getString(R.string.mark_video),
                         getString(R.string.share_video), getString(R.string.backlog_add_to_batch)}, (dialog, which) -> {
@@ -309,7 +309,7 @@ public final class BacklogTab extends androidx.fragment.app.Fragment {
         CharSequence[] labels = ids.stream().map(batch::get).toArray(CharSequence[]::new);
         boolean[] included = new boolean[ids.size()];
         Arrays.fill(included, true);
-        return new MaterialAlertDialogBuilder(requireActivity())
+        return MaterialUi.dialog(requireActivity())
                 .setTitle(R.string.backlog_batch_title)
                 .setMultiChoiceItems(labels, included, (dialog, index, checked) -> {
                     included[index] = checked;
@@ -364,7 +364,7 @@ public final class BacklogTab extends androidx.fragment.app.Fragment {
     }
 
     private void confirmShareVideo(Uri uri, String name, String time) {
-        new MaterialAlertDialogBuilder(requireActivity())
+        MaterialUi.dialog(requireActivity())
                 .setTitle(getString(R.string.library_review_title, name, time))
                 .setMessage(R.string.backlog_share_file_confirmation)
                 .setNegativeButton(android.R.string.cancel, null)

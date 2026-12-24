@@ -703,14 +703,14 @@ def card_dialog_open(tree, name, *, hold):
     """
     if not hold:
         return bool(nodes(tree, "Who gets this video?")
-                    and nodes(tree, "Nothing is sent now.", starts=True))
+                    and nodes(tree, "Send when ready", starts=True))
     titles = [node.get("text", "") for node in tree.iter("node")
               if node.get("resource-id", "").endswith(":id/alertTitle")]
     if titles:
         return name in titles
     return bool(nodes(tree, name)
                 and nodes(tree, "Cancel", attribute=("enabled", "true"))
-                and not nodes(tree, "Nothing is sent now.", starts=True))
+                and not nodes(tree, "Send when ready", starts=True))
 
 
 def tap_card(name, *, hold=False):
@@ -1883,7 +1883,7 @@ def main():
     def recipient_capture_parts(tree):
         return (("title", bool(nodes(tree, "Who gets this video?"))),
                 ("capture message",
-                 bool(nodes(tree, "Nothing is sent now.", starts=True))),
+                 bool(nodes(tree, "Send when ready", starts=True))),
                 ("enabled Cancel",
                  bool(nodes(tree, "Cancel", attribute=("enabled", "true")))))
 

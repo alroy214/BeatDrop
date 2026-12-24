@@ -450,7 +450,7 @@ public class MainActivity extends AppCompatActivity {
             if (video != null && result == RESULT_OK && data != null) {
                 try {
                     String link = PhotosLink.validate(data.getStringExtra(XposedProviderActions.LINK));
-                    new MaterialAlertDialogBuilder(this).setTitle(name)
+                    MaterialUi.dialog(this).setTitle(name)
                             .setMessage(getString(R.string.handoff_confirm,link))
                             .setNegativeButton(android.R.string.cancel,null)
                             .setPositiveButton(R.string.handoff_save,(d,w) -> {
@@ -959,7 +959,7 @@ public class MainActivity extends AppCompatActivity {
         return Recipients.groups(ids, recipients.forIds(ids));
     }
     private void review(LocalMedia.Clip clip) {
-        new MaterialAlertDialogBuilder(this)
+        MaterialUi.dialog(this)
                 .setTitle(clip.name() == null ? getString(R.string.unnamed_video) : clip.name())
                 .setItems(new CharSequence[]{getString(R.string.play_video), getString(R.string.assign_recipients),
                         getString(R.string.delivery_add_recipient),
@@ -979,7 +979,7 @@ public class MainActivity extends AppCompatActivity {
             List<String> actions = new ArrayList<>();
             actions.add(getString(R.string.qr_local));
             if (!saved.isEmpty()) actions.add(getString(R.string.qr_direct));
-            new MaterialAlertDialogBuilder(this).setTitle(R.string.qr_title)
+            MaterialUi.dialog(this).setTitle(R.string.qr_title)
                     .setItems(actions.toArray(new String[0]), (dialog, which) -> {
                         try {
                             QrPreview.show(this, which == 0 ? QrIdentity.localPayload(id) : PhotosLink.validate(saved), which != 0);
@@ -997,7 +997,7 @@ public class MainActivity extends AppCompatActivity {
             actions.add(getString(R.string.whatsapp_draft));
         }
         if (XposedStatus.isModuleLoaded()) actions.add(getString(R.string.xposed_create_link));
-        new MaterialAlertDialogBuilder(this).setTitle(R.string.photos_link_action)
+        MaterialUi.dialog(this).setTitle(R.string.photos_link_action)
                 .setItems(actions.toArray(new String[0]), (dialog, which) -> {
                     if (which == 0) openPhotos();
                     else if (which == 1) editPhotosLink(clip);
@@ -1007,7 +1007,7 @@ public class MainActivity extends AppCompatActivity {
                 }).setNegativeButton(android.R.string.cancel, null).show();
     }
     private void confirmXposedPhotos(LocalMedia.Clip clip) {
-        new MaterialAlertDialogBuilder(this).setTitle(R.string.xposed_create_link)
+        MaterialUi.dialog(this).setTitle(R.string.xposed_create_link)
                 .setMessage(getString(R.string.xposed_photos_confirmation,clip.name()))
                 .setNegativeButton(android.R.string.cancel,null)
                 .setPositiveButton(android.R.string.ok,(d,w) -> {
@@ -1034,7 +1034,7 @@ public class MainActivity extends AppCompatActivity {
             catch (IllegalArgumentException ignored) { /* Name or local number requires manual entry. */ }
         }
         if (numbers.size() == 1) field.setText(numbers.get(0));
-        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(this)
+        androidx.appcompat.app.AlertDialog dialog = MaterialUi.dialog(this)
                 .setTitle(R.string.whatsapp_draft).setMessage(R.string.whatsapp_number_message)
                 .setView(field).setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok, null).create();
@@ -1050,7 +1050,7 @@ public class MainActivity extends AppCompatActivity {
         dialog.show();
     }
     private void confirmWhatsApp(String video, String number, String link) {
-        new MaterialAlertDialogBuilder(this).setTitle(R.string.whatsapp_draft)
+        MaterialUi.dialog(this).setTitle(R.string.whatsapp_draft)
                 .setMessage(getString(R.string.whatsapp_confirmation, number))
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.queue_add, (d, w) -> enqueue(video, number, link)).show();
@@ -1076,7 +1076,7 @@ public class MainActivity extends AppCompatActivity {
         field.setSingleLine(true);
         field.setText(photosLinks.get(clip.id()));
         field.setHint(R.string.photos_link_hint);
-        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(this)
+        androidx.appcompat.app.AlertDialog dialog = MaterialUi.dialog(this)
                 .setTitle(R.string.save_photos_link).setMessage(R.string.photos_link_message)
                 .setView(field).setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok, null).create();
@@ -1090,7 +1090,7 @@ public class MainActivity extends AppCompatActivity {
         dialog.show();
     }
     private void confirmPhotosLink(String link) {
-        new MaterialAlertDialogBuilder(this).setTitle(R.string.share_photos_link)
+        MaterialUi.dialog(this).setTitle(R.string.share_photos_link)
                 .setMessage(R.string.photos_share_confirmation)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.share_photos_link, (d, w) -> {
@@ -1154,13 +1154,12 @@ public class MainActivity extends AppCompatActivity {
         // Channel detail (e.g. the Instagram Muse handoff) lives in
         // that channel's own capture dialog, not here.
         TextView message = new TextView(this);
-        message.setText(getString(R.string.delivery_capture_message)
-                + "\n" + linkSourceText());
+        message.setText(R.string.delivery_capture_message);
         MaterialUi.secondary(message);
         content.addView(message);
         ScrollView scroll = new ScrollView(this);
         scroll.addView(content);
-        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(this)
+        androidx.appcompat.app.AlertDialog dialog = MaterialUi.dialog(this)
                 .setTitle(R.string.delivery_add_recipient)
                 .setView(scroll)
                 .setNegativeButton(android.R.string.cancel, null).create();
@@ -1199,7 +1198,7 @@ public class MainActivity extends AppCompatActivity {
     }
     private void captureDelivery(List<LocalMedia.Clip> clips, DeliveryChannel channel) {
         if (channel == DeliveryChannel.QR) {
-            new MaterialAlertDialogBuilder(this).setTitle(R.string.delivery_channel_qr)
+            MaterialUi.dialog(this).setTitle(R.string.delivery_channel_qr)
                     .setMessage(R.string.delivery_qr_confirm_message)
                     .setNegativeButton(android.R.string.cancel, null)
                     .setPositiveButton(R.string.queue_add, (d, w) -> {
@@ -1232,41 +1231,26 @@ public class MainActivity extends AppCompatActivity {
             case EMAIL -> R.string.delivery_email_hint;
             case QR -> R.string.delivery_channel_qr;
         };
-        field.setHint(hint);
         field.setContentDescription(getString(hint));
-        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(this)
+        androidx.appcompat.app.AlertDialog dialog = MaterialUi.dialog(this)
                 .setTitle(channelLabel(channel))
-                .setMessage(getString(R.string.delivery_capture_message)
-                        + "\n\n" + linkSourceText()
-                        + (channel == DeliveryChannel.INSTAGRAM
-                                ? "\n" + getString(R.string.tier_instagram_muse) : ""))
-                .setView(field).setNegativeButton(android.R.string.cancel, null)
+                .setMessage(R.string.delivery_capture_message)
+                .setView(MaterialUi.field(this, field, hint))
+                .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok, null).create();
         dialog.setOnShowListener(ignored -> dialog.getButton(
                 androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             try {
                 String identifier = channel.normalizeIdentifier(field.getText().toString());
                 dialog.dismiss();
-                confirmDelivery(clips, channel, identifier);
+                for (LocalMedia.Clip clip : clips)
+                    enqueueDelivery(clip, DeliveryRequest.capture(clip.id(), channel,
+                            identifier, System.currentTimeMillis()));
             } catch (IllegalArgumentException e) {
                 field.setError(getString(R.string.delivery_identifier_invalid));
             }
         }));
         dialog.show();
-    }
-    private void confirmDelivery(List<LocalMedia.Clip> clips, DeliveryChannel channel, String identifier) {
-        new MaterialAlertDialogBuilder(this).setTitle(R.string.delivery_add_recipient)
-                .setMessage((channel == DeliveryChannel.INSTAGRAM
-                        ? getString(R.string.delivery_instagram_confirm, identifier)
-                        : getString(R.string.delivery_confirm_message,
-                                identifier, getString(channelLabel(channel))))
-                        + "\n\n" + linkSourceText())
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.queue_add, (d, w) -> {
-                    for (LocalMedia.Clip clip : clips)
-                        enqueueDelivery(clip, DeliveryRequest.capture(clip.id(), channel,
-                                identifier, System.currentTimeMillis()));
-                }).show();
     }
     private void enqueueDelivery(LocalMedia.Clip clip, DeliveryRequest.Item item) {
         try {
@@ -1282,11 +1266,11 @@ public class MainActivity extends AppCompatActivity {
     private void editRecipients(String id) {
         EditText field = new EditText(this);
         field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        field.setHint(R.string.recipient_hint);
+
         field.setText(String.join("\n", recipients.get(id)));
-        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(this)
-                .setTitle(R.string.assign_recipients).setMessage(R.string.recipient_message)
-                .setView(field).setNegativeButton(android.R.string.cancel, null)
+        androidx.appcompat.app.AlertDialog dialog = MaterialUi.dialog(this)
+                .setTitle(R.string.assign_recipients)
+                .setView(MaterialUi.field(this, field, R.string.recipient_hint)).setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok, null).create();
         dialog.setOnShowListener(ignored -> dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
                 .setOnClickListener(v -> {
@@ -1304,7 +1288,7 @@ public class MainActivity extends AppCompatActivity {
         Map<String, List<String>> groups = recipientGroups();
         List<String> names = new ArrayList<>(groups.keySet());
         if (names.isEmpty()) return;
-        new MaterialAlertDialogBuilder(this).setTitle(R.string.share_by_recipient)
+        MaterialUi.dialog(this).setTitle(R.string.share_by_recipient)
                 .setItems(names.stream().map(name -> getString(R.string.recipient_group, name, groups.get(name).size()))
                         .toArray(CharSequence[]::new), (dialog, which) -> {
                     String name = names.get(which);
@@ -1316,7 +1300,7 @@ public class MainActivity extends AppCompatActivity {
                         status.setText(R.string.share_review_changed);
                         return;
                     }
-                    new MaterialAlertDialogBuilder(this).setTitle(R.string.share_by_recipient)
+                    MaterialUi.dialog(this).setTitle(R.string.share_by_recipient)
                             .setMessage(getString(R.string.recipient_share_confirmation, ids.size(), name))
                             .setNegativeButton(android.R.string.cancel, null)
                             .setPositiveButton(R.string.share_video, (d, w) -> openShare(ids, current)).show();
@@ -1328,7 +1312,7 @@ public class MainActivity extends AppCompatActivity {
         List<String> unavailable = new ArrayList<>();
         for (String id : selection.snapshot()) if (!visible.contains(id)) unavailable.add(id);
         if (unavailable.isEmpty()) return;
-        new MaterialAlertDialogBuilder(this).setTitle(R.string.clear_unavailable_marks)
+        MaterialUi.dialog(this).setTitle(R.string.clear_unavailable_marks)
                 .setMessage(R.string.clear_unavailable_marks_message)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.clear_unavailable_marks, (d, w) -> {
@@ -1336,7 +1320,7 @@ public class MainActivity extends AppCompatActivity {
                 }).show();
     }
     private void confirmClear() {
-        new MaterialAlertDialogBuilder(this).setTitle(R.string.clear_marks)
+        MaterialUi.dialog(this).setTitle(R.string.clear_marks)
                 .setMessage(R.string.clear_marks_message).setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.clear_marks, (d, w) -> {
                     selection.clear(); marks.save(selection); renderRows(); updateStatus();
@@ -1345,7 +1329,7 @@ public class MainActivity extends AppCompatActivity {
     private void confirmShare() {
         List<String> ids = selection.snapshot();
         if (ids.isEmpty() || !selection.allAvailable(available()) || !hasAccess()) return;
-        var builder = new MaterialAlertDialogBuilder(this).setTitle(R.string.share_marked)
+        var builder = MaterialUi.dialog(this).setTitle(R.string.share_marked)
                 .setMessage(shareReviewMessage(ids))
                 .setNegativeButton(android.R.string.cancel, null)
                 .setNeutralButton(ids.size() == 1 ? R.string.review_remove_only_mark : R.string.review_edit_selection,
@@ -1379,7 +1363,7 @@ public class MainActivity extends AppCompatActivity {
         for (int i = 0; i < names.size(); i++) {
             choices[i] = getString(R.string.review_remove_mark_item, i + 1, names.get(i));
         }
-        new MaterialAlertDialogBuilder(this).setTitle(R.string.review_remove_mark_title)
+        MaterialUi.dialog(this).setTitle(R.string.review_remove_mark_title)
                 .setNeutralButton(R.string.review_reverse_order, (d, w) -> reverseReviewOrder(ids))
                 .setPositiveButton(R.string.review_preview_video, (d, w) -> chooseVideoToPreview(ids))
                 .setItems(choices, (dialog, which) -> removeReviewedMark(ids, which))
@@ -1390,7 +1374,7 @@ public class MainActivity extends AppCompatActivity {
     private void chooseVideoToPreview(List<String> ids) {
         if (!shareReviewIsCurrent(ids)) return;
         CharSequence[] names = shareReviewNames(ids, reviewClipsById()).toArray(new CharSequence[0]);
-        new MaterialAlertDialogBuilder(this).setTitle(R.string.review_preview_video)
+        MaterialUi.dialog(this).setTitle(R.string.review_preview_video)
                 .setItems(names, (d, which) -> previewReviewedVideo(ids, which, names[which]))
                 .setNegativeButton(R.string.back_to_share_review, (d, w) -> resumeShareReview(ids))
                 .setOnCancelListener(d -> resumeShareReview(ids))
@@ -1427,7 +1411,7 @@ public class MainActivity extends AppCompatActivity {
                 playback.setText(R.string.review_preview_pause);
             }
         });
-        var dialog = new MaterialAlertDialogBuilder(this).setTitle(name).setView(content)
+        var dialog = MaterialUi.dialog(this).setTitle(name).setView(content)
                 .setNegativeButton(R.string.back_to_share_review, null).create();
         dialog.setOnDismissListener(d -> {
             player.stopPlayback();
