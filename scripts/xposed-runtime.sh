@@ -97,14 +97,14 @@ ui_status() {
     loaded)
       expected=''
       forbidden='BeatDrop module: not detected — the camera button and Photos link need it'
-      tier='text="Xposed"'
-      forbidden_tier='text="Regular"'
+      tier='text="Xposed"[^>]*class="android.widget.TextView"'
+      forbidden_tier='text="Regular"[^>]*class="android.widget.TextView"'
       ;;
     not_detected)
       expected=''
       forbidden='BeatDrop module: loaded'
-      tier='text="Regular"'
-      forbidden_tier='text="Xposed"'
+      tier='text="Regular"[^>]*class="android.widget.TextView"'
+      forbidden_tier='text="Xposed"[^>]*class="android.widget.TextView"'
       ;;
     *)
       echo "XPOSED_PHASE_FAIL=$phase unknown-state=$state"

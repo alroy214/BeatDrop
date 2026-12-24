@@ -42,6 +42,7 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         LinearLayout theme = MaterialUi.section(root, 0);
         SharedAppearanceHost.add((AppCompatActivity) requireActivity(), theme, appearance);
         addIntegrationStatus(root);
+        addSetup(root);
         addMuseConnect(root);
         addRecordingReadiness(root);
         // Official Preview updater (main): only present in Preview builds.
@@ -321,6 +322,72 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
                     : R.string.tier_restart_failed,
                     android.widget.Toast.LENGTH_LONG).show();
         });
+    }
+
+
+    /** Setup always visible in Settings (not Home/Event). Root optional. */
+    private void addSetup(LinearLayout root) {
+        LinearLayout card = MaterialUi.section(root, R.string.setup_title);
+        SetupState setup = new SetupState(requireContext());
+        com.google.android.material.button.MaterialButtonToggleGroup choices =
+                new com.google.android.material.button.MaterialButtonToggleGroup(requireActivity());
+        choices.setSingleSelection(true); choices.setSelectionRequired(true);
+        card.addView(choices, MaterialUi.spaced(requireContext(), 4));
+        MaterialButton regular = new MaterialButton(requireActivity(), null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        regular.setText(R.string.setup_regular); regular.setAllCaps(false);
+        MaterialButton xposed = new MaterialButton(requireActivity(), null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        xposed.setText(R.string.setup_xposed); xposed.setAllCaps(false);
+        MaterialUi.weighted(choices, regular); MaterialUi.weighted(choices, xposed);
+        LinearLayout checklist = MaterialUi.column(requireActivity());
+        card.addView(checklist, MaterialUi.spaced(requireContext(), 8));
+        boolean[] xposedMode = {setup.xposedChosen(TierDetector.moduleLoaded())};
+        Runnable[] render = new Runnable[1];
+        render[0] = () -> {
+            checklist.removeAllViews();
+            if (xposedMode[0]) {
+                addCheck(checklist, R.string.setup_check_module, TierDetector.moduleLoaded(), true, null);
+                addCheck(checklist, R.string.setup_check_scope, setup.checked("scope"), false,
+                        v -> setup.setChecked("scope", v));
+                boolean rootGranted = TierDetector.rootState(requireContext())
+                        == CapabilityTier.RootState.GRANTED;
+                if (rootGranted && !setup.checked("restart")) {
+                    setup.setChecked("restart", true);
+                    RootActions.restartCameras(requireActivity(), (ok, stopped) -> {});
+                }
+                addCheck(checklist, R.string.setup_check_restart, setup.checked("restart"), rootGranted,
+                        v -> setup.setChecked("restart", v));
+            } else {
+                addCheck(checklist, R.string.setup_check_tile, true, true, null);
+                addCheck(checklist, R.string.setup_check_videos,
+                        EventPermissions.hasFullVideoAccess(requireContext()), true, null);
+            }
+            addCheck(checklist, R.string.allow_event_notifications,
+                    EventPermissions.hasNotificationsAvailable(requireContext()), true, null);
+            appearance.tintOnCard(checklist);
+        };
+        choices.addOnButtonCheckedListener((g, id, checked) -> {
+            if (!checked) return;
+            xposedMode[0] = id == xposed.getId();
+            setup.choose(xposedMode[0]);
+            render[0].run();
+        });
+        (xposedMode[0] ? xposed : regular).setChecked(true);
+        render[0].run();
+    }
+
+    private void addCheck(LinearLayout parent, int label, boolean checked,
+            boolean auto, java.util.function.Consumer<Boolean> onToggle) {
+        com.google.android.material.checkbox.MaterialCheckBox box =
+                new com.google.android.material.checkbox.MaterialCheckBox(requireActivity());
+        box.setText(label); box.setChecked(checked);
+        if (auto && checked) box.setEnabled(false);
+        box.setOnCheckedChangeListener((b, v) -> {
+            if (onToggle != null) onToggle.accept(v);
+            if (auto && !v) b.setChecked(checked);
+        });
+        parent.addView(box);
     }
 
     /** Built-in guide: a short checklist, not a document wall. */
