@@ -49,3 +49,11 @@ export/import in advanced details only.
 ## States
 Running: hero title/body swap, Stop replaces starts. Waiting recipient:
 only mode-filmed videos, dismissable. Unavailable: simply absent.
+
+## At a glance
+Focused remaining only: a screen shows what needs action now, not
+everything that exists. Short hints, one sentence max visible.
+Legible colors in every theme (contrast >= 4.5:1, user's palette kept).
+Logo sized in header beside name, uniform all screens.
+Event is not a screen; hero sentence carries its state.
+Before/after screenshots belong on the PR for UI changes.
