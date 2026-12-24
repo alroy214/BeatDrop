@@ -26,6 +26,12 @@ final class PreviewUpdateContractTest {
         reject(() -> PreviewUpdateContract.checksum(line.replace("397", "398"), run));
         reject(() -> PreviewUpdateContract.checksum(line.substring(1), run));
         reject(() -> PreviewUpdateContract.url(run, "../BeatDrop.Preview.397.apk"));
-        System.out.println("PASS: exact Preview tag, version, assets and checksum contract");
+        for (int flags = 0; flags < 32; flags++) {
+            boolean allowed = PreviewUpdateContract.shouldCheckAutomatically(
+                    (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0,
+                    (flags & 8) != 0, (flags & 16) != 0);
+            expect(allowed == (flags == 31));
+        }
+        System.out.println("PASS: exact Preview tag, version, assets, checksum and foreground gate contract");
     }
 }
