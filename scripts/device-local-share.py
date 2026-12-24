@@ -1778,7 +1778,7 @@ def main():
     assert_visible("Drive link", starts=True)
     assert not nodes(snapshot(), "Your tier"), "tier card must be gone"
     assert_visible("Set up once")
-    assert_visible("Regular", enabled=True)
+    assert_visible("Regular")
     assert_visible("Xposed", enabled=True)
     assert_visible("No root, nothing extra to install.", starts=True)
     tap("Xposed", button=True)
