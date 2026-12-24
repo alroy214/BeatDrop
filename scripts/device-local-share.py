@@ -1839,7 +1839,6 @@ def main():
         "stopping one-video mode restores the start controls"
     print("PASS: Home starts and stops persistent and one-video modes; "
           "missing notifications are surfaced, not a gate.", flush=True)
-    tap_bottom_tab("Home")
     assert_library(0, package, VIDEOS)
     def indexed_duration(name):
         query = ('content query --uri content://media/external/video/media '
