@@ -2179,7 +2179,7 @@ def main():
     assert_library(2, package, VIDEOS)
     print("PASS: review can unmark one clip without deleting it; Back leaves both marks intact.", flush=True)
 
-    clear_message = "Remove all marks? No videos will be deleted."
+    clear_message = "Videos are not deleted."
     tap("Clear marks", button=True)
     until("clear marks confirmation", lambda: nodes(snapshot(), clear_message))
     tap("Cancel", button=True)
