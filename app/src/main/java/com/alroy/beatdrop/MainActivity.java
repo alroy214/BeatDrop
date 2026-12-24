@@ -1117,7 +1117,9 @@ public class MainActivity extends AppCompatActivity {
         if (markedBar == null) return;
         int total = selection == null ? 0 : selection.snapshot().size();
         int unavailable = 0;
-        if (selection != null) {
+        // Without video access nothing is "unavailable" yet: unknown files
+        // must never become removable marks.
+        if (selection != null && hasFullAccess()) {
             Set<String> visible = available();
             for (String id : selection.snapshot()) if (!visible.contains(id)) unavailable++;
         }
@@ -1128,7 +1130,7 @@ public class MainActivity extends AppCompatActivity {
         // Count only videos actually on the phone; unavailable marks are
         // explained and clearable inline, never silently counted.
         markedAction.setText(getString(R.string.choose_recipients_count, count));
-        markedAction.setEnabled(count > 0);
+        markedAction.setEnabled(count > 0 && hasFullAccess());
         markedUnavailable.setVisibility(unavailable > 0 ? View.VISIBLE : View.GONE);
         if (unavailable > 0) markedUnavailable.setText(getResources().getQuantityString(
                 R.plurals.marked_unavailable, unavailable, unavailable));
