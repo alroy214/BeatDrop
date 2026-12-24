@@ -49,7 +49,7 @@ public final class BacklogTab extends androidx.fragment.app.Fragment {
         LinearLayout root = new LinearLayout(requireActivity()); root.setOrientation(LinearLayout.VERTICAL);
         // Embedded in Queue, the host owns title, padding and insets.
         boolean embedded = getParentFragment() != null;
-        int pad = embedded ? 0 : (int)(20 * getResources().getDisplayMetrics().density);
+        int pad = embedded ? 0 : MaterialUi.dp(requireContext(), 16);
         root.setPaddingRelative(pad,pad,pad,pad); scroll.addView(root);
         new Appearance(requireActivity()).tint(root);
         if (!embedded) root.setOnApplyWindowInsetsListener((v,insets) -> {
@@ -60,8 +60,7 @@ public final class BacklogTab extends androidx.fragment.app.Fragment {
             return insets;
         });
         if (!embedded) {
-            TextView title = new TextView(requireActivity());
-            title.setText(R.string.backlog_title); MaterialUi.header(title); root.addView(title);
+            MaterialUi.pageHeader(root, R.string.backlog_title);
         }
         TextView description = new TextView(requireActivity()); description.setText(R.string.description); root.addView(description); description.setPaddingRelative(0,MaterialUi.dp(requireContext(),8),0,MaterialUi.dp(requireContext(),16)); MaterialUi.secondary(description);
         LinearLayout input=root;

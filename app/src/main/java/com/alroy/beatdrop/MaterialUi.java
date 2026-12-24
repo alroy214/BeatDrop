@@ -46,7 +46,38 @@ final class MaterialUi {
         p.topMargin=dp(c,top);return p;
     }
     static void header(TextView view) {
-        view.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_HeadlineSmall);
+        // Pointify pattern: one title style everywhere, titleLarge semibold.
+        view.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleLarge);
+        view.setTypeface(view.getTypeface(), android.graphics.Typeface.BOLD);
+    }
+    /**
+     * Uniform page header on every screen: logo 28dp + BeatDrop, then the
+     * page title. Returns the title view for dynamic titles (Home/Event).
+     */
+    static TextView pageHeader(LinearLayout parent, int title) {
+        Context c = parent.getContext();
+        LinearLayout brandRow = new LinearLayout(c);
+        brandRow.setGravity(Gravity.CENTER_VERTICAL);
+        android.widget.ImageView logo = new android.widget.ImageView(c);
+        logo.setImageResource(R.drawable.ic_beatdrop);
+        logo.setContentDescription(c.getString(R.string.app_name));
+        int logoSize = dp(c, 28);
+        brandRow.addView(logo, new LinearLayout.LayoutParams(logoSize, logoSize));
+        TextView brand = new TextView(c);
+        brand.setText(R.string.app_name);
+        secondary(brand);
+        LinearLayout.LayoutParams brandParams = new LinearLayout.LayoutParams(-2, -2);
+        brandParams.setMarginStart(dp(c, 8));
+        brandRow.addView(brand, brandParams);
+        parent.addView(brandRow);
+        TextView pageTitle = new TextView(c);
+        if (title != 0) pageTitle.setText(title);
+        header(pageTitle);
+        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(-1, -2);
+        titleParams.topMargin = dp(c, 4);
+        titleParams.bottomMargin = dp(c, 12);
+        parent.addView(pageTitle, titleParams);
+        return pageTitle;
     }
     static void secondary(TextView view) {
         view.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyMedium);

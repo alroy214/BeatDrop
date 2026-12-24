@@ -25,7 +25,7 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         ScrollView scroll = new ScrollView(requireActivity());
         LinearLayout root = new LinearLayout(requireActivity());
         root.setOrientation(LinearLayout.VERTICAL);
-        int pad = (int)(20 * getResources().getDisplayMetrics().density);
+        int pad = MaterialUi.dp(requireContext(), 16);
         root.setPadding(pad, pad, pad, pad);
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
             androidx.core.graphics.Insets bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars());
@@ -33,12 +33,7 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
             return insets;
         });
         scroll.addView(root, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        TextView title = new TextView(requireActivity());
-        title.setText(R.string.settings_title);
-        MaterialUi.header(title);
-        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(-1, -2);
-        titleParams.bottomMargin = MaterialUi.dp(requireContext(), 12);
-        root.addView(title, titleParams);
+        MaterialUi.pageHeader(root, R.string.settings_title);
         addLanguage(root);
         // Panel carries its own Theme heading; an outer Appearance title made a nested-card look.
         LinearLayout theme = MaterialUi.section(root, 0);

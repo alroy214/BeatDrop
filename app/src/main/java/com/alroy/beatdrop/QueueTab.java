@@ -75,10 +75,7 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
             v.setPaddingRelative(pad + bars.left, pad + bars.top, pad + bars.right, pad);
             return insets;
         });
-        TextView brand = new TextView(c);
-        brand.setText(R.string.app_name); MaterialUi.secondary(brand); root.addView(brand);
-        TextView title = new TextView(c);
-        title.setText(R.string.queue_title); MaterialUi.header(title); root.addView(title);
+        MaterialUi.pageHeader(root, R.string.queue_title);
         modeToggle = new MaterialButtonToggleGroup(c);
         modeToggle.setSingleSelection(true);
         modeToggle.setSelectionRequired(true);
