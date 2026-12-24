@@ -79,7 +79,6 @@ public class MainActivity extends AppCompatActivity {
     private Object pendingLibraryShare;
     private static final int EVENT_NOTIFICATION_PERMISSION = 23;
     private LinearLayout libraryPage, eventPage;
-    private com.google.android.material.bottomnavigation.BottomNavigationView navigation;
     private TextView pageTitle;
     private int page=BeatDropNavigation.HOME;
     private int activeTab=BeatDropNavigation.HOME;
@@ -141,7 +140,26 @@ public class MainActivity extends AppCompatActivity {
         BeatDropNavigation.insets(root);
         LinearLayout top = MaterialUi.column(this);
         top.setPaddingRelative(pad,MaterialUi.dp(this,8),pad,MaterialUi.dp(this,12));
-        pageTitle=MaterialUi.pageHeader(top,0);
+        LinearLayout headerRow=new LinearLayout(this);
+        headerRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        top.addView(headerRow);
+        LinearLayout headerText=MaterialUi.column(this);
+        headerRow.addView(headerText,new LinearLayout.LayoutParams(0,-2,1));
+        pageTitle=MaterialUi.pageHeader(headerText,R.string.nav_home);
+        // Settings lives behind this icon in Home; no bottom navigation.
+        MaterialButton settingsIcon=new MaterialButton(this,null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        settingsIcon.setText("");
+        settingsIcon.setContentDescription(getString(R.string.nav_settings));
+        settingsIcon.setIconResource(R.drawable.ic_nav_settings);
+        settingsIcon.setIconPadding(0);
+        settingsIcon.setCornerRadius(MaterialUi.dp(this,999));
+        settingsIcon.setPadding(0,0,0,0);
+        settingsIcon.setMinWidth(0); settingsIcon.setMinimumWidth(0);
+        settingsIcon.setInsetTop(0); settingsIcon.setInsetBottom(0);
+        int iconSize=MaterialUi.dp(this,44);
+        headerRow.addView(settingsIcon,new LinearLayout.LayoutParams(iconSize,iconSize));
+        settingsIcon.setOnClickListener(v->navigate(BeatDropNavigation.SETTINGS));
         primaryTabs = MaterialUi.column(this);
         primaryTabs.addView(top);
         android.widget.FrameLayout pages = new android.widget.FrameLayout(this);
@@ -151,17 +169,13 @@ public class MainActivity extends AppCompatActivity {
         secondaryTabs=new android.widget.FrameLayout(this);
         secondaryTabs.setId(R.id.beatdrop_tab_content);
         root.addView(secondaryTabs,new LinearLayout.LayoutParams(-1,0,1));
-        libraryPage = MaterialUi.column(this); eventPage = MaterialUi.column(this);
+        // All in Home: hero, event session + setup, needs, recent, queue
+        // in one scroll. No Event/Queue screens, no bottom navigation.
+        libraryPage = MaterialUi.column(this); eventPage = libraryPage;
         ScrollView homeScroll=new ScrollView(this); homeScroll.setFillViewport(true);
         homeScroll.addView(libraryPage,new ScrollView.LayoutParams(-1,-2));
         pages.addView(homeScroll,new android.widget.FrameLayout.LayoutParams(-1,-1));
         libraryPage.setTag(homeScroll);
-        ScrollView eventScroll=new ScrollView(this);
-        eventScroll.setFillViewport(true);
-        eventScroll.addView(eventPage,new ScrollView.LayoutParams(-1,-2));
-        pages.addView(eventScroll,new android.widget.FrameLayout.LayoutParams(-1,-1));
-        eventPage.setTag(eventScroll);
-        buildEventPage();
         buildHomePage(state);
         // Sticky next action: marking a video must immediately show where
         // to press next, without scrolling to the marked card.
@@ -173,19 +187,24 @@ public class MainActivity extends AppCompatActivity {
         markedBar.addView(markedUnavailable);
         clearUnavailable=outlinedAction(R.string.clear_unavailable_marks,this::confirmClearUnavailable);
         markedBar.addView(clearUnavailable,MaterialUi.spaced(this,4));
-        markedAction=actionButton(R.string.choose_recipients,this::chooseMarkedRecipients);
-        markedBar.addView(markedAction,MaterialUi.spaced(this,4));
+        // One action row only: Choose recipients is the next step, Clear
+        // beside it. Share marked / Share by recipient duplicated that
+        // choice and stacked three rows under it.
         LinearLayout markedActions=new LinearLayout(this);
-        markedBar.addView(markedActions);
-        share=outlinedAction(R.string.share_marked,this::confirmShare);
+        markedBar.addView(markedActions,MaterialUi.spaced(this,4));
+        markedAction=actionButton(R.string.choose_recipients,this::chooseMarkedRecipients);
         clear=outlinedAction(R.string.clear_marks,this::confirmClear);
-        MaterialUi.weighted(markedActions,share); MaterialUi.weighted(markedActions,clear);
+        share=outlinedAction(R.string.share_marked,this::confirmShare);
         byRecipient=outlinedAction(R.string.share_by_recipient,this::chooseRecipient);
-        markedBar.addView(byRecipient,MaterialUi.spaced(this,4));
+        markedActions.addView(markedAction,new LinearLayout.LayoutParams(0,-2,2));
+        for (Button extra:new Button[]{share,byRecipient,clear}) {
+            extra.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP,13);
+            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,-2,1);
+            params.setMarginStart(MaterialUi.dp(this,8));
+            markedActions.addView(extra,params);
+        }
         markedBar.setVisibility(View.GONE);
         root.addView(markedBar);
-        navigation=BeatDropNavigation.bar(this,activeTab,this::navigate);
-        BeatDropNavigation.mount(root,navigation);
         showPage(page);
         root.setFocusableInTouchMode(true);
         setContentView(root);
@@ -194,6 +213,7 @@ public class MainActivity extends AppCompatActivity {
         };
         getOnBackPressedDispatcher().addCallback(this,tabBack);
         navigate(activeTab);
+        showQueueInHome();
         new Appearance(this).tint(root);
         root.requestFocus();
         updateStatus();
@@ -207,17 +227,14 @@ public class MainActivity extends AppCompatActivity {
         return intent.getIntExtra(BeatDropNavigation.DESTINATION,0);
     }
     private void showPage(int id) {
-        if (id == BeatDropNavigation.EVENT && cancelPendingLibraryShare()) updateStatus();
-        page=id==BeatDropNavigation.EVENT?BeatDropNavigation.EVENT:BeatDropNavigation.HOME;
-        ((View)libraryPage.getTag()).setVisibility(page==BeatDropNavigation.HOME?View.VISIBLE:View.GONE);
-        ((View)eventPage.getTag()).setVisibility(page==BeatDropNavigation.EVENT?View.VISIBLE:View.GONE);
-        pageTitle.setText(page==BeatDropNavigation.EVENT?R.string.event_tab:R.string.nav_home);
+        page=BeatDropNavigation.HOME;
+        pageTitle.setText(R.string.nav_home);
     }
-    void returnToPrimaryTab() { navigation.setSelectedItemId(page); }
+    void returnToPrimaryTab() { navigate(BeatDropNavigation.HOME); }
 
     private boolean navigate(int id) {
         if (id==BeatDropNavigation.BACKLOG) { pendingBacklogMode=true; id=BeatDropNavigation.QUEUE; }
-        boolean primary = id==BeatDropNavigation.HOME || id==BeatDropNavigation.EVENT;
+        boolean primary = id!=BeatDropNavigation.SETTINGS;
         if (!primary && !TabHost.isSecondary(id)) return false;
         var manager = getSupportFragmentManager();
         if (manager.isStateSaved()) return false;
@@ -257,6 +274,9 @@ public class MainActivity extends AppCompatActivity {
     private void buildHomePage(Bundle state) {
         LinearLayout hero=MaterialUi.hero(libraryPage);
         heroTitle=MaterialUi.title(this,R.string.home_hero_off_title);
+        heroTitle.setSingleLine(false);
+        heroTitle.setMaxLines(2);
+        heroTitle.setEllipsize(null);
         MaterialUi.onHero(heroTitle);
         hero.addView(heroTitle);
         heroBody=MaterialUi.body(this,R.string.home_hero_off_body);
@@ -278,11 +298,19 @@ public class MainActivity extends AppCompatActivity {
             lp.topMargin=0; if (i>0) lp.setMarginStart(MaterialUi.dp(this,8));
         }
 
+        buildEventPage();
         libraryPage.addView(MaterialUi.sectionTitle(this,R.string.home_needs_recipients),
                 MaterialUi.spaced(this,4));
         needsRows=MaterialUi.column(this);
         libraryPage.addView(needsRows,MaterialUi.spaced(this,8));
 
+        // Queue lives in Home too, above recent videos.
+        libraryPage.addView(MaterialUi.sectionTitle(this,R.string.queue_title),
+                MaterialUi.spaced(this,16));
+        android.widget.FrameLayout queueContainer=new android.widget.FrameLayout(this);
+        queueContainer.setId(R.id.beatdrop_queue_container);
+        libraryPage.addView(queueContainer,
+                new LinearLayout.LayoutParams(-1,MaterialUi.dp(this,1000)));
         LinearLayout recentHead=new LinearLayout(this);
         recentHead.setGravity(android.view.Gravity.CENTER_VERTICAL);
         libraryPage.addView(recentHead,MaterialUi.spaced(this,8));
@@ -323,6 +351,14 @@ public class MainActivity extends AppCompatActivity {
         libraryPage.addView(recentRows,MaterialUi.spaced(this,8));
         homeEmpty=MaterialUi.emptyState(libraryPage,R.string.home_empty_title,R.string.home_empty_body);
     }
+    private void showQueueInHome() {
+        var manager=getSupportFragmentManager();
+        if (manager.findFragmentByTag("home-queue")==null) {
+            manager.beginTransaction()
+                    .add(R.id.beatdrop_queue_container,QueueTab.create(false),"home-queue")
+                    .commitNow();
+        }
+    }
 
     private void buildEventPage() {
         // Event is for using the service: actions and state only.
@@ -347,37 +383,51 @@ public class MainActivity extends AppCompatActivity {
     }
 
     /**
-     * One-time setup, shown only until finished: choose Regular (clean
-     * default) or Xposed. Root is an optional extra if present, never
-     * required. After Done this card never appears again; Settings can
-     * re-run it.
+     * Setup stays always visible (Eitan decision): mode selector and
+     * checklist live in Event, Done never hides them. Root is an
+     * optional extra if present, never required.
      */
     private void buildSetupCard() {
         SetupState setup=new SetupState(this);
-        if (setup.done()) return;
         LinearLayout card=MaterialUi.section(eventPage,R.string.setup_title);
-        LinearLayout choices=new LinearLayout(this);
+        // Segmented mode selector: both segments start identical and the
+        // selected one is filled with a check. Before, Regular was always
+        // the filled button and selection was shown by disabling the
+        // chosen segment, so Xposed checklist under a filled Regular and
+        // a greyed Xposed read as the opposite of the actual choice.
+        com.google.android.material.button.MaterialButtonToggleGroup choices=
+                new com.google.android.material.button.MaterialButtonToggleGroup(this);
+        choices.setSingleSelection(true);
+        choices.setSelectionRequired(true);
         card.addView(choices,MaterialUi.spaced(this,4));
-        Button regular=actionButton(R.string.setup_regular,()->{});
-        Button xposed=outlinedAction(R.string.setup_xposed,()->{});
+        MaterialButton regular=segment(R.string.setup_regular);
+        MaterialButton xposed=segment(R.string.setup_xposed);
         MaterialUi.weighted(choices,regular); MaterialUi.weighted(choices,xposed);
         LinearLayout checklist=MaterialUi.column(this);
         card.addView(checklist,MaterialUi.spaced(this,8));
+        boolean[] xposedMode={setup.xposedChosen(TierDetector.moduleLoaded())};
         Runnable[] render=new Runnable[1];
         render[0]=()->{
+            styleSegment(regular,!xposedMode[0]);
+            styleSegment(xposed,xposedMode[0]);
             checklist.removeAllViews();
-            if (setup.xposedChosen()) {
+            if (xposedMode[0]) {
                 addCheck(checklist,R.string.setup_check_module,
                         TierDetector.moduleLoaded(),true,null);
                 addCheck(checklist,R.string.setup_check_scope,
                         setup.checked("scope"),false,
                         value->setup.setChecked("scope",value));
+                // With root granted the app restarts the camera itself
+                // and checks this row; never ask for a manual restart.
+                boolean rootGranted=TierDetector.rootState(this)
+                        ==CapabilityTier.RootState.GRANTED;
+                if (rootGranted && !setup.checked("restart")) {
+                    setup.setChecked("restart",true);
+                    RootActions.restartCameras(this,(ok,stopped)->{});
+                }
                 addCheck(checklist,R.string.setup_check_restart,
-                        setup.checked("restart"),false,value->{
+                        setup.checked("restart"),rootGranted,value->{
                             setup.setChecked("restart",value);
-                            if (value && TierDetector.rootState(this)
-                                    ==CapabilityTier.RootState.GRANTED)
-                                RootActions.restartCameras(this,(ok,stopped)->{});
                         });
             } else {
                 addCheck(checklist,R.string.setup_check_tile,true,true,null);
@@ -389,24 +439,14 @@ public class MainActivity extends AppCompatActivity {
                     value->{ if (value) requestNotifications(); });
             new Appearance(this).tintOnCard(checklist);
         };
-        Runnable showRegular=()->{
-            setup.choose(false);
-            regular.setEnabled(false); xposed.setEnabled(true);
+        choices.addOnButtonCheckedListener((group,checkedId,isChecked)->{
+            if (!isChecked) return;
+            xposedMode[0]=checkedId==xposed.getId();
+            setup.choose(xposedMode[0]);
             render[0].run();
-        };
-        Runnable showXposed=()->{
-            setup.choose(true);
-            regular.setEnabled(true); xposed.setEnabled(false);
-            render[0].run();
-        };
-        regular.setOnClickListener(v->showRegular.run());
-        xposed.setOnClickListener(v->showXposed.run());
-        if (setup.xposedChosen()) showXposed.run(); else showRegular.run();
-        card.addView(actionButton(R.string.setup_done,()->{
-            setup.finish();
-            card.setVisibility(View.GONE);
-            updateStatus();
-        }),MaterialUi.spaced(this,8));
+        });
+        (xposedMode[0] ? xposed : regular).setChecked(true);
+        render[0].run();
     }
 
     /** Checklist row: auto-detected rows are locked, manual rows toggle. */
@@ -424,6 +464,34 @@ public class MainActivity extends AppCompatActivity {
         parent.addView(box);
     }
 
+    private MaterialButton segment(int label) {
+        MaterialButton b=new MaterialButton(this,null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        b.setId(android.view.View.generateViewId());
+        b.setText(label); b.setAllCaps(false); b.setCheckable(true);
+        return b;
+    }
+    /** Selected segment: filled accent + check, readable text. Unselected:
+     *  outlined, transparent. Both stay enabled and tappable. */
+    private void styleSegment(MaterialButton button,boolean selected) {
+        Appearance.Scheme scheme=new Appearance(this).scheme(button);
+        int accent=scheme.accent!=null?scheme.accent:scheme.textOn(scheme.card);
+        button.setChecked(selected);
+        if (selected) {
+            button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(accent));
+            button.setTextColor(AccentColor.text(accent));
+            button.setStrokeColor(android.content.res.ColorStateList.valueOf(accent));
+            button.setIconResource(android.R.drawable.checkbox_on_background);
+            button.setIconTint(android.content.res.ColorStateList.valueOf(AccentColor.text(accent)));
+        } else {
+            button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
+                    android.graphics.Color.TRANSPARENT));
+            int readable=AccentColor.readableOn(accent,scheme.card);
+            button.setTextColor(readable);
+            button.setStrokeColor(android.content.res.ColorStateList.valueOf(readable));
+            button.setIcon(null);
+        }
+    }
     private Button outlinedAction(int label,Runnable action) {
         MaterialButton b=new MaterialButton(this,null,com.google.android.material.R.attr.materialButtonOutlinedStyle);
         b.setText(label); b.setAllCaps(false); b.setOnClickListener(v->action.run());return b;
@@ -491,7 +559,7 @@ public class MainActivity extends AppCompatActivity {
             }
         }
         if(pendingDestination!=0){int target=pendingDestination;pendingDestination=0;
-            navigation.setSelectedItemId(target);
+            navigate(target);
         }
         selection = marks.load();
         if (!events.active()) eventOnly = false;
@@ -499,7 +567,7 @@ public class MainActivity extends AppCompatActivity {
         if (pendingClipId!=null) {
             String id=pendingClipId, name=pendingClipName;
             pendingClipId=null; pendingClipName=null;
-            navigation.setSelectedItemId(BeatDropNavigation.HOME);
+            navigate(BeatDropNavigation.HOME);
             LocalMedia.Clip clip=allClips.stream().filter(c->c.id().equals(id)).findFirst()
                     .orElseGet(()->new LocalMedia.Clip(id,name,0,0));
             chooseDeliveryChannel(clip);
@@ -856,6 +924,21 @@ public class MainActivity extends AppCompatActivity {
             if (markedOnly.isChecked()) renderRows();
             updateStatus();
         });
+        MaterialButton quickShare=new MaterialButton(this,null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        quickShare.setText("");
+        quickShare.setContentDescription(getString(R.string.quick_share) + ": " + name);
+        quickShare.setIconResource(android.R.drawable.ic_menu_share);
+        quickShare.setIconPadding(0);
+        quickShare.setCornerRadius(MaterialUi.dp(this,999));
+        quickShare.setPadding(0,0,0,0);
+        quickShare.setMinWidth(0); quickShare.setMinimumWidth(0);
+        quickShare.setInsetTop(0); quickShare.setInsetBottom(0);
+        int shareSize=MaterialUi.dp(this,40);
+        LinearLayout.LayoutParams shareParams=new LinearLayout.LayoutParams(shareSize,shareSize);
+        shareParams.setMarginEnd(MaterialUi.dp(this,4));
+        row.addView(quickShare,shareParams);
+        quickShare.setOnClickListener(v -> chooseDeliveryChannel(clip));
         row.addView(mark);
         card.setContentDescription(name + ". " + state);
         card.setOnClickListener(v -> chooseDeliveryChannel(clip));
@@ -935,13 +1018,25 @@ public class MainActivity extends AppCompatActivity {
         if (hasFullAccess()) {
             refresh.setText("");
             refresh.setContentDescription(getString(R.string.refresh_library));
-            if (refresh instanceof com.google.android.material.button.MaterialButton rb)
+            if (refresh instanceof com.google.android.material.button.MaterialButton rb) {
                 rb.setIconResource(R.drawable.ic_refresh);
+                rb.setIconGravity(com.google.android.material.button.MaterialButton.ICON_GRAVITY_TEXT_START);
+                rb.setIconPadding(0);
+                rb.setCornerRadius(MaterialUi.dp(this,999));
+                rb.setPadding(0,0,0,0);
+                rb.setMinWidth(0); rb.setMinimumWidth(0);
+                rb.setInsetTop(0); rb.setInsetBottom(0);
+            }
+            int size=MaterialUi.dp(this,40);
+            refresh.setLayoutParams(new LinearLayout.LayoutParams(size,size));
         } else {
             refresh.setText(R.string.choose_library_access);
             refresh.setContentDescription(getString(R.string.choose_library_access));
-            if (refresh instanceof com.google.android.material.button.MaterialButton rb)
+            if (refresh instanceof com.google.android.material.button.MaterialButton rb) {
                 rb.setIcon(null);
+                rb.setCornerRadius(MaterialUi.dp(this,999));
+            }
+            refresh.setLayoutParams(new LinearLayout.LayoutParams(-2,-2));
         }
         markedOnly.setEnabled(!busy && hasAccess());
         eventOnlyCheck.setVisibility(events.active() ? View.VISIBLE : View.GONE);
@@ -1064,7 +1159,7 @@ public class MainActivity extends AppCompatActivity {
                     DeliveryRequest.capture(video, DeliveryChannel.WHATSAPP_DRAFT, number,
                             System.currentTimeMillis()), link));
             status.setText(added ? R.string.queue_added : R.string.queue_duplicate);
-            navigation.setSelectedItemId(BeatDropNavigation.QUEUE);
+            navigate(BeatDropNavigation.QUEUE);
         } catch (IllegalStateException | IllegalArgumentException e) { status.setText(R.string.queue_error); }
     }
     private void openPhotos() {

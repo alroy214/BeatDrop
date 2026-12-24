@@ -18,7 +18,10 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
     private TextView videoAccess;
     private TextView notificationAccess;
     private LinearLayout tierChips;
-    private android.widget.Button tierRestart;
+    private TextView tierNormal;
+    private TextView tierRoot;
+    private TextView tierXposed;
+    private TextView tierLink;
     @Override public android.view.View onCreateView(android.view.LayoutInflater inflater,
             android.view.ViewGroup container, Bundle state) {
         appearance = new Appearance(requireContext());
@@ -110,7 +113,10 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         videoAccess = null;
         notificationAccess = null;
         tierChips = null;
-        tierRestart = null;
+        tierNormal = null;
+        tierRoot = null;
+        tierXposed = null;
+        tierLink = null;
         super.onDestroyView();
     }
 
@@ -164,9 +170,10 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
     private void addRecordingReadiness(LinearLayout root) {
         LinearLayout card = MaterialUi.section(root, R.string.settings_recording_readiness);
         androidx.core.view.ViewCompat.setAccessibilityHeading(card.getChildAt(0), true);
-        videoAccess = MaterialUi.body(requireContext(), 0);
-        card.addView(videoAccess);
-        notificationAccess = videoAccess;
+        // Bullet status lines like the version that worked.
+        videoAccess = addStatusLine(card, R.string.settings_video_access_missing, false);
+        notificationAccess = addStatusLine(card,
+                R.string.settings_notification_access_missing, false);
         refreshRecordingReadiness();
     }
 
@@ -174,9 +181,12 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         if (videoAccess == null) return;
         boolean videos = EventPermissions.hasFullVideoAccess(requireContext());
         boolean notifications = EventPermissions.hasNotificationsAvailable(requireContext());
-        videoAccess.setText(videos && notifications ? R.string.settings_ready_to_record
-                : !videos ? R.string.settings_video_access_missing
-                : R.string.settings_notification_access_missing);
+        setStatusLine(videoAccess, videos
+                ? R.string.settings_ready_to_record
+                : R.string.settings_video_access_missing, videos);
+        setStatusLine(notificationAccess, notifications
+                ? R.string.settings_ready_to_record
+                : R.string.settings_notification_access_missing, notifications);
     }
 
     private void setStatusLine(TextView line, int status, boolean enabled) {
@@ -200,38 +210,24 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         tierChips = new LinearLayout(requireActivity());
         scroll.addView(tierChips);
         card.addView(scroll);
+        // Bullet status lines, restored from the version that worked
+        // (0e20bf8): dot + one short line each, no explanation wall.
+        tierNormal = addStatusLine(card, R.string.tier_normal_title, true);
+        tierRoot = addStatusLine(card, R.string.tier_root_not_checked, false);
+        tierXposed = addStatusLine(card, R.string.integration_module_not_detected, false);
+        tierLink = addStatusLine(card, R.string.tier_link_drive, true);
+        // Organized buttons: one row of two, then one full-width.
         LinearLayout actions = new LinearLayout(requireActivity());
         card.addView(actions, MaterialUi.spaced(requireContext(), 8));
         android.widget.Button checkRoot = tierAction(R.string.tier_root_check);
         MaterialUi.weighted(actions, checkRoot);
-        tierRestart = tierAction(R.string.tier_restart_camera);
-        MaterialUi.weighted(actions, tierRestart);
         checkRoot.setOnClickListener(v -> confirmRootCheck());
-        tierRestart.setOnClickListener(v -> confirmRestartCamera());
-        LinearLayout second = new LinearLayout(requireActivity());
-        card.addView(second);
-        MaterialButton rerun = new MaterialButton(requireActivity(), null,
-                com.google.android.material.R.attr.materialButtonOutlinedStyle);
-        rerun.setText(R.string.setup_rerun);
-        rerun.setAllCaps(false);
-        MaterialUi.weighted(second, rerun);
-        rerun.setOnClickListener(v -> {
-            new SetupState(requireContext()).reset();
-            android.widget.Toast.makeText(requireActivity(),
-                    R.string.setup_rerun_hint, android.widget.Toast.LENGTH_LONG).show();
-        });
         MaterialButton guide = new MaterialButton(requireActivity(), null,
                 com.google.android.material.R.attr.materialButtonOutlinedStyle);
         guide.setText(R.string.settings_guide);
         guide.setAllCaps(false);
-        MaterialUi.weighted(second, guide);
-        guide.setOnClickListener(v -> {
-            try {
-                startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,
-                        android.net.Uri.parse(
-                                "https://github.com/alroy214/BeatDrop/blob/main/docs/INTEGRATION_MODES.md")));
-            } catch (android.content.ActivityNotFoundException ignored) { }
-        });
+        MaterialUi.weighted(actions, guide);
+        guide.setOnClickListener(v -> showGuide());
         refreshTier();
     }
 
@@ -267,7 +263,26 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         }
         // Chips are created after the tint pass on refresh; retint them.
         appearance.tintOnCard(tierChips);
-        tierRestart.setEnabled(CapabilityTier.canRestartCamera(root));
+        if (tierNormal != null) {
+            setStatusLine(tierNormal, R.string.tier_normal_title, true);
+            setStatusLine(tierRoot, switch (root) {
+                case NOT_CHECKED -> R.string.tier_root_not_checked;
+                case NOT_FOUND -> R.string.tier_root_not_found;
+                case PRESENT -> R.string.tier_root_present;
+                case GRANTED -> R.string.tier_root_granted;
+                case DENIED -> R.string.tier_root_denied;
+            }, root == CapabilityTier.RootState.GRANTED);
+            setStatusLine(tierXposed, loaded
+                    ? R.string.integration_module_loaded
+                    : R.string.integration_module_not_detected, loaded);
+            setStatusLine(tierLink, CapabilityTier.linkSource(tier)
+                    == CapabilityTier.LinkSource.PHOTOS
+                    ? R.string.tier_link_photos : R.string.tier_link_drive, true);
+            appearance.tintOnCard(cardForBullets());
+        }
+    }
+    private LinearLayout cardForBullets() {
+        return (LinearLayout) tierNormal.getParent().getParent();
     }
 
     private void confirmRootCheck() {
@@ -290,26 +305,46 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
                                     case DENIED -> R.string.tier_root_denied;
                                 },
                                 android.widget.Toast.LENGTH_LONG).show();
-                        // Verified root plus a loaded module: offer the
-                        // restart that applies changed Xposed scope.
-                        if (granted && TierDetector.moduleLoaded()) confirmRestartCamera();
+                        // Verified root: restart the camera ourselves so
+                        // scope changes apply. Never ask the user to do
+                        // by hand what root lets the app do itself.
+                        if (granted) restartCameraAutomatically();
                     });
                 }).show();
     }
 
-    private void confirmRestartCamera() {
+    private void restartCameraAutomatically() {
+        RootActions.restartCameras(requireContext(), (ok, stopped) -> {
+            if (!isAdded()) return;
+            android.widget.Toast.makeText(requireActivity(), ok
+                    ? R.string.tier_restart_done
+                    : R.string.tier_restart_failed,
+                    android.widget.Toast.LENGTH_LONG).show();
+        });
+    }
+
+    /** Built-in guide: a short checklist, not a document wall. */
+    private void showGuide() {
+        LinearLayout body = MaterialUi.column(requireActivity());
+        int pad = MaterialUi.dp(requireContext(), 24);
+        body.setPadding(pad, MaterialUi.dp(requireContext(), 8), pad, 0);
+        int[] steps = {
+            R.string.guide_step_film, R.string.guide_step_tap,
+            R.string.guide_step_recipients, R.string.guide_step_send,
+            R.string.guide_step_modes
+        };
+        for (int step : steps) {
+            TextView row = new TextView(requireActivity());
+            row.setText(step);
+            row.setTextAppearance(
+                    com.google.android.material.R.style.TextAppearance_Material3_BodyMedium);
+            body.addView(row, MaterialUi.spaced(requireContext(), 8));
+        }
         MaterialUi.dialog(requireActivity())
-                .setTitle(R.string.tier_restart_title)
-                .setMessage(R.string.tier_restart_message)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.tier_restart_camera, (d, w) ->
-                        RootActions.restartCameras(requireContext(), (ok, stopped) -> {
-                            if (!isAdded()) return;
-                            android.widget.Toast.makeText(requireActivity(), ok
-                                    ? R.string.tier_restart_done
-                                    : R.string.tier_restart_failed,
-                                    android.widget.Toast.LENGTH_LONG).show();
-                        })).show();
+                .setTitle(R.string.settings_guide)
+                .setView(body)
+                .setPositiveButton(android.R.string.ok, null)
+                .show();
     }
 
     private TextView addStatusLine(LinearLayout root, int label, boolean active) {

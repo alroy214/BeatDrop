@@ -15,7 +15,13 @@ final class SetupState {
         preferences = context.getSharedPreferences("setup", Context.MODE_PRIVATE);
     }
     boolean done() { return preferences.getBoolean("done", false); }
+    boolean hasChosenMode() { return preferences.contains("xposed"); }
     boolean xposedChosen() { return preferences.getBoolean("xposed", false); }
+    /** No explicit choice yet: default to the detected active mode, so a
+     *  phone already running the module opens on Xposed, not Regular. */
+    boolean xposedChosen(boolean detectedActive) {
+        return preferences.getBoolean("xposed", detectedActive);
+    }
     void choose(boolean xposed) {
         preferences.edit().putBoolean("xposed", xposed).apply();
     }

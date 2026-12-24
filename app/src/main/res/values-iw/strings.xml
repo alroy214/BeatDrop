@@ -443,7 +443,7 @@
     <string name="self_forward_save_error">לא הצלחנו לשמור את המספר במכשיר הזה. לא נפתח דבר.</string>
     <string name="self_forward_save_open">שמירה ופתיחת WhatsApp</string>
     <string name="qr_registrations_added">%1$d הרשמות QR חדשות נוספו לתור</string>
-    <string name="setup_title">הגדרה חד־פעמית</string>
+    <string name="setup_title">הגדרה</string>
     <string name="setup_intro">בחר איך BeatDrop עובד. אפשר לשנות אחר כך בהגדרות.</string>
     <string name="setup_regular">רגיל</string>
     <string name="setup_xposed">Xposed</string>
@@ -457,6 +457,12 @@
     <string name="setup_check_videos">גישה לסרטונים</string>
     <string name="setup_rerun">הרץ הגדרה שוב</string>
     <string name="settings_guide">מדריך</string>
+    <string name="quick_share">שיתוף מהיר</string>
+    <string name="guide_step_film">1. מצלמים במצלמה הרגילה.</string>
+    <string name="guide_step_tap">2. לחיצה על BeatDrop לסרטון אחד, לחיצה ארוכה לאירוע.</string>
+    <string name="guide_step_recipients">3. מסיימים לצלם ובוחרים נמענים: QR, אינסטגרם, וואטסאפ או מייל.</string>
+    <string name="guide_step_send">4. הקישור נשלח כשהוא מוכן, רק אחרי אישור שלך.</string>
+    <string name="guide_step_modes">רגיל לא צריך כלום. Xposed מוסיף כפתור מצלמה וקישורי Photos; root אופציונלי ומפעיל את המצלמה מחדש לבד.</string>
     <string name="setup_rerun_hint">ההגדרה תופיע פעם אחת במסך האירוע.</string>
     <string name="muse_connect_title">Muse</string>
     <string name="muse_connect">חבר את Muse</string>

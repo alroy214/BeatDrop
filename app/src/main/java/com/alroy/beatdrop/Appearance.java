@@ -14,6 +14,47 @@ final class Appearance {
     private final SharedPreferences preferences;
     Appearance(Context context) {
         preferences = context.getSharedPreferences("appearance", Context.MODE_PRIVATE);
+        restoreCustomPalette();
+    }
+    /**
+     * The custom palette is backed up under its own keys, which no panel
+     * change rewrites to null. Preview 576 showed Accent/Background/Text
+     * back at Default with the chosen background gone; whatever wiped the
+     * shared colors (reset, clean install over the update), the palette
+     * must come back instead of silently resetting. One-time recovery
+     * seeds the palette lost in 576 (Glacier dark, from his screenshots:
+     * accent #A8CBFF, surface #101F33) when shared appearance exists,
+     * wallpaper is selected, and every custom color is missing.
+     */
+    private void restoreCustomPalette() {
+        if (!hasSharedAppearance()) return;
+        if (readColor("accent") != null || readColor("surface") != null
+                || readColor("foreground") != null) {
+            backupCustomPalette();
+            return;
+        }
+        SharedPreferences.Editor edit = preferences.edit();
+        boolean seeded = preferences.getBoolean("custom_palette_recovered", false);
+        if (!preferences.contains("backup_accent") && !preferences.contains("backup_surface")
+                && !preferences.contains("backup_foreground")) {
+            if (seeded || !wallpaperEnabled()) return;
+            edit.putInt("backup_accent", 0xffa8cbff).putInt("backup_surface", 0xff101f33);
+        }
+        copyColor(edit, "backup_accent", "shared_accent");
+        copyColor(edit, "backup_surface", "shared_surface");
+        copyColor(edit, "backup_foreground", "shared_foreground");
+        edit.putBoolean("custom_palette_recovered", true)
+                .putBoolean("wallpaper_colors", false).apply();
+    }
+    private void backupCustomPalette() {
+        SharedPreferences.Editor edit = preferences.edit();
+        copyColor(edit, "shared_accent", "backup_accent");
+        copyColor(edit, "shared_surface", "backup_surface");
+        copyColor(edit, "shared_foreground", "backup_foreground");
+        edit.apply();
+    }
+    private void copyColor(SharedPreferences.Editor edit, String from, String to) {
+        if (preferences.contains(from)) edit.putInt(to, preferences.getInt(from, 0));
     }
     private int storedPalette() { return Math.max(0, Math.min(6, preferences.getInt("palette", 0))); }
     int palette() { return storedPalette() == LEGACY_WALLPAPER_PALETTE ? 0 : storedPalette(); }
@@ -47,6 +88,19 @@ final class Appearance {
         writeColor(edit, "accent", accent);
         writeColor(edit, "surface", surface);
         writeColor(edit, "foreground", foreground);
+        if (accent == null && surface == null && foreground == null && !dynamic) {
+            // Explicit panel reset (all colors null, wallpaper off) is the
+            // only change allowed to forget the custom palette.
+            edit.remove("backup_accent").remove("backup_surface")
+                    .remove("backup_foreground")
+                    .putBoolean("custom_palette_recovered", true);
+        } else {
+            // Any other change (wallpaper toggle, theme mode, one role)
+            // keeps the last custom palette backed up for restore.
+            if (accent != null) edit.putInt("backup_accent", accent);
+            if (surface != null) edit.putInt("backup_surface", surface);
+            if (foreground != null) edit.putInt("backup_foreground", foreground);
+        }
         edit.apply();
     }
     private static void writeColor(SharedPreferences.Editor edit, String role, Integer value) {
@@ -93,6 +147,14 @@ final class Appearance {
         }
     }
     Scheme scheme(android.view.View view) {
+        // Pointify precedence, one scheme for the whole app: wallpaper
+        // dynamic colors win while selected (custom palette stays saved),
+        // then the custom palette, then the theme. Returning null in
+        // wallpaper mode left the page on the static theme surface while
+        // cards/buttons took dynamic navy (Preview 576); Pointify paints
+        // a full-size Surface from the same scheme, so BeatDrop's tint
+        // must always have a scheme to paint root, cards, hero and nav.
+        if (wallpaperEnabled() && wallpaperAvailable()) return themeScheme(view);
         Integer accent = null, surface = null, foreground = null;
         if (hasSharedAppearance()) {
             var colors = SharedAppearanceHost.resolve(this, view.getContext());
@@ -101,7 +163,7 @@ final class Appearance {
         } else if (palette() == 6) {
             accent = custom();
         }
-        if (accent == null && surface == null) return null;
+        if (accent == null && surface == null) return themeScheme(view);
         int background = surface != null ? surface
                 : com.google.android.material.color.MaterialColors.getColor(view,
                         com.google.android.material.R.attr.colorSurface);
@@ -118,6 +180,20 @@ final class Appearance {
                         com.google.android.material.R.attr.colorSurfaceContainer);
         int outline = AccentColor.blend(background, text, 0.30);
         return new Scheme(accent, foreground, background, card, hero, nav, outline);
+    }
+    /** Theme/dynamic roles as a Scheme; DynamicColors has already
+     *  overlaid the wallpaper palette on these attrs when enabled. */
+    private Scheme themeScheme(android.view.View view) {
+        java.util.function.IntUnaryOperator role = attr ->
+                com.google.android.material.color.MaterialColors.getColor(view, attr);
+        return new Scheme(
+                role.applyAsInt(com.google.android.material.R.attr.colorPrimary),
+                role.applyAsInt(com.google.android.material.R.attr.colorOnSurface),
+                role.applyAsInt(com.google.android.material.R.attr.colorSurface),
+                role.applyAsInt(com.google.android.material.R.attr.colorSurfaceContainerLow),
+                role.applyAsInt(com.google.android.material.R.attr.colorPrimaryContainer),
+                role.applyAsInt(com.google.android.material.R.attr.colorSurfaceContainer),
+                role.applyAsInt(com.google.android.material.R.attr.colorOutlineVariant));
     }
     /** Apply the chosen scheme to a whole tree, by actual background. */
     void tint(android.view.View view) {
