@@ -25,7 +25,10 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.BooleanSupplier;
 import java.util.function.IntConsumer;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -33,6 +36,7 @@ import org.json.JSONObject;
 final class PreviewUpdates {
     private static final String FEED = "https://api.github.com/repos/alroy214/BeatDrop/releases?per_page=100";
     private static final int TIMEOUT = 15000;
+    private static final ReentrantLock DISCOVERY_LOCK = new ReentrantLock();
     private final Activity activity;
     private final LinearLayout card;
     private final TextView status;
@@ -143,7 +147,7 @@ final class PreviewUpdates {
         new Thread(() -> {
             try {
                 long installed = installedVersion(activity);
-                Candidate latest = discover(operation, installed);
+                Candidate latest = discoverManually(operation, installed);
                 operation.ensureActive();
                 activity.runOnUiThread(() -> {
                     if (!active(operation)) return;
@@ -232,6 +236,34 @@ final class PreviewUpdates {
             this.run = run; this.size = size; this.digest = digest;
         }
     }
+    private static Candidate discoverManually(Operation op, long installed) throws Exception {
+        while (!DISCOVERY_LOCK.tryLock(100, TimeUnit.MILLISECONDS)) op.ensureActive();
+        try {
+            op.ensureActive();
+            return discover(op, installed);
+        } finally {
+            DISCOVERY_LOCK.unlock();
+        }
+    }
+
+    /** Read-only, worker-thread entry point. Caller supplies live permission and connectivity
+     * eligibility and must recheck it before displaying a notification. Never installs an APK. */
+    static Integer discoverAutomaticOffer(Activity activity, BooleanSupplier eligible) {
+        if (!available(activity) || !eligible.getAsBoolean() || !DISCOVERY_LOCK.tryLock()) return null;
+        try {
+            Operation op = new Operation(eligible);
+            op.ensureActive();
+            long installed = installedVersion(activity);
+            Candidate latest = discover(op, installed);
+            op.ensureActive();
+            return latest == null ? null : latest.run;
+        } catch (Exception failure) {
+            return null;
+        } finally {
+            DISCOVERY_LOCK.unlock();
+        }
+    }
+
     private static Candidate discover(Operation op, long installed) throws Exception {
         JSONArray list = new JSONArray(read(FEED, true, 4 * 1024 * 1024, op));
         JSONObject latest = null;
@@ -296,6 +328,7 @@ final class PreviewUpdates {
                 conn.setRequestProperty("Accept-Encoding", "identity");
                 conn.setRequestProperty("User-Agent", "BeatDrop-Preview-Updater");
                 if (api) conn.setRequestProperty("Accept", "application/vnd.github+json");
+                op.ensureActive();
                 int code = conn.getResponseCode();
                 if (!api && (code == 301 || code == 302 || code == 303 || code == 307 || code == 308)) {
                     String location = conn.getHeaderField("Location");
@@ -312,7 +345,10 @@ final class PreviewUpdates {
                 byte[] buffer = new byte[65536];
                 try (InputStream input = conn.getInputStream()) {
                     int read;
-                    while ((read = input.read(buffer)) != -1) {
+                    while (true) {
+                        op.ensureActive();
+                        read = input.read(buffer);
+                        if (read == -1) break;
                         op.ensureActive();
                         count += read;
                         if (count > max) throw new IOException("Download too large");
@@ -394,6 +430,9 @@ final class PreviewUpdates {
     }
     private static final class Operation {
         private final AtomicBoolean stopped = new AtomicBoolean();
+        private final BooleanSupplier eligible;
+        Operation() { this(() -> true); }
+        Operation(BooleanSupplier eligible) { this.eligible = eligible; }
         volatile HttpURLConnection connection;
         boolean canceled() { return stopped.get(); }
         void cancel() {
@@ -402,7 +441,7 @@ final class PreviewUpdates {
             if (conn != null) new Thread(conn::disconnect, "preview-update-cancel").start();
         }
         void ensureActive() throws IOException {
-            if (canceled()) throw new IOException("Canceled");
+            if (canceled() || !eligible.getAsBoolean()) throw new IOException("Canceled");
         }
     }
 }
