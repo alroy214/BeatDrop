@@ -304,6 +304,13 @@ public class MainActivity extends AppCompatActivity {
         needsRows=MaterialUi.column(this);
         libraryPage.addView(needsRows,MaterialUi.spaced(this,8));
 
+        // Queue lives in Home too, above recent videos.
+        libraryPage.addView(MaterialUi.sectionTitle(this,R.string.queue_title),
+                MaterialUi.spaced(this,16));
+        android.widget.FrameLayout queueContainer=new android.widget.FrameLayout(this);
+        queueContainer.setId(R.id.beatdrop_queue_container);
+        libraryPage.addView(queueContainer,
+                new LinearLayout.LayoutParams(-1,MaterialUi.dp(this,1000)));
         LinearLayout recentHead=new LinearLayout(this);
         recentHead.setGravity(android.view.Gravity.CENTER_VERTICAL);
         libraryPage.addView(recentHead,MaterialUi.spaced(this,8));
@@ -343,13 +350,6 @@ public class MainActivity extends AppCompatActivity {
         recentRows=MaterialUi.column(this);
         libraryPage.addView(recentRows,MaterialUi.spaced(this,8));
         homeEmpty=MaterialUi.emptyState(libraryPage,R.string.home_empty_title,R.string.home_empty_body);
-        // Queue lives in Home too, below recent videos.
-        libraryPage.addView(MaterialUi.sectionTitle(this,R.string.queue_title),
-                MaterialUi.spaced(this,16));
-        android.widget.FrameLayout queueContainer=new android.widget.FrameLayout(this);
-        queueContainer.setId(R.id.beatdrop_queue_container);
-        libraryPage.addView(queueContainer,
-                new LinearLayout.LayoutParams(-1,MaterialUi.dp(this,1000)));
     }
     private void showQueueInHome() {
         var manager=getSupportFragmentManager();
