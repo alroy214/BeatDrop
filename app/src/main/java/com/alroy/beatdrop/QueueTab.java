@@ -116,11 +116,10 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
                 ? R.string.muse_connected : R.string.muse_not_connected));
         // Manual export/import is only an advanced fallback now.
         LinearLayout advanced = MaterialUi.expandableDetails(agent);
-        LinearLayout agentRow = new LinearLayout(c);
-        advanced.addView(agentRow, MaterialUi.spaced(c, 8));
         MaterialButton export = outlined(R.string.handoff_export_queue, this::confirmExport);
+        advanced.addView(export, MaterialUi.spaced(c, 8));
         MaterialButton importStatus = outlined(R.string.handoff_import_status, this::openStatusPicker);
-        MaterialUi.weighted(agentRow, export); MaterialUi.weighted(agentRow, importStatus);
+        advanced.addView(importStatus, MaterialUi.spaced(c, 8));
         if (!(requireActivity() instanceof MainActivity)) {
             MaterialButton done = outlined(R.string.settings_done, () -> TabHost.done(this));
             deliveryPage.addView(done, MaterialUi.spaced(c, 4));
