@@ -349,7 +349,7 @@ public class MainActivity extends AppCompatActivity {
         android.widget.FrameLayout queueContainer=new android.widget.FrameLayout(this);
         queueContainer.setId(R.id.beatdrop_queue_container);
         libraryPage.addView(queueContainer,
-                new LinearLayout.LayoutParams(-1,MaterialUi.dp(this,560)));
+                new LinearLayout.LayoutParams(-1,MaterialUi.dp(this,1000)));
     }
     private void showQueueInHome() {
         var manager=getSupportFragmentManager();
