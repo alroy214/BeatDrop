@@ -7,11 +7,17 @@ import java.util.Base64;
 /** State of the remote QR, intentionally separate from #56's local delivery state. */
 final class ManagedQr {
     /**
-     * Preview resolver deployment (resolver/vercel, Vercel Hobby). The
+     * Preview resolver deployment: Firebase Hosting + Firestore on the
+     * free Spark plan (resolver/firebase, project beatdrop-qr). The
      * origin stays editable in the setup dialog for self-hosting; Stable
-     * has no INTERNET permission and never reaches this code.
+     * has no INTERNET permission and never reaches this code. The web
+     * API key is a public project identifier, not a secret; access is
+     * enforced by firestore.rules.
      */
-    static final String DEFAULT_ORIGIN = "https://beatdrop-qr-resolver.vercel.app";
+    static final String DEFAULT_ORIGIN = "https://beatdrop-qr.web.app";
+    static final String FIREBASE_PROJECT = "beatdrop-qr";
+    static final String FIREBASE_API_KEY = "AIzaSyBbbLiFNfmYcFEqezAVVUMwRQ4pyJWBWzE";
+    static boolean firebase(String origin) { return DEFAULT_ORIGIN.equals(origin); }
     enum State { UNCONFIRMED, PENDING, PUBLICATION_PENDING, READY, REVOCATION_PENDING, REVOKED }
     enum Action { RESERVE, PUBLISH, REVOKE }
     record Entry(String origin, String token, String owner, State state,
