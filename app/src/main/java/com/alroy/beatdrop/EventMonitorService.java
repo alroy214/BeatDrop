@@ -117,8 +117,11 @@ public final class EventMonitorService extends Service {
                 try {
                     // Finished videos only: a clip still recording must
                     // count when it ends, not hide inside the baseline.
+                    long now = System.currentTimeMillis();
                     for (LocalMedia.Clip clip : LocalMedia.read(getContentResolver()))
-                        if (clip.durationMillis() > 0) ids.add(clip.id());
+                        if (clip.durationMillis() > 0
+                                || clip.recordedMillis() < now - 3L*60*60*1000)
+                            ids.add(clip.id());
                 } catch (RuntimeException unreadable) {
                     // No prerequisite gate: start anyway with an empty
                     // baseline and observe once access exists.

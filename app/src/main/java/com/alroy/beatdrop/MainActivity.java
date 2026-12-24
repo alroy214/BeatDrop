@@ -529,8 +529,14 @@ public class MainActivity extends AppCompatActivity {
                     if (isDestroyed()) return;
                     if (!hasFullAccess()) { busy=false; updateStatus(); status.setText(R.string.event_full_permission); return; }
                     List<String> ids = new ArrayList<>();
+                    // Baseline is every existing video, unknown
+                    // duration included: excluding those made old
+                    // Jan/Jul clips look new to the event filter.
+                    long now = System.currentTimeMillis();
                     for (LocalMedia.Clip clip : baseline)
-                        if (clip.durationMillis() > 0) ids.add(clip.id());
+                        if (clip.durationMillis() > 0
+                                || clip.recordedMillis() < now - 3L*60*60*1000)
+                            ids.add(clip.id());
                     events.start(ids, mode); EventControl.refreshSurfaces(this);
                     eventOnly = true; allClips = baseline; busy = false;
                     applyEventFilter(); startMonitor();
@@ -576,7 +582,17 @@ public class MainActivity extends AppCompatActivity {
             for (LocalMedia.Clip clip : allClips) ids.add(clip.id());
             Set<String> added = new HashSet<>(EventSession.newVideos(events.baseline(), ids));
             List<LocalMedia.Clip> filtered = new ArrayList<>();
-            for (LocalMedia.Clip clip : allClips) if (added.contains(clip.id())) filtered.add(clip);
+            long startedAt = events.startedAt();
+            for (LocalMedia.Clip clip : allClips) {
+                if (!added.contains(clip.id())) continue;
+                if (clip.durationMillis() <= 0) continue;
+                // Filmed during the event: allow a recording already
+                // running when tapped, never months-old clips that
+                // merely re-entered MediaStore visibility.
+                if (startedAt > 0 && clip.recordedMillis() < startedAt - 3L*60*60*1000) continue;
+                filtered.add(clip);
+            }
+            filtered.sort((a,b) -> Long.compare(b.recordedMillis(), a.recordedMillis()));
             clips = filtered;
         } else clips = allClips;
         renderRows(); updateStatus();
