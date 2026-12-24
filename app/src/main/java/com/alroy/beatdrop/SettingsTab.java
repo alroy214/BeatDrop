@@ -18,6 +18,10 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
     private TextView videoAccess;
     private TextView notificationAccess;
     private LinearLayout tierChips;
+    private TextView tierNormal;
+    private TextView tierRoot;
+    private TextView tierXposed;
+    private TextView tierLink;
     @Override public android.view.View onCreateView(android.view.LayoutInflater inflater,
             android.view.ViewGroup container, Bundle state) {
         appearance = new Appearance(requireContext());
@@ -109,6 +113,10 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         videoAccess = null;
         notificationAccess = null;
         tierChips = null;
+        tierNormal = null;
+        tierRoot = null;
+        tierXposed = null;
+        tierLink = null;
         super.onDestroyView();
     }
 
@@ -198,29 +206,34 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         tierChips = new LinearLayout(requireActivity());
         scroll.addView(tierChips);
         card.addView(scroll);
+        // Bullet status lines, restored from the version that worked
+        // (0e20bf8): dot + one short line each, no explanation wall.
+        tierNormal = addStatusLine(card, R.string.tier_normal_title, true);
+        tierRoot = addStatusLine(card, R.string.tier_root_not_checked, false);
+        tierXposed = addStatusLine(card, R.string.integration_module_not_detected, false);
+        tierLink = addStatusLine(card, R.string.tier_link_drive, true);
+        // Organized buttons: one row of two, then one full-width.
         LinearLayout actions = new LinearLayout(requireActivity());
         card.addView(actions, MaterialUi.spaced(requireContext(), 8));
         android.widget.Button checkRoot = tierAction(R.string.tier_root_check);
         MaterialUi.weighted(actions, checkRoot);
         checkRoot.setOnClickListener(v -> confirmRootCheck());
-        LinearLayout second = new LinearLayout(requireActivity());
-        card.addView(second);
+        MaterialButton guide = new MaterialButton(requireActivity(), null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        guide.setText(R.string.settings_guide);
+        guide.setAllCaps(false);
+        MaterialUi.weighted(actions, guide);
+        guide.setOnClickListener(v -> showGuide());
         MaterialButton rerun = new MaterialButton(requireActivity(), null,
                 com.google.android.material.R.attr.materialButtonOutlinedStyle);
         rerun.setText(R.string.setup_rerun);
         rerun.setAllCaps(false);
-        MaterialUi.weighted(second, rerun);
+        card.addView(rerun, MaterialUi.spaced(requireContext(), 8));
         rerun.setOnClickListener(v -> {
             new SetupState(requireContext()).reset();
             android.widget.Toast.makeText(requireActivity(),
                     R.string.setup_rerun_hint, android.widget.Toast.LENGTH_LONG).show();
         });
-        MaterialButton guide = new MaterialButton(requireActivity(), null,
-                com.google.android.material.R.attr.materialButtonOutlinedStyle);
-        guide.setText(R.string.settings_guide);
-        guide.setAllCaps(false);
-        MaterialUi.weighted(second, guide);
-        guide.setOnClickListener(v -> showGuide());
         refreshTier();
     }
 
@@ -256,6 +269,26 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         }
         // Chips are created after the tint pass on refresh; retint them.
         appearance.tintOnCard(tierChips);
+        if (tierNormal != null) {
+            setStatusLine(tierNormal, R.string.tier_normal_title, true);
+            setStatusLine(tierRoot, switch (root) {
+                case NOT_CHECKED -> R.string.tier_root_not_checked;
+                case NOT_FOUND -> R.string.tier_root_not_found;
+                case PRESENT -> R.string.tier_root_present;
+                case GRANTED -> R.string.tier_root_granted;
+                case DENIED -> R.string.tier_root_denied;
+            }, root == CapabilityTier.RootState.GRANTED);
+            setStatusLine(tierXposed, loaded
+                    ? R.string.integration_module_loaded
+                    : R.string.integration_module_not_detected, loaded);
+            setStatusLine(tierLink, CapabilityTier.linkSource(tier)
+                    == CapabilityTier.LinkSource.PHOTOS
+                    ? R.string.tier_link_photos : R.string.tier_link_drive, true);
+            appearance.tintOnCard(cardForBullets());
+        }
+    }
+    private LinearLayout cardForBullets() {
+        return (LinearLayout) tierNormal.getParent().getParent();
     }
 
     private void confirmRootCheck() {
