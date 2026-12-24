@@ -356,17 +356,28 @@ public class MainActivity extends AppCompatActivity {
         SetupState setup=new SetupState(this);
         if (setup.done()) return;
         LinearLayout card=MaterialUi.section(eventPage,R.string.setup_title);
-        LinearLayout choices=new LinearLayout(this);
+        // Segmented mode selector: both segments start identical and the
+        // selected one is filled with a check. Before, Regular was always
+        // the filled button and selection was shown by disabling the
+        // chosen segment, so Xposed checklist under a filled Regular and
+        // a greyed Xposed read as the opposite of the actual choice.
+        com.google.android.material.button.MaterialButtonToggleGroup choices=
+                new com.google.android.material.button.MaterialButtonToggleGroup(this);
+        choices.setSingleSelection(true);
+        choices.setSelectionRequired(true);
         card.addView(choices,MaterialUi.spaced(this,4));
-        Button regular=actionButton(R.string.setup_regular,()->{});
-        Button xposed=outlinedAction(R.string.setup_xposed,()->{});
+        MaterialButton regular=segment(R.string.setup_regular);
+        MaterialButton xposed=segment(R.string.setup_xposed);
         MaterialUi.weighted(choices,regular); MaterialUi.weighted(choices,xposed);
         LinearLayout checklist=MaterialUi.column(this);
         card.addView(checklist,MaterialUi.spaced(this,8));
+        boolean[] xposedMode={setup.xposedChosen(TierDetector.moduleLoaded())};
         Runnable[] render=new Runnable[1];
         render[0]=()->{
+            styleSegment(regular,!xposedMode[0]);
+            styleSegment(xposed,xposedMode[0]);
             checklist.removeAllViews();
-            if (setup.xposedChosen()) {
+            if (xposedMode[0]) {
                 addCheck(checklist,R.string.setup_check_module,
                         TierDetector.moduleLoaded(),true,null);
                 addCheck(checklist,R.string.setup_check_scope,
@@ -389,19 +400,14 @@ public class MainActivity extends AppCompatActivity {
                     value->{ if (value) requestNotifications(); });
             new Appearance(this).tintOnCard(checklist);
         };
-        Runnable showRegular=()->{
-            setup.choose(false);
-            regular.setEnabled(false); xposed.setEnabled(true);
+        choices.addOnButtonCheckedListener((group,checkedId,isChecked)->{
+            if (!isChecked) return;
+            xposedMode[0]=checkedId==xposed.getId();
+            setup.choose(xposedMode[0]);
             render[0].run();
-        };
-        Runnable showXposed=()->{
-            setup.choose(true);
-            regular.setEnabled(true); xposed.setEnabled(false);
-            render[0].run();
-        };
-        regular.setOnClickListener(v->showRegular.run());
-        xposed.setOnClickListener(v->showXposed.run());
-        if (setup.xposedChosen()) showXposed.run(); else showRegular.run();
+        });
+        (xposedMode[0] ? xposed : regular).setChecked(true);
+        render[0].run();
         card.addView(actionButton(R.string.setup_done,()->{
             setup.finish();
             card.setVisibility(View.GONE);
@@ -424,6 +430,34 @@ public class MainActivity extends AppCompatActivity {
         parent.addView(box);
     }
 
+    private MaterialButton segment(int label) {
+        MaterialButton b=new MaterialButton(this,null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        b.setId(android.view.View.generateViewId());
+        b.setText(label); b.setAllCaps(false); b.setCheckable(true);
+        return b;
+    }
+    /** Selected segment: filled accent + check, readable text. Unselected:
+     *  outlined, transparent. Both stay enabled and tappable. */
+    private void styleSegment(MaterialButton button,boolean selected) {
+        Appearance.Scheme scheme=new Appearance(this).scheme(button);
+        int accent=scheme.accent!=null?scheme.accent:scheme.textOn(scheme.card);
+        button.setChecked(selected);
+        if (selected) {
+            button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(accent));
+            button.setTextColor(AccentColor.text(accent));
+            button.setStrokeColor(android.content.res.ColorStateList.valueOf(accent));
+            button.setIconResource(android.R.drawable.checkbox_on_background);
+            button.setIconTint(android.content.res.ColorStateList.valueOf(AccentColor.text(accent)));
+        } else {
+            button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
+                    android.graphics.Color.TRANSPARENT));
+            int readable=AccentColor.readableOn(accent,scheme.card);
+            button.setTextColor(readable);
+            button.setStrokeColor(android.content.res.ColorStateList.valueOf(readable));
+            button.setIcon(null);
+        }
+    }
     private Button outlinedAction(int label,Runnable action) {
         MaterialButton b=new MaterialButton(this,null,com.google.android.material.R.attr.materialButtonOutlinedStyle);
         b.setText(label); b.setAllCaps(false); b.setOnClickListener(v->action.run());return b;
