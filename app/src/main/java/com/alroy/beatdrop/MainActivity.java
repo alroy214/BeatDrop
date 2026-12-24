@@ -236,8 +236,8 @@ public class MainActivity extends AppCompatActivity {
         primaryTabs.setVisibility(primary ? View.VISIBLE : View.GONE);
         secondaryTabs.setVisibility(primary ? View.GONE : View.VISIBLE);
         TabHost.show(manager,id,pendingBacklogMode); pendingBacklogMode=null;
-        refreshMarkedBar();
         activeTab=id;
+        refreshMarkedBar();
         tabBack.setEnabled(!primary);
         if (moved && id==BeatDropNavigation.HOME) {
             selection=marks.load();
