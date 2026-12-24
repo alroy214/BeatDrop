@@ -79,6 +79,7 @@ public class MainActivity extends AppCompatActivity {
     private Object pendingLibraryShare;
     private static final int EVENT_NOTIFICATION_PERMISSION = 23;
     private LinearLayout libraryPage, eventPage;
+    private com.google.android.material.bottomnavigation.BottomNavigationView navigation;
     private TextView pageTitle;
     private int page=BeatDropNavigation.HOME;
     private int activeTab=BeatDropNavigation.HOME;
@@ -140,26 +141,7 @@ public class MainActivity extends AppCompatActivity {
         BeatDropNavigation.insets(root);
         LinearLayout top = MaterialUi.column(this);
         top.setPaddingRelative(pad,MaterialUi.dp(this,8),pad,MaterialUi.dp(this,12));
-        LinearLayout headerRow=new LinearLayout(this);
-        headerRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        top.addView(headerRow);
-        LinearLayout headerText=MaterialUi.column(this);
-        headerRow.addView(headerText,new LinearLayout.LayoutParams(0,-2,1));
-        pageTitle=MaterialUi.pageHeader(headerText,R.string.nav_home);
-        // Settings lives behind this icon in Home; no bottom navigation.
-        MaterialButton settingsIcon=new MaterialButton(this,null,
-                com.google.android.material.R.attr.materialButtonOutlinedStyle);
-        settingsIcon.setText("");
-        settingsIcon.setContentDescription(getString(R.string.nav_settings));
-        settingsIcon.setIconResource(R.drawable.ic_nav_settings);
-        settingsIcon.setIconPadding(0);
-        settingsIcon.setCornerRadius(MaterialUi.dp(this,999));
-        settingsIcon.setPadding(0,0,0,0);
-        settingsIcon.setMinWidth(0); settingsIcon.setMinimumWidth(0);
-        settingsIcon.setInsetTop(0); settingsIcon.setInsetBottom(0);
-        int iconSize=MaterialUi.dp(this,44);
-        headerRow.addView(settingsIcon,new LinearLayout.LayoutParams(iconSize,iconSize));
-        settingsIcon.setOnClickListener(v->navigate(BeatDropNavigation.SETTINGS));
+        pageTitle=MaterialUi.pageHeader(top,0);
         primaryTabs = MaterialUi.column(this);
         primaryTabs.addView(top);
         android.widget.FrameLayout pages = new android.widget.FrameLayout(this);
@@ -169,13 +151,17 @@ public class MainActivity extends AppCompatActivity {
         secondaryTabs=new android.widget.FrameLayout(this);
         secondaryTabs.setId(R.id.beatdrop_tab_content);
         root.addView(secondaryTabs,new LinearLayout.LayoutParams(-1,0,1));
-        // All in Home: hero, event session + setup, needs, recent, queue
-        // in one scroll. No Event/Queue screens, no bottom navigation.
-        libraryPage = MaterialUi.column(this); eventPage = libraryPage;
+        libraryPage = MaterialUi.column(this); eventPage = MaterialUi.column(this);
         ScrollView homeScroll=new ScrollView(this); homeScroll.setFillViewport(true);
         homeScroll.addView(libraryPage,new ScrollView.LayoutParams(-1,-2));
         pages.addView(homeScroll,new android.widget.FrameLayout.LayoutParams(-1,-1));
         libraryPage.setTag(homeScroll);
+        ScrollView eventScroll=new ScrollView(this);
+        eventScroll.setFillViewport(true);
+        eventScroll.addView(eventPage,new ScrollView.LayoutParams(-1,-2));
+        pages.addView(eventScroll,new android.widget.FrameLayout.LayoutParams(-1,-1));
+        eventPage.setTag(eventScroll);
+        buildEventPage();
         buildHomePage(state);
         // Sticky next action: marking a video must immediately show where
         // to press next, without scrolling to the marked card.
@@ -205,6 +191,8 @@ public class MainActivity extends AppCompatActivity {
         }
         markedBar.setVisibility(View.GONE);
         root.addView(markedBar);
+        navigation=BeatDropNavigation.bar(this,activeTab,this::navigate);
+        BeatDropNavigation.mount(root,navigation);
         showPage(page);
         root.setFocusableInTouchMode(true);
         setContentView(root);
@@ -213,7 +201,6 @@ public class MainActivity extends AppCompatActivity {
         };
         getOnBackPressedDispatcher().addCallback(this,tabBack);
         navigate(activeTab);
-        showQueueInHome();
         new Appearance(this).tint(root);
         root.requestFocus();
         updateStatus();
@@ -227,14 +214,17 @@ public class MainActivity extends AppCompatActivity {
         return intent.getIntExtra(BeatDropNavigation.DESTINATION,0);
     }
     private void showPage(int id) {
-        page=BeatDropNavigation.HOME;
-        pageTitle.setText(R.string.nav_home);
+        if (id == BeatDropNavigation.EVENT && cancelPendingLibraryShare()) updateStatus();
+        page=id==BeatDropNavigation.EVENT?BeatDropNavigation.EVENT:BeatDropNavigation.HOME;
+        ((View)libraryPage.getTag()).setVisibility(page==BeatDropNavigation.HOME?View.VISIBLE:View.GONE);
+        ((View)eventPage.getTag()).setVisibility(page==BeatDropNavigation.EVENT?View.VISIBLE:View.GONE);
+        pageTitle.setText(page==BeatDropNavigation.EVENT?R.string.event_tab:R.string.nav_home);
     }
-    void returnToPrimaryTab() { navigate(BeatDropNavigation.HOME); }
+    void returnToPrimaryTab() { navigation.setSelectedItemId(page); }
 
     private boolean navigate(int id) {
         if (id==BeatDropNavigation.BACKLOG) { pendingBacklogMode=true; id=BeatDropNavigation.QUEUE; }
-        boolean primary = id!=BeatDropNavigation.SETTINGS;
+        boolean primary = id==BeatDropNavigation.HOME || id==BeatDropNavigation.EVENT;
         if (!primary && !TabHost.isSecondary(id)) return false;
         var manager = getSupportFragmentManager();
         if (manager.isStateSaved()) return false;
@@ -298,19 +288,11 @@ public class MainActivity extends AppCompatActivity {
             lp.topMargin=0; if (i>0) lp.setMarginStart(MaterialUi.dp(this,8));
         }
 
-        buildEventPage();
         libraryPage.addView(MaterialUi.sectionTitle(this,R.string.home_needs_recipients),
                 MaterialUi.spaced(this,4));
         needsRows=MaterialUi.column(this);
         libraryPage.addView(needsRows,MaterialUi.spaced(this,8));
 
-        // Queue lives in Home too, above recent videos.
-        libraryPage.addView(MaterialUi.sectionTitle(this,R.string.queue_title),
-                MaterialUi.spaced(this,16));
-        android.widget.FrameLayout queueContainer=new android.widget.FrameLayout(this);
-        queueContainer.setId(R.id.beatdrop_queue_container);
-        libraryPage.addView(queueContainer,
-                new LinearLayout.LayoutParams(-1,MaterialUi.dp(this,1000)));
         LinearLayout recentHead=new LinearLayout(this);
         recentHead.setGravity(android.view.Gravity.CENTER_VERTICAL);
         libraryPage.addView(recentHead,MaterialUi.spaced(this,8));
@@ -351,14 +333,6 @@ public class MainActivity extends AppCompatActivity {
         libraryPage.addView(recentRows,MaterialUi.spaced(this,8));
         homeEmpty=MaterialUi.emptyState(libraryPage,R.string.home_empty_title,R.string.home_empty_body);
     }
-    private void showQueueInHome() {
-        var manager=getSupportFragmentManager();
-        if (manager.findFragmentByTag("home-queue")==null) {
-            manager.beginTransaction()
-                    .add(R.id.beatdrop_queue_container,QueueTab.create(false),"home-queue")
-                    .commitNow();
-        }
-    }
 
     private void buildEventPage() {
         // Event is for using the service: actions and state only.
@@ -379,119 +353,9 @@ public class MainActivity extends AppCompatActivity {
         session.addView(outlinedAction(R.string.open_camera,this::openCamera),MaterialUi.spaced(this,8));
         eventNotificationButton=outlinedAction(R.string.allow_event_notifications,this::requestNotifications);
         session.addView(eventNotificationButton,MaterialUi.spaced(this,8));
-        buildSetupCard();
+        // Setup/status live in Settings, always visible there.
     }
 
-    /**
-     * Setup stays always visible (Eitan decision): mode selector and
-     * checklist live in Event, Done never hides them. Root is an
-     * optional extra if present, never required.
-     */
-    private void buildSetupCard() {
-        SetupState setup=new SetupState(this);
-        LinearLayout card=MaterialUi.section(eventPage,R.string.setup_title);
-        // Segmented mode selector: both segments start identical and the
-        // selected one is filled with a check. Before, Regular was always
-        // the filled button and selection was shown by disabling the
-        // chosen segment, so Xposed checklist under a filled Regular and
-        // a greyed Xposed read as the opposite of the actual choice.
-        com.google.android.material.button.MaterialButtonToggleGroup choices=
-                new com.google.android.material.button.MaterialButtonToggleGroup(this);
-        choices.setSingleSelection(true);
-        choices.setSelectionRequired(true);
-        card.addView(choices,MaterialUi.spaced(this,4));
-        MaterialButton regular=segment(R.string.setup_regular);
-        MaterialButton xposed=segment(R.string.setup_xposed);
-        MaterialUi.weighted(choices,regular); MaterialUi.weighted(choices,xposed);
-        LinearLayout checklist=MaterialUi.column(this);
-        card.addView(checklist,MaterialUi.spaced(this,8));
-        boolean[] xposedMode={setup.xposedChosen(TierDetector.moduleLoaded())};
-        Runnable[] render=new Runnable[1];
-        render[0]=()->{
-            styleSegment(regular,!xposedMode[0]);
-            styleSegment(xposed,xposedMode[0]);
-            checklist.removeAllViews();
-            if (xposedMode[0]) {
-                addCheck(checklist,R.string.setup_check_module,
-                        TierDetector.moduleLoaded(),true,null);
-                addCheck(checklist,R.string.setup_check_scope,
-                        setup.checked("scope"),false,
-                        value->setup.setChecked("scope",value));
-                // With root granted the app restarts the camera itself
-                // and checks this row; never ask for a manual restart.
-                boolean rootGranted=TierDetector.rootState(this)
-                        ==CapabilityTier.RootState.GRANTED;
-                if (rootGranted && !setup.checked("restart")) {
-                    setup.setChecked("restart",true);
-                    RootActions.restartCameras(this,(ok,stopped)->{});
-                }
-                addCheck(checklist,R.string.setup_check_restart,
-                        setup.checked("restart"),rootGranted,value->{
-                            setup.setChecked("restart",value);
-                        });
-            } else {
-                addCheck(checklist,R.string.setup_check_tile,true,true,null);
-                addCheck(checklist,R.string.setup_check_videos,
-                        hasFullAccess(),true,value->{ if (value) requestOrRefresh(); });
-            }
-            addCheck(checklist,R.string.allow_event_notifications,
-                    hasEventNotificationAccess(),true,
-                    value->{ if (value) requestNotifications(); });
-            new Appearance(this).tintOnCard(checklist);
-        };
-        choices.addOnButtonCheckedListener((group,checkedId,isChecked)->{
-            if (!isChecked) return;
-            xposedMode[0]=checkedId==xposed.getId();
-            setup.choose(xposedMode[0]);
-            render[0].run();
-        });
-        (xposedMode[0] ? xposed : regular).setChecked(true);
-        render[0].run();
-    }
-
-    /** Checklist row: auto-detected rows are locked, manual rows toggle. */
-    private void addCheck(LinearLayout parent,int label,boolean checked,
-            boolean auto,java.util.function.Consumer<Boolean> onToggle) {
-        com.google.android.material.checkbox.MaterialCheckBox box=
-                new com.google.android.material.checkbox.MaterialCheckBox(this);
-        box.setText(label);
-        box.setChecked(checked);
-        if (auto && checked) box.setEnabled(false);
-        box.setOnCheckedChangeListener((button,value)->{
-            if (onToggle!=null) onToggle.accept(value);
-            if (auto && !value) button.setChecked(checked);
-        });
-        parent.addView(box);
-    }
-
-    private MaterialButton segment(int label) {
-        MaterialButton b=new MaterialButton(this,null,
-                com.google.android.material.R.attr.materialButtonOutlinedStyle);
-        b.setId(android.view.View.generateViewId());
-        b.setText(label); b.setAllCaps(false); b.setCheckable(true);
-        return b;
-    }
-    /** Selected segment: filled accent + check, readable text. Unselected:
-     *  outlined, transparent. Both stay enabled and tappable. */
-    private void styleSegment(MaterialButton button,boolean selected) {
-        Appearance.Scheme scheme=new Appearance(this).scheme(button);
-        int accent=scheme.accent!=null?scheme.accent:scheme.textOn(scheme.card);
-        button.setChecked(selected);
-        if (selected) {
-            button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(accent));
-            button.setTextColor(AccentColor.text(accent));
-            button.setStrokeColor(android.content.res.ColorStateList.valueOf(accent));
-            button.setIconResource(android.R.drawable.checkbox_on_background);
-            button.setIconTint(android.content.res.ColorStateList.valueOf(AccentColor.text(accent)));
-        } else {
-            button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
-                    android.graphics.Color.TRANSPARENT));
-            int readable=AccentColor.readableOn(accent,scheme.card);
-            button.setTextColor(readable);
-            button.setStrokeColor(android.content.res.ColorStateList.valueOf(readable));
-            button.setIcon(null);
-        }
-    }
     private Button outlinedAction(int label,Runnable action) {
         MaterialButton b=new MaterialButton(this,null,com.google.android.material.R.attr.materialButtonOutlinedStyle);
         b.setText(label); b.setAllCaps(false); b.setOnClickListener(v->action.run());return b;
@@ -559,7 +423,7 @@ public class MainActivity extends AppCompatActivity {
             }
         }
         if(pendingDestination!=0){int target=pendingDestination;pendingDestination=0;
-            navigate(target);
+            navigation.setSelectedItemId(target);
         }
         selection = marks.load();
         if (!events.active()) eventOnly = false;
@@ -567,7 +431,7 @@ public class MainActivity extends AppCompatActivity {
         if (pendingClipId!=null) {
             String id=pendingClipId, name=pendingClipName;
             pendingClipId=null; pendingClipName=null;
-            navigate(BeatDropNavigation.HOME);
+            navigation.setSelectedItemId(BeatDropNavigation.HOME);
             LocalMedia.Clip clip=allClips.stream().filter(c->c.id().equals(id)).findFirst()
                     .orElseGet(()->new LocalMedia.Clip(id,name,0,0));
             chooseDeliveryChannel(clip);
@@ -924,21 +788,6 @@ public class MainActivity extends AppCompatActivity {
             if (markedOnly.isChecked()) renderRows();
             updateStatus();
         });
-        MaterialButton quickShare=new MaterialButton(this,null,
-                com.google.android.material.R.attr.materialButtonOutlinedStyle);
-        quickShare.setText("");
-        quickShare.setContentDescription(getString(R.string.quick_share) + ": " + name);
-        quickShare.setIconResource(android.R.drawable.ic_menu_share);
-        quickShare.setIconPadding(0);
-        quickShare.setCornerRadius(MaterialUi.dp(this,999));
-        quickShare.setPadding(0,0,0,0);
-        quickShare.setMinWidth(0); quickShare.setMinimumWidth(0);
-        quickShare.setInsetTop(0); quickShare.setInsetBottom(0);
-        int shareSize=MaterialUi.dp(this,40);
-        LinearLayout.LayoutParams shareParams=new LinearLayout.LayoutParams(shareSize,shareSize);
-        shareParams.setMarginEnd(MaterialUi.dp(this,4));
-        row.addView(quickShare,shareParams);
-        quickShare.setOnClickListener(v -> chooseDeliveryChannel(clip));
         row.addView(mark);
         card.setContentDescription(name + ". " + state);
         card.setOnClickListener(v -> chooseDeliveryChannel(clip));
@@ -1159,7 +1008,7 @@ public class MainActivity extends AppCompatActivity {
                     DeliveryRequest.capture(video, DeliveryChannel.WHATSAPP_DRAFT, number,
                             System.currentTimeMillis()), link));
             status.setText(added ? R.string.queue_added : R.string.queue_duplicate);
-            navigate(BeatDropNavigation.QUEUE);
+            navigation.setSelectedItemId(BeatDropNavigation.QUEUE);
         } catch (IllegalStateException | IllegalArgumentException e) { status.setText(R.string.queue_error); }
     }
     private void openPhotos() {

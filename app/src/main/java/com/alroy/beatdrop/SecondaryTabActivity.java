@@ -19,6 +19,14 @@ abstract class SecondaryTabActivity extends AppCompatActivity {
         FrameLayout content=new FrameLayout(this);
         content.setId(R.id.beatdrop_tab_content);
         root.addView(content,new LinearLayout.LayoutParams(-1,0,1));
+        BeatDropNavigation.mount(root, BeatDropNavigation.bar(this,tabId(),id -> {
+            if (id==tabId()) return true;
+            Intent target=new Intent(this,MainActivity.class).setAction(BeatDropNavigation.DESTINATION)
+                    .putExtra(BeatDropNavigation.DESTINATION,id)
+                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            BeatDropNavigation.launchTab(this,target,true);
+            return false;
+        }));
         setContentView(root);
         TabHost.show(getSupportFragmentManager(),tabId(),
                 tabId()==BeatDropNavigation.QUEUE ? backlogMode() : null);

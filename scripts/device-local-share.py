@@ -1058,36 +1058,27 @@ def assert_share_enabled(expected):
 
 
 def tap_bottom_tab(label):
-    # No bottom navigation anymore: Settings is an icon in Home, Event
-    # and Queue are sections of the single Home scroll.
-    if label in ("Settings", "הגדרות", "Ajustes"):
-        if nodes(snapshot(), "App language") or nodes(snapshot(), "שפת האפליקציה") \
-                or nodes(snapshot(), "Idioma de la aplicación"):
-            return
-        scroll_to_page_top()
-        node, x, y = find_visible(
-            lambda node: node.get("content-desc", "").casefold() == label.casefold()
-            and node.get("clickable") == "true",
-            f"settings icon {label!r}")
-        adb("shell", "input", "tap", str(x), str(y))
-        return
-    if label == "Home":
-        if nodes(snapshot(), "App language"):
-            adb("shell", "input", "keyevent", "KEYCODE_BACK")
-        scroll_to_page_top()
-        return
-    if label in ("Event", "Queue") and nodes(snapshot(), "App language"):
-        adb("shell", "input", "keyevent", "KEYCODE_BACK")
-    if label == "Event":
-        scroll_to_page_top()
-        find_visible(lambda node: node.get("text") in ("Start one video", "Event session"),
-                     "event section in Home")
-        return
-    if label == "Queue":
-        find_visible(lambda node: node.get("text") in ("Delivery", "Sharing queue"),
-                     "queue section in Home")
-        return
-    raise AssertionError(f"unknown destination {label!r}")
+    # Tap the Material item itself, not the decorative label's rectangle.
+    def target():
+        bars = [node for node in snapshot().iter("node")
+                if node.get("resource-id", "").endswith(":id/beatdrop_bottom_navigation")]
+        if len(bars) != 1:
+            return None
+        hits = []
+        for node in bars[0].iter("node"):
+            if node is bars[0] or node.get("clickable") != "true" or node.get("enabled") != "true":
+                continue
+            if node.get("content-desc", "").casefold() != label.casefold() and not nodes(node, label):
+                continue
+            bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
+            if bounds:
+                left, top, right, bottom = map(int, bounds.groups())
+                if right > left and bottom > top:
+                    hits.append(((left + right) // 2, (top + bottom) // 2))
+        return hits[0] if len(hits) == 1 else None
+
+    x, y = until(f"clickable bottom tab {label!r}", target)
+    adb("shell", "input", "tap", str(x), str(y))
 
 
 def find_settings_control(predicate, description, *, verify=False):
@@ -1200,8 +1191,19 @@ def exercise_language_and_appearance(package):
     tap_dialog_item("עברית")
     until("Settings uses Hebrew and shows its selected choice",
           lambda: labels_present("שפת האפליקציה", "עברית"))
-    assert not any(node.get("resource-id", "").endswith(":id/beatdrop_bottom_navigation")
-                   for node in snapshot().iter("node")), "no bottom navigation"
+    def rtl_navigation():
+        bar = next((node for node in snapshot().iter("node")
+                    if node.get("resource-id", "").endswith(":id/beatdrop_bottom_navigation")), None)
+        if bar is None:
+            return False
+        home = nodes(bar, "בית")
+        settings = nodes(bar, "הגדרות")
+        if not (home and settings):
+            return False
+        def x(node):
+            return int(node.get("bounds").split(",")[0][1:])
+        return any(x(node) < x(home[-1]) for node in settings)
+    until("bottom navigation mirrors in Hebrew", rtl_navigation)
     exercise_manual_palette_hebrew(package)
     tap("שפת האפליקציה")
     tap_dialog_item("Español")
@@ -1659,7 +1661,7 @@ def exercise_status_import():
         # position is retained wherever Import was last tapped.
         scroll_to_page_top()
         for label in ("Sharing queue", "Delivery", "Backlog",
-                      "Nothing waiting", "Muse"):
+                      "No deliveries waiting.", "Nothing waiting", "Muse"):
             assert_visible(label)
         # Manual export/import is an advanced fallback, collapsed until
         # expanded (this helper runs twice; the second time it stays open).
@@ -1719,13 +1721,23 @@ def main():
     def assert_initial_home():
         # UiAutomation sometimes has no root immediately after Android
         # reports a successful start; wait for a real tree with the bar.
-        def home_ready():
+        def bottom_tabs():
             tree = snapshot()
-            if any(node.get("resource-id", "").endswith(":id/beatdrop_bottom_navigation")
-                   for node in tree.iter("node")):
+            bar = next((node for node in tree.iter("node")
+                        if node.get("resource-id", "").endswith(":id/beatdrop_bottom_navigation")), None)
+            if bar is None:
                 return None
-            return nodes(tree, "Ready when they are") or None
-        until("initial Home without bottom bar", home_ready)
+            # Exactly four bottom tabs, in order; Backlog is not a tab.
+            tabs = sorted(
+                (int(node_bounds(node)[0]), node.get("text"))
+                for node in bar.iter("node")
+                if node.get("text") in ("Home", "Event", "Queue", "Settings", "Backlog", "Videos")
+                and node_bounds(node))
+            return [label for _, label in tabs]
+
+        tabs = until("initial Home bottom bar", bottom_tabs)
+        assert tabs == ["Home", "Event", "Queue", "Settings"], \
+            f"bottom tabs are {tabs!r}"
         # Hero, Needs recipients, Recent videos and the Marked card stack
         # down a page taller than the viewport; assert in page order.
         scroll_to_page_top()
@@ -1926,11 +1938,18 @@ def main():
     assert_library(1, package, VIDEOS)
     print("PASS: marked-only filter narrows Recent videos and restores both "
           "without clearing the mark.", flush=True)
+    tab_names = ("Home", "Event", "Queue", "Settings")
     def navigation_geometry():
-        return "no-bottom-bar" if not any(
-            node.get("resource-id", "").endswith(":id/beatdrop_bottom_navigation")
-            for node in snapshot().iter("node")) else None
-    original_nav = until("no bottom bar", navigation_geometry)
+        bar = next((node for node in snapshot().iter("node")
+                    if node.get("resource-id", "").endswith(":id/beatdrop_bottom_navigation")), None)
+        if bar is None:
+            return None
+        labels = [nodes(bar, name) for name in tab_names]
+        if not all(labels):
+            return None
+        return (bar.get("bounds"), tuple(node[0].get("bounds") for node in labels))
+
+    original_nav = until("the Home bottom bar is measured", navigation_geometry)
     active = lambda activity: is_foreground(re.escape(package) + r"/(?:[^ ]*\.)?" + activity + r"\b")
 
     def main_window():
@@ -1944,7 +1963,7 @@ def main():
         # Scrolling a tall tab page does not move the bottom bar, so the
         # page-content asserts run scroll-aware first and the window and
         # geometry are then checked in the original window.
-        until(f"{name} renders in the original window without a bottom bar",
+        until(f"{name} renders in the original window with unchanged bottom-bar geometry",
               lambda: main_window() == initial_window
               and navigation_geometry() == original_nav)
 

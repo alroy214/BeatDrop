@@ -93,7 +93,7 @@ final class PreviewUpdates {
     private static final java.util.concurrent.atomic.AtomicBoolean AUTO_RUNNING =
             new java.util.concurrent.atomic.AtomicBoolean();
     /**
-     * Foreground auto-update, root only: throttled check, then silent
+     * Foreground auto-update, root only: check on foreground (5-minute throttle only), then silent
      * download + verified install. No root grant on record means no su
      * prompt and no network here; the manual Settings flow stays.
      */
@@ -102,7 +102,7 @@ final class PreviewUpdates {
         android.content.SharedPreferences prefs =
                 activity.getSharedPreferences("preview_updates", Activity.MODE_PRIVATE);
         long now = System.currentTimeMillis();
-        if (now - prefs.getLong("last_auto_check", 0) < 6L * 60 * 60 * 1000) return;
+        if (now - prefs.getLong("last_auto_check", 0) < 5L * 60 * 1000) return;
         if (!AUTO_RUNNING.compareAndSet(false, true)) return;
         prefs.edit().putLong("last_auto_check", now).apply();
         new Thread(() -> {
