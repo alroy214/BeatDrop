@@ -1778,8 +1778,8 @@ def main():
     assert_visible("Drive link", starts=True)
     assert not nodes(snapshot(), "Your tier"), "tier card must be gone"
     assert_visible("Set up once")
-    assert_visible("Regular", button=True)
-    assert_visible("Xposed", button=True)
+    assert_visible("Regular", enabled=True)
+    assert_visible("Xposed", enabled=True)
     assert_visible("No root, nothing extra to install.", starts=True)
     tap("Xposed", button=True)
     assert_visible("Enable BeatDrop in your Xposed manager", starts=True)
@@ -2129,10 +2129,10 @@ def main():
     tap_mark(VIDEOS[0])
     assert_library(1, package, VIDEOS)
     # Marking shows the sticky next action immediately, with the count.
-    assert_visible("Choose recipients (1)", button=True)
+    assert_visible("Choose recipients (1)", enabled=True)
     tap_mark(VIDEOS[1])
     assert_library(2, package, VIDEOS)
-    assert_visible("Choose recipients (2)", button=True)
+    assert_visible("Choose recipients (2)", enabled=True)
     tap("Choose recipients (2)", button=True)
     assert_visible("Add recipient")
     tap("Cancel", button=True)
