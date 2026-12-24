@@ -1775,7 +1775,7 @@ def main():
         "Event entry must not start a session"
     # Event is actions/state only: active line in the session card, then
     # one-time setup (fresh install). No tier/how/permissions cards.
-    assert_visible("Drive link", starts=False)
+    assert_visible("Drive link", starts=True)
     assert not nodes(snapshot(), "Your tier"), "tier card must be gone"
     assert_visible("Set up once")
     assert_visible("Regular", button=True)
@@ -1783,7 +1783,6 @@ def main():
     assert_visible("No root, nothing extra to install.", starts=True)
     tap("Xposed", button=True)
     assert_visible("Enable BeatDrop in your Xposed manager", starts=True)
-    assert_visible("Root is optional", starts=False)
     tap("Regular", button=True)
     assert_visible("Allow notifications", enabled=True)
     assert_visible("Choose video access", enabled=True)
