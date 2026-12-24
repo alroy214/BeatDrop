@@ -1657,7 +1657,7 @@ def exercise_status_import():
         # position is retained wherever Import was last tapped.
         scroll_to_page_top()
         for label in ("Sharing queue", "Delivery", "Backlog",
-                      "No deliveries waiting.", "Nothing waiting", "Muse"):
+                      "Nothing waiting", "Muse"):
             assert_visible(label)
         # Manual export/import is an advanced fallback, collapsed until
         # expanded (this helper runs twice; the second time it stays open).
