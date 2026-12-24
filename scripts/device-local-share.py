@@ -1312,7 +1312,7 @@ def scan_page():
                     checked.add(name)
             if text == LIBRARY_SHARE and node.get("class", "").endswith("Button"):
                 share_states.add(node.get("enabled") == "true")
-            if re.fullmatch(r"\d+ videos · \d+ marked", text):
+            if re.fullmatch(r"\d+ videos? · \d+ marked( · \d+ not on this phone)?", text):
                 statuses.add(text)
 
     # Always start from a fresh dump: collected state must be current,
@@ -1929,7 +1929,7 @@ def main():
     print("PASS: card tap opens recipient capture with all four channels; "
           "Cancel keeps the mark.", flush=True)
     tap("Marked only")
-    assert_visible("1 videos · 1 marked")
+    assert_visible("1 video · 1 marked")
     assert_visible(VIDEOS[0])
     assert_share_enabled(True)
     assert not nodes(snapshot(), "Show all local videos")
@@ -2101,7 +2101,7 @@ def main():
     start_library(package)
     assert_library(1, package, VIDEOS)
     tap("Marked only")
-    assert_visible("1 videos · 1 marked")
+    assert_visible("1 video · 1 marked")
     assert_visible(VIDEOS[0])
     assert_share_enabled(True)
     tap("Marked only")
@@ -2282,7 +2282,7 @@ def main():
     until("removed synthetic video is no longer indexed", lambda: "No result found" in adb("shell", query))
     tap("Share video", button=True)
     action = "Clear unavailable marks"
-    unavailable_status = "1 videos · 2 marked · 1 unavailable"
+    unavailable_status = "1 video · 1 marked · 1 not on this phone"
     assert_visible(unavailable_status)
     assert_visible(action)
     assert_share_enabled(False)
