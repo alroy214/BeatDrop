@@ -173,15 +173,22 @@ public class MainActivity extends AppCompatActivity {
         markedBar.addView(markedUnavailable);
         clearUnavailable=outlinedAction(R.string.clear_unavailable_marks,this::confirmClearUnavailable);
         markedBar.addView(clearUnavailable,MaterialUi.spaced(this,4));
-        markedAction=actionButton(R.string.choose_recipients,this::chooseMarkedRecipients);
-        markedBar.addView(markedAction,MaterialUi.spaced(this,4));
+        // One action row only: Choose recipients is the next step, Clear
+        // beside it. Share marked / Share by recipient duplicated that
+        // choice and stacked three rows under it.
         LinearLayout markedActions=new LinearLayout(this);
-        markedBar.addView(markedActions);
-        share=outlinedAction(R.string.share_marked,this::confirmShare);
+        markedBar.addView(markedActions,MaterialUi.spaced(this,4));
+        markedAction=actionButton(R.string.choose_recipients,this::chooseMarkedRecipients);
         clear=outlinedAction(R.string.clear_marks,this::confirmClear);
-        MaterialUi.weighted(markedActions,share); MaterialUi.weighted(markedActions,clear);
+        share=outlinedAction(R.string.share_marked,this::confirmShare);
         byRecipient=outlinedAction(R.string.share_by_recipient,this::chooseRecipient);
-        markedBar.addView(byRecipient,MaterialUi.spaced(this,4));
+        markedActions.addView(markedAction,new LinearLayout.LayoutParams(0,-2,2));
+        for (Button extra:new Button[]{share,byRecipient,clear}) {
+            extra.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP,13);
+            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,-2,1);
+            params.setMarginStart(MaterialUi.dp(this,8));
+            markedActions.addView(extra,params);
+        }
         markedBar.setVisibility(View.GONE);
         root.addView(markedBar);
         navigation=BeatDropNavigation.bar(this,activeTab,this::navigate);
@@ -257,6 +264,9 @@ public class MainActivity extends AppCompatActivity {
     private void buildHomePage(Bundle state) {
         LinearLayout hero=MaterialUi.hero(libraryPage);
         heroTitle=MaterialUi.title(this,R.string.home_hero_off_title);
+        heroTitle.setSingleLine(false);
+        heroTitle.setMaxLines(2);
+        heroTitle.setEllipsize(null);
         MaterialUi.onHero(heroTitle);
         hero.addView(heroTitle);
         heroBody=MaterialUi.body(this,R.string.home_hero_off_body);
@@ -974,13 +984,25 @@ public class MainActivity extends AppCompatActivity {
         if (hasFullAccess()) {
             refresh.setText("");
             refresh.setContentDescription(getString(R.string.refresh_library));
-            if (refresh instanceof com.google.android.material.button.MaterialButton rb)
+            if (refresh instanceof com.google.android.material.button.MaterialButton rb) {
                 rb.setIconResource(R.drawable.ic_refresh);
+                rb.setIconGravity(com.google.android.material.button.MaterialButton.ICON_GRAVITY_TEXT_START);
+                rb.setIconPadding(0);
+                rb.setCornerRadius(MaterialUi.dp(this,999));
+                rb.setPadding(0,0,0,0);
+                rb.setMinWidth(0); rb.setMinimumWidth(0);
+                rb.setInsetTop(0); rb.setInsetBottom(0);
+            }
+            int size=MaterialUi.dp(this,40);
+            refresh.setLayoutParams(new LinearLayout.LayoutParams(size,size));
         } else {
             refresh.setText(R.string.choose_library_access);
             refresh.setContentDescription(getString(R.string.choose_library_access));
-            if (refresh instanceof com.google.android.material.button.MaterialButton rb)
+            if (refresh instanceof com.google.android.material.button.MaterialButton rb) {
                 rb.setIcon(null);
+                rb.setCornerRadius(MaterialUi.dp(this,999));
+            }
+            refresh.setLayoutParams(new LinearLayout.LayoutParams(-2,-2));
         }
         markedOnly.setEnabled(!busy && hasAccess());
         eventOnlyCheck.setVisibility(events.active() ? View.VISIBLE : View.GONE);
