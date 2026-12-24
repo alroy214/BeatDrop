@@ -1043,6 +1043,10 @@ def scroll_to_page_top():
 
 
 def assert_share_enabled(expected):
+    # Sticky marked bar (with Share) only exists when something is marked;
+    # absent is the disabled state.
+    if not expected and not nodes(snapshot(), LIBRARY_SHARE):
+        return
     node, _, _ = find_visible(
         lambda node: node.get("text") == LIBRARY_SHARE
         and node.get("class", "").endswith("Button"),
