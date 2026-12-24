@@ -33,6 +33,13 @@ public web API key are in the app; access is enforced by
 Deploy from this directory:
 `firebase deploy --only firestore:rules,hosting --project beatdrop-qr`
 
-TTL: enable a Firestore TTL policy on the `expiresAt` field of the
-`qr` collection group (and `registrations`) so expired docs are
-deleted; rules already deny access past expiry.
+TTL limitation (verified live 2026-12-24): a Firestore TTL policy
+cannot be enabled on this Spark project without billing
+(PERMISSION_DENIED, billing disabled), and billing stays off. Rules
+deny all recipient access past `expiresAt`, so expired QRs are dead
+even if their docs remain. The app cleans up itself: revoke deletes
+the registrations and the QR doc, and a pull after expiry deletes
+leftover registrations and the QR doc. A QR whose owner never opens
+BeatDrop again can leave ciphertext-only docs behind past expiry;
+they are unreadable (rules deny, identifiers were only ever
+ciphertext) but not auto-deleted.

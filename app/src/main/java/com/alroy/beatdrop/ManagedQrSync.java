@@ -169,7 +169,7 @@ final class ManagedQrSync {
             throws IOException, JSONException {
         ManagedQr.Entry entry = requireEntry(id);
         if (!entry.registration()) return java.util.List.of();
-        if (ManagedQr.firebase(entry.origin())) return firestoreRegistrations(entry);
+        if (ManagedQr.firebase(entry.origin())) return firestoreRegistrations(id, entry);
         JSONObject result = request(entry, "owner", null, null);
         if (!Boolean.TRUE.equals(result.opt("registration")))
             throw new IOException("Resolver did not confirm registration mode");
@@ -347,7 +347,31 @@ final class ManagedQrSync {
         if (!entry.equals(requireEntry(id))) throw new IllegalStateException("Managed QR changed");
         ManagedQr.Entry updated = ManagedQr.acknowledge(entry, action, confirmed, confirmed);
         save(id, updated);
+        if (action == ManagedQr.Action.REVOKE && confirmed) {
+            // App-side cleanup: Spark has no Firestore TTL without
+            // billing, so a revoked QR doc is deleted here instead of
+            // waiting for expiry. Best effort: the doc is already
+            // revoked and its registrations deleted above, and rules
+            // deny access past expiresAt either way.
+            try {
+                httpJson(doc, "DELETE", null, auth[0], false);
+            } catch (IOException ignored) {
+                // Revocation is confirmed; expiry denial is the backstop.
+            }
+        }
         return updated;
+    }
+
+    private boolean expired(String id) {
+        String raw = preferences.getString("qr:" + id, null);
+        if (raw == null) return false;
+        try {
+            String expires = new JSONObject(raw).optString("fsExpiresAt", "");
+            return !expires.isEmpty()
+                    && !java.time.Instant.parse(expires).isAfter(java.time.Instant.now());
+        } catch (JSONException | java.time.format.DateTimeParseException e) {
+            return false;
+        }
     }
 
     private void deleteRegistrations(String hash, String idToken)
@@ -364,9 +388,23 @@ final class ManagedQrSync {
     }
 
     private java.util.List<DeliveryRequest.RegisteredRecipient> firestoreRegistrations(
-            ManagedQr.Entry entry) throws IOException, JSONException {
+            String id, ManagedQr.Entry entry) throws IOException, JSONException {
         String[] auth = firebaseAuth();
         String hash = tokenHash(entry.token());
+        if (expired(id)) {
+            // App-side cleanup on pull: Spark cannot enable Firestore
+            // TTL without billing, so an expired QR and any leftover
+            // registrations are deleted here. Rules already deny all
+            // recipient access past expiresAt; this only removes the
+            // ciphertext docs. Best effort, pull returns empty either way.
+            try {
+                deleteRegistrations(hash, auth[0]);
+                httpJson(firestoreDoc("qr/" + hash), "DELETE", null, auth[0], false);
+            } catch (IOException ignored) {
+                // Expiry denial in rules is the backstop.
+            }
+            return java.util.List.of();
+        }
         JSONObject list = httpJson(firestoreDoc("qr/" + hash + "/registrations")
                 + "?pageSize=100", "GET", null, auth[0], false);
         org.json.JSONArray docs = list.optJSONArray("documents");

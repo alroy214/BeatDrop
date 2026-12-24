@@ -14,7 +14,9 @@ rules_version = '2';
 //   encrypted in the recipient's browser to publicKey; Firestore never
 //   sees phone/Instagram/email. Only the owner uid can list/read/delete.
 // - Everything expires after seven days: rules deny access past
-//   expiresAt and a Firestore TTL policy on expiresAt deletes the docs.
+//   expiresAt. Spark cannot enable Firestore TTL without billing, so
+//   the app deletes revoked/expired docs itself (owner delete below
+//   stays allowed past expiry for that cleanup).
 service cloud.firestore {
   match /databases/{database}/documents {
 
