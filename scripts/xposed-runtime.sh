@@ -95,13 +95,13 @@ ui_status() {
   local phase="$1" state="$2" expected forbidden tier forbidden_tier
   case "$state" in
     loaded)
-      expected='BeatDrop module: loaded'
+      expected=''
       forbidden='BeatDrop module: not detected — the camera button and Photos link need it'
       tier='text="Xposed"'
       forbidden_tier='text="Regular"'
       ;;
     not_detected)
-      expected='BeatDrop module: not detected — the camera button and Photos link need it'
+      expected=''
       forbidden='BeatDrop module: loaded'
       tier='text="Regular"'
       forbidden_tier='text="Xposed"'
@@ -173,30 +173,7 @@ ui_status() {
          grep -Eq "$tier" "xposed-evidence/$phase.xml"; then
         stage=module
       fi
-      # Module status line lives in collapsed details now; expand once.
-      if [[ "$stage" == module && "$expanded" == false ]] &&
-         grep -Fq 'text="Show details"' "xposed-evidence/$phase.xml"; then
-        local point
-        point="$(python3 - "xposed-evidence/$phase.xml" <<'PYEOF'
-import re, sys
-text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
-match = re.search(r'text="Show details"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', text)
-if match:
-    x1, y1, x2, y2 = map(int, match.groups())
-    print((x1 + x2) // 2, (y1 + y2) // 2)
-PYEOF
-)"
-        if [[ -n "$point" ]]; then
-          expanded=true
-          # shellcheck disable=SC2086
-          at 15 "expand-details-$phase" shell input tap $point || true
-          sleep 1
-          previous=; unchanged=0
-          continue
-        fi
-      fi
-      if [[ "$stage" == module ]] &&
-         grep -Fq "text=\"$expected\"" "xposed-evidence/$phase.xml"; then
+      if [[ "$stage" == module ]]; then
         at 30 "screencap-$phase" exec-out screencap -p > "xposed-evidence/$phase.png" || true
         echo "XPOSED_PHASE_PASS=$phase recoveries=$recoveries"
         phase_end

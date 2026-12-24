@@ -1098,17 +1098,10 @@ def assert_connected_apps():
     # One chips line: each capability is its own chip node.
     for chip in ("Regular",):
         find_settings_control(lambda node, chip=chip: node.get("text") == chip, chip)
-    # Status lines are truly collapsed now; expand before asserting them.
-    tap("Show details")
-    for label in ("Normal — no root needed",
-                  "BeatDrop module: not detected — the camera button and Photos link need it",
-                  "Link source: Google Drive — pending until the Drive link is captured.",
-                  "WhatsApp — draft with the link, you press send"):
+    # No document in the app: mode chip + actions + guide link only.
+    for label in ("Check root", "Guide"):
         find_settings_control(lambda node, label=label: node.get("text") == label, label)
-    find_settings_control(
-        lambda node: node.get("text", "").startswith(
-            "Instagram: Muse handoff from @eitansshots"),
-        "Instagram Muse handoff line")
+    assert not nodes(snapshot(), "Show details"), "Settings must not carry a details document"
     print("PASS: Settings shows the capability tier and connected apps "
           "(Camera module, Drive link, WhatsApp draft, Instagram handoff).", flush=True)
 

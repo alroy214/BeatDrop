@@ -446,6 +446,7 @@
     <string name="setup_xposed_steps">Activa BeatDrop en tu gestor Xposed con alcance a BeatDrop, Google Camera y Google Photos, y reinicia la cámara o el teléfono. Obtienes el botón de cámara y enlaces de Photos. Root es opcional: solo para reiniciar la cámara al cambiar el alcance.</string>
     <string name="setup_done">Listo</string>
     <string name="setup_rerun">Repetir configuración</string>
+    <string name="settings_guide">Guía</string>
     <string name="setup_rerun_hint">La configuración aparecerá una vez en la pantalla de evento.</string>
     <string name="muse_connect_title">Muse</string>
     <string name="muse_connect">Conectar Muse</string>

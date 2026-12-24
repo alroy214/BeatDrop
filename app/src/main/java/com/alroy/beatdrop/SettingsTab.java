@@ -18,10 +18,6 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
     private TextView videoAccess;
     private TextView notificationAccess;
     private LinearLayout tierChips;
-    private TextView tierNormal;
-    private TextView tierRoot;
-    private TextView tierXposed;
-    private TextView tierLink;
     private android.widget.Button tierRestart;
     @Override public android.view.View onCreateView(android.view.LayoutInflater inflater,
             android.view.ViewGroup container, Bundle state) {
@@ -120,10 +116,6 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         videoAccess = null;
         notificationAccess = null;
         tierChips = null;
-        tierNormal = null;
-        tierRoot = null;
-        tierXposed = null;
-        tierLink = null;
         tierRestart = null;
         super.onDestroyView();
     }
@@ -206,45 +198,45 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
     private void addIntegrationStatus(LinearLayout root) {
         LinearLayout card = MaterialUi.section(root, R.string.event_tier_section);
         androidx.core.view.ViewCompat.setAccessibilityHeading(card.getChildAt(0), true);
-        // One line of chips. Everything else lives in collapsed details:
-        // no visible bullet wall (Eitan, 24 Dec: "quiz at the end?").
+        // Mode + actions + a small guide link only. The long explanations
+        // live in docs/INTEGRATION_MODES.md, not in the app (Eitan, 24 Dec).
         android.widget.HorizontalScrollView scroll =
                 new android.widget.HorizontalScrollView(requireActivity());
         scroll.setHorizontalScrollBarEnabled(false);
         tierChips = new LinearLayout(requireActivity());
         scroll.addView(tierChips);
         card.addView(scroll);
-        LinearLayout details = MaterialUi.expandableDetails(card);
-        tierNormal = addStatusLine(details, R.string.tier_normal_title, true);
-        tierRoot = addStatusLine(details, R.string.tier_root_not_checked, false);
-        LinearLayout rootActions = new LinearLayout(requireActivity());
-        rootActions.setOrientation(LinearLayout.VERTICAL);
-        rootActions.setGravity(Gravity.START);
-        details.addView(rootActions, MaterialUi.spaced(requireContext(), 4));
+        LinearLayout actions = new LinearLayout(requireActivity());
+        card.addView(actions, MaterialUi.spaced(requireContext(), 8));
         android.widget.Button checkRoot = tierAction(R.string.tier_root_check);
-        rootActions.addView(checkRoot);
+        MaterialUi.weighted(actions, checkRoot);
         tierRestart = tierAction(R.string.tier_restart_camera);
-        rootActions.addView(tierRestart);
+        MaterialUi.weighted(actions, tierRestart);
         checkRoot.setOnClickListener(v -> confirmRootCheck());
         tierRestart.setOnClickListener(v -> confirmRestartCamera());
-        tierXposed = addStatusLine(details, R.string.integration_module_not_detected, false);
-        tierLink = addStatusLine(details, R.string.tier_link_drive, true);
-        addStatusLine(details, R.string.integration_whatsapp, true);
-        addBodyLine(details, R.string.tier_normal_body);
-        addBodyLine(details, R.string.tier_root_body);
-        addBodyLine(details, R.string.tier_xposed_body);
-        addBodyLine(details, R.string.tier_scope_guidance);
-        addBodyLine(details, R.string.tier_instagram_muse);
-        addBodyLine(details, R.string.event_tile_widget_hint);
+        LinearLayout second = new LinearLayout(requireActivity());
+        card.addView(second);
         MaterialButton rerun = new MaterialButton(requireActivity(), null,
                 com.google.android.material.R.attr.materialButtonOutlinedStyle);
         rerun.setText(R.string.setup_rerun);
         rerun.setAllCaps(false);
-        details.addView(rerun, MaterialUi.spaced(requireContext(), 8));
+        MaterialUi.weighted(second, rerun);
         rerun.setOnClickListener(v -> {
             new SetupState(requireContext()).reset();
             android.widget.Toast.makeText(requireActivity(),
                     R.string.setup_rerun_hint, android.widget.Toast.LENGTH_LONG).show();
+        });
+        MaterialButton guide = new MaterialButton(requireActivity(), null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        guide.setText(R.string.settings_guide);
+        guide.setAllCaps(false);
+        MaterialUi.weighted(second, guide);
+        guide.setOnClickListener(v -> {
+            try {
+                startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,
+                        android.net.Uri.parse(
+                                "https://github.com/alroy214/BeatDrop/blob/main/docs/INTEGRATION_MODES.md")));
+            } catch (android.content.ActivityNotFoundException ignored) { }
         });
         refreshTier();
     }
@@ -256,11 +248,6 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         button.setText(label);
         button.setAllCaps(false);
         return button;
-    }
-
-    private void addBodyLine(LinearLayout card, int text) {
-        TextView body = MaterialUi.body(requireContext(), text);
-        card.addView(body, MaterialUi.spaced(requireContext(), 2));
     }
 
     private void refreshTier() {
@@ -286,20 +273,6 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         }
         // Chips are created after the tint pass on refresh; retint them.
         appearance.tintOnCard(tierChips);
-        setStatusLine(tierNormal, R.string.tier_normal_title, true);
-        setStatusLine(tierRoot, switch (root) {
-            case NOT_CHECKED -> R.string.tier_root_not_checked;
-            case NOT_FOUND -> R.string.tier_root_not_found;
-            case PRESENT -> R.string.tier_root_present;
-            case GRANTED -> R.string.tier_root_granted;
-            case DENIED -> R.string.tier_root_denied;
-        }, root == CapabilityTier.RootState.GRANTED);
-        setStatusLine(tierXposed, loaded
-                ? R.string.integration_module_loaded
-                : R.string.integration_module_not_detected, loaded);
-        setStatusLine(tierLink, CapabilityTier.linkSource(tier)
-                == CapabilityTier.LinkSource.PHOTOS
-                ? R.string.tier_link_photos : R.string.tier_link_drive, true);
         tierRestart.setEnabled(CapabilityTier.canRestartCamera(root));
     }
 

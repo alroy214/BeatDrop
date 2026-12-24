@@ -44,3 +44,26 @@ Actual Xposed runtime acceptance harness added to ordinary CI (same emulator, af
 Provider handoff: explicit Android text share target, one validated Photos URL, select marked accessible clip, confirm association, optionally select existing international recipients to create deduplicated local drafts. No clipboard read, private provider hooks, auto-send or backup verification. Works with Standard independently of LSPosed. Actual provider internal APIs are still not established.
 
 Experimental scoped provider actions: one explicit startActivityForResult with exact calling package, exact local URI or validated WhatsApp deep link. Photos attempts Share then Create link only when an exact visible Backed up indicator is present, accepts only a validated provider clipboard write during that attempt, and returns the link for explicit association. WhatsApp attempts a single Send only when exact recipient header ID/number and exact draft match; stays REVIEW_REQUIRED. Touch, pause, changed intent, ambiguous controls, timeout or unknown language/layout cancel. These are in-process UI hooks, not private backend APIs. No real provider version has yet been verified; no claim of reliable provider automation, backup or delivery. Standard fallback retained. Scope excludes system_server. The existing real Xposed CI tests self-scope only.
+
+## Settings explanations (moved out of the app, 2026-12-24)
+
+The app shows one active mode only — Regular or Xposed, with a Root
+badge when root is granted — plus actions and a small link here. Root is
+optional, never required and never a mode of its own.
+
+- Regular: the Quick Settings tile and home-screen widget prepare one
+  video or an event without opening BeatDrop. Tile taps cycle one video,
+  then event, then stop. All four recipient options work; the link is a
+  Google Drive link, pending until it is captured.
+- Root (optional badge): adds restarting the camera to apply Xposed
+  scope changes, and silent verified Preview updates. Everything else
+  works as in Regular.
+- Xposed: button inside Google Camera (tap: one video, long press:
+  event) and a Google Photos link after backup finishes. In your Xposed
+  manager, enable BeatDrop and scope it to BeatDrop, Google Camera /
+  Camera Go and Google Photos. After changing scope, restart the camera
+  or reboot.
+- Instagram: Muse handoff from @eitansshots — queued in BeatDrop, sent
+  by Muse only after the link is ready and the owner approves. BeatDrop
+  never sends it itself. WhatsApp is a draft with the link; the owner
+  presses send.

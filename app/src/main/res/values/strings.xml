@@ -461,6 +461,7 @@
     <string name="setup_xposed_steps">Enable BeatDrop in your Xposed manager and scope it to BeatDrop, Google Camera and Google Photos, then restart the camera or reboot. You get the camera button and Photos links. Root is optional: only for restarting the camera to apply scope changes.</string>
     <string name="setup_done">Done</string>
     <string name="setup_rerun">Run setup again</string>
+    <string name="settings_guide">Guide</string>
     <string name="setup_rerun_hint">Setup will show once on the Event screen.</string>
     <string name="muse_connect_title">Muse</string>
     <string name="muse_connect">Connect Muse</string>
