@@ -1974,7 +1974,8 @@ def main():
     assert_visible("App language")
     stable_geometry("Settings")
     tap_bottom_tab("Queue")
-    assert_visible("Import delivery status")
+    assert_visible("Muse")
+    assert_visible("Show details")
     assert labels_present("Delivery", "Backlog"), \
         "Queue mode toggle stays above the delivery page"
     stable_geometry("Queue")
@@ -2012,7 +2013,7 @@ def main():
     # card at its bottom: not one snapshot at any scroll position.
     scroll_to_page_top()
     assert_visible("No deliveries waiting.")
-    assert_visible("Import delivery status")
+    assert_visible("Muse")
     stable_geometry("Delivery toggle")
     # The Event page keeps its scroll position from the start/stop flow,
     # so bring the top
