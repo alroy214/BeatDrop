@@ -471,6 +471,7 @@
     <string name="setup_check_videos">Video access</string>
     <string name="setup_rerun">Run setup again</string>
     <string name="settings_guide">Guide</string>
+    <string name="quick_share">Quick share</string>
     <string name="guide_step_film">1. Film with your usual camera.</string>
     <string name="guide_step_tap">2. Tap BeatDrop for one video, long-press for an event.</string>
     <string name="guide_step_recipients">3. Finish filming, pick recipients: QR, Instagram, WhatsApp or email.</string>

@@ -170,9 +170,10 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
     private void addRecordingReadiness(LinearLayout root) {
         LinearLayout card = MaterialUi.section(root, R.string.settings_recording_readiness);
         androidx.core.view.ViewCompat.setAccessibilityHeading(card.getChildAt(0), true);
-        videoAccess = MaterialUi.body(requireContext(), 0);
-        card.addView(videoAccess);
-        notificationAccess = videoAccess;
+        // Bullet status lines like the version that worked.
+        videoAccess = addStatusLine(card, R.string.settings_video_access_missing, false);
+        notificationAccess = addStatusLine(card,
+                R.string.settings_notification_access_missing, false);
         refreshRecordingReadiness();
     }
 
@@ -180,9 +181,12 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         if (videoAccess == null) return;
         boolean videos = EventPermissions.hasFullVideoAccess(requireContext());
         boolean notifications = EventPermissions.hasNotificationsAvailable(requireContext());
-        videoAccess.setText(videos && notifications ? R.string.settings_ready_to_record
-                : !videos ? R.string.settings_video_access_missing
-                : R.string.settings_notification_access_missing);
+        setStatusLine(videoAccess, videos
+                ? R.string.settings_ready_to_record
+                : R.string.settings_video_access_missing, videos);
+        setStatusLine(notificationAccess, notifications
+                ? R.string.settings_ready_to_record
+                : R.string.settings_notification_access_missing, notifications);
     }
 
     private void setStatusLine(TextView line, int status, boolean enabled) {

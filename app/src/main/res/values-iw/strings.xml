@@ -457,6 +457,7 @@
     <string name="setup_check_videos">גישה לסרטונים</string>
     <string name="setup_rerun">הרץ הגדרה שוב</string>
     <string name="settings_guide">מדריך</string>
+    <string name="quick_share">שיתוף מהיר</string>
     <string name="guide_step_film">1. מצלמים במצלמה הרגילה.</string>
     <string name="guide_step_tap">2. לחיצה על BeatDrop לסרטון אחד, לחיצה ארוכה לאירוע.</string>
     <string name="guide_step_recipients">3. מסיימים לצלם ובוחרים נמענים: QR, אינסטגרם, וואטסאפ או מייל.</string>

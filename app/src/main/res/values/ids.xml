@@ -7,4 +7,5 @@
     <item type="id" name="queue_backlog_container" />
     <item type="id" name="delivery_channel_row" />
     <item type="id" name="beatdrop_tab_content" />
+    <item type="id" name="beatdrop_queue_container" />
 </resources>

@@ -1058,27 +1058,34 @@ def assert_share_enabled(expected):
 
 
 def tap_bottom_tab(label):
-    # Tap the Material item itself, not the decorative label's rectangle.
-    def target():
-        bars = [node for node in snapshot().iter("node")
-                if node.get("resource-id", "").endswith(":id/beatdrop_bottom_navigation")]
-        if len(bars) != 1:
-            return None
-        hits = []
-        for node in bars[0].iter("node"):
-            if node is bars[0] or node.get("clickable") != "true" or node.get("enabled") != "true":
-                continue
-            if node.get("content-desc", "").casefold() != label.casefold() and not nodes(node, label):
-                continue
-            bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
-            if bounds:
-                left, top, right, bottom = map(int, bounds.groups())
-                if right > left and bottom > top:
-                    hits.append(((left + right) // 2, (top + bottom) // 2))
-        return hits[0] if len(hits) == 1 else None
-
-    x, y = until(f"clickable bottom tab {label!r}", target)
-    adb("shell", "input", "tap", str(x), str(y))
+    # No bottom navigation anymore: Settings is an icon in Home, Event
+    # and Queue are sections of the single Home scroll.
+    if label in ("Settings", "הגדרות", "Ajustes"):
+        if nodes(snapshot(), "App language") or nodes(snapshot(), "שפת האפליקציה") \
+                or nodes(snapshot(), "Idioma de la aplicación"):
+            return
+        scroll_to_page_top()
+        node, x, y = find_visible(
+            lambda node: node.get("content-desc", "").casefold() == label.casefold()
+            and node.get("clickable") == "true",
+            f"settings icon {label!r}")
+        adb("shell", "input", "tap", str(x), str(y))
+        return
+    if label == "Home":
+        if nodes(snapshot(), "App language"):
+            adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        scroll_to_page_top()
+        return
+    if label == "Event":
+        scroll_to_page_top()
+        find_visible(lambda node: node.get("text") in ("Start one video", "Event session"),
+                     "event section in Home")
+        return
+    if label == "Queue":
+        find_visible(lambda node: node.get("text") in ("Delivery", "Sharing queue"),
+                     "queue section in Home")
+        return
+    raise AssertionError(f"unknown destination {label!r}")
 
 
 def find_settings_control(predicate, description, *, verify=False):
@@ -1191,19 +1198,8 @@ def exercise_language_and_appearance(package):
     tap_dialog_item("עברית")
     until("Settings uses Hebrew and shows its selected choice",
           lambda: labels_present("שפת האפליקציה", "עברית"))
-    def rtl_navigation():
-        bar = next((node for node in snapshot().iter("node")
-                    if node.get("resource-id", "").endswith(":id/beatdrop_bottom_navigation")), None)
-        if bar is None:
-            return False
-        home = nodes(bar, "בית")
-        settings = nodes(bar, "הגדרות")
-        if not (home and settings):
-            return False
-        def x(node):
-            return int(node.get("bounds").split(",")[0][1:])
-        return any(x(node) < x(home[-1]) for node in settings)
-    until("bottom navigation mirrors in Hebrew", rtl_navigation)
+    assert not any(node.get("resource-id", "").endswith(":id/beatdrop_bottom_navigation")
+                   for node in snapshot().iter("node")), "no bottom navigation"
     exercise_manual_palette_hebrew(package)
     tap("שפת האפליקציה")
     tap_dialog_item("Español")

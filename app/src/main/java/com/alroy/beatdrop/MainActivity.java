@@ -79,7 +79,6 @@ public class MainActivity extends AppCompatActivity {
     private Object pendingLibraryShare;
     private static final int EVENT_NOTIFICATION_PERMISSION = 23;
     private LinearLayout libraryPage, eventPage;
-    private com.google.android.material.bottomnavigation.BottomNavigationView navigation;
     private TextView pageTitle;
     private int page=BeatDropNavigation.HOME;
     private int activeTab=BeatDropNavigation.HOME;
@@ -141,7 +140,26 @@ public class MainActivity extends AppCompatActivity {
         BeatDropNavigation.insets(root);
         LinearLayout top = MaterialUi.column(this);
         top.setPaddingRelative(pad,MaterialUi.dp(this,8),pad,MaterialUi.dp(this,12));
-        pageTitle=MaterialUi.pageHeader(top,0);
+        LinearLayout headerRow=new LinearLayout(this);
+        headerRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        top.addView(headerRow);
+        LinearLayout headerText=MaterialUi.column(this);
+        headerRow.addView(headerText,new LinearLayout.LayoutParams(0,-2,1));
+        pageTitle=MaterialUi.pageHeader(headerText,R.string.nav_home);
+        // Settings lives behind this icon in Home; no bottom navigation.
+        MaterialButton settingsIcon=new MaterialButton(this,null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        settingsIcon.setText("");
+        settingsIcon.setContentDescription(getString(R.string.nav_settings));
+        settingsIcon.setIconResource(R.drawable.ic_nav_settings);
+        settingsIcon.setIconPadding(0);
+        settingsIcon.setCornerRadius(MaterialUi.dp(this,999));
+        settingsIcon.setPadding(0,0,0,0);
+        settingsIcon.setMinWidth(0); settingsIcon.setMinimumWidth(0);
+        settingsIcon.setInsetTop(0); settingsIcon.setInsetBottom(0);
+        int iconSize=MaterialUi.dp(this,44);
+        headerRow.addView(settingsIcon,new LinearLayout.LayoutParams(iconSize,iconSize));
+        settingsIcon.setOnClickListener(v->navigate(BeatDropNavigation.SETTINGS));
         primaryTabs = MaterialUi.column(this);
         primaryTabs.addView(top);
         android.widget.FrameLayout pages = new android.widget.FrameLayout(this);
@@ -151,17 +169,13 @@ public class MainActivity extends AppCompatActivity {
         secondaryTabs=new android.widget.FrameLayout(this);
         secondaryTabs.setId(R.id.beatdrop_tab_content);
         root.addView(secondaryTabs,new LinearLayout.LayoutParams(-1,0,1));
-        libraryPage = MaterialUi.column(this); eventPage = MaterialUi.column(this);
+        // All in Home: hero, event session + setup, needs, recent, queue
+        // in one scroll. No Event/Queue screens, no bottom navigation.
+        libraryPage = MaterialUi.column(this); eventPage = libraryPage;
         ScrollView homeScroll=new ScrollView(this); homeScroll.setFillViewport(true);
         homeScroll.addView(libraryPage,new ScrollView.LayoutParams(-1,-2));
         pages.addView(homeScroll,new android.widget.FrameLayout.LayoutParams(-1,-1));
         libraryPage.setTag(homeScroll);
-        ScrollView eventScroll=new ScrollView(this);
-        eventScroll.setFillViewport(true);
-        eventScroll.addView(eventPage,new ScrollView.LayoutParams(-1,-2));
-        pages.addView(eventScroll,new android.widget.FrameLayout.LayoutParams(-1,-1));
-        eventPage.setTag(eventScroll);
-        buildEventPage();
         buildHomePage(state);
         // Sticky next action: marking a video must immediately show where
         // to press next, without scrolling to the marked card.
@@ -191,8 +205,6 @@ public class MainActivity extends AppCompatActivity {
         }
         markedBar.setVisibility(View.GONE);
         root.addView(markedBar);
-        navigation=BeatDropNavigation.bar(this,activeTab,this::navigate);
-        BeatDropNavigation.mount(root,navigation);
         showPage(page);
         root.setFocusableInTouchMode(true);
         setContentView(root);
@@ -201,6 +213,7 @@ public class MainActivity extends AppCompatActivity {
         };
         getOnBackPressedDispatcher().addCallback(this,tabBack);
         navigate(activeTab);
+        showQueueInHome();
         new Appearance(this).tint(root);
         root.requestFocus();
         updateStatus();
@@ -214,17 +227,14 @@ public class MainActivity extends AppCompatActivity {
         return intent.getIntExtra(BeatDropNavigation.DESTINATION,0);
     }
     private void showPage(int id) {
-        if (id == BeatDropNavigation.EVENT && cancelPendingLibraryShare()) updateStatus();
-        page=id==BeatDropNavigation.EVENT?BeatDropNavigation.EVENT:BeatDropNavigation.HOME;
-        ((View)libraryPage.getTag()).setVisibility(page==BeatDropNavigation.HOME?View.VISIBLE:View.GONE);
-        ((View)eventPage.getTag()).setVisibility(page==BeatDropNavigation.EVENT?View.VISIBLE:View.GONE);
-        pageTitle.setText(page==BeatDropNavigation.EVENT?R.string.event_tab:R.string.nav_home);
+        page=BeatDropNavigation.HOME;
+        pageTitle.setText(R.string.nav_home);
     }
-    void returnToPrimaryTab() { navigation.setSelectedItemId(page); }
+    void returnToPrimaryTab() { navigate(BeatDropNavigation.HOME); }
 
     private boolean navigate(int id) {
         if (id==BeatDropNavigation.BACKLOG) { pendingBacklogMode=true; id=BeatDropNavigation.QUEUE; }
-        boolean primary = id==BeatDropNavigation.HOME || id==BeatDropNavigation.EVENT;
+        boolean primary = id!=BeatDropNavigation.SETTINGS;
         if (!primary && !TabHost.isSecondary(id)) return false;
         var manager = getSupportFragmentManager();
         if (manager.isStateSaved()) return false;
@@ -288,6 +298,7 @@ public class MainActivity extends AppCompatActivity {
             lp.topMargin=0; if (i>0) lp.setMarginStart(MaterialUi.dp(this,8));
         }
 
+        buildEventPage();
         libraryPage.addView(MaterialUi.sectionTitle(this,R.string.home_needs_recipients),
                 MaterialUi.spaced(this,4));
         needsRows=MaterialUi.column(this);
@@ -332,6 +343,21 @@ public class MainActivity extends AppCompatActivity {
         recentRows=MaterialUi.column(this);
         libraryPage.addView(recentRows,MaterialUi.spaced(this,8));
         homeEmpty=MaterialUi.emptyState(libraryPage,R.string.home_empty_title,R.string.home_empty_body);
+        // Queue lives in Home too, below recent videos.
+        libraryPage.addView(MaterialUi.sectionTitle(this,R.string.queue_title),
+                MaterialUi.spaced(this,16));
+        android.widget.FrameLayout queueContainer=new android.widget.FrameLayout(this);
+        queueContainer.setId(R.id.beatdrop_queue_container);
+        libraryPage.addView(queueContainer,
+                new LinearLayout.LayoutParams(-1,MaterialUi.dp(this,560)));
+    }
+    private void showQueueInHome() {
+        var manager=getSupportFragmentManager();
+        if (manager.findFragmentByTag("home-queue")==null) {
+            manager.beginTransaction()
+                    .add(R.id.beatdrop_queue_container,QueueTab.create(false),"home-queue")
+                    .commitNow();
+        }
     }
 
     private void buildEventPage() {
@@ -533,7 +559,7 @@ public class MainActivity extends AppCompatActivity {
             }
         }
         if(pendingDestination!=0){int target=pendingDestination;pendingDestination=0;
-            navigation.setSelectedItemId(target);
+            navigate(target);
         }
         selection = marks.load();
         if (!events.active()) eventOnly = false;
@@ -541,7 +567,7 @@ public class MainActivity extends AppCompatActivity {
         if (pendingClipId!=null) {
             String id=pendingClipId, name=pendingClipName;
             pendingClipId=null; pendingClipName=null;
-            navigation.setSelectedItemId(BeatDropNavigation.HOME);
+            navigate(BeatDropNavigation.HOME);
             LocalMedia.Clip clip=allClips.stream().filter(c->c.id().equals(id)).findFirst()
                     .orElseGet(()->new LocalMedia.Clip(id,name,0,0));
             chooseDeliveryChannel(clip);
@@ -898,6 +924,21 @@ public class MainActivity extends AppCompatActivity {
             if (markedOnly.isChecked()) renderRows();
             updateStatus();
         });
+        MaterialButton quickShare=new MaterialButton(this,null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        quickShare.setText("");
+        quickShare.setContentDescription(getString(R.string.quick_share) + ": " + name);
+        quickShare.setIconResource(android.R.drawable.ic_menu_share);
+        quickShare.setIconPadding(0);
+        quickShare.setCornerRadius(MaterialUi.dp(this,999));
+        quickShare.setPadding(0,0,0,0);
+        quickShare.setMinWidth(0); quickShare.setMinimumWidth(0);
+        quickShare.setInsetTop(0); quickShare.setInsetBottom(0);
+        int shareSize=MaterialUi.dp(this,40);
+        LinearLayout.LayoutParams shareParams=new LinearLayout.LayoutParams(shareSize,shareSize);
+        shareParams.setMarginEnd(MaterialUi.dp(this,4));
+        row.addView(quickShare,shareParams);
+        quickShare.setOnClickListener(v -> chooseDeliveryChannel(clip));
         row.addView(mark);
         card.setContentDescription(name + ". " + state);
         card.setOnClickListener(v -> chooseDeliveryChannel(clip));
@@ -1118,7 +1159,7 @@ public class MainActivity extends AppCompatActivity {
                     DeliveryRequest.capture(video, DeliveryChannel.WHATSAPP_DRAFT, number,
                             System.currentTimeMillis()), link));
             status.setText(added ? R.string.queue_added : R.string.queue_duplicate);
-            navigation.setSelectedItemId(BeatDropNavigation.QUEUE);
+            navigate(BeatDropNavigation.QUEUE);
         } catch (IllegalStateException | IllegalArgumentException e) { status.setText(R.string.queue_error); }
     }
     private void openPhotos() {
