@@ -11,6 +11,11 @@ final class PreviewUpdateContract {
     static final long MAX_APK = 128L * 1024 * 1024;
     private static final Pattern TAG = Pattern.compile("preview-([1-9][0-9]{0,8})");
     private PreviewUpdateContract() {}
+    /** Foreground offer only; never requests connectivity or notifications. */
+    static boolean shouldCheckAutomatically(boolean enabled, boolean foreground,
+            boolean validatedNetwork, boolean notificationsAllowed, boolean updateChannelAllowed) {
+        return enabled && foreground && validatedNetwork && notificationsAllowed && updateChannelAllowed;
+    }
     static int run(String tag) {
         Matcher m = TAG.matcher(tag);
         if (!m.matches()) return -1;
