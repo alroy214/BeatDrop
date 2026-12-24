@@ -43,6 +43,10 @@
     <string name="library_loading">Reading local videos…</string>
     <string name="library_failed">Could not read local videos. Check access and refresh.</string>
     <string name="library_ready_summary">%1$d videos · %2$d marked</string>
+    <plurals name="videos_count"><item quantity="one">%1$d video</item><item quantity="other">%1$d videos</item></plurals>
+    <plurals name="marked_count"><item quantity="one">%1$d marked</item><item quantity="other">%1$d marked</item></plurals>
+    <plurals name="unavailable_count"><item quantity="one">%1$d not on this phone</item><item quantity="other">%1$d not on this phone</item></plurals>
+    <plurals name="marked_unavailable"><item quantity="one">%1$d marked video isn\'t on this phone</item><item quantity="other">%1$d marked videos aren\'t on this phone</item></plurals>
     <string name="library_empty">No local videos found.</string>
     <string name="library_unavailable_summary">%1$d videos · %2$d marked · %3$d unavailable</string>
     <string name="library_duration_unknown">Unknown duration</string>

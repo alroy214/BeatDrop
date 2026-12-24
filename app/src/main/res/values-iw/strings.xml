@@ -41,6 +41,10 @@
     <string name="library_loading">טוענת סרטונים מהמכשיר…</string>
     <string name="library_failed">לא ניתן לקרוא את הסרטונים. יש לבדוק את הגישה ולרענן.</string>
     <string name="library_ready_summary">%1$d סרטונים · %2$d מסומנים</string>
+    <plurals name="videos_count"><item quantity="one">סרטון %1$d</item><item quantity="two">%1$d סרטונים</item><item quantity="many">%1$d סרטונים</item><item quantity="other">%1$d סרטונים</item></plurals>
+    <plurals name="marked_count"><item quantity="one">%1$d מסומן</item><item quantity="two">%1$d מסומנים</item><item quantity="many">%1$d מסומנים</item><item quantity="other">%1$d מסומנים</item></plurals>
+    <plurals name="unavailable_count"><item quantity="one">%1$d לא בטלפון</item><item quantity="two">%1$d לא בטלפון</item><item quantity="many">%1$d לא בטלפון</item><item quantity="other">%1$d לא בטלפון</item></plurals>
+    <plurals name="marked_unavailable"><item quantity="one">סרטון מסומן %1$d לא בטלפון</item><item quantity="two">%1$d סרטונים מסומנים לא בטלפון</item><item quantity="many">%1$d סרטונים מסומנים לא בטלפון</item><item quantity="other">%1$d סרטונים מסומנים לא בטלפון</item></plurals>
     <string name="library_empty">לא נמצאו סרטונים במכשיר.</string>
     <string name="library_unavailable_summary">%1$d סרטונים · %2$d מסומנים · %3$d לא זמינים</string>
     <string name="library_duration_unknown">משך לא ידוע</string>

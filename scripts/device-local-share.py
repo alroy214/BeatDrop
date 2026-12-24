@@ -1737,8 +1737,7 @@ def main():
         # Hero, Needs recipients, Recent videos and the Marked card stack
         # down a page taller than the viewport; assert in page order.
         scroll_to_page_top()
-        for label in ("Ready when they are", "Needs recipients", "Recent videos",
-                      "Marked videos", LIBRARY_SHARE):
+        for label in ("Ready when they are", "Needs recipients", "Recent videos"):
             assert_visible(label)
         assert not nodes(snapshot(), "Search video names"), \
             "there is no video-name search on Home"

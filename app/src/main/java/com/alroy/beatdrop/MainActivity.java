@@ -69,7 +69,8 @@ public class MainActivity extends AppCompatActivity {
     private com.google.android.material.checkbox.MaterialCheckBox eventOnlyCheck;
     private Button showAllVideos;
     private TextView status;
-    private Button share, shareByRecipient, clear, clearUnavailable, refresh;
+    private Button share, clear, clearUnavailable, refresh;
+    private TextView markedUnavailable;
     private LinearLayout markedBar;
     private Button markedAction;
     private boolean busy, loadedFullLibrary;
@@ -179,8 +180,18 @@ public class MainActivity extends AppCompatActivity {
         markedBar=new LinearLayout(this);
         int barPad=MaterialUi.dp(this,16);
         markedBar.setPaddingRelative(barPad,MaterialUi.dp(this,8),barPad,MaterialUi.dp(this,8));
+        markedBar.setOrientation(LinearLayout.VERTICAL);
+        markedUnavailable=new TextView(this); MaterialUi.secondary(markedUnavailable);
+        markedBar.addView(markedUnavailable);
+        clearUnavailable=outlinedAction(R.string.clear_unavailable_marks,this::confirmClearUnavailable);
+        markedBar.addView(clearUnavailable,MaterialUi.spaced(this,4));
         markedAction=actionButton(R.string.choose_recipients,this::chooseMarkedRecipients);
-        markedBar.addView(markedAction,new LinearLayout.LayoutParams(-1,-2));
+        markedBar.addView(markedAction,MaterialUi.spaced(this,4));
+        LinearLayout markedActions=new LinearLayout(this);
+        markedBar.addView(markedActions);
+        share=outlinedAction(R.string.share_marked,this::confirmShare);
+        clear=outlinedAction(R.string.clear_marks,this::confirmClear);
+        MaterialUi.weighted(markedActions,share); MaterialUi.weighted(markedActions,clear);
         markedBar.setVisibility(View.GONE);
         root.addView(markedBar);
         navigation=BeatDropNavigation.bar(this,activeTab,this::navigate);
@@ -321,17 +332,6 @@ public class MainActivity extends AppCompatActivity {
         recentRows=MaterialUi.column(this);
         libraryPage.addView(recentRows,MaterialUi.spaced(this,8));
         homeEmpty=MaterialUi.emptyState(libraryPage,R.string.home_empty_title,R.string.home_empty_body);
-        // Marked-video actions stay available, visually secondary to recipient capture.
-        LinearLayout markedCard=MaterialUi.section(libraryPage,R.string.home_marked_section);
-        LinearLayout actions=new LinearLayout(this); markedCard.addView(actions);
-        share=outlinedAction(R.string.share_marked,this::confirmShare);
-        shareByRecipient=outlinedAction(R.string.share_by_recipient,this::chooseRecipient);
-        MaterialUi.weighted(actions,share); MaterialUi.weighted(actions,shareByRecipient);
-        clear=outlinedAction(R.string.clear_marks,this::confirmClear);
-        markedCard.addView(clear,MaterialUi.spaced(this,8));
-        clearUnavailable=outlinedAction(R.string.clear_unavailable_marks,this::confirmClearUnavailable);
-        clearUnavailable.setVisibility(View.GONE);
-        markedCard.addView(clearUnavailable,MaterialUi.spaced(this,8));
     }
 
     private void buildEventPage() {
@@ -932,17 +932,14 @@ public class MainActivity extends AppCompatActivity {
                     case ONE -> R.string.home_hero_one_body;
                     case PERSISTENT -> R.string.event_active_description;
                 });
-        int count = selection.snapshot().size();
         int unavailable = 0;
         Set<String> visible = available();
         for (String id : selection.snapshot()) if (!visible.contains(id)) unavailable++;
+        int count = selection.snapshot().size() - unavailable;
         share.setEnabled(!busy && count > 0 && unavailable == 0 && hasAccess());
         renderModeChip();
         refreshMarkedBar();
-        shareByRecipient.setEnabled(!busy && hasAccess() && !recipientGroups().isEmpty());
-        clearUnavailable.setVisibility(!busy && loadedFullLibrary && hasFullAccess() && unavailable > 0
-                ? View.VISIBLE : View.GONE);
-        clear.setEnabled(!busy && count > 0); refresh.setEnabled(!busy);
+        clear.setEnabled(!busy && selection.snapshot().size() > 0); refresh.setEnabled(!busy);
         // Granted: refresh icon only. Missing: plain Allow video access.
         // Never the combined confusing label.
         if (hasFullAccess()) {
@@ -965,12 +962,9 @@ public class MainActivity extends AppCompatActivity {
         else if (!hasFullAccess() && unavailable > 0) status.setText(R.string.library_partial_selection_help);
         else if (markedOnly.isChecked() && shownClips.isEmpty() && unavailable == 0)
             status.setText(R.string.library_no_marked_matches);
-        else if (eventOnly && events.active())
-            status.setText(getString(R.string.event_summary, shownClips.size(), count, unavailable));
-        else if (unavailable > 0)
-            status.setText(getString(R.string.library_unavailable_summary, shownClips.size(), count, unavailable));
-        else if (clips.isEmpty()) status.setText(R.string.library_empty);
-        else status.setText(getString(R.string.library_ready_summary, shownClips.size(), count));
+        else if (clips.isEmpty() && count == 0 && unavailable == 0)
+            status.setText(R.string.library_empty);
+        else status.setText(librarySummary(shownClips.size(), count, unavailable));
     }
 
     private Map<String, List<String>> recipientGroups() {
@@ -1121,12 +1115,34 @@ public class MainActivity extends AppCompatActivity {
                 }).show();
     }
 
+    private String librarySummary(int shown, int markedAvailable, int unavailable) {
+        String summary = getResources().getQuantityString(R.plurals.videos_count, shown, shown)
+                + " · " + getResources().getQuantityString(
+                        R.plurals.marked_count, markedAvailable, markedAvailable);
+        if (unavailable > 0) summary += " · " + getResources().getQuantityString(
+                R.plurals.unavailable_count, unavailable, unavailable);
+        return summary;
+    }
     private void refreshMarkedBar() {
         if (markedBar == null) return;
-        int count = selection == null ? 0 : selection.snapshot().size();
-        boolean show = count > 0 && activeTab == BeatDropNavigation.HOME;
+        int total = selection == null ? 0 : selection.snapshot().size();
+        int unavailable = 0;
+        if (selection != null) {
+            Set<String> visible = available();
+            for (String id : selection.snapshot()) if (!visible.contains(id)) unavailable++;
+        }
+        int count = total - unavailable;
+        boolean show = total > 0 && activeTab == BeatDropNavigation.HOME;
         markedBar.setVisibility(show ? View.VISIBLE : View.GONE);
-        if (show) markedAction.setText(getString(R.string.choose_recipients_count, count));
+        if (!show) return;
+        // Count only videos actually on the phone; unavailable marks are
+        // explained and clearable inline, never silently counted.
+        markedAction.setText(getString(R.string.choose_recipients_count, count));
+        markedAction.setEnabled(count > 0);
+        markedUnavailable.setVisibility(unavailable > 0 ? View.VISIBLE : View.GONE);
+        if (unavailable > 0) markedUnavailable.setText(getResources().getQuantityString(
+                R.plurals.marked_unavailable, unavailable, unavailable));
+        clearUnavailable.setVisibility(unavailable > 0 ? View.VISIBLE : View.GONE);
     }
     private void chooseMarkedRecipients() {
         java.util.Set<String> marked = new java.util.HashSet<>(selection.snapshot());
