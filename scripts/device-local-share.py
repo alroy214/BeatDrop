@@ -1097,8 +1097,8 @@ def assert_connected_apps():
     scroll_to_page_top()
     find_settings_control(lambda node: node.get("text") == "App language",
                           "App language")
-    find_settings_control(lambda node: node.get("text") == "What's active",
-                          "What's active")
+    find_settings_control(lambda node: node.get("text") == "Setup",
+                          "Setup")
     # One chips line: each capability is its own chip node.
     for chip in ("Regular",):
         find_settings_control(lambda node, chip=chip: node.get("text") == chip, chip)
