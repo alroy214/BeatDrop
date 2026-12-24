@@ -457,7 +457,7 @@
     <string name="self_forward_save_error">Your number could not be saved on this device. Nothing was opened.</string>
     <string name="self_forward_save_open">Save and open WhatsApp</string>
     <string name="qr_registrations_added">%1$d new QR registration(s) added to the queue</string>
-    <string name="setup_title">Set up once</string>
+    <string name="setup_title">Setup</string>
     <string name="setup_intro">Choose how BeatDrop works. You can change this later in Settings.</string>
     <string name="setup_regular">Regular</string>
     <string name="setup_xposed">Xposed</string>

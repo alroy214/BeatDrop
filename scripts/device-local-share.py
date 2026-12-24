@@ -1773,7 +1773,7 @@ def main():
     # one-time setup (fresh install). No tier/how/permissions cards.
     assert_visible("Regular")
     assert not nodes(snapshot(), "Your tier"), "tier card must be gone"
-    assert_visible("Set up once")
+    assert_visible("Setup")
     assert_visible("Regular")
     assert_visible("Xposed", enabled=True)
     assert_visible("Tile / widget start")

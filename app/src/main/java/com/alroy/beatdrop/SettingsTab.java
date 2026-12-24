@@ -224,16 +224,6 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         guide.setAllCaps(false);
         MaterialUi.weighted(actions, guide);
         guide.setOnClickListener(v -> showGuide());
-        MaterialButton rerun = new MaterialButton(requireActivity(), null,
-                com.google.android.material.R.attr.materialButtonOutlinedStyle);
-        rerun.setText(R.string.setup_rerun);
-        rerun.setAllCaps(false);
-        card.addView(rerun, MaterialUi.spaced(requireContext(), 8));
-        rerun.setOnClickListener(v -> {
-            new SetupState(requireContext()).reset();
-            android.widget.Toast.makeText(requireActivity(),
-                    R.string.setup_rerun_hint, android.widget.Toast.LENGTH_LONG).show();
-        });
         refreshTier();
     }
 

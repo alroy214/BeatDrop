@@ -357,14 +357,12 @@ public class MainActivity extends AppCompatActivity {
     }
 
     /**
-     * One-time setup, shown only until finished: choose Regular (clean
-     * default) or Xposed. Root is an optional extra if present, never
-     * required. After Done this card never appears again; Settings can
-     * re-run it.
+     * Setup stays always visible (Eitan decision): mode selector and
+     * checklist live in Event, Done never hides them. Root is an
+     * optional extra if present, never required.
      */
     private void buildSetupCard() {
         SetupState setup=new SetupState(this);
-        if (setup.done()) return;
         LinearLayout card=MaterialUi.section(eventPage,R.string.setup_title);
         // Segmented mode selector: both segments start identical and the
         // selected one is filled with a check. Before, Regular was always
@@ -423,11 +421,6 @@ public class MainActivity extends AppCompatActivity {
         });
         (xposedMode[0] ? xposed : regular).setChecked(true);
         render[0].run();
-        card.addView(actionButton(R.string.setup_done,()->{
-            setup.finish();
-            card.setVisibility(View.GONE);
-            updateStatus();
-        }),MaterialUi.spaced(this,8));
     }
 
     /** Checklist row: auto-detected rows are locked, manual rows toggle. */

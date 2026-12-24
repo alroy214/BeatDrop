@@ -442,7 +442,7 @@
     <string name="self_forward_save_error">No se pudo guardar tu número en este dispositivo. No se abrió nada.</string>
     <string name="self_forward_save_open">Guardar y abrir WhatsApp</string>
     <string name="qr_registrations_added">%1$d registro(s) QR nuevo(s) añadido(s) a la cola</string>
-    <string name="setup_title">Configurar una vez</string>
+    <string name="setup_title">Configuración</string>
     <string name="setup_intro">Elige cómo funciona BeatDrop. Puedes cambiarlo luego en Ajustes.</string>
     <string name="setup_regular">Normal</string>
     <string name="setup_xposed">Xposed</string>

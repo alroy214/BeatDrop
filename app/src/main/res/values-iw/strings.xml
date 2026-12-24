@@ -443,7 +443,7 @@
     <string name="self_forward_save_error">לא הצלחנו לשמור את המספר במכשיר הזה. לא נפתח דבר.</string>
     <string name="self_forward_save_open">שמירה ופתיחת WhatsApp</string>
     <string name="qr_registrations_added">%1$d הרשמות QR חדשות נוספו לתור</string>
-    <string name="setup_title">הגדרה חד־פעמית</string>
+    <string name="setup_title">הגדרה</string>
     <string name="setup_intro">בחר איך BeatDrop עובד. אפשר לשנות אחר כך בהגדרות.</string>
     <string name="setup_regular">רגיל</string>
     <string name="setup_xposed">Xposed</string>
