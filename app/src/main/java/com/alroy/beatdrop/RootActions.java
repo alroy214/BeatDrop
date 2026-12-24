@@ -57,6 +57,27 @@ final class RootActions {
         });
     }
 
+    /**
+     * Silent install of an already verified Preview APK (checksum, signer
+     * and version checked by the updater before this is called). Only when
+     * root was previously granted; the grant prompt is never triggered
+     * silently from here because callers gate on the recorded grant.
+     */
+    static void installApk(java.io.File apk, Callback callback) {
+        WORKER.execute(() -> {
+            boolean ok = false;
+            try {
+                String output = runSu(PreviewUpdateContract.rootInstallCommand(
+                        apk.getAbsolutePath()), 120);
+                ok = output != null && output.contains("Success");
+            } catch (RuntimeException invalid) {
+                ok = false;
+            }
+            boolean result = ok;
+            MAIN.post(() -> callback.onResult(result, result ? 1 : 0));
+        });
+    }
+
     private static boolean installed(Context context, String pkg) {
         try {
             context.getPackageManager().getPackageInfo(pkg, 0);
@@ -67,7 +88,9 @@ final class RootActions {
     }
 
     /** Returns stdout on exit 0, null on any failure, denial or timeout. */
-    private static String runSu(String command) {
+    private static String runSu(String command) { return runSu(command, TIMEOUT_SECONDS); }
+
+    private static String runSu(String command, long timeoutSeconds) {
         Process process = null;
         try {
             process = new ProcessBuilder("su", "-c", command)
@@ -75,7 +98,7 @@ final class RootActions {
             process.getOutputStream().close();
             // Output is tiny (id, or nothing); wait first so a grant prompt
             // the owner ignores times out instead of blocking the reader.
-            if (!process.waitFor(TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+            if (!process.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
                 process.destroyForcibly();
                 return null;
             }

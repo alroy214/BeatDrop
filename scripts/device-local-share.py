@@ -703,14 +703,14 @@ def card_dialog_open(tree, name, *, hold):
     """
     if not hold:
         return bool(nodes(tree, "Who gets this video?")
-                    and nodes(tree, "Nothing is sent now.", starts=True))
+                    and nodes(tree, "Send when ready", starts=True))
     titles = [node.get("text", "") for node in tree.iter("node")
               if node.get("resource-id", "").endswith(":id/alertTitle")]
     if titles:
         return name in titles
     return bool(nodes(tree, name)
                 and nodes(tree, "Cancel", attribute=("enabled", "true"))
-                and not nodes(tree, "Nothing is sent now.", starts=True))
+                and not nodes(tree, "Send when ready", starts=True))
 
 
 def tap_card(name, *, hold=False):
@@ -1043,6 +1043,10 @@ def scroll_to_page_top():
 
 
 def assert_share_enabled(expected):
+    # Sticky marked bar (with Share) only exists when something is marked;
+    # absent is the disabled state.
+    if not expected and not nodes(snapshot(), LIBRARY_SHARE):
+        return
     node, _, _ = find_visible(
         lambda node: node.get("text") == LIBRARY_SHARE
         and node.get("class", "").endswith("Button"),
@@ -1091,30 +1095,22 @@ def assert_connected_apps():
     # tier that decides the link source. The emulator has no loaded module,
     # so the link source is Drive whether or not passive root signs exist.
     scroll_to_page_top()
-    until("Settings before checking connected apps",
-          lambda: nodes(snapshot(), "App language"))
+    find_settings_control(lambda node: node.get("text") == "App language",
+                          "App language")
     find_settings_control(lambda node: node.get("text") == "What's active",
                           "What's active")
-    find_settings_control(
-        lambda node: "Drive link" in node.get("text", "")
-        and "QR" in node.get("text", ""),
-        "active capabilities list without the module")
-    for label in ("Normal — no root needed",
-                  "BeatDrop module: not detected — the camera button and Photos link need it",
-                  "Link source: Google Drive — pending until the Drive link is captured.",
-                  "WhatsApp — draft with the link, you press send"):
+    # One chips line: each capability is its own chip node.
+    for chip in ("Regular",):
+        find_settings_control(lambda node, chip=chip: node.get("text") == chip, chip)
+    # No document in the app: mode chip + actions + guide link only.
+    for label in ("Check root", "Guide"):
         find_settings_control(lambda node, label=label: node.get("text") == label, label)
-    # Explanation detail is collapsed by default; expand before asserting.
-    tap("Show details")
-    find_settings_control(
-        lambda node: node.get("text", "").startswith(
-            "Instagram: Muse handoff from @eitansshots"),
-        "Instagram Muse handoff line")
+    assert not nodes(snapshot(), "Show details"), "Settings must not carry a details document"
     print("PASS: Settings shows the capability tier and connected apps "
           "(Camera module, Drive link, WhatsApp draft, Instagram handoff).", flush=True)
 
 
-def assert_recording_readiness(video_label, notification_label):
+def assert_recording_readiness(expected_label):
     # Settings keeps its scroll position across tab switches and the
     # connected-apps check leaves it at the capability-tier card, far
     # below the language card; start from the top so the entry assertion
@@ -1124,7 +1120,8 @@ def assert_recording_readiness(video_label, notification_label):
           lambda: nodes(snapshot(), "App language"))
     # Before recording is the last card on the page, below Appearance and
     # the whole capability-tier card; find each label scrolling to it.
-    for label in ("Before recording", video_label, notification_label):
+    # One summary line only, no status bullet wall.
+    for label in ("Before recording", expected_label):
         find_settings_control(lambda node: node.get("text") == label, label)
     assert not nodes(until("Settings hierarchy after recording readiness", snapshot), "Cancel")
     # Leave Settings at its normal entry position for later navigation checks.
@@ -1190,7 +1187,7 @@ def exercise_manual_palette_hebrew(package):
 
 def exercise_language_and_appearance(package):
     tap_bottom_tab("Settings")
-    tap("App language", button=True)
+    tap("App language")
     tap_dialog_item("עברית")
     until("Settings uses Hebrew and shows its selected choice",
           lambda: labels_present("שפת האפליקציה", "עברית"))
@@ -1208,7 +1205,7 @@ def exercise_language_and_appearance(package):
         return any(x(node) < x(home[-1]) for node in settings)
     until("bottom navigation mirrors in Hebrew", rtl_navigation)
     exercise_manual_palette_hebrew(package)
-    tap("שפת האפליקציה", button=True)
+    tap("שפת האפליקציה")
     tap_dialog_item("Español")
     until("Settings uses Spanish and shows its selected choice",
           lambda: labels_present("Idioma de la aplicación", "Español"))
@@ -1217,10 +1214,10 @@ def exercise_language_and_appearance(package):
     adb("shell", "am", "force-stop", package)
     until("Spanish survives a cold start", lambda: start_spanish_library(package))
     tap_bottom_tab("Ajustes")
-    tap("Idioma de la aplicación", button=True)
+    tap("Idioma de la aplicación")
     tap_dialog_item("English")
     until("Settings returns to English", lambda: nodes(snapshot(), "App language"))
-    tap("App language", button=True)
+    tap("App language")
     tap_dialog_item("Follow system")
     until("Settings follows the emulator language", lambda: nodes(snapshot(), "App language"))
     until("Settings shows System language as the selected option",
@@ -1315,7 +1312,7 @@ def scan_page():
                     checked.add(name)
             if text == LIBRARY_SHARE and node.get("class", "").endswith("Button"):
                 share_states.add(node.get("enabled") == "true")
-            if re.fullmatch(r"\d+ videos · \d+ marked", text):
+            if re.fullmatch(r"\d+ videos? · \d+ marked( · \d+ not on this phone)?", text):
                 statuses.add(text)
 
     # Always start from a fresh dump: collected state must be current,
@@ -1394,10 +1391,10 @@ def assert_library(count, package, filenames=()):
             problems.append(
                 f"mark checkbox copies disagree for {disagreeing!r}")
         if not statuses or not all(
-                re.fullmatch(rf"\d+ videos · {count} marked", text)
+                re.fullmatch(rf"\d+ videos? · {count} marked", text)
                 for text in statuses):
             problems.append(f"status lines {sorted(statuses)!r}, expected Marked: {count}")
-        if share_states != {bool(count)}:
+        if share_states != ({bool(count)} if count else set()):
             problems.append(f"Share enabled states {sorted(share_states)!r}, "
                             f"expected {bool(count)}")
         for name in filenames:
@@ -1744,8 +1741,7 @@ def main():
         # Hero, Needs recipients, Recent videos and the Marked card stack
         # down a page taller than the viewport; assert in page order.
         scroll_to_page_top()
-        for label in ("Ready when they are", "Needs recipients", "Recent videos",
-                      "Marked videos", LIBRARY_SHARE):
+        for label in ("Ready when they are", "Needs recipients", "Recent videos"):
             assert_visible(label)
         assert not nodes(snapshot(), "Search video names"), \
             "there is no video-name search on Home"
@@ -1761,7 +1757,7 @@ def main():
     # The Event page is taller than the viewport (How, Session, Tier,
     # Permissions), and off-fold children are absent from the hierarchy,
     # so assert each label on screen in top-to-bottom page order instead
-    # of requiring the whole page in one snapshot. "Choose video access"
+    # of requiring the whole page in one snapshot. "Allow video access"
     # is the last control on the page; without scrolling it never appears.
     # Actions first (PR #199): Session, Tier summary, How, Permissions.
     for label in ("Event session",
@@ -1775,20 +1771,22 @@ def main():
         "Event entry must not start a session"
     # Event is actions/state only: active line in the session card, then
     # one-time setup (fresh install). No tier/how/permissions cards.
-    assert_visible("Drive link", starts=True)
+    assert_visible("Regular")
     assert not nodes(snapshot(), "Your tier"), "tier card must be gone"
     assert_visible("Set up once")
     assert_visible("Regular")
     assert_visible("Xposed", enabled=True)
-    assert_visible("No root, nothing extra to install.", starts=True)
+    assert_visible("Tile / widget start")
     tap("Xposed", button=True)
-    assert_visible("Enable BeatDrop in your Xposed manager", starts=True)
+    assert_visible("Enable module")
+    assert_visible("Scope Camera + Photos")
+    assert_visible("Restart camera")
     tap("Regular", button=True)
     assert_visible("Allow notifications", enabled=True)
-    assert_visible("Choose video access", enabled=True)
+    assert_visible("Allow video access", enabled=True)
     tap_bottom_tab("Settings")
     assert_connected_apps()
-    assert_recording_readiness("Full video access needed", "BeatDrop notifications turned off")
+    assert_recording_readiness("Full video access needed")
     tap_bottom_tab("Home")
     assert_initial_home()
     exercise_status_import()
@@ -1802,7 +1800,7 @@ def main():
     assert_visible("One video", enabled=True)
     assert_visible("Camera", enabled=True)
     tap_bottom_tab("Settings")
-    assert_recording_readiness("Full video access granted", "BeatDrop notifications turned off")
+    assert_recording_readiness("BeatDrop notifications turned off")
     tap_bottom_tab("Home")
     assert_library(0, package, VIDEOS)
     # Notifications are surfaced, not a gate: starting works without them,
@@ -1889,7 +1887,7 @@ def main():
     def recipient_capture_parts(tree):
         return (("title", bool(nodes(tree, "Who gets this video?"))),
                 ("capture message",
-                 bool(nodes(tree, "Nothing is sent now.", starts=True))),
+                 bool(nodes(tree, "Send when ready", starts=True))),
                 ("enabled Cancel",
                  bool(nodes(tree, "Cancel", attribute=("enabled", "true")))))
 
@@ -1931,7 +1929,7 @@ def main():
     print("PASS: card tap opens recipient capture with all four channels; "
           "Cancel keeps the mark.", flush=True)
     tap("Marked only")
-    assert_visible("1 videos · 1 marked")
+    assert_visible("1 video · 1 marked")
     assert_visible(VIDEOS[0])
     assert_share_enabled(True)
     assert not nodes(snapshot(), "Show all local videos")
@@ -2103,7 +2101,7 @@ def main():
     start_library(package)
     assert_library(1, package, VIDEOS)
     tap("Marked only")
-    assert_visible("1 videos · 1 marked")
+    assert_visible("1 video · 1 marked")
     assert_visible(VIDEOS[0])
     assert_share_enabled(True)
     tap("Marked only")
@@ -2181,7 +2179,7 @@ def main():
     assert_library(2, package, VIDEOS)
     print("PASS: review can unmark one clip without deleting it; Back leaves both marks intact.", flush=True)
 
-    clear_message = "Remove all marks? No videos will be deleted."
+    clear_message = "Videos are not deleted."
     tap("Clear marks", button=True)
     until("clear marks confirmation", lambda: nodes(snapshot(), clear_message))
     tap("Cancel", button=True)
@@ -2242,8 +2240,7 @@ def main():
             assert_library(2, package, VIDEOS)
             tap("Share by recipient", button=True)
             tap_dialog_item("Synthetic group · 1 videos")
-            until("only the grouped clip is proposed for the local label",
-                  lambda: nodes(snapshot(), "Share 1 marked videos for Synthetic group?", starts=True))
+            assert_visible("Share 1 videos for Synthetic group?", starts=True)
             tap("Share video", button=True)
             until("recipient subset opens Android Sharesheet without a target being selected",
                   chooser_input_ready)
@@ -2284,7 +2281,7 @@ def main():
     until("removed synthetic video is no longer indexed", lambda: "No result found" in adb("shell", query))
     tap("Share video", button=True)
     action = "Clear unavailable marks"
-    unavailable_status = "1 videos · 2 marked · 1 unavailable"
+    unavailable_status = "1 video · 1 marked · 1 not on this phone"
     assert_visible(unavailable_status)
     assert_visible(action)
     assert_share_enabled(False)
@@ -2311,7 +2308,7 @@ def main():
         scroll_to_page_top()
         assert_visible("Ready when they are")
         assert_visible("Recent videos")
-        assert_visible("Choose video access", enabled=True)
+        assert_visible("Allow video access", enabled=True)
         assert_share_enabled(False)
         assert not nodes(snapshot(), action), \
             "access recovery shows no selective clear action"

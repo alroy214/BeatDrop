@@ -69,8 +69,10 @@ public class MainActivity extends AppCompatActivity {
     private com.google.android.material.checkbox.MaterialCheckBox eventOnlyCheck;
     private Button showAllVideos;
     private TextView status;
-    private Button share, shareByRecipient, clear, clearUnavailable, refresh;
+    private Button share, clear, clearUnavailable, refresh;
+    private TextView markedUnavailable;
     private LinearLayout markedBar;
+    private Button byRecipient;
     private Button markedAction;
     private boolean busy, loadedFullLibrary;
     private int generation;
@@ -89,7 +91,7 @@ public class MainActivity extends AppCompatActivity {
     private Button eventNotificationButton;
     private Button eventVideoAccess;
     private TextView eventSummary;
-    private TextView eventTier;
+    private LinearLayout eventTier;
     private String photosOperationVideo;
     private String photosOperationName;
 
@@ -139,20 +141,7 @@ public class MainActivity extends AppCompatActivity {
         BeatDropNavigation.insets(root);
         LinearLayout top = MaterialUi.column(this);
         top.setPaddingRelative(pad,MaterialUi.dp(this,8),pad,MaterialUi.dp(this,12));
-        LinearLayout brandRow=new LinearLayout(this);
-        brandRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        android.widget.ImageView logo=new android.widget.ImageView(this);
-        logo.setImageResource(R.drawable.ic_beatdrop);
-        logo.setContentDescription(getString(R.string.app_name));
-        int logoSize=MaterialUi.dp(this,28);
-        brandRow.addView(logo,new LinearLayout.LayoutParams(logoSize,logoSize));
-        TextView brand=new TextView(this);
-        brand.setText(R.string.app_name); MaterialUi.secondary(brand);
-        LinearLayout.LayoutParams brandParams=new LinearLayout.LayoutParams(-2,-2);
-        brandParams.setMarginStart(MaterialUi.dp(this,8));
-        brandRow.addView(brand,brandParams);
-        top.addView(brandRow);
-        pageTitle=new TextView(this); MaterialUi.header(pageTitle); top.addView(pageTitle);
+        pageTitle=MaterialUi.pageHeader(top,0);
         primaryTabs = MaterialUi.column(this);
         primaryTabs.addView(top);
         android.widget.FrameLayout pages = new android.widget.FrameLayout(this);
@@ -179,8 +168,20 @@ public class MainActivity extends AppCompatActivity {
         markedBar=new LinearLayout(this);
         int barPad=MaterialUi.dp(this,16);
         markedBar.setPaddingRelative(barPad,MaterialUi.dp(this,8),barPad,MaterialUi.dp(this,8));
+        markedBar.setOrientation(LinearLayout.VERTICAL);
+        markedUnavailable=new TextView(this); MaterialUi.secondary(markedUnavailable);
+        markedBar.addView(markedUnavailable);
+        clearUnavailable=outlinedAction(R.string.clear_unavailable_marks,this::confirmClearUnavailable);
+        markedBar.addView(clearUnavailable,MaterialUi.spaced(this,4));
         markedAction=actionButton(R.string.choose_recipients,this::chooseMarkedRecipients);
-        markedBar.addView(markedAction,new LinearLayout.LayoutParams(-1,-2));
+        markedBar.addView(markedAction,MaterialUi.spaced(this,4));
+        LinearLayout markedActions=new LinearLayout(this);
+        markedBar.addView(markedActions);
+        share=outlinedAction(R.string.share_marked,this::confirmShare);
+        clear=outlinedAction(R.string.clear_marks,this::confirmClear);
+        MaterialUi.weighted(markedActions,share); MaterialUi.weighted(markedActions,clear);
+        byRecipient=outlinedAction(R.string.share_by_recipient,this::chooseRecipient);
+        markedBar.addView(byRecipient,MaterialUi.spaced(this,4));
         markedBar.setVisibility(View.GONE);
         root.addView(markedBar);
         navigation=BeatDropNavigation.bar(this,activeTab,this::navigate);
@@ -235,8 +236,8 @@ public class MainActivity extends AppCompatActivity {
         primaryTabs.setVisibility(primary ? View.VISIBLE : View.GONE);
         secondaryTabs.setVisibility(primary ? View.GONE : View.VISIBLE);
         TabHost.show(manager,id,pendingBacklogMode); pendingBacklogMode=null;
-        refreshMarkedBar();
         activeTab=id;
+        refreshMarkedBar();
         tabBack.setEnabled(!primary);
         if (moved && id==BeatDropNavigation.HOME) {
             selection=marks.load();
@@ -321,17 +322,6 @@ public class MainActivity extends AppCompatActivity {
         recentRows=MaterialUi.column(this);
         libraryPage.addView(recentRows,MaterialUi.spaced(this,8));
         homeEmpty=MaterialUi.emptyState(libraryPage,R.string.home_empty_title,R.string.home_empty_body);
-        // Marked-video actions stay available, visually secondary to recipient capture.
-        LinearLayout markedCard=MaterialUi.section(libraryPage,R.string.home_marked_section);
-        LinearLayout actions=new LinearLayout(this); markedCard.addView(actions);
-        share=outlinedAction(R.string.share_marked,this::confirmShare);
-        shareByRecipient=outlinedAction(R.string.share_by_recipient,this::chooseRecipient);
-        MaterialUi.weighted(actions,share); MaterialUi.weighted(actions,shareByRecipient);
-        clear=outlinedAction(R.string.clear_marks,this::confirmClear);
-        markedCard.addView(clear,MaterialUi.spaced(this,8));
-        clearUnavailable=outlinedAction(R.string.clear_unavailable_marks,this::confirmClearUnavailable);
-        clearUnavailable.setVisibility(View.GONE);
-        markedCard.addView(clearUnavailable,MaterialUi.spaced(this,8));
     }
 
     private void buildEventPage() {
@@ -340,8 +330,8 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout session=MaterialUi.section(eventPage,R.string.event_session_section);
         eventSummary=new TextView(this); MaterialUi.secondary(eventSummary);
         session.addView(eventSummary);
-        eventTier=new TextView(this); MaterialUi.secondary(eventTier);
-        session.addView(eventTier,MaterialUi.spaced(this,4));
+        eventTier=new LinearLayout(this);
+        session.addView(eventTier,MaterialUi.spaced(this,8));
         eventVideoAccess=outlinedAction(R.string.choose_library_access,this::requestOrRefresh);
         session.addView(eventVideoAccess,MaterialUi.spaced(this,8));
         LinearLayout row=new LinearLayout(this); session.addView(row,MaterialUi.spaced(this,12));
@@ -366,34 +356,72 @@ public class MainActivity extends AppCompatActivity {
         SetupState setup=new SetupState(this);
         if (setup.done()) return;
         LinearLayout card=MaterialUi.section(eventPage,R.string.setup_title);
-        card.addView(MaterialUi.body(this,R.string.setup_intro));
         LinearLayout choices=new LinearLayout(this);
-        card.addView(choices,MaterialUi.spaced(this,12));
+        card.addView(choices,MaterialUi.spaced(this,4));
         Button regular=actionButton(R.string.setup_regular,()->{});
         Button xposed=outlinedAction(R.string.setup_xposed,()->{});
         MaterialUi.weighted(choices,regular); MaterialUi.weighted(choices,xposed);
-        TextView steps=MaterialUi.body(this,0);
-        card.addView(steps,MaterialUi.spaced(this,12));
+        LinearLayout checklist=MaterialUi.column(this);
+        card.addView(checklist,MaterialUi.spaced(this,8));
+        Runnable[] render=new Runnable[1];
+        render[0]=()->{
+            checklist.removeAllViews();
+            if (setup.xposedChosen()) {
+                addCheck(checklist,R.string.setup_check_module,
+                        TierDetector.moduleLoaded(),true,null);
+                addCheck(checklist,R.string.setup_check_scope,
+                        setup.checked("scope"),false,
+                        value->setup.setChecked("scope",value));
+                addCheck(checklist,R.string.setup_check_restart,
+                        setup.checked("restart"),false,value->{
+                            setup.setChecked("restart",value);
+                            if (value && TierDetector.rootState(this)
+                                    ==CapabilityTier.RootState.GRANTED)
+                                RootActions.restartCameras(this,(ok,stopped)->{});
+                        });
+            } else {
+                addCheck(checklist,R.string.setup_check_tile,true,true,null);
+                addCheck(checklist,R.string.setup_check_videos,
+                        hasFullAccess(),true,value->{ if (value) requestOrRefresh(); });
+            }
+            addCheck(checklist,R.string.allow_event_notifications,
+                    hasEventNotificationAccess(),true,
+                    value->{ if (value) requestNotifications(); });
+            new Appearance(this).tintOnCard(checklist);
+        };
         Runnable showRegular=()->{
             setup.choose(false);
-            steps.setText(R.string.setup_regular_steps);
             regular.setEnabled(false); xposed.setEnabled(true);
+            render[0].run();
         };
         Runnable showXposed=()->{
             setup.choose(true);
-            steps.setText(R.string.setup_xposed_steps);
             regular.setEnabled(true); xposed.setEnabled(false);
+            render[0].run();
         };
         regular.setOnClickListener(v->showRegular.run());
         xposed.setOnClickListener(v->showXposed.run());
         if (setup.xposedChosen()) showXposed.run(); else showRegular.run();
-        card.addView(outlinedAction(R.string.allow_event_notifications,this::requestNotifications),
-                MaterialUi.spaced(this,12));
         card.addView(actionButton(R.string.setup_done,()->{
             setup.finish();
             card.setVisibility(View.GONE);
             updateStatus();
         }),MaterialUi.spaced(this,8));
+    }
+
+    /** Checklist row: auto-detected rows are locked, manual rows toggle. */
+    private void addCheck(LinearLayout parent,int label,boolean checked,
+            boolean auto,java.util.function.Consumer<Boolean> onToggle) {
+        com.google.android.material.checkbox.MaterialCheckBox box=
+                new com.google.android.material.checkbox.MaterialCheckBox(this);
+        box.setText(label);
+        box.setChecked(checked);
+        if (auto && checked) box.setEnabled(false);
+        box.setOnCheckedChangeListener((button,value)->{
+            if (onToggle!=null) onToggle.accept(value);
+            if (auto && !value) button.setChecked(checked);
+        });
+        parent.addView(box);
     }
 
     private Button outlinedAction(int label,Runnable action) {
@@ -425,7 +453,7 @@ public class MainActivity extends AppCompatActivity {
             if (video != null && result == RESULT_OK && data != null) {
                 try {
                     String link = PhotosLink.validate(data.getStringExtra(XposedProviderActions.LINK));
-                    new MaterialAlertDialogBuilder(this).setTitle(name)
+                    MaterialUi.dialog(this).setTitle(name)
                             .setMessage(getString(R.string.handoff_confirm,link))
                             .setNegativeButton(android.R.string.cancel,null)
                             .setPositiveButton(R.string.handoff_save,(d,w) -> {
@@ -452,6 +480,7 @@ public class MainActivity extends AppCompatActivity {
     }
     @Override protected void onResume() {
         super.onResume();
+        PreviewUpdates.maybeAutoUpdate(this);
         if(!appearanceKey().equals(appliedAppearance)){recreate();return;}
         if (pendingEventReview) {
             pendingEventReview = false;
@@ -629,20 +658,21 @@ public class MainActivity extends AppCompatActivity {
      * One visible line naming what is actually active, detected now;
      * explanation lives behind Show details. No "tier" wording.
      */
-    private String tierSummary() {
-        CapabilityTier.Tier tier = TierDetector.tier(this);
-        java.util.List<String> active = new java.util.ArrayList<>();
-        if (CapabilityTier.cameraButton(tier))
-            active.add(getString(R.string.active_camera_button));
-        active.add(getString(CapabilityTier.linkSource(tier)
-                == CapabilityTier.LinkSource.PHOTOS
-                ? R.string.active_photos_link : R.string.active_drive_link));
-        if (tier == CapabilityTier.Tier.NORMAL)
-            active.add(getString(R.string.active_tile_widget));
-        if (CapabilityTier.canRestartCamera(TierDetector.rootState(this)))
-            active.add(getString(R.string.active_camera_restart));
-        active.add(getString(R.string.active_recipient_options));
-        return String.join(" · ", active);
+    /** One active mode chip (+ Root badge), never a capability grocery list. */
+    private void renderModeChip() {
+        if (eventTier==null) return;
+        eventTier.removeAllViews();
+        boolean xposed=TierDetector.tier(this)==CapabilityTier.Tier.XPOSED;
+        TextView chip=MaterialUi.chip(this,
+                getString(xposed?R.string.setup_xposed:R.string.setup_regular),true);
+        eventTier.addView(chip);
+        if (TierDetector.rootState(this)==CapabilityTier.RootState.GRANTED) {
+            TextView badge=MaterialUi.chip(this,getString(R.string.active_root_badge),true);
+            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-2,-2);
+            params.setMarginStart(MaterialUi.dp(this,8));
+            eventTier.addView(badge,params);
+        }
+        new Appearance(this).tintOnCard(eventTier);
     }
     private String linkSourceText() {
         return getString(TierDetector.linkSource(this) == CapabilityTier.LinkSource.PHOTOS
@@ -892,18 +922,27 @@ public class MainActivity extends AppCompatActivity {
                     case ONE -> R.string.home_hero_one_body;
                     case PERSISTENT -> R.string.event_active_description;
                 });
-        int count = selection.snapshot().size();
         int unavailable = 0;
         Set<String> visible = available();
         for (String id : selection.snapshot()) if (!visible.contains(id)) unavailable++;
+        int count = selection.snapshot().size() - unavailable;
         share.setEnabled(!busy && count > 0 && unavailable == 0 && hasAccess());
-        if (eventTier!=null) eventTier.setText(tierSummary());
+        renderModeChip();
         refreshMarkedBar();
-        shareByRecipient.setEnabled(!busy && hasAccess() && !recipientGroups().isEmpty());
-        clearUnavailable.setVisibility(!busy && loadedFullLibrary && hasFullAccess() && unavailable > 0
-                ? View.VISIBLE : View.GONE);
-        clear.setEnabled(!busy && count > 0); refresh.setEnabled(!busy);
-        refresh.setText(hasFullAccess() ? R.string.refresh_library : R.string.choose_library_access);
+        clear.setEnabled(!busy && selection.snapshot().size() > 0); refresh.setEnabled(!busy);
+        // Granted: refresh icon only. Missing: plain Allow video access.
+        // Never the combined confusing label.
+        if (hasFullAccess()) {
+            refresh.setText("");
+            refresh.setContentDescription(getString(R.string.refresh_library));
+            if (refresh instanceof com.google.android.material.button.MaterialButton rb)
+                rb.setIconResource(R.drawable.ic_refresh);
+        } else {
+            refresh.setText(R.string.choose_library_access);
+            refresh.setContentDescription(getString(R.string.choose_library_access));
+            if (refresh instanceof com.google.android.material.button.MaterialButton rb)
+                rb.setIcon(null);
+        }
         markedOnly.setEnabled(!busy && hasAccess());
         eventOnlyCheck.setVisibility(events.active() ? View.VISIBLE : View.GONE);
         showAllVideos.setVisibility(!busy && hasAccess() && markedOnly.isChecked()
@@ -913,12 +952,9 @@ public class MainActivity extends AppCompatActivity {
         else if (!hasFullAccess() && unavailable > 0) status.setText(R.string.library_partial_selection_help);
         else if (markedOnly.isChecked() && shownClips.isEmpty() && unavailable == 0)
             status.setText(R.string.library_no_marked_matches);
-        else if (eventOnly && events.active())
-            status.setText(getString(R.string.event_summary, shownClips.size(), count, unavailable));
-        else if (unavailable > 0)
-            status.setText(getString(R.string.library_unavailable_summary, shownClips.size(), count, unavailable));
-        else if (clips.isEmpty()) status.setText(R.string.library_empty);
-        else status.setText(getString(R.string.library_ready_summary, shownClips.size(), count));
+        else if (clips.isEmpty() && count == 0 && unavailable == 0)
+            status.setText(R.string.library_empty);
+        else status.setText(librarySummary(shownClips.size(), count, unavailable));
     }
 
     private Map<String, List<String>> recipientGroups() {
@@ -926,7 +962,7 @@ public class MainActivity extends AppCompatActivity {
         return Recipients.groups(ids, recipients.forIds(ids));
     }
     private void review(LocalMedia.Clip clip) {
-        new MaterialAlertDialogBuilder(this)
+        MaterialUi.dialog(this)
                 .setTitle(clip.name() == null ? getString(R.string.unnamed_video) : clip.name())
                 .setItems(new CharSequence[]{getString(R.string.play_video), getString(R.string.assign_recipients),
                         getString(R.string.delivery_add_recipient),
@@ -946,7 +982,7 @@ public class MainActivity extends AppCompatActivity {
             List<String> actions = new ArrayList<>();
             actions.add(getString(R.string.qr_local));
             if (!saved.isEmpty()) actions.add(getString(R.string.qr_direct));
-            new MaterialAlertDialogBuilder(this).setTitle(R.string.qr_title)
+            MaterialUi.dialog(this).setTitle(R.string.qr_title)
                     .setItems(actions.toArray(new String[0]), (dialog, which) -> {
                         try {
                             QrPreview.show(this, which == 0 ? QrIdentity.localPayload(id) : PhotosLink.validate(saved), which != 0);
@@ -964,7 +1000,7 @@ public class MainActivity extends AppCompatActivity {
             actions.add(getString(R.string.whatsapp_draft));
         }
         if (XposedStatus.isModuleLoaded()) actions.add(getString(R.string.xposed_create_link));
-        new MaterialAlertDialogBuilder(this).setTitle(R.string.photos_link_action)
+        MaterialUi.dialog(this).setTitle(R.string.photos_link_action)
                 .setItems(actions.toArray(new String[0]), (dialog, which) -> {
                     if (which == 0) openPhotos();
                     else if (which == 1) editPhotosLink(clip);
@@ -974,7 +1010,7 @@ public class MainActivity extends AppCompatActivity {
                 }).setNegativeButton(android.R.string.cancel, null).show();
     }
     private void confirmXposedPhotos(LocalMedia.Clip clip) {
-        new MaterialAlertDialogBuilder(this).setTitle(R.string.xposed_create_link)
+        MaterialUi.dialog(this).setTitle(R.string.xposed_create_link)
                 .setMessage(getString(R.string.xposed_photos_confirmation,clip.name()))
                 .setNegativeButton(android.R.string.cancel,null)
                 .setPositiveButton(android.R.string.ok,(d,w) -> {
@@ -1001,7 +1037,7 @@ public class MainActivity extends AppCompatActivity {
             catch (IllegalArgumentException ignored) { /* Name or local number requires manual entry. */ }
         }
         if (numbers.size() == 1) field.setText(numbers.get(0));
-        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(this)
+        androidx.appcompat.app.AlertDialog dialog = MaterialUi.dialog(this)
                 .setTitle(R.string.whatsapp_draft).setMessage(R.string.whatsapp_number_message)
                 .setView(field).setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok, null).create();
@@ -1017,7 +1053,7 @@ public class MainActivity extends AppCompatActivity {
         dialog.show();
     }
     private void confirmWhatsApp(String video, String number, String link) {
-        new MaterialAlertDialogBuilder(this).setTitle(R.string.whatsapp_draft)
+        MaterialUi.dialog(this).setTitle(R.string.whatsapp_draft)
                 .setMessage(getString(R.string.whatsapp_confirmation, number))
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.queue_add, (d, w) -> enqueue(video, number, link)).show();
@@ -1043,7 +1079,7 @@ public class MainActivity extends AppCompatActivity {
         field.setSingleLine(true);
         field.setText(photosLinks.get(clip.id()));
         field.setHint(R.string.photos_link_hint);
-        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(this)
+        androidx.appcompat.app.AlertDialog dialog = MaterialUi.dialog(this)
                 .setTitle(R.string.save_photos_link).setMessage(R.string.photos_link_message)
                 .setView(field).setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok, null).create();
@@ -1057,7 +1093,7 @@ public class MainActivity extends AppCompatActivity {
         dialog.show();
     }
     private void confirmPhotosLink(String link) {
-        new MaterialAlertDialogBuilder(this).setTitle(R.string.share_photos_link)
+        MaterialUi.dialog(this).setTitle(R.string.share_photos_link)
                 .setMessage(R.string.photos_share_confirmation)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.share_photos_link, (d, w) -> {
@@ -1069,12 +1105,37 @@ public class MainActivity extends AppCompatActivity {
                 }).show();
     }
 
+    private String librarySummary(int shown, int markedAvailable, int unavailable) {
+        String summary = getResources().getQuantityString(R.plurals.videos_count, shown, shown)
+                + " · " + getResources().getQuantityString(
+                        R.plurals.marked_count, markedAvailable, markedAvailable);
+        if (unavailable > 0) summary += " · " + getResources().getQuantityString(
+                R.plurals.unavailable_count, unavailable, unavailable);
+        return summary;
+    }
     private void refreshMarkedBar() {
         if (markedBar == null) return;
-        int count = selection == null ? 0 : selection.snapshot().size();
-        boolean show = count > 0 && activeTab == BeatDropNavigation.HOME;
+        int total = selection == null ? 0 : selection.snapshot().size();
+        int unavailable = 0;
+        // Without video access nothing is "unavailable" yet: unknown files
+        // must never become removable marks.
+        if (selection != null && hasFullAccess()) {
+            Set<String> visible = available();
+            for (String id : selection.snapshot()) if (!visible.contains(id)) unavailable++;
+        }
+        int count = total - unavailable;
+        boolean show = total > 0 && activeTab == BeatDropNavigation.HOME;
         markedBar.setVisibility(show ? View.VISIBLE : View.GONE);
-        if (show) markedAction.setText(getString(R.string.choose_recipients_count, count));
+        if (!show) return;
+        // Count only videos actually on the phone; unavailable marks are
+        // explained and clearable inline, never silently counted.
+        markedAction.setText(getString(R.string.choose_recipients_count, count));
+        markedAction.setEnabled(count > 0 && hasFullAccess());
+        markedUnavailable.setVisibility(unavailable > 0 ? View.VISIBLE : View.GONE);
+        if (unavailable > 0) markedUnavailable.setText(getResources().getQuantityString(
+                R.plurals.marked_unavailable, unavailable, unavailable));
+        clearUnavailable.setVisibility(unavailable > 0 ? View.VISIBLE : View.GONE);
+        byRecipient.setVisibility(recipientGroups().isEmpty() ? View.GONE : View.VISIBLE);
     }
     private void chooseMarkedRecipients() {
         java.util.Set<String> marked = new java.util.HashSet<>(selection.snapshot());
@@ -1099,13 +1160,12 @@ public class MainActivity extends AppCompatActivity {
         // Channel detail (e.g. the Instagram Muse handoff) lives in
         // that channel's own capture dialog, not here.
         TextView message = new TextView(this);
-        message.setText(getString(R.string.delivery_capture_message)
-                + "\n" + linkSourceText());
+        message.setText(R.string.delivery_capture_message);
         MaterialUi.secondary(message);
         content.addView(message);
         ScrollView scroll = new ScrollView(this);
         scroll.addView(content);
-        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(this)
+        androidx.appcompat.app.AlertDialog dialog = MaterialUi.dialog(this)
                 .setTitle(R.string.delivery_add_recipient)
                 .setView(scroll)
                 .setNegativeButton(android.R.string.cancel, null).create();
@@ -1144,7 +1204,7 @@ public class MainActivity extends AppCompatActivity {
     }
     private void captureDelivery(List<LocalMedia.Clip> clips, DeliveryChannel channel) {
         if (channel == DeliveryChannel.QR) {
-            new MaterialAlertDialogBuilder(this).setTitle(R.string.delivery_channel_qr)
+            MaterialUi.dialog(this).setTitle(R.string.delivery_channel_qr)
                     .setMessage(R.string.delivery_qr_confirm_message)
                     .setNegativeButton(android.R.string.cancel, null)
                     .setPositiveButton(R.string.queue_add, (d, w) -> {
@@ -1177,41 +1237,26 @@ public class MainActivity extends AppCompatActivity {
             case EMAIL -> R.string.delivery_email_hint;
             case QR -> R.string.delivery_channel_qr;
         };
-        field.setHint(hint);
         field.setContentDescription(getString(hint));
-        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(this)
+        androidx.appcompat.app.AlertDialog dialog = MaterialUi.dialog(this)
                 .setTitle(channelLabel(channel))
-                .setMessage(getString(R.string.delivery_capture_message)
-                        + "\n\n" + linkSourceText()
-                        + (channel == DeliveryChannel.INSTAGRAM
-                                ? "\n" + getString(R.string.tier_instagram_muse) : ""))
-                .setView(field).setNegativeButton(android.R.string.cancel, null)
+                .setMessage(R.string.delivery_capture_message)
+                .setView(MaterialUi.field(this, field, hint))
+                .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok, null).create();
         dialog.setOnShowListener(ignored -> dialog.getButton(
                 androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             try {
                 String identifier = channel.normalizeIdentifier(field.getText().toString());
                 dialog.dismiss();
-                confirmDelivery(clips, channel, identifier);
+                for (LocalMedia.Clip clip : clips)
+                    enqueueDelivery(clip, DeliveryRequest.capture(clip.id(), channel,
+                            identifier, System.currentTimeMillis()));
             } catch (IllegalArgumentException e) {
                 field.setError(getString(R.string.delivery_identifier_invalid));
             }
         }));
         dialog.show();
-    }
-    private void confirmDelivery(List<LocalMedia.Clip> clips, DeliveryChannel channel, String identifier) {
-        new MaterialAlertDialogBuilder(this).setTitle(R.string.delivery_add_recipient)
-                .setMessage((channel == DeliveryChannel.INSTAGRAM
-                        ? getString(R.string.delivery_instagram_confirm, identifier)
-                        : getString(R.string.delivery_confirm_message,
-                                identifier, getString(channelLabel(channel))))
-                        + "\n\n" + linkSourceText())
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.queue_add, (d, w) -> {
-                    for (LocalMedia.Clip clip : clips)
-                        enqueueDelivery(clip, DeliveryRequest.capture(clip.id(), channel,
-                                identifier, System.currentTimeMillis()));
-                }).show();
     }
     private void enqueueDelivery(LocalMedia.Clip clip, DeliveryRequest.Item item) {
         try {
@@ -1227,11 +1272,11 @@ public class MainActivity extends AppCompatActivity {
     private void editRecipients(String id) {
         EditText field = new EditText(this);
         field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        field.setHint(R.string.recipient_hint);
+
         field.setText(String.join("\n", recipients.get(id)));
-        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(this)
-                .setTitle(R.string.assign_recipients).setMessage(R.string.recipient_message)
-                .setView(field).setNegativeButton(android.R.string.cancel, null)
+        androidx.appcompat.app.AlertDialog dialog = MaterialUi.dialog(this)
+                .setTitle(R.string.assign_recipients)
+                .setView(MaterialUi.field(this, field, R.string.recipient_hint)).setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok, null).create();
         dialog.setOnShowListener(ignored -> dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
                 .setOnClickListener(v -> {
@@ -1249,7 +1294,7 @@ public class MainActivity extends AppCompatActivity {
         Map<String, List<String>> groups = recipientGroups();
         List<String> names = new ArrayList<>(groups.keySet());
         if (names.isEmpty()) return;
-        new MaterialAlertDialogBuilder(this).setTitle(R.string.share_by_recipient)
+        MaterialUi.dialog(this).setTitle(R.string.share_by_recipient)
                 .setItems(names.stream().map(name -> getString(R.string.recipient_group, name, groups.get(name).size()))
                         .toArray(CharSequence[]::new), (dialog, which) -> {
                     String name = names.get(which);
@@ -1261,7 +1306,7 @@ public class MainActivity extends AppCompatActivity {
                         status.setText(R.string.share_review_changed);
                         return;
                     }
-                    new MaterialAlertDialogBuilder(this).setTitle(R.string.share_by_recipient)
+                    MaterialUi.dialog(this).setTitle(R.string.share_by_recipient)
                             .setMessage(getString(R.string.recipient_share_confirmation, ids.size(), name))
                             .setNegativeButton(android.R.string.cancel, null)
                             .setPositiveButton(R.string.share_video, (d, w) -> openShare(ids, current)).show();
@@ -1273,7 +1318,7 @@ public class MainActivity extends AppCompatActivity {
         List<String> unavailable = new ArrayList<>();
         for (String id : selection.snapshot()) if (!visible.contains(id)) unavailable.add(id);
         if (unavailable.isEmpty()) return;
-        new MaterialAlertDialogBuilder(this).setTitle(R.string.clear_unavailable_marks)
+        MaterialUi.dialog(this).setTitle(R.string.clear_unavailable_marks)
                 .setMessage(R.string.clear_unavailable_marks_message)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.clear_unavailable_marks, (d, w) -> {
@@ -1281,7 +1326,7 @@ public class MainActivity extends AppCompatActivity {
                 }).show();
     }
     private void confirmClear() {
-        new MaterialAlertDialogBuilder(this).setTitle(R.string.clear_marks)
+        MaterialUi.dialog(this).setTitle(R.string.clear_marks)
                 .setMessage(R.string.clear_marks_message).setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.clear_marks, (d, w) -> {
                     selection.clear(); marks.save(selection); renderRows(); updateStatus();
@@ -1290,7 +1335,7 @@ public class MainActivity extends AppCompatActivity {
     private void confirmShare() {
         List<String> ids = selection.snapshot();
         if (ids.isEmpty() || !selection.allAvailable(available()) || !hasAccess()) return;
-        var builder = new MaterialAlertDialogBuilder(this).setTitle(R.string.share_marked)
+        var builder = MaterialUi.dialog(this).setTitle(R.string.share_marked)
                 .setMessage(shareReviewMessage(ids))
                 .setNegativeButton(android.R.string.cancel, null)
                 .setNeutralButton(ids.size() == 1 ? R.string.review_remove_only_mark : R.string.review_edit_selection,
@@ -1324,7 +1369,7 @@ public class MainActivity extends AppCompatActivity {
         for (int i = 0; i < names.size(); i++) {
             choices[i] = getString(R.string.review_remove_mark_item, i + 1, names.get(i));
         }
-        new MaterialAlertDialogBuilder(this).setTitle(R.string.review_remove_mark_title)
+        MaterialUi.dialog(this).setTitle(R.string.review_remove_mark_title)
                 .setNeutralButton(R.string.review_reverse_order, (d, w) -> reverseReviewOrder(ids))
                 .setPositiveButton(R.string.review_preview_video, (d, w) -> chooseVideoToPreview(ids))
                 .setItems(choices, (dialog, which) -> removeReviewedMark(ids, which))
@@ -1335,7 +1380,7 @@ public class MainActivity extends AppCompatActivity {
     private void chooseVideoToPreview(List<String> ids) {
         if (!shareReviewIsCurrent(ids)) return;
         CharSequence[] names = shareReviewNames(ids, reviewClipsById()).toArray(new CharSequence[0]);
-        new MaterialAlertDialogBuilder(this).setTitle(R.string.review_preview_video)
+        MaterialUi.dialog(this).setTitle(R.string.review_preview_video)
                 .setItems(names, (d, which) -> previewReviewedVideo(ids, which, names[which]))
                 .setNegativeButton(R.string.back_to_share_review, (d, w) -> resumeShareReview(ids))
                 .setOnCancelListener(d -> resumeShareReview(ids))
@@ -1372,7 +1417,7 @@ public class MainActivity extends AppCompatActivity {
                 playback.setText(R.string.review_preview_pause);
             }
         });
-        var dialog = new MaterialAlertDialogBuilder(this).setTitle(name).setView(content)
+        var dialog = MaterialUi.dialog(this).setTitle(name).setView(content)
                 .setNegativeButton(R.string.back_to_share_review, null).create();
         dialog.setOnDismissListener(d -> {
             player.stopPlayback();

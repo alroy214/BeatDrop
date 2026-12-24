@@ -126,6 +126,11 @@ final class Appearance {
         view.setBackgroundColor(scheme.background);
         tintTheme(view, scheme, scheme.background);
     }
+    /** Retint a subtree created after the main tint pass, on a card. */
+    void tintOnCard(android.view.View view) {
+        Scheme scheme = scheme(view);
+        if (scheme != null) tintTheme(view, scheme, scheme.card);
+    }
     private void tintTheme(android.view.View view, Scheme scheme, int background) {
         int bg = background;
         if (view instanceof com.google.android.material.card.MaterialCardView card) {

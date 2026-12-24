@@ -68,7 +68,7 @@ public final class PhotosHandoffActivity extends AppCompatActivity {
     }
     private void confirm(LocalMedia.Clip clip) {
         var numbers = PhotosHandoff.numbers(new RecipientStore(this).get(clip.id()));
-        var dialog = new MaterialAlertDialogBuilder(this)
+        var dialog = MaterialUi.dialog(this)
                 .setTitle(clip.name() == null ? clip.id() : clip.name())
                 .setMessage(getString(R.string.handoff_confirm, link))
                 .setNegativeButton(android.R.string.cancel, null)
@@ -78,7 +78,7 @@ public final class PhotosHandoffActivity extends AppCompatActivity {
     }
     private void chooseNumbers(LocalMedia.Clip clip, List<String> numbers) {
         boolean[] checked = new boolean[numbers.size()];
-        new MaterialAlertDialogBuilder(this).setTitle(R.string.handoff_select_recipients)
+        MaterialUi.dialog(this).setTitle(R.string.handoff_select_recipients)
                 .setMultiChoiceItems(numbers.toArray(new String[0]), checked, (d,i,value) -> checked[i] = value)
                 .setNegativeButton(android.R.string.cancel,null)
                 .setPositiveButton(R.string.queue_add, (d,w) -> {
@@ -94,7 +94,7 @@ public final class PhotosHandoffActivity extends AppCompatActivity {
             var store = new PhotosLinkStore(this);
             String prior = store.get(clip.id());
             if (!prior.isEmpty() && !prior.equals(link)) {
-                new MaterialAlertDialogBuilder(this).setTitle(R.string.handoff_replace)
+                MaterialUi.dialog(this).setTitle(R.string.handoff_replace)
                         .setNegativeButton(android.R.string.cancel, null)
                         .setPositiveButton(android.R.string.ok, (d,w) -> persist(clip,numbers)).show();
             } else persist(clip,numbers);

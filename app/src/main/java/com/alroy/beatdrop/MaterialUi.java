@@ -15,6 +15,53 @@ final class MaterialUi {
     static final String CHIP_TAG = "beatdrop_chip";
     private MaterialUi() {}
     static int dp(Context c,int value) { return Math.round(value*c.getResources().getDisplayMetrics().density); }
+    /**
+     * Every dialog: modern Material 3, rounded 28dp, surface matching the
+     * user's chosen background (theme dialogs kept the old navy surface
+     * inside a custom-background app), text/buttons tinted to match.
+     */
+    static com.google.android.material.dialog.MaterialAlertDialogBuilder dialog(Context c) {
+        return new com.google.android.material.dialog.MaterialAlertDialogBuilder(c) {
+            @Override public androidx.appcompat.app.AlertDialog create() {
+                androidx.appcompat.app.AlertDialog dialog = super.create();
+                styleDialog(c, dialog);
+                return dialog;
+            }
+            @Override public androidx.appcompat.app.AlertDialog show() {
+                androidx.appcompat.app.AlertDialog dialog = super.show();
+                styleDialog(c, dialog);
+                return dialog;
+            }
+        };
+    }
+    private static void styleDialog(Context c, androidx.appcompat.app.AlertDialog dialog) {
+        if (dialog.getWindow() == null) return;
+        Appearance.Scheme scheme = new Appearance(c).scheme(dialog.getWindow().getDecorView());
+        int surface = scheme != null ? scheme.card
+                : MaterialColors.getColor(c, com.google.android.material.R.attr.colorSurfaceContainerHigh, 0);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setShape(GradientDrawable.RECTANGLE);
+        bg.setCornerRadius(dp(c, 28));
+        bg.setColor(surface);
+        dialog.getWindow().setBackgroundDrawable(bg);
+        dialog.getWindow().getDecorView().post(() ->
+                new Appearance(c).tintOnCard(dialog.getWindow().getDecorView()));
+    }
+    /** Outlined rounded field, aligned with dialog padding. */
+    static LinearLayout field(
+            Context c, android.widget.EditText edit, int hint) {
+        com.google.android.material.textfield.TextInputLayout layout =
+                new com.google.android.material.textfield.TextInputLayout(c, null,
+                        com.google.android.material.R.attr.textInputOutlinedStyle);
+        layout.setHint(hint);
+        layout.setBoxCornerRadii(dp(c, 16), dp(c, 16), dp(c, 16), dp(c, 16));
+        layout.addView(edit);
+        LinearLayout wrap = column(c);
+        int inset = dp(c, 24);
+        wrap.setPaddingRelative(inset, dp(c, 8), inset, 0);
+        wrap.addView(layout);
+        return wrap;
+    }
     static LinearLayout column(Context c) {
         LinearLayout v=new LinearLayout(c); v.setOrientation(LinearLayout.VERTICAL); return v;
     }
@@ -46,7 +93,38 @@ final class MaterialUi {
         p.topMargin=dp(c,top);return p;
     }
     static void header(TextView view) {
-        view.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_HeadlineSmall);
+        // Pointify pattern: one title style everywhere, titleLarge semibold.
+        view.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleLarge);
+        view.setTypeface(view.getTypeface(), android.graphics.Typeface.BOLD);
+    }
+    /**
+     * Uniform page header on every screen: logo 28dp + BeatDrop, then the
+     * page title. Returns the title view for dynamic titles (Home/Event).
+     */
+    static TextView pageHeader(LinearLayout parent, int title) {
+        Context c = parent.getContext();
+        LinearLayout brandRow = new LinearLayout(c);
+        brandRow.setGravity(Gravity.CENTER_VERTICAL);
+        android.widget.ImageView logo = new android.widget.ImageView(c);
+        logo.setImageResource(R.drawable.ic_beatdrop);
+        logo.setContentDescription(c.getString(R.string.app_name));
+        int logoSize = dp(c, 28);
+        brandRow.addView(logo, new LinearLayout.LayoutParams(logoSize, logoSize));
+        TextView brand = new TextView(c);
+        brand.setText(R.string.app_name);
+        secondary(brand);
+        LinearLayout.LayoutParams brandParams = new LinearLayout.LayoutParams(-2, -2);
+        brandParams.setMarginStart(dp(c, 8));
+        brandRow.addView(brand, brandParams);
+        parent.addView(brandRow);
+        TextView pageTitle = new TextView(c);
+        if (title != 0) pageTitle.setText(title);
+        header(pageTitle);
+        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(-1, -2);
+        titleParams.topMargin = dp(c, 4);
+        titleParams.bottomMargin = dp(c, 12);
+        parent.addView(pageTitle, titleParams);
+        return pageTitle;
     }
     static void secondary(TextView view) {
         view.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyMedium);

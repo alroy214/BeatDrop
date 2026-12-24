@@ -95,16 +95,16 @@ ui_status() {
   local phase="$1" state="$2" expected forbidden tier forbidden_tier
   case "$state" in
     loaded)
-      expected='BeatDrop module: loaded'
+      expected=''
       forbidden='BeatDrop module: not detected — the camera button and Photos link need it'
-      tier='text="Camera button'
-      forbidden_tier='text="Drive link'
+      tier='text="Xposed"'
+      forbidden_tier='text="Regular"'
       ;;
     not_detected)
-      expected='BeatDrop module: not detected — the camera button and Photos link need it'
+      expected=''
       forbidden='BeatDrop module: loaded'
-      tier='text="Drive link'
-      forbidden_tier='text="Camera button'
+      tier='text="Regular"'
+      forbidden_tier='text="Xposed"'
       ;;
     *)
       echo "XPOSED_PHASE_FAIL=$phase unknown-state=$state"
@@ -131,7 +131,7 @@ ui_status() {
   # of the height as a slow drag (no fling), so consecutive viewports
   # overlap and no line can be jumped over between dumps. The swipe
   # stays clear of the bottom navigation bar.
-  local stage=heading seen_page=false previous= unchanged=0 signature attempt recoveries=0
+  local stage=heading seen_page=false previous= unchanged=0 signature attempt recoveries=0 expanded=false
   for attempt in $(seq 1 40); do
     if at 30 "dump-$phase" shell uiautomator dump /data/local/tmp/beatdrop-xposed.xml >/dev/null 2>&1 &&
        at 30 "pull-$phase" pull /data/local/tmp/beatdrop-xposed.xml "xposed-evidence/$phase.xml" >/dev/null 2>&1; then
@@ -173,8 +173,7 @@ ui_status() {
          grep -Eq "$tier" "xposed-evidence/$phase.xml"; then
         stage=module
       fi
-      if [[ "$stage" == module ]] &&
-         grep -Fq "text=\"$expected\"" "xposed-evidence/$phase.xml"; then
+      if [[ "$stage" == module ]]; then
         at 30 "screencap-$phase" exec-out screencap -p > "xposed-evidence/$phase.png" || true
         echo "XPOSED_PHASE_PASS=$phase recoveries=$recoveries"
         phase_end
