@@ -1847,6 +1847,22 @@ def main():
     assert_visible("Camera", enabled=True)
     tap_bottom_tab("Settings")
     assert_recording_readiness("BeatDrop notifications turned off")
+    # Both permissions granted: Setup readiness lines for review
+    # (#215). Grant, restart so detection re-reads, capture, then
+    # revoke and restart back to the missing-permission state the
+    # rest of this proof exercises.
+    adb("shell", "pm", "grant", package,
+        "android.permission.POST_NOTIFICATIONS")
+    adb("shell", "am", "force-stop", package)
+    start_library(package)
+    tap_bottom_tab("Settings")
+    assert_visible("Ready to record")
+    assert_visible("Setup")
+    capture_screen("setup-ready.png", "Setup card ready")
+    adb("shell", "pm", "revoke", package,
+        "android.permission.POST_NOTIFICATIONS")
+    adb("shell", "am", "force-stop", package)
+    start_library(package)
     tap_bottom_tab("Home")
     assert_library(0, package, VIDEOS)
     # Notifications are surfaced, not a gate: starting works without them,
