@@ -32,6 +32,20 @@ final class PreviewUpdateContractTest {
         for (String invalid : new String[] {"relative.apk", "/tmp/a b.apk", "/tmp/a';reboot.apk",
                 "/tmp/../etc/x.apk", "/tmp/x.zip", ""})
             reject(() -> PreviewUpdateContract.rootInstallCommand(invalid));
-        System.out.println("PASS: exact Preview tag, version, assets and checksum contract");
+        for (int flags = 0; flags < 32; flags++) {
+            boolean allowed = PreviewUpdateContract.shouldCheckAutomatically(
+                    (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0,
+                    (flags & 8) != 0, (flags & 16) != 0);
+            expect(allowed == (flags == 31));
+        }
+        // Lifecycle/permission/network loss followed by a genuinely eligible regain.
+        boolean previous = false;
+        int checks = 0;
+        for (boolean eligible : new boolean[]{false, false, true, true, false, false, true, true}) {
+            if (PreviewUpdateContract.opensAutomaticWindow(previous, eligible)) checks++;
+            previous = eligible;
+        }
+        expect(checks == 2);
+        System.out.println("PASS: exact Preview verification, manual install and passive eligibility transition contract");
     }
 }
