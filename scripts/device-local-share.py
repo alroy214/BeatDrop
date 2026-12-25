@@ -576,6 +576,27 @@ def tap(label, *, starts=False, button=False, resource_id=None, hold=False):
         adb("shell", "input", "tap", str(x), str(y))
 
 
+def capture_home_cards():
+    """Rendered Home screenshot for before/after UI review (#215).
+
+    Synthetic emulator media only, like the rest of this proof. The
+    caller has already scrolled a synthetic card fully on screen.
+    Saved under home-screenshots/ for the CI artifact upload; a
+    capture failure fails the proof rather than silently losing the
+    review evidence.
+    """
+    png = subprocess.run(
+        ["adb", "exec-out", "screencap", "-p"],
+        check=True, capture_output=True, timeout=25).stdout
+    assert png.startswith(b"\x89PNG\r\n\x1a\n") and len(png) > 10000, \
+        f"Home screenshot is not a real PNG ({len(png)} bytes)"
+    out = ROOT / "home-screenshots"
+    out.mkdir(exist_ok=True)
+    (out / "home-video-cards.png").write_bytes(png)
+    print(f"PASS: captured rendered Home video cards "
+          f"({len(png)} bytes, synthetic media only).", flush=True)
+
+
 def tap_mark(name):
     # Tapping a Home card opens recipient capture; marking is the card's
     # checkbox, labelled "Mark for sharing: <name>" for accessibility. The
@@ -1860,6 +1881,10 @@ def main():
         assert any(text.endswith(suffix) for text in texts), \
             f"no Home card shows the indexed length {suffix!r} for {name!r}"
 
+    # Before/after review evidence (#215): rendered Home with the
+    # synthetic cards on screen, captured before any marking.
+    assert_visible(VIDEOS[0])
+    capture_home_cards()
     tap_mark(VIDEOS[0])
     assert_library(1, package, VIDEOS)
     assert_share_enabled(True)
