@@ -2432,6 +2432,10 @@ def main():
     assert len(ready_lines) == 1, \
         f"'Ready to record' shown {len(ready_lines)} times, want once"
     capture_screen("setup-ready.png", "Setup card ready")
+    # Restore the missing-permission state the later proof phases
+    # in this emulator job were written against.
+    adb("shell", "pm", "revoke", package,
+        "android.permission.POST_NOTIFICATIONS")
 
     print("PASS: real MediaStore clips, one mark, confirmation, cancel, Android Sharesheet, "
           "Back, and mark persistence before receiver verification.")
