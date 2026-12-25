@@ -1832,6 +1832,11 @@ def main():
     assert_visible("Restart camera")
     tap("Regular", button=True)
     assert_connected_apps()
+    # Updates card for before/after review (#215): automatic check
+    # switch state as first shown, before any toggle.
+    assert_visible("Check updates")
+    assert_visible("Updates")
+    capture_screen("updates.png", "Updates card")
     assert_recording_readiness("Full video access needed")
     tap_bottom_tab("Home")
     assert_initial_home()
