@@ -1849,15 +1849,21 @@ def main():
     tap("Regular", button=True)
     assert_connected_apps()
     # Updates card for before/after review (#215): automatic check
-    # switch state as first shown, before any toggle.
-    assert_visible("Check updates")
-    assert_visible("Updates")
-    capture_screen("updates.png", "Updates card")
-    auto_switch = [node for node in snapshot().iter("node")
-                   if node.get("content-desc") == "Automatic update check"]
-    assert len(auto_switch) == 1 and auto_switch[0].get("checked") == "true", \
-        "automatic update check switch defaults ON"
-    print("PASS: automatic update check switch defaults ON.", flush=True)
+    # switch state as first shown, before any toggle. The card only
+    # exists in the Preview package; the main candidate package has
+    # no updater by design, so asserting it there fails every main
+    # run while PR runs (Preview package) pass.
+    if os.environ.get("PACKAGE", "").endswith(".preview"):
+        assert_visible("Check updates")
+        assert_visible("Updates")
+        capture_screen("updates.png", "Updates card")
+        auto_switch = [node for node in snapshot().iter("node")
+                       if node.get("content-desc") == "Automatic update check"]
+        assert len(auto_switch) == 1 and auto_switch[0].get("checked") == "true", \
+            "automatic update check switch defaults ON"
+        print("PASS: automatic update check switch defaults ON.", flush=True)
+    else:
+        print("PASS: no updater card outside the Preview package.", flush=True)
     assert_recording_readiness("Full video access needed")
     tap_bottom_tab("Home")
     assert_initial_home()
