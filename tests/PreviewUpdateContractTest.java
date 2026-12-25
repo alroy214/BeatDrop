@@ -26,12 +26,6 @@ final class PreviewUpdateContractTest {
         reject(() -> PreviewUpdateContract.checksum(line.replace("397", "398"), run));
         reject(() -> PreviewUpdateContract.checksum(line.substring(1), run));
         reject(() -> PreviewUpdateContract.url(run, "../BeatDrop.Preview.397.apk"));
-        expect(PreviewUpdateContract.rootInstallCommand(
-                "/data/user/0/com.alroy.beatdrop.preview/cache/verified-preview/preview-1.apk")
-                .equals("pm install -r '/data/user/0/com.alroy.beatdrop.preview/cache/verified-preview/preview-1.apk'"));
-        for (String invalid : new String[] {"relative.apk", "/tmp/a b.apk", "/tmp/a';reboot.apk",
-                "/tmp/../etc/x.apk", "/tmp/x.zip", ""})
-            reject(() -> PreviewUpdateContract.rootInstallCommand(invalid));
         System.out.println("PASS: exact Preview tag, version, assets and checksum contract");
     }
 }

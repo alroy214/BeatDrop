@@ -576,6 +576,61 @@ def tap(label, *, starts=False, button=False, resource_id=None, hold=False):
         adb("shell", "input", "tap", str(x), str(y))
 
 
+def capture_screen(filename, label):
+    """Rendered screenshot for before/after UI review (#215).
+
+    Synthetic emulator media only, like the rest of this proof. The
+    caller has already scrolled the subject fully on screen. Saved
+    under home-screenshots/ for the CI artifact upload; a capture
+    failure fails the proof rather than silently losing the review
+    evidence.
+    """
+    png = subprocess.run(
+        ["adb", "exec-out", "screencap", "-p"],
+        check=True, capture_output=True, timeout=25).stdout
+    assert png.startswith(b"\x89PNG\r\n\x1a\n") and len(png) > 10000, \
+        f"{label} screenshot is not a real PNG ({len(png)} bytes)"
+    out = ROOT / "home-screenshots"
+    out.mkdir(exist_ok=True)
+    (out / filename).write_bytes(png)
+    print(f"PASS: captured rendered {label} "
+          f"({len(png)} bytes, synthetic media only).", flush=True)
+
+
+def capture_home_cards():
+    capture_screen("home-video-cards.png", "Home video cards")
+
+
+def capture_setup():
+    """Setup card as first shown, plus expanded when it can collapse.
+
+    Before the collapse change there is no toggle and the single
+    capture is the fully expanded card; after it, the first capture
+    is the collapsed default and tapping the toggle must reveal the
+    second part for the expanded capture. Either way the following
+    assertions run against the expanded card.
+    """
+    # Scroll the status bullets into frame so the capture is the
+    # Setup card, not the Theme card above it.
+    assert_visible("BeatDrop notifications turned off")
+    capture_screen("setup.png", "Setup card")
+    tree = snapshot()
+    toggle = [node for node in tree.iter("node")
+              if node.get("resource-id", "").endswith(":id/setup_expand_toggle")]
+    if not toggle:
+        print("PASS: Setup has no collapse toggle; single capture is "
+              "the expanded card.", flush=True)
+        return
+    _, x, y = find_visible(
+        lambda node: node.get("resource-id", "").endswith(
+            ":id/setup_expand_toggle") and node.get("enabled") == "true",
+        "Setup expand toggle")
+    adb("shell", "input", "tap", str(x), str(y))
+    until("Setup second part expands",
+          lambda: nodes(snapshot(), "Tile / widget start"))
+    capture_screen("setup-expanded.png", "Setup card expanded")
+
+
 def tap_mark(name):
     # Tapping a Home card opens recipient capture; marking is the card's
     # checkbox, labelled "Mark for sharing: <name>" for accessibility. The
@@ -588,6 +643,19 @@ def tap_mark(name):
     _, x, y = find_visible(
         lambda node: node.get("content-desc") == label and node.get("enabled") == "true",
         f"mark checkbox for {name!r}")
+    adb("shell", "input", "tap", str(x), str(y))
+
+
+def tap_quick_share(name):
+    # Per-video quick share icon (#215): a circular icon button on the
+    # card, labelled "Quick share: <name>", opening recipient choice
+    # for exactly that video without toggling its mark checkbox.
+    label = "Quick share: " + name
+    _, x, y = find_visible(
+        lambda node: node.get("content-desc") == label
+        and node.get("resource-id", "").endswith(":id/quick_share_button")
+        and node.get("enabled") == "true",
+        f"quick share icon for {name!r}")
     adb("shell", "input", "tap", str(x), str(y))
 
 
@@ -1772,6 +1840,7 @@ def main():
     assert not nodes(snapshot(), "Setup"), "setup lives in Settings, not Home"
     tap_bottom_tab("Settings")
     assert_visible("Setup")
+    capture_setup()
     assert_visible("Tile / widget start")
     tap("Xposed", button=True)
     assert_visible("Enable module")
@@ -1779,6 +1848,16 @@ def main():
     assert_visible("Restart camera")
     tap("Regular", button=True)
     assert_connected_apps()
+    # Updates card for before/after review (#215): automatic check
+    # switch state as first shown, before any toggle.
+    assert_visible("Check updates")
+    assert_visible("Updates")
+    capture_screen("updates.png", "Updates card")
+    auto_switch = [node for node in snapshot().iter("node")
+                   if node.get("content-desc") == "Automatic update check"]
+    assert len(auto_switch) == 1 and auto_switch[0].get("checked") == "true", \
+        "automatic update check switch defaults ON"
+    print("PASS: automatic update check switch defaults ON.", flush=True)
     assert_recording_readiness("Full video access needed")
     tap_bottom_tab("Home")
     assert_initial_home()
@@ -1860,6 +1939,19 @@ def main():
         assert any(text.endswith(suffix) for text in texts), \
             f"no Home card shows the indexed length {suffix!r} for {name!r}"
 
+    # Before/after review evidence (#215): rendered Home with the
+    # synthetic cards on screen, captured before any marking.
+    assert_visible(VIDEOS[0])
+    capture_home_cards()
+    # One-time Home notice: notifications permission was never
+    # granted in this proof, so it shows; Dismiss hides it for good.
+    scroll_to_page_top()
+    assert_visible("BeatDrop notifications turned off")
+    tap("Dismiss", button=True)
+    assert not nodes(snapshot(), "BeatDrop notifications turned off"), \
+        "dismissed notification notice stays gone"
+    print("PASS: one-time Home notification notice shown while "
+          "permission missing; Dismiss hides it.", flush=True)
     tap_mark(VIDEOS[0])
     assert_library(1, package, VIDEOS)
     assert_share_enabled(True)
@@ -1917,6 +2009,16 @@ def main():
         "cancelling recipient capture queues nothing"
     print("PASS: card tap opens recipient capture with all four channels; "
           "Cancel keeps the mark.", flush=True)
+    # Quick share icon on the unmarked video: same recipient choice,
+    # and the mark count must not move (still only VIDEOS[0] marked).
+    tap_quick_share(VIDEOS[1])
+    until("quick share opens recipient capture", recipient_capture_open)
+    tap("Cancel", button=True)
+    assert_library(1, package, VIDEOS)
+    assert not nodes(snapshot(), "Who gets this video?"), \
+        "cancelling quick share queues nothing"
+    print("PASS: quick share icon opens recipient capture for its own "
+          "video; Cancel leaves marks unchanged.", flush=True)
     tap("Marked only")
     assert_visible("1 video · 1 marked")
     assert_visible(VIDEOS[0])
@@ -2315,6 +2417,25 @@ def main():
     tap("Cancel", button=True)
     print("PASS: clearing unavailable marks preserves available selections.", flush=True)
     exercise_language_and_appearance(package)
+    # Both permissions granted: Setup readiness lines for review
+    # (#215), captured last so the grant/restart cannot disturb any
+    # earlier assertion. Video access is already granted again.
+    adb("shell", "pm", "grant", package,
+        "android.permission.POST_NOTIFICATIONS")
+    adb("shell", "am", "force-stop", package)
+    start_library(package)
+    tap_bottom_tab("Settings")
+    assert_visible("Ready to record")
+    assert_visible("Setup")
+    ready_lines = [node for node in snapshot().iter("node")
+                   if node.get("text") == "Ready to record"]
+    assert len(ready_lines) == 1, \
+        f"'Ready to record' shown {len(ready_lines)} times, want once"
+    capture_screen("setup-ready.png", "Setup card ready")
+    # Restore the missing-permission state the later proof phases
+    # in this emulator job were written against.
+    adb("shell", "pm", "revoke", package,
+        "android.permission.POST_NOTIFICATIONS")
 
     print("PASS: real MediaStore clips, one mark, confirmation, cancel, Android Sharesheet, "
           "Back, and mark persistence before receiver verification.")

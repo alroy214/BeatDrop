@@ -151,6 +151,13 @@ jobs:
           path: xposed-evidence/
           if-no-files-found: ignore
           retention-days: 7
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: home-screenshots
+          path: home-screenshots/
+          if-no-files-found: ignore
+          retention-days: 7
   required-validation:
     if: always()
     needs: [quality, candidate, device-smoke]

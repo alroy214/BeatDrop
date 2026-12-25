@@ -25,17 +25,6 @@ final class PreviewUpdateContract {
             throw new IllegalArgumentException("Invalid release asset");
         return RELEASE_BASE + "preview-" + run + "/" + name;
     }
-    /**
-     * Silent install command for a verified APK when root is granted.
-     * Path is app-cache only; reject anything shell-special instead of
-     * trying to escape it.
-     */
-    static String rootInstallCommand(String path) {
-        if (path == null || !path.matches("/[A-Za-z0-9_./-]+") || path.contains("..")
-                || !path.endsWith(".apk"))
-            throw new IllegalArgumentException("Invalid APK path");
-        return "pm install -r '" + path + "'";
-    }
     static String checksum(String text, int run) {
         Matcher m = Pattern.compile("([0-9a-fA-F]{64})  " + Pattern.quote(apkName(run)) + "\\r?\\n?").matcher(text);
         if (!m.matches()) throw new IllegalArgumentException("Invalid checksum asset");

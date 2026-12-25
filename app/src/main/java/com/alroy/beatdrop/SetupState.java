@@ -31,6 +31,12 @@ final class SetupState {
     }
     void finish() { preferences.edit().putBoolean("done", true).apply(); }
     void reset() { preferences.edit().putBoolean("done", false).apply(); }
+    boolean notificationNoticeDismissed() {
+        return preferences.getBoolean("notification_notice_dismissed", false);
+    }
+    void dismissNotificationNotice() {
+        preferences.edit().putBoolean("notification_notice_dismissed", true).apply();
+    }
     boolean museConnected() { return preferences.getBoolean("muse_connected", false); }
     void setMuseConnected(boolean connected) {
         preferences.edit().putBoolean("muse_connected", connected).apply();

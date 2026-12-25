@@ -338,7 +338,7 @@
     <string name="home_needs_empty">Ningún video de BeatDrop espera destinatarios.</string>
     <string name="home_needs_none">Los videos grabados con BeatDrop activo aparecerán aquí.</string>
     <string name="home_recent">Videos recientes</string>
-    <string name="home_recent_hint">Toca un video para elegir destinatarios.</string>
+    <string name="home_recent_hint">Toca un video o su icono de compartir para elegir destinatarios.</string>
     <string name="home_empty_title">Aún no hay videos</string>
     <string name="home_empty_body">Graba con tu cámara o inicia un video arriba. Los videos terminados aparecen aquí, listos para compartir.</string>
     <string name="home_marked_section">Videos marcados</string>
@@ -433,6 +433,7 @@
     <string name="preview_update_permission">Permite la instalación y reintenta</string>
     <string name="preview_update_ready">Instalada: %1$s</string>
     <string name="preview_updates">Actualizaciones</string>
+    <string name="preview_update_auto_check">Comprobación automática de actualizaciones</string>
     <string name="queue_self_forward">WhatsApp a mi número para reenviar</string>
     <string name="self_forward_change_number">Cambiar número</string>
     <string name="self_forward_confirm">¿Abrir un borrador de WhatsApp para tu número %1$s con solo el enlace? Envíatelo, reenvíalo al destinatario y vuelve para confirmar si lo enviaste. BeatDrop no puede comprobar el envío ni la entrega.</string>

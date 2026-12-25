@@ -41,9 +41,37 @@ final class PreviewUpdates {
     private Candidate candidate;
     private Operation current;
 
+    static boolean autoCheckEnabled(Activity activity) {
+        return activity.getSharedPreferences("preview_updates", Activity.MODE_PRIVATE)
+                .getBoolean("auto_check", true);
+    }
+
     private PreviewUpdates(Activity activity, LinearLayout card) {
         this.activity = activity;
         this.card = card;
+        // Automatic check switch, default ON, persisted. Off stops
+        // automatic checks only; manual Check updates still works
+        // and Install always needs its press.
+        LinearLayout autoRow = new LinearLayout(activity);
+        autoRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        TextView autoLabel = new TextView(activity);
+        autoLabel.setText(R.string.preview_update_auto_check);
+        autoLabel.setTextAppearance(
+                com.google.android.material.R.style.TextAppearance_Material3_BodyMedium);
+        autoRow.addView(autoLabel, new LinearLayout.LayoutParams(0, -2, 1));
+        com.google.android.material.materialswitch.MaterialSwitch autoSwitch =
+                new com.google.android.material.materialswitch.MaterialSwitch(activity);
+        autoSwitch.setChecked(autoCheckEnabled(activity));
+        autoSwitch.setContentDescription(
+                activity.getString(R.string.preview_update_auto_check));
+        autoSwitch.setOnCheckedChangeListener((v, checked) -> {
+            activity.getSharedPreferences("preview_updates", Activity.MODE_PRIVATE)
+                    .edit().putBoolean("auto_check", checked).apply();
+            if (checked) check();
+            else if (current != null) current.cancel();
+        });
+        autoRow.addView(autoSwitch);
+        card.addView(autoRow, MaterialUi.spaced(activity, 4));
         status = new TextView(activity);
         status.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyMedium);
         status.setLineSpacing(0, 1.15f);
@@ -71,9 +99,10 @@ final class PreviewUpdates {
             status.setText(R.string.preview_updates);
         }
         renderIdle();
-        // One press total: check runs on open, Install is the single
-        // approval press (not zero, not two).
-        card.post(this::check);
+        // One press total: check runs on open when the automatic
+        // check switch is on, Install is the single approval press
+        // (not zero, not two). Never auto-install on entry/open.
+        if (autoCheckEnabled(activity)) card.post(this::check);
         card.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             public void onViewAttachedToWindow(View view) {}
             public void onViewDetachedFromWindow(View view) {
@@ -87,20 +116,16 @@ final class PreviewUpdates {
         });
     }
 
-    static boolean rootGranted(Activity activity) {
-        return TierDetector.rootState(activity) == CapabilityTier.RootState.GRANTED;
-    }
     private static final java.util.concurrent.atomic.AtomicBoolean AUTO_RUNNING =
             new java.util.concurrent.atomic.AtomicBoolean();
     /**
-     * Foreground auto-update, root only: check on foreground (5-minute throttle only), then silent
-     * download + verified install. No root grant on record means no su
-     * prompt and no network here; the manual Settings flow stays.
+     * Foreground check only (5-minute throttle): notify that an
+     * update exists, never download or install. Installing always
+     * needs the Install press in Settings, root or not; there is no
+     * silent or root install path.
      */
     static void maybeAutoUpdate(Activity activity) {
-        // One-press rule: foreground only notifies; installing always
-        // needs the single Install press in Settings, root or not.
-        if (!available(activity)) return;
+        if (!available(activity) || !autoCheckEnabled(activity)) return;
         android.content.SharedPreferences prefs =
                 activity.getSharedPreferences("preview_updates", Activity.MODE_PRIVATE);
         long now = System.currentTimeMillis();
@@ -203,8 +228,7 @@ final class PreviewUpdates {
     private void install() {
         Candidate target = candidate;
         if (target == null || current != null) return;
-        if (!rootGranted(activity)
-                && !activity.getPackageManager().canRequestPackageInstalls()) {
+        if (!activity.getPackageManager().canRequestPackageInstalls()) {
             status.setText(R.string.preview_update_permission);
             try {
                 activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
@@ -227,25 +251,9 @@ final class PreviewUpdates {
                         if (active(operation)) finish(operation, R.string.preview_update_canceled, target);
                         return;
                     }
-                    if (rootGranted(activity)) {
-                        // Verified APK + granted root: install silently, no
-                        // installer confirmation press. Failure falls back
-                        // to the manual button below.
-                        status.setText(R.string.preview_update_installing);
-                        RootActions.installApk(verified, (ok, detail) -> {
-                            verified.delete();
-                            if (!active(operation)) return;
-                            current = null;
-                            if (ok) {
-                                candidate = null;
-                                status.setText(R.string.preview_update_installed);
-                            } else {
-                                status.setText(R.string.preview_update_failed);
-                            }
-                            renderIdle();
-                        });
-                        return;
-                    }
+                    // The Install press is the approval; the verified
+                    // APK always goes to the system installer. No
+                    // silent/root install, even with root granted.
                     try {
                         Uri uri = FileProvider.getUriForFile(activity,
                                 activity.getPackageName() + ".updates", verified);
