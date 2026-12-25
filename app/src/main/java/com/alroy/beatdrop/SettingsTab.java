@@ -22,6 +22,7 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
     private TextView tierRoot;
     private TextView tierXposed;
     private TextView tierLink;
+    private Runnable setupRender;
     @Override public android.view.View onCreateView(android.view.LayoutInflater inflater,
             android.view.ViewGroup container, Bundle state) {
         appearance = new Appearance(requireContext());
@@ -106,6 +107,10 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         super.onResume();
         refreshRecordingReadiness();
         refreshTier();
+        // Checklist auto-checks (notifications, videos, module) are
+        // detected, not remembered: re-detect on return from system
+        // settings so a missing permission never reads as granted.
+        if (setupRender != null) setupRender.run();
     }
 
     @Override public void onDestroyView() {
@@ -116,6 +121,7 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         tierRoot = null;
         tierXposed = null;
         tierLink = null;
+        setupRender = null;
         super.onDestroyView();
     }
 
@@ -186,6 +192,10 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         setStatusLine(notificationAccess, notifications
                 ? R.string.settings_ready_to_record
                 : R.string.settings_notification_access_missing, notifications);
+        // Both ready would print "Ready to record" twice; show it
+        // once. A missing permission always keeps its own line.
+        ((View) notificationAccess.getParent()).setVisibility(
+                videos && notifications ? View.GONE : View.VISIBLE);
     }
 
     private void setStatusLine(TextView line, int status, boolean enabled) {
@@ -343,10 +353,41 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         videoAccess = addStatusLine(card, R.string.settings_video_access_missing, false);
         notificationAccess = addStatusLine(card,
                 R.string.settings_notification_access_missing, false);
+        // Second part (mode selector, checklist, actions) collapsed
+        // by default; the status above stays visible. One tap on the
+        // chevron row expands it. No wording added or changed.
+        LinearLayout details = MaterialUi.column(requireActivity());
+        details.setVisibility(View.GONE);
+        LinearLayout toggle = new LinearLayout(requireActivity());
+        toggle.setId(R.id.setup_expand_toggle);
+        toggle.setGravity(Gravity.CENTER_VERTICAL);
+        toggle.setClickable(true);
+        toggle.setFocusable(true);
+        toggle.setContentDescription(getString(R.string.setup_title));
+        android.util.TypedValue ripple = new android.util.TypedValue();
+        requireActivity().getTheme().resolveAttribute(
+                android.R.attr.selectableItemBackground, ripple, true);
+        toggle.setBackgroundResource(ripple.resourceId);
+        int togglePad = MaterialUi.dp(requireContext(), 8);
+        toggle.setPaddingRelative(0, togglePad, 0, togglePad);
+        TextView chevron = new TextView(requireActivity());
+        chevron.setText("\u203a");
+        chevron.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 20);
+        MaterialUi.secondary(chevron);
+        chevron.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        toggle.addView(chevron, new LinearLayout.LayoutParams(-1, -2));
+        toggle.setOnClickListener(v -> {
+            boolean expand = details.getVisibility() != View.VISIBLE;
+            details.setVisibility(expand ? View.VISIBLE : View.GONE);
+            chevron.setText(expand ? "\u2304" : "\u203a");
+        });
+        card.addView(toggle);
+        card.addView(details);
         com.google.android.material.button.MaterialButtonToggleGroup choices =
                 new com.google.android.material.button.MaterialButtonToggleGroup(requireActivity());
         choices.setSingleSelection(true); choices.setSelectionRequired(true);
-        card.addView(choices, MaterialUi.spaced(requireContext(), 4));
+        details.addView(choices, MaterialUi.spaced(requireContext(), 4));
         MaterialButton regular = new MaterialButton(requireActivity(), null,
                 com.google.android.material.R.attr.materialButtonOutlinedStyle);
         regular.setText(R.string.setup_regular); regular.setAllCaps(false);
@@ -355,7 +396,7 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         xposed.setText(R.string.setup_xposed); xposed.setAllCaps(false);
         MaterialUi.weighted(choices, regular); MaterialUi.weighted(choices, xposed);
         LinearLayout checklist = MaterialUi.column(requireActivity());
-        card.addView(checklist, MaterialUi.spaced(requireContext(), 8));
+        details.addView(checklist, MaterialUi.spaced(requireContext(), 8));
         boolean[] xposedMode = {setup.xposedChosen(TierDetector.moduleLoaded())};
         Runnable[] render = new Runnable[1];
         render[0] = () -> {
@@ -388,9 +429,10 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
             render[0].run();
         });
         (xposedMode[0] ? xposed : regular).setChecked(true);
+        setupRender = render[0];
         render[0].run();
         LinearLayout actions = new LinearLayout(requireActivity());
-        card.addView(actions, MaterialUi.spaced(requireContext(), 8));
+        details.addView(actions, MaterialUi.spaced(requireContext(), 8));
         android.widget.Button checkRoot = tierAction(R.string.tier_root_check);
         MaterialUi.weighted(actions, checkRoot);
         checkRoot.setOnClickListener(v -> confirmRootCheck());
@@ -409,10 +451,13 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         com.google.android.material.checkbox.MaterialCheckBox box =
                 new com.google.android.material.checkbox.MaterialCheckBox(requireActivity());
         box.setText(label); box.setChecked(checked);
-        if (auto && checked) box.setEnabled(false);
+        // Auto-detected means detected: never tappable, checked or
+        // not. An unchecked auto box that could be ticked by hand
+        // read as granted while the permission was still missing.
+        if (auto) box.setEnabled(false);
         box.setOnCheckedChangeListener((b, v) -> {
             if (onToggle != null) onToggle.accept(v);
-            if (auto && !v) b.setChecked(checked);
+            if (auto && v != checked) b.setChecked(checked);
         });
         parent.addView(box);
     }

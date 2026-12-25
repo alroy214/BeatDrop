@@ -339,7 +339,7 @@
     <string name="home_needs_empty">אין סרטוני BeatDrop שממתינים לנמענים.</string>
     <string name="home_needs_none">סרטונים שצולמו עם BeatDrop פעיל יופיעו כאן.</string>
     <string name="home_recent">סרטונים אחרונים</string>
-    <string name="home_recent_hint">לחיצה על סרטון לבחירת נמענים.</string>
+    <string name="home_recent_hint">לחיצה על סרטון או על אייקון השיתוף לבחירת נמענים.</string>
     <string name="home_empty_title">עדיין אין סרטונים</string>
     <string name="home_empty_body">מצלמים במצלמה, או מתחילים סרטון אחד למעלה. סרטונים שהסתיימו יופיעו כאן, מוכנים לשיתוף.</string>
     <string name="home_marked_section">סרטונים מסומנים</string>
@@ -434,6 +434,7 @@
     <string name="preview_update_permission">אפשר התקנה ונסה שוב</string>
     <string name="preview_update_ready">מותקנת: %1$s</string>
     <string name="preview_updates">עדכונים</string>
+    <string name="preview_update_auto_check">בדיקת עדכון אוטומטי</string>
     <string name="queue_self_forward">שליחה לעצמי ב־WhatsApp להעברה</string>
     <string name="self_forward_change_number">שינוי מספר</string>
     <string name="self_forward_confirm">לפתוח טיוטה ב־WhatsApp למספר שלך %1$s ובה רק הקישור? שלח לעצמך, העבר לנמען וחזור לכאן כדי לאשר אם שלחת. BeatDrop לא יכולה לאמת את השליחה או המסירה.</string>

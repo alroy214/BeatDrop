@@ -64,6 +64,7 @@ public class MainActivity extends AppCompatActivity {
     private LinearLayout needsRows, recentRows, homeEmpty;
     private TextView heroTitle, heroBody;
     private Button heroOne, heroPersistent, heroStop, heroCamera;
+    private View homeNotificationNotice;
     private Button eventOne, eventPersistent, eventStop;
     private com.google.android.material.checkbox.MaterialCheckBox markedOnly;
     private com.google.android.material.checkbox.MaterialCheckBox eventOnlyCheck;
@@ -290,6 +291,33 @@ public class MainActivity extends AppCompatActivity {
             LinearLayout.LayoutParams lp=(LinearLayout.LayoutParams)heroActions.getChildAt(i).getLayoutParams();
             lp.topMargin=0; if (i>0) lp.setMarginStart(MaterialUi.dp(this,8));
         }
+
+        // One-time notice, only while notifications are actually
+        // missing and until dismissed once (persisted). Existing
+        // wording only; tapping opens permission/settings.
+        com.google.android.material.card.MaterialCardView notice = MaterialUi.card(this);
+        notice.setId(R.id.home_notification_notice);
+        LinearLayout noticeBody = MaterialUi.column(this);
+        int noticePad = MaterialUi.dp(this, 12);
+        noticeBody.setPaddingRelative(noticePad, noticePad, noticePad, noticePad);
+        notice.addView(noticeBody);
+        TextView noticeText = MaterialUi.body(this,
+                R.string.settings_notification_access_missing);
+        noticeBody.addView(noticeText);
+        LinearLayout noticeActions = new LinearLayout(this);
+        noticeBody.addView(noticeActions, MaterialUi.spaced(this, 8));
+        Button noticeAllow = outlinedAction(R.string.allow_event_notifications,
+                this::requestNotifications);
+        MaterialUi.weighted(noticeActions, noticeAllow);
+        Button noticeDismiss = outlinedAction(R.string.dismiss_video, () -> {
+            new SetupState(this).dismissNotificationNotice();
+            updateStatus();
+        });
+        MaterialUi.weighted(noticeActions, noticeDismiss);
+        notice.setOnClickListener(v -> requestNotifications());
+        notice.setVisibility(View.GONE);
+        homeNotificationNotice = notice;
+        libraryPage.addView(notice, MaterialUi.spaced(this, 12));
 
         libraryPage.addView(MaterialUi.sectionTitle(this,R.string.home_needs_recipients),
                 MaterialUi.spaced(this,4));
@@ -558,12 +586,24 @@ public class MainActivity extends AppCompatActivity {
         eventOnly = false; applyEventFilter();
     }
     private boolean hasEventNotificationAccess() {
-        return EventPermissions.hasNotificationPermission(this);
+        // Actual availability, not just the runtime permission: a
+        // granted permission with notifications switched off in
+        // system settings still cannot notify.
+        return EventPermissions.hasNotificationsAvailable(this);
     }
     private void requestNotifications() {
-        if (!hasEventNotificationAccess()) {
+        if (!EventPermissions.hasNotificationPermission(this)) {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},
                     EVENT_NOTIFICATION_PERMISSION);
+        } else if (!hasEventNotificationAccess()) {
+            // Permission granted but notifications off: only system
+            // settings can turn them back on.
+            try {
+                startActivity(new Intent(
+                        android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,
+                                getPackageName()));
+            } catch (ActivityNotFoundException ignored) { }
         } else if (events.active() && hasFullAccess()) startMonitor();
     }
     private void startMonitor() {
@@ -784,6 +824,31 @@ public class MainActivity extends AppCompatActivity {
             });
             texts.addView(dismiss);
         }
+        // Per-video quick share (DESIGN: icon circle = utility):
+        // recipient choice for exactly this video, same flow as the
+        // card tap, without touching the mark. Only available videos
+        // get a card at all, so unavailable ones never show it.
+        com.google.android.material.button.MaterialButton quickShare =
+                new com.google.android.material.button.MaterialButton(this, null,
+                        com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        quickShare.setId(R.id.quick_share_button);
+        quickShare.setIconResource(R.drawable.ic_share);
+        quickShare.setIconGravity(
+                com.google.android.material.button.MaterialButton.ICON_GRAVITY_TEXT_START);
+        quickShare.setIconPadding(0);
+        quickShare.setCornerRadius(MaterialUi.dp(this, 999));
+        quickShare.setPadding(0, 0, 0, 0);
+        quickShare.setMinWidth(0);
+        quickShare.setMinimumWidth(0);
+        quickShare.setInsetTop(0);
+        quickShare.setInsetBottom(0);
+        quickShare.setContentDescription(getString(R.string.quick_share) + ": " + name);
+        quickShare.setOnClickListener(v -> chooseDeliveryChannel(clip));
+        int quickSize = MaterialUi.dp(this, 48);
+        LinearLayout.LayoutParams quickParams =
+                new LinearLayout.LayoutParams(quickSize, quickSize);
+        quickParams.setMarginEnd(MaterialUi.dp(this, 4));
+        row.addView(quickShare, quickParams);
         com.google.android.material.checkbox.MaterialCheckBox mark =
                 new com.google.android.material.checkbox.MaterialCheckBox(this);
         mark.setChecked(selection.contains(clip.id()));
@@ -864,6 +929,10 @@ public class MainActivity extends AppCompatActivity {
         eventOne.setEnabled(!busy); eventPersistent.setEnabled(!busy); eventStop.setEnabled(!busy);
         boolean notificationAccess = hasEventNotificationAccess();
         eventNotificationButton.setVisibility(notificationAccess ? View.GONE : View.VISIBLE);
+        if (homeNotificationNotice != null)
+            homeNotificationNotice.setVisibility(!notificationAccess
+                    && !new SetupState(this).notificationNoticeDismissed()
+                    ? View.VISIBLE : View.GONE);
         boolean fullVideoAccess = hasFullAccess();
         eventVideoAccess.setVisibility(fullVideoAccess ? View.GONE : View.VISIBLE);
         eventVideoAccess.setEnabled(!busy);

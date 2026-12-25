@@ -646,6 +646,19 @@ def tap_mark(name):
     adb("shell", "input", "tap", str(x), str(y))
 
 
+def tap_quick_share(name):
+    # Per-video quick share icon (#215): a circular icon button on the
+    # card, labelled "Quick share: <name>", opening recipient choice
+    # for exactly that video without toggling its mark checkbox.
+    label = "Quick share: " + name
+    _, x, y = find_visible(
+        lambda node: node.get("content-desc") == label
+        and node.get("resource-id", "").endswith(":id/quick_share_button")
+        and node.get("enabled") == "true",
+        f"quick share icon for {name!r}")
+    adb("shell", "input", "tap", str(x), str(y))
+
+
 def card_title_point(tree, name, width, nav_top):
     """A safe tap point on a clip card's title, or None if none is usable.
 
@@ -1840,6 +1853,11 @@ def main():
     assert_visible("Check updates")
     assert_visible("Updates")
     capture_screen("updates.png", "Updates card")
+    auto_switch = [node for node in snapshot().iter("node")
+                   if node.get("content-desc") == "Automatic update check"]
+    assert len(auto_switch) == 1 and auto_switch[0].get("checked") == "true", \
+        "automatic update check switch defaults ON"
+    print("PASS: automatic update check switch defaults ON.", flush=True)
     assert_recording_readiness("Full video access needed")
     tap_bottom_tab("Home")
     assert_initial_home()
@@ -1925,6 +1943,15 @@ def main():
     # synthetic cards on screen, captured before any marking.
     assert_visible(VIDEOS[0])
     capture_home_cards()
+    # One-time Home notice: notifications permission was never
+    # granted in this proof, so it shows; Dismiss hides it for good.
+    scroll_to_page_top()
+    assert_visible("BeatDrop notifications turned off")
+    tap("Dismiss", button=True)
+    assert not nodes(snapshot(), "BeatDrop notifications turned off"), \
+        "dismissed notification notice stays gone"
+    print("PASS: one-time Home notification notice shown while "
+          "permission missing; Dismiss hides it.", flush=True)
     tap_mark(VIDEOS[0])
     assert_library(1, package, VIDEOS)
     assert_share_enabled(True)
@@ -1982,6 +2009,16 @@ def main():
         "cancelling recipient capture queues nothing"
     print("PASS: card tap opens recipient capture with all four channels; "
           "Cancel keeps the mark.", flush=True)
+    # Quick share icon on the unmarked video: same recipient choice,
+    # and the mark count must not move (still only VIDEOS[0] marked).
+    tap_quick_share(VIDEOS[1])
+    until("quick share opens recipient capture", recipient_capture_open)
+    tap("Cancel", button=True)
+    assert_library(1, package, VIDEOS)
+    assert not nodes(snapshot(), "Who gets this video?"), \
+        "cancelling quick share queues nothing"
+    print("PASS: quick share icon opens recipient capture for its own "
+          "video; Cancel leaves marks unchanged.", flush=True)
     tap("Marked only")
     assert_visible("1 video · 1 marked")
     assert_visible(VIDEOS[0])
@@ -2379,10 +2416,10 @@ def main():
           lambda: confirmed_filenames(CONFIRMATION, VIDEOS[:1]))
     tap("Cancel", button=True)
     print("PASS: clearing unavailable marks preserves available selections.", flush=True)
+    exercise_language_and_appearance(package)
     # Both permissions granted: Setup readiness lines for review
-    # (#215). Grant notifications (video already granted), restart
-    # so detection re-reads, capture. No revoke: everything after
-    # this only exercises language/appearance.
+    # (#215), captured last so the grant/restart cannot disturb any
+    # earlier assertion. Video access is already granted again.
     adb("shell", "pm", "grant", package,
         "android.permission.POST_NOTIFICATIONS")
     adb("shell", "am", "force-stop", package)
@@ -2390,8 +2427,11 @@ def main():
     tap_bottom_tab("Settings")
     assert_visible("Ready to record")
     assert_visible("Setup")
+    ready_lines = [node for node in snapshot().iter("node")
+                   if node.get("text") == "Ready to record"]
+    assert len(ready_lines) == 1, \
+        f"'Ready to record' shown {len(ready_lines)} times, want once"
     capture_screen("setup-ready.png", "Setup card ready")
-    exercise_language_and_appearance(package)
 
     print("PASS: real MediaStore clips, one mark, confirmation, cancel, Android Sharesheet, "
           "Back, and mark persistence before receiver verification.")

@@ -84,5 +84,9 @@ bash -n scripts/check.sh scripts/device-smoke.sh scripts/xposed-runtime.sh \
 ! grep -q 'startActivity' app/src/main/java/com/alroy/beatdrop/CameraEventButton.java
 grep -q 'android:authorities="${applicationId}.camera"' app/src/main/AndroidManifest.xml
 grep -q '.CameraEventBrokerService' app/src/main/AndroidManifest.xml
+# One-press updates: no silent/root install path may exist. Automatic
+# check only notifies; the Install press hands the verified APK to
+# the system installer, root or not.
+! grep -rq 'installApk\|rootInstallCommand\|pm install' app/src/main/java/
 
 python3 scripts/check-app-locales.py

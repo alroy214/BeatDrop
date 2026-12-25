@@ -43,8 +43,12 @@ export/import in advanced details only.
 - Checklist: auto-detected checks disabled-checked; manual checks toggle.
 - Check root | Guide: equal outlined pills. Root restart is automatic.
 - Muse: one sentence, one Connect/Confirmed/Disconnect button.
-- Updates: Check updates outlined; Install filled = the single approval
-  press. Never zero presses, never two.
+- Updates: automatic check only notifies. Install filled = the single
+  approval press, root or not; the verified APK then goes to the
+  system installer. No silent or root install, never zero presses.
+- Setup second part (mode segment, checklist, Check root | Guide)
+  collapsed by default behind a chevron row; status bullets above it
+  stay visible. "Ready to record" prints once, not per permission.
 
 ## States
 Running: hero title/body swap, Stop replaces starts. Waiting recipient:

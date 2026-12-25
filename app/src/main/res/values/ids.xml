@@ -6,6 +6,9 @@
     <item type="id" name="queue_mode_backlog" />
     <item type="id" name="queue_backlog_container" />
     <item type="id" name="delivery_channel_row" />
+    <item type="id" name="quick_share_button" />
+    <item type="id" name="setup_expand_toggle" />
+    <item type="id" name="home_notification_notice" />
     <item type="id" name="beatdrop_tab_content" />
     <item type="id" name="beatdrop_queue_container" />
 </resources>

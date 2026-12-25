@@ -353,7 +353,7 @@
     <string name="home_needs_empty">No BeatDrop videos are waiting for recipients.</string>
     <string name="home_needs_none">Videos filmed with BeatDrop on will appear here.</string>
     <string name="home_recent">Recent videos</string>
-    <string name="home_recent_hint">Tap a video to choose recipients.</string>
+    <string name="home_recent_hint">Tap a video or its share icon to choose recipients.</string>
     <string name="home_empty_title">No videos yet</string>
     <string name="home_empty_body">Film with your camera, or start one video above. Finished videos appear here, ready to share.</string>
     <string name="home_marked_section">Marked videos</string>
@@ -448,6 +448,7 @@
     <string name="preview_update_permission">Allow installation, then retry</string>
     <string name="preview_update_ready">Installed: %1$s</string>
     <string name="preview_updates">Updates</string>
+    <string name="preview_update_auto_check">Automatic update check</string>
     <string name="queue_self_forward">WhatsApp to myself to forward</string>
     <string name="self_forward_change_number">Change number</string>
     <string name="self_forward_confirm">Open a WhatsApp draft to your number %1$s containing only the link? Send it to yourself, forward it in WhatsApp to the recipient, then return here and confirm whether you sent it. BeatDrop cannot verify sending or delivery.</string>
