@@ -576,25 +576,56 @@ def tap(label, *, starts=False, button=False, resource_id=None, hold=False):
         adb("shell", "input", "tap", str(x), str(y))
 
 
-def capture_home_cards():
-    """Rendered Home screenshot for before/after UI review (#215).
+def capture_screen(filename, label):
+    """Rendered screenshot for before/after UI review (#215).
 
     Synthetic emulator media only, like the rest of this proof. The
-    caller has already scrolled a synthetic card fully on screen.
-    Saved under home-screenshots/ for the CI artifact upload; a
-    capture failure fails the proof rather than silently losing the
-    review evidence.
+    caller has already scrolled the subject fully on screen. Saved
+    under home-screenshots/ for the CI artifact upload; a capture
+    failure fails the proof rather than silently losing the review
+    evidence.
     """
     png = subprocess.run(
         ["adb", "exec-out", "screencap", "-p"],
         check=True, capture_output=True, timeout=25).stdout
     assert png.startswith(b"\x89PNG\r\n\x1a\n") and len(png) > 10000, \
-        f"Home screenshot is not a real PNG ({len(png)} bytes)"
+        f"{label} screenshot is not a real PNG ({len(png)} bytes)"
     out = ROOT / "home-screenshots"
     out.mkdir(exist_ok=True)
-    (out / "home-video-cards.png").write_bytes(png)
-    print(f"PASS: captured rendered Home video cards "
+    (out / filename).write_bytes(png)
+    print(f"PASS: captured rendered {label} "
           f"({len(png)} bytes, synthetic media only).", flush=True)
+
+
+def capture_home_cards():
+    capture_screen("home-video-cards.png", "Home video cards")
+
+
+def capture_setup():
+    """Setup card as first shown, plus expanded when it can collapse.
+
+    Before the collapse change there is no toggle and the single
+    capture is the fully expanded card; after it, the first capture
+    is the collapsed default and tapping the toggle must reveal the
+    second part for the expanded capture. Either way the following
+    assertions run against the expanded card.
+    """
+    capture_screen("setup.png", "Setup card")
+    tree = snapshot()
+    toggle = [node for node in tree.iter("node")
+              if node.get("resource-id", "").endswith(":id/setup_expand_toggle")]
+    if not toggle:
+        print("PASS: Setup has no collapse toggle; single capture is "
+              "the expanded card.", flush=True)
+        return
+    _, x, y = find_visible(
+        lambda node: node.get("resource-id", "").endswith(
+            ":id/setup_expand_toggle") and node.get("enabled") == "true",
+        "Setup expand toggle")
+    adb("shell", "input", "tap", str(x), str(y))
+    until("Setup second part expands",
+          lambda: nodes(snapshot(), "Tile / widget start"))
+    capture_screen("setup-expanded.png", "Setup card expanded")
 
 
 def tap_mark(name):
@@ -1793,6 +1824,7 @@ def main():
     assert not nodes(snapshot(), "Setup"), "setup lives in Settings, not Home"
     tap_bottom_tab("Settings")
     assert_visible("Setup")
+    capture_setup()
     assert_visible("Tile / widget start")
     tap("Xposed", button=True)
     assert_visible("Enable module")
