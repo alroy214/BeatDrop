@@ -610,6 +610,9 @@ def capture_setup():
     second part for the expanded capture. Either way the following
     assertions run against the expanded card.
     """
+    # Scroll the status bullets into frame so the capture is the
+    # Setup card, not the Theme card above it.
+    assert_visible("BeatDrop notifications turned off")
     capture_screen("setup.png", "Setup card")
     tree = snapshot()
     toggle = [node for node in tree.iter("node")
@@ -1852,22 +1855,6 @@ def main():
     assert_visible("Camera", enabled=True)
     tap_bottom_tab("Settings")
     assert_recording_readiness("BeatDrop notifications turned off")
-    # Both permissions granted: Setup readiness lines for review
-    # (#215). Grant, restart so detection re-reads, capture, then
-    # revoke and restart back to the missing-permission state the
-    # rest of this proof exercises.
-    adb("shell", "pm", "grant", package,
-        "android.permission.POST_NOTIFICATIONS")
-    adb("shell", "am", "force-stop", package)
-    start_library(package)
-    tap_bottom_tab("Settings")
-    assert_visible("Ready to record")
-    assert_visible("Setup")
-    capture_screen("setup-ready.png", "Setup card ready")
-    adb("shell", "pm", "revoke", package,
-        "android.permission.POST_NOTIFICATIONS")
-    adb("shell", "am", "force-stop", package)
-    start_library(package)
     tap_bottom_tab("Home")
     assert_library(0, package, VIDEOS)
     # Notifications are surfaced, not a gate: starting works without them,
@@ -2392,6 +2379,18 @@ def main():
           lambda: confirmed_filenames(CONFIRMATION, VIDEOS[:1]))
     tap("Cancel", button=True)
     print("PASS: clearing unavailable marks preserves available selections.", flush=True)
+    # Both permissions granted: Setup readiness lines for review
+    # (#215). Grant notifications (video already granted), restart
+    # so detection re-reads, capture. No revoke: everything after
+    # this only exercises language/appearance.
+    adb("shell", "pm", "grant", package,
+        "android.permission.POST_NOTIFICATIONS")
+    adb("shell", "am", "force-stop", package)
+    start_library(package)
+    tap_bottom_tab("Settings")
+    assert_visible("Ready to record")
+    assert_visible("Setup")
+    capture_screen("setup-ready.png", "Setup card ready")
     exercise_language_and_appearance(package)
 
     print("PASS: real MediaStore clips, one mark, confirmation, cancel, Android Sharesheet, "
