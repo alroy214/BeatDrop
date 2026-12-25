@@ -35,9 +35,8 @@ final class BeatDropNavigation {
         bar.setItemActiveIndicatorWidth(MaterialUi.dp(a,52));
         bar.setItemActiveIndicatorHeight(MaterialUi.dp(a,32));
         bar.getMenu().add(0,HOME,0,R.string.nav_home).setIcon(R.drawable.ic_nav_videos);
-        bar.getMenu().add(0,EVENT,1,R.string.nav_event).setIcon(R.drawable.ic_nav_event);
-        bar.getMenu().add(0,QUEUE,2,R.string.nav_queue).setIcon(R.drawable.ic_nav_queue);
-        bar.getMenu().add(0,SETTINGS,3,R.string.nav_settings).setIcon(R.drawable.ic_nav_settings);
+        bar.getMenu().add(0,QUEUE,1,R.string.nav_queue).setIcon(R.drawable.ic_nav_queue);
+        bar.getMenu().add(0,SETTINGS,2,R.string.nav_settings).setIcon(R.drawable.ic_nav_settings);
         bar.setSelectedItemId(active);
         bar.setOnItemSelectedListener(item->select.test(item.getItemId()));
         return bar;

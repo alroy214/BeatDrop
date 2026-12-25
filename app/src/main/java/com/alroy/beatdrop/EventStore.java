@@ -18,6 +18,7 @@ final class EventStore {
         // Sessions started before modes existed are persistent events.
         return preferences.getBoolean("active", false) ? EventMode.PERSISTENT : EventMode.OFF;
     }
+    long startedAt() { return preferences.getLong("started_at", 0); }
     Set<String> baseline() {
         return new LinkedHashSet<>(preferences.getStringSet("baseline", Set.of()));
     }
@@ -34,7 +35,8 @@ final class EventStore {
         preferences.edit().putStringSet("baseline", new LinkedHashSet<>(ids))
                 .putStringSet("notified", Set.of())
                 .putBoolean("active", mode != EventMode.OFF)
-                .putString("mode", mode.name()).apply();
+                .putString("mode", mode.name())
+                .putLong("started_at", System.currentTimeMillis()).apply();
     }
     /** Change mode without touching the baseline (one-video upgraded by long press). */
     void setMode(EventMode mode) {
@@ -61,7 +63,7 @@ final class EventStore {
         EventStartCapability.TICKETS.invalidate();
         // Captured/dismissed are the Home needs-recipients registry, not
         // session state: ending the event must not forget its videos.
-        preferences.edit().remove("baseline").remove("notified")
+        preferences.edit().remove("baseline").remove("notified").remove("started_at")
                 .remove("active").remove("mode").apply();
     }
 }

@@ -84,10 +84,10 @@ start_settings() {
 ui_status() {
   # $2 is the module state Settings must report: loaded or not_detected.
   # The redesigned Settings is a tall ScrollView (language and Appearance
-  # cards precede the What's active card) and off-fold children are
+  # cards precede the Setup card) and off-fold children are
   # absent from the uiautomator hierarchy, so polling the first viewport
   # can never see the module line. Scroll-search top-down instead, in
-  # page order: What's active heading, active-capabilities line, then the
+  # page order: Setup heading, active-capabilities line, then the
   # exact module status line (strings integration_module_* /
   # active_*; the old "LSPosed module: ..." labels are no longer
   # shown). Seeing the opposite module or tier line fails immediately,
@@ -162,11 +162,11 @@ ui_status() {
         return 1
       fi
       if grep -Fq 'text="App language"' "xposed-evidence/$phase.xml" ||
-         grep -Fq "text=\"What's active\"" "xposed-evidence/$phase.xml"; then
+         grep -Fq "text=\"Setup\"" "xposed-evidence/$phase.xml"; then
         seen_page=true
       fi
       if [[ "$stage" == heading ]] &&
-         grep -Fq "text=\"What's active\"" "xposed-evidence/$phase.xml"; then
+         grep -Fq "text=\"Setup\"" "xposed-evidence/$phase.xml"; then
         stage=tier
       fi
       if [[ "$stage" == tier ]] &&
