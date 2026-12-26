@@ -110,6 +110,7 @@
     <string name="start_event">התחלת אירוע</string>
     <string name="event_active">אירוע פעיל</string>
     <string name="event_one_video">סרטון אחד</string>
+    <string name="cancel_one_video">בטל סרטון אחד</string>
     <string name="stop_event">עצירת אירוע</string>
     <string name="show_all">כל הסרטונים במכשיר</string>
     <string name="show_details">הצג פרטים</string>

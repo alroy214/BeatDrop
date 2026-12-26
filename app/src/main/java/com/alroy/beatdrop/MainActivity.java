@@ -972,6 +972,12 @@ public class MainActivity extends AppCompatActivity {
         heroOne.setVisibility(mode == EventMode.OFF ? View.VISIBLE : View.GONE);
         heroPersistent.setVisibility(mode == EventMode.PERSISTENT ? View.GONE : View.VISIBLE);
         heroStop.setVisibility(mode == EventMode.OFF ? View.GONE : View.VISIBLE);
+        // Name matches context: one-video armed is cancelled, a
+        // persistent event is stopped. Same action, correct label.
+        heroStop.setText(mode == EventMode.ONE
+                ? R.string.cancel_one_video : R.string.stop_event);
+        eventStop.setText(mode == EventMode.ONE
+                ? R.string.cancel_one_video : R.string.stop_event);
         heroOne.setEnabled(!busy); heroPersistent.setEnabled(!busy); heroStop.setEnabled(!busy);
         eventOne.setVisibility(mode == EventMode.OFF ? View.VISIBLE : View.GONE);
         eventPersistent.setVisibility(mode == EventMode.PERSISTENT ? View.GONE : View.VISIBLE);

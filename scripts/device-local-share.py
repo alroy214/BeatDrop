@@ -1913,10 +1913,12 @@ def main():
     until("one-video mode arms from Home",
           lambda: nodes(snapshot(), "The next finished video will ask for its recipients, then this mode turns off."))
     assert_visible("The next finished video will ask for its recipients, then this mode turns off.")
-    assert_visible("Stop event", enabled=True)
+    assert_visible("Cancel one video", enabled=True)
+    assert not nodes(snapshot(), "Stop event"), \
+        "one-video armed must not say Stop event"
     assert not nodes(snapshot(), "One video"), \
         "one-video mode hides its own start"
-    tap("Stop event", button=True)
+    tap("Cancel one video", button=True)
     assert_visible("One video", enabled=True)
     assert not nodes(snapshot(), "Stop event"), \
         "stopping one-video mode restores the start controls"

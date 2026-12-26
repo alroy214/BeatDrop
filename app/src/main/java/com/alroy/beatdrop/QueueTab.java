@@ -201,6 +201,16 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
         int pad = MaterialUi.dp(c, 16);
         body.setPaddingRelative(pad, pad, pad, pad);
         card.addView(body);
+        LinearLayout titleRow = new LinearLayout(c);
+        titleRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        android.widget.ImageView logo = new android.widget.ImageView(c);
+        logo.setImageResource(channelIcon(item.channel()));
+        logo.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        int logoSize = MaterialUi.dp(c, 24);
+        LinearLayout.LayoutParams logoParams =
+                new LinearLayout.LayoutParams(logoSize, logoSize);
+        logoParams.setMarginEnd(MaterialUi.dp(c, 10));
+        titleRow.addView(logo, logoParams);
         TextView title = new TextView(c);
         title.setText(getString(R.string.queue_row_title,
                 getString(item.channel() == DeliveryChannel.INSTAGRAM
@@ -208,7 +218,8 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
                         : channelLabel(item.channel())),
                 item.channel().masked(item.identifier())));
         title.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleMedium);
-        body.addView(title);
+        titleRow.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        body.addView(titleRow);
         ManagedQr.Entry entry = item.channel() == DeliveryChannel.QR ? managedQr.get(item.id()) : null;
         int stateLabel = entry == null ? label(item) : managedLabel(entry.state());
         boolean ready = item.state() == DeliveryRequest.State.READY
@@ -221,6 +232,14 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
         return card;
     }
 
+    private int channelIcon(DeliveryChannel channel) {
+        return switch (channel) {
+            case QR -> R.drawable.ic_channel_qr;
+            case INSTAGRAM -> R.drawable.ic_channel_instagram;
+            case WHATSAPP_DRAFT -> R.drawable.ic_channel_whatsapp;
+            case EMAIL -> R.drawable.ic_channel_email;
+        };
+    }
     private int channelLabel(DeliveryChannel channel) {
         return switch (channel) {
             case QR -> R.string.delivery_channel_qr;
@@ -412,8 +431,6 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
                 actions.add(getString(R.string.qr_managed_enable));
                 commands.add(() -> configureQr(item, null));
             }
-            actions.add(getString(R.string.qr_managed_show_local));
-            commands.add(() -> showQr(item));
             if (item.link() == null) {
                 actions.add(getString(R.string.queue_associate_link));
                 commands.add(() -> associateLink(item));

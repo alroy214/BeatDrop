@@ -120,6 +120,7 @@
     <string name="start_event">Start event</string>
     <string name="event_active">Event active</string>
     <string name="event_one_video">One video</string>
+    <string name="cancel_one_video">Cancel one video</string>
     <string name="stop_event">Stop event</string>
     <string name="show_all">Show all local videos</string>
     <string name="show_details">Show details</string>
