@@ -508,4 +508,8 @@
     <string name="muse_pairing_message">Conecta BeatDrop con Muse. Código: %1$s</string>
     <string name="choose_recipients">Elegir destinatarios</string>
     <string name="choose_recipients_count">Elegir destinatarios (%1$d)</string>
+    <string name="assigned_recipients_count">Destinatarios asignados (%1$d)</string>
+    <string name="close">Cerrar</string>
+    <string name="edit_recipient">Editar</string>
+    <string name="save_recipient">Guardar</string>
 </resources>

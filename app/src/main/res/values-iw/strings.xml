@@ -509,4 +509,8 @@
     <string name="muse_pairing_message">חבר את BeatDrop ל־Muse. קוד חיבור: %1$s</string>
     <string name="choose_recipients">בחר מקבלים</string>
     <string name="choose_recipients_count">בחר מקבלים (%1$d)</string>
+    <string name="assigned_recipients_count">נמענים משויכים (%1$d)</string>
+    <string name="close">סגירה</string>
+    <string name="edit_recipient">עריכה</string>
+    <string name="save_recipient">שמירה</string>
 </resources>

@@ -775,7 +775,7 @@ def card_dialog_open(tree, name, *, hold):
     if titles:
         return name in titles
     return bool(nodes(tree, name)
-                and nodes(tree, "Cancel", attribute=("enabled", "true"))
+                and nodes(tree, "Close", attribute=("enabled", "true"))
                 and not nodes(tree, "Choose how"))
 
 
@@ -926,7 +926,7 @@ def swipe_dialog_list(tree, *, down):
             "350")
         return True
     cancels = [box for box in (node_bounds(node) for node in tree.iter("node")
-                               if node.get("text") == "Cancel"
+                               if node.get("text") == "Close"
                                and node.get("enabled") == "true"
                                and node.get("class", "").endswith("Button"))
                if box]
@@ -1189,7 +1189,7 @@ def assert_recording_readiness(expected_label):
     # One summary line only, no status bullet wall.
     for label in ("Setup", expected_label):
         find_settings_control(lambda node: node.get("text") == label, label)
-    assert not nodes(until("Settings hierarchy after recording readiness", snapshot), "Cancel")
+    assert not nodes(until("Settings hierarchy after recording readiness", snapshot), "Close")
     # Leave Settings at its normal entry position for later navigation checks.
     scroll_to_page_top()
     find_settings_control(lambda node: node.get("text") == "App language", "App language")
@@ -1819,7 +1819,7 @@ def main():
     # Actions first: entry shows the Session card, no dialog.
     scroll_to_page_top()
     assert_visible("Ready when they are")
-    assert not nodes(snapshot(), "Cancel"), \
+    assert not nodes(snapshot(), "Close"), \
         "Event entry shows no confirmation or permission dialog"
     # The Event page is taller than the viewport (How, Session, Tier,
     # Permissions), and off-fold children are absent from the hierarchy,
@@ -1892,7 +1892,7 @@ def main():
     assert_visible("One video", enabled=True)
     assert_visible("Event", enabled=True)
     assert not nodes(snapshot(), "Stop event"), "inactive Home shows no Stop"
-    assert not nodes(snapshot(), "Cancel"), "inactive Home shows no dialog"
+    assert not nodes(snapshot(), "Close"), "inactive Home shows no dialog"
     scroll_to_page_top()
     tap("Event", button=True)
     # Starting reads the baseline on a worker; wait in place for the
@@ -1903,7 +1903,7 @@ def main():
     assert_visible("Stop event", enabled=True)
     assert not nodes(snapshot(), "One video"), \
         "persistent event hides the one-video start"
-    assert not nodes(snapshot(), "Cancel"), "starting an event shows no dialog"
+    assert not nodes(snapshot(), "Close"), "starting an event shows no dialog"
     scroll_to_page_top()
     tap("Stop event", button=True)
     assert_visible("Ready when they are")
@@ -1976,8 +1976,8 @@ def main():
         return (("title", bool(nodes(tree, "Send to"))),
                 ("capture message",
                  bool(nodes(tree, "Choose how"))),
-                ("enabled Cancel",
-                 bool(nodes(tree, "Cancel", attribute=("enabled", "true")))))
+                ("enabled Close",
+                 bool(nodes(tree, "Close", attribute=("enabled", "true")))))
 
     last_capture_tree = None
 
@@ -2009,23 +2009,66 @@ def main():
           lambda: (tree := snapshot()) is not None
           and any(node.get("content-desc") == "email address"
                   for node in tree.iter("node"))
-          and nodes(tree, "Cancel", attribute=("enabled", "true")))
-    tap("Cancel", button=True)
+          and nodes(tree, "Close", attribute=("enabled", "true")))
+    tap("Close", button=True)
     assert_library(1, package, VIDEOS)
     assert not nodes(snapshot(), "Send to"), \
         "cancelling recipient capture queues nothing"
     print("PASS: card tap opens recipient capture with all four channels; "
-          "Cancel keeps the mark.", flush=True)
+          "Close keeps the mark.", flush=True)
     # Quick share icon on the unmarked video: same recipient choice,
     # and the mark count must not move (still only VIDEOS[0] marked).
     tap_quick_share(VIDEOS[1])
     until("quick share opens recipient capture", recipient_capture_open)
-    tap("Cancel", button=True)
+    tap("Close", button=True)
     assert_library(1, package, VIDEOS)
     assert not nodes(snapshot(), "Send to"), \
         "cancelling quick share queues nothing"
     print("PASS: quick share icon opens recipient capture for its own "
-          "video; Cancel leaves marks unchanged.", flush=True)
+          "video; Close leaves marks unchanged.", flush=True)
+    # Assigned recipients are per video (#222): no global side button,
+    # a count chip on the card, remove/edit in that video's list while
+    # the link is still pending, Close not Cancel.
+    assert not nodes(snapshot(), "Assigned recipients"), \
+        "global Assigned recipients button must be gone (#222)"
+    tap_card(VIDEOS[0])
+    until("recipient capture reopens for assignment", recipient_capture_open)
+    tap_dialog_item("Email")
+    until("email capture field", lambda: any(
+        node.get("content-desc") == "email address"
+        for node in snapshot().iter("node")))
+    tap("email address")
+    adb("shell", "input", "text", "synthetic@example.com")
+    tap("OK", button=True, resource_id="android:id/button1")
+    assert_visible("Assigned recipients (1)")
+    capture_screen("assigned-per-video.png", "Home per-video assigned chip")
+    tap("Assigned recipients (1)")
+    until("per-video assigned list", lambda: nodes(snapshot(), "synthetic@example.com")
+          and nodes(snapshot(), "Edit", attribute=("enabled", "true"))
+          and nodes(snapshot(), "Remove", attribute=("enabled", "true"))
+          and nodes(snapshot(), "Close", attribute=("enabled", "true")))
+    assert not nodes(snapshot(), "Close"), \
+        "assigned list closes with Close, not Cancel (#222)"
+    capture_screen("assigned-dialog.png", "Per-video assigned recipients dialog")
+    tap("Edit", button=True)
+    until("edit channel choice", lambda: nodes(snapshot(), "WhatsApp"))
+    tap_dialog_item("Email")
+    until("edit identifier field", lambda: any(
+        node.get("content-desc") == "email address"
+        for node in snapshot().iter("node")))
+    tap("email address")
+    adb("shell", "input", "keycombination", "113", "29")
+    adb("shell", "input", "text", "changed@example.com")
+    tap("Save", button=True, resource_id="android:id/button1")
+    until("edited recipient shown", lambda: nodes(snapshot(), "changed@example.com"))
+    tap("Remove", button=True)
+    until("recipient removed while link pending",
+          lambda: nodes(snapshot(), "No recipients assigned yet."))
+    tap("Close", button=True)
+    assert not nodes(snapshot(), "Assigned recipients (1)"), \
+        "assigned chip leaves with its last recipient (#222)"
+    print("PASS: assigned recipients per video with edit and remove "
+          "while link pending; no global button.", flush=True)
     tap("Show only marked")
     assert_visible("1 video · 1 marked")
     assert_visible(VIDEOS[0])
@@ -2083,7 +2126,7 @@ def main():
     assert_visible("No chat imported")
     tap("Paste chat text", button=True)
     until("the paste dialog shows its text field", lambda: nodes(snapshot(), paste_hint))
-    tap("Cancel", button=True, resource_id="android:id/button2")
+    tap("Close", button=True, resource_id="android:id/button2")
     assert_visible("No chat imported")
     assert not nodes(snapshot(), paste_hint)
     tap("Paste chat text", button=True)
@@ -2153,7 +2196,7 @@ def main():
     until("one-clip confirmation names only the marked video",
           lambda: confirmed_filenames(CONFIRMATION, VIDEOS[:1]))
     capture_screen("share-review.png", "Share review mini players")
-    tap("Cancel", button=True)
+    tap("Close", button=True)
     assert_library(1, package, VIDEOS)
     print("PASS: share review mini-player card, play marker, Include checkbox, no numbered list.", flush=True)
 
@@ -2193,7 +2236,7 @@ def main():
     # Confirm the actual carried selection by reopening its one-video dialog.
     tap(LIBRARY_SHARE, button=True)
     until("Back preserved the one-video confirmation", lambda: nodes(snapshot(), CONFIRMATION, starts=True))
-    tap("Cancel", button=True)
+    tap("Close", button=True)
     print("PASS: Android Back returned to BeatDrop and the one-video selection was retained.", flush=True)
 
     adb("shell", "am", "force-stop", package)
@@ -2233,7 +2276,7 @@ def main():
     assert_visible("Choose recipients (2)", enabled=True)
     tap("Choose recipients (2)", button=True)
     assert_visible("Send to")
-    tap("Cancel", button=True)
+    tap("Close", button=True)
     assert_library(2, package, VIDEOS)
     tap(LIBRARY_SHARE, button=True)
     until("two-clip confirmation names both marked videos", lambda: confirmed_filenames(
@@ -2256,14 +2299,14 @@ def main():
     adb("shell", "input", "tap", str(x), str(y))
     until("unchecking Include drops summary to one",
           lambda: nodes(snapshot(), CONFIRMATION, starts=True))
-    tap("Cancel", button=True)
+    tap("Close", button=True)
     assert_library(2, package, VIDEOS)
     print("PASS: share review play/pause marker and Include selection before final send.", flush=True)
 
     clear_message = "Videos are not deleted."
     tap("Clear marks", button=True)
     until("clear marks confirmation", lambda: nodes(snapshot(), clear_message))
-    tap("Cancel", button=True)
+    tap("Close", button=True)
     assert_library(2, package, VIDEOS)
     tap("Clear marks", button=True)
     until("clear marks reconfirmation", lambda: nodes(snapshot(), clear_message))
@@ -2297,14 +2340,14 @@ def main():
             tap(LIBRARY_SHARE, button=True)
             until("review follows the newly selected attachment order",
                   lambda: confirmed_filenames("Share 2 videos?", VIDEOS[::-1]))
-            tap("Cancel", button=True)
+            tap("Close", button=True)
             adb("shell", "am", "force-stop", package)
             start_library(package)
             assert_library(2, package, VIDEOS)
             tap(LIBRARY_SHARE, button=True)
             until("reopened review retains the explicit video order",
                   lambda: confirmed_filenames("Share 2 videos?", VIDEOS[::-1]))
-            tap("Cancel", button=True)
+            tap("Close", button=True)
             exercise_receiver(expected_digests[::-1])
 
             # This is a synthetic label, not a contact or an external destination.
@@ -2316,7 +2359,7 @@ def main():
             tap_dialog_item("Send to")
             assert_visible("QR")
             capture_screen("send-to-grid.png", "Send to category grid")
-            tap("Cancel", button=True)
+            tap("Close", button=True)
             assert_library(2, package, VIDEOS)
             exercise_backlog_deleted_clip(package)
         finally:
@@ -2383,7 +2426,7 @@ def main():
     start_library(package)
     assert_visible(action)
     tap(action, button=True)
-    tap("Cancel", button=True)
+    tap("Close", button=True)
     assert_visible(action)
     tap(action, button=True)
     tap(action, button=True, resource_id="android:id/button1")
@@ -2391,7 +2434,7 @@ def main():
     tap(LIBRARY_SHARE, button=True)
     until("only the still-available fixture is ready to share",
           lambda: confirmed_filenames(CONFIRMATION, VIDEOS[:1]))
-    tap("Cancel", button=True)
+    tap("Close", button=True)
     print("PASS: clearing unavailable marks preserves available selections.", flush=True)
     exercise_language_and_appearance(package)
     # Both permissions granted: Setup readiness lines for review
