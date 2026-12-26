@@ -62,7 +62,7 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         TextView language = new TextView(requireActivity());
         language.setText(R.string.choose_language);
         language.setTextAppearance(
-                com.google.android.material.R.style.TextAppearance_Material3_TitleMedium);
+                R.style.TextAppearance_BeatDrop_RowTitle);
         row.addView(language, new LinearLayout.LayoutParams(0, -2, 1));
         TextView selected = new TextView(requireActivity());
         MaterialUi.secondary(selected);
@@ -422,7 +422,7 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         TextView text = new TextView(requireActivity());
         text.setText(label);
         text.setTextAppearance(
-                com.google.android.material.R.style.TextAppearance_Material3_BodyLarge);
+                R.style.TextAppearance_BeatDrop_RowTitle);
         row.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
         com.google.android.material.materialswitch.MaterialSwitch toggle =
                 new com.google.android.material.materialswitch.MaterialSwitch(
@@ -464,7 +464,7 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
             TextView row = new TextView(requireActivity());
             row.setText(step);
             row.setTextAppearance(
-                    com.google.android.material.R.style.TextAppearance_Material3_BodyMedium);
+                    R.style.TextAppearance_BeatDrop_Body);
             body.addView(row, MaterialUi.spaced(requireContext(), 8));
         }
         MaterialUi.dialog(requireActivity())

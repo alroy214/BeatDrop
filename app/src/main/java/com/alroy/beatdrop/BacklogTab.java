@@ -106,7 +106,7 @@ public final class BacklogTab extends androidx.fragment.app.Fragment {
                 () -> showWindowPicker());
         refreshPickerLabels();
         Button scan = new MaterialButton(requireActivity()); scan.setText(R.string.find_matches); input.addView(scan); scan.setOnClickListener(v -> scan());
-        status = new TextView(requireActivity()); status.setText(R.string.no_chat); root.addView(status); status.setPaddingRelative(0,pad/2,0,pad/2);
+        status = new TextView(requireActivity()); status.setText(R.string.no_chat); MaterialUi.caption(status); root.addView(status); status.setPaddingRelative(0,pad/2,0,pad/2);
         batchReview = new MaterialButton(requireActivity());
         batchReview.setOnClickListener(v -> reviewBatch());
         root.addView(batchReview);
@@ -352,8 +352,8 @@ public final class BacklogTab extends androidx.fragment.app.Fragment {
         status.setText(getString(R.string.summary,parsed.entries().size(),count,found,parsed.skippedLines()));
         for (Backlog.Match match : matches) {
             LinearLayout card=results;
-            TextView label = new TextView(requireActivity()); label.setText(getString(R.string.entry_label,match.entry().matchTime(),match.entry().phone(),getString(match.entry().explicitTime()?R.string.explicit:R.string.message_time))); label.setTextSize(16); card.addView(label);
-            if (match.candidates().isEmpty()) { TextView none = new TextView(requireActivity()); none.setText(match.timeNotUnique() ? R.string.backlog_clock_change : R.string.no_candidate); card.addView(none); }
+            TextView label = new TextView(requireActivity()); label.setText(getString(R.string.entry_label,match.entry().matchTime(),match.entry().phone(),getString(match.entry().explicitTime()?R.string.explicit:R.string.message_time))); MaterialUi.rowTitle(label); card.addView(label);
+            if (match.candidates().isEmpty()) { TextView none = new TextView(requireActivity()); MaterialUi.secondary(none); none.setText(match.timeNotUnique() ? R.string.backlog_clock_change : R.string.no_candidate); card.addView(none); }
             int candidates = match.candidates().size();
             if (candidates > 0) {
                 TextView confidence = new TextView(requireActivity());

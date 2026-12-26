@@ -186,13 +186,13 @@ public class MainActivity extends AppCompatActivity {
         byRecipient=outlinedAction(R.string.share_by_recipient,this::chooseRecipient);
         int actionHeight=MaterialUi.dp(this,48);
         markedAction.setSingleLine(true);
-        markedAction.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP,13);
+        MaterialUi.compactButton(markedAction);
         markedAction.setMinWidth(0);
         markedAction.setPaddingRelative(MaterialUi.dp(this,8),0,MaterialUi.dp(this,8),0);
         markedActions.addView(markedAction,new LinearLayout.LayoutParams(0,actionHeight,2));
         for (Button extra:new Button[]{share,byRecipient,clear}) {
             extra.setSingleLine(true);
-            extra.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP,12);
+            MaterialUi.compactButton(extra);
             extra.setMinWidth(0);
             extra.setPaddingRelative(MaterialUi.dp(this,4),0,MaterialUi.dp(this,4),0);
             LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,actionHeight,1);
@@ -372,8 +372,7 @@ public class MainActivity extends AppCompatActivity {
         recentHead.addView(refresh);
         TextView hint=MaterialUi.body(this,R.string.home_recent_hint);
         libraryPage.addView(hint,MaterialUi.spaced(this,4));
-        status=new TextView(this); MaterialUi.secondary(status);
-        status.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP,12);
+        status=new TextView(this); MaterialUi.caption(status);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         libraryPage.addView(status,MaterialUi.spaced(this,4));
         LinearLayout filters=new LinearLayout(this);
@@ -858,7 +857,7 @@ public class MainActivity extends AppCompatActivity {
                 ? getString(R.string.unnamed_video) : clip.name();
         TextView title = new TextView(this);
         title.setText(name);
-        title.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleMedium);
+        title.setTextAppearance(R.style.TextAppearance_BeatDrop_RowTitle);
         title.setMaxLines(1);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         texts.addView(title);
@@ -1598,6 +1597,7 @@ public class MainActivity extends AppCompatActivity {
             });
             TextView title = new TextView(this);
             title.setText(name);
+            MaterialUi.rowTitle(title);
             title.setMaxLines(1);
             title.setEllipsize(android.text.TextUtils.TruncateAt.END);
             card.addView(title, MaterialUi.spaced(this, 8));
@@ -1667,6 +1667,7 @@ public class MainActivity extends AppCompatActivity {
         player.setContentDescription(getString(R.string.review_preview_video));
         TextView playbackStatus = new TextView(this);
         playbackStatus.setText(R.string.review_preview_loading);
+        MaterialUi.caption(playbackStatus);
         playbackStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         playbackStatus.setGravity(android.view.Gravity.CENTER);
         var viewport = new android.widget.FrameLayout(this);
@@ -1676,7 +1677,6 @@ public class MainActivity extends AppCompatActivity {
         Button playback = new MaterialButton(this);
         playback.setText(R.string.review_preview_play);
         playback.setSingleLine(true);
-        playback.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP,14);
         LinearLayout.LayoutParams playbackParams=new LinearLayout.LayoutParams(-2,-2);
         playbackParams.gravity=android.view.Gravity.CENTER_HORIZONTAL;
         content.addView(playback,playbackParams);
@@ -2078,7 +2078,6 @@ public class MainActivity extends AppCompatActivity {
         toggle.setText(R.string.review_preview_pause);
         toggle.setAllCaps(false);
         toggle.setSingleLine(true);
-        toggle.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP,14);
         toggle.setCornerRadius(MaterialUi.dp(this, 999));
         controls.addView(toggle, new LinearLayout.LayoutParams(
                 MaterialUi.dp(this, 160), MaterialUi.dp(this, 52)));

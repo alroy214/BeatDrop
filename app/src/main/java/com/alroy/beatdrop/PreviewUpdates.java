@@ -57,7 +57,7 @@ final class PreviewUpdates {
         TextView autoLabel = new TextView(activity);
         autoLabel.setText(R.string.preview_update_auto_check);
         autoLabel.setTextAppearance(
-                com.google.android.material.R.style.TextAppearance_Material3_BodyMedium);
+                R.style.TextAppearance_BeatDrop_Body);
         autoRow.addView(autoLabel, new LinearLayout.LayoutParams(0, -2, 1));
         com.google.android.material.materialswitch.MaterialSwitch autoSwitch =
                 new com.google.android.material.materialswitch.MaterialSwitch(activity);
@@ -73,7 +73,7 @@ final class PreviewUpdates {
         autoRow.addView(autoSwitch);
         card.addView(autoRow, MaterialUi.spaced(activity, 4));
         status = new TextView(activity);
-        status.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyMedium);
+        status.setTextAppearance(R.style.TextAppearance_BeatDrop_Body);
         status.setLineSpacing(0, 1.15f);
         card.addView(status, MaterialUi.spaced(activity, 4));
         progress = new LinearProgressIndicator(activity);

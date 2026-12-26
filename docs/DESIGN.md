@@ -97,6 +97,16 @@ nav, play/pause and send icons share it; no white-on-transparent
 or mixed stroke/fill sets. The BeatDrop send mark is the one
 outlined exception, by design.
 
+## Typography standard
+One scale everywhere, no ad-hoc sizes: page/dialog title TitleLarge
+bold (22sp), section and row titles TitleMedium (16sp medium), body
+and hints BodyMedium (14sp), counts/status captions BodySmall
+(12sp), buttons LabelLarge (14sp medium), bottom tabs LabelMedium
+(12sp). The only compact exception is the marked-video action row,
+where every button is equally 13sp so all labels fit one line.
+Defined once in styles.xml / MaterialUi helpers; screens never set
+their own text size or weight.
+
 ## Alignment standard
 Dialog content inset 24dp on every dialog, fields only through
 MaterialUi.field (outlined, 16dp corners, same inset) — never a raw

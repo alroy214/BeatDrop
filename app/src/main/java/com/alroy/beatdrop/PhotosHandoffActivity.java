@@ -34,8 +34,8 @@ public final class PhotosHandoffActivity extends AppCompatActivity {
             v.setPadding(pad + bars.left, pad + bars.top, pad + bars.right, pad + bars.bottom);
             return insets;
         });
-        TextView title = new TextView(this); title.setText(R.string.handoff_title); title.setTextSize(24); root.addView(title);
-        status = new TextView(this); root.addView(status);
+        TextView title = new TextView(this); title.setText(R.string.handoff_title); MaterialUi.header(title); root.addView(title);
+        status = new TextView(this); MaterialUi.secondary(status); root.addView(status);
         MaterialButton cancel = new MaterialButton(this); cancel.setText(android.R.string.cancel);
         root.addView(cancel); cancel.setOnClickListener(v -> finish());
         list = new ListView(this); root.addView(list, new LinearLayout.LayoutParams(-1,0,1));
