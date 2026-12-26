@@ -281,13 +281,16 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
                     : R.string.setup_link_drive_chip, true);
             appearance.tintOnCard(card);
         };
+        // Initial checked state is the detected default, not a user
+        // choice: set it before the listener so merely opening
+        // Settings never persists Regular over a later-loaded module.
+        (xposedMode[0] ? xposed : regular).setChecked(true);
         choices.addOnButtonCheckedListener((g, id, checked) -> {
             if (!checked) return;
             xposedMode[0] = id == xposed.getId();
             setup.choose(xposedMode[0]);
             render[0].run();
         });
-        (xposedMode[0] ? xposed : regular).setChecked(true);
         setupRender = render[0];
         render[0].run();
         LinearLayout actions = new LinearLayout(requireActivity());
