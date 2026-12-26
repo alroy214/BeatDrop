@@ -171,12 +171,13 @@
     <string name="xposed_send_attempted">נעשה ניסיון שליחה. יש לבדוק את השיחה. המסירה לא אומתה.</string>
     <string name="xposed_action_unavailable">הפעולה באפליקציה לא אומתה. אפשר להמשיך ידנית; יש לבדוק מה קרה לפני ניסיון חוזר.</string>
     <string name="qr_title">קוד QR לסרטון</string>
+    <string name="qr_firebase_only">ה־QR בתור — קישור רישום Firebase.</string>
     <string name="qr_local">תצוגה של מזהה מקומי</string>
     <string name="qr_direct">קוד QR עם קישור ישיר לגוגל תמונות</string>
     <string name="qr_local_note">המזהה הזה נשמר במכשיר. הוא אינו קישור לנמען ולא פותח סרטון. השירות לקישורים דינמיים עדיין לא נפרס.</string>
     <string name="qr_direct_note">הקוד מכיל את הקישור השמור לגוגל תמונות. מי שמחזיק בו עשוי לראות את הסרטון. זה אינו קישור דינמי של ביטדרופ.</string>
     <string name="qr_error">לא ניתן לשמור את המזהה או ליצור את הקוד.</string>
-    <string name="delivery_add_recipient">מי מקבל את הסרטון?</string>
+    <string name="delivery_add_recipient">שליחה אל</string>
     <string name="delivery_channel_email">אימייל</string>
     <string name="delivery_capture_message">נשלח כשמוכן — קודם האישור שלך.</string>
     <string name="delivery_instagram_hint">שם משתמש באינסטגרם עם @</string>

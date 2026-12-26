@@ -171,12 +171,13 @@
     <string name="xposed_send_attempted">Se intentó enviar. Revisa la conversación. La entrega no se verificó.</string>
     <string name="xposed_action_unavailable">No se verificó la acción en la aplicación. Continúa manualmente y comprueba el resultado antes de reintentar.</string>
     <string name="qr_title">QR del video</string>
+    <string name="qr_firebase_only">El QR está en la cola: enlace de registro Firebase.</string>
     <string name="qr_local">Vista previa del identificador local</string>
     <string name="qr_direct">QR con enlace directo de Google Fotos</string>
     <string name="qr_local_note">Este identificador se guarda en el dispositivo. No es un enlace para el destinatario ni reproduce videos. El servicio de enlaces dinámicos aún no está desplegado.</string>
     <string name="qr_direct_note">Este QR contiene el enlace guardado de Google Fotos. Quien lo tenga podría ver el video. No es un enlace dinámico de BeatDrop.</string>
     <string name="qr_error">No se pudo guardar el identificador o generar el QR.</string>
-    <string name="delivery_add_recipient">¿Quién recibe este video?</string>
+    <string name="delivery_add_recipient">Enviar a</string>
     <string name="delivery_channel_email">Correo</string>
     <string name="delivery_capture_message">Se envía cuando esté listo; tú apruebas primero.</string>
     <string name="delivery_instagram_hint">Usuario de Instagram con @</string>

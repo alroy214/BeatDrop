@@ -1036,19 +1036,18 @@ public class MainActivity extends AppCompatActivity {
                 .setNegativeButton(android.R.string.cancel, null).show();
     }
     private void qrMenu(LocalMedia.Clip clip) {
+        // Local QR identity preview deleted: only Firebase QR
+        // (Queue) and a direct Photos link are real recipient QRs.
+        String saved = photosLinks.get(clip.id());
+        if (saved.isEmpty()) {
+            status.setText(R.string.qr_firebase_only);
+            return;
+        }
         try {
-            String id = new QrIdentityStore(this).getOrCreate(clip.id());
-            String saved = photosLinks.get(clip.id());
-            List<String> actions = new ArrayList<>();
-            actions.add(getString(R.string.qr_local));
-            if (!saved.isEmpty()) actions.add(getString(R.string.qr_direct));
-            MaterialUi.dialog(this).setTitle(R.string.qr_title)
-                    .setItems(actions.toArray(new String[0]), (dialog, which) -> {
-                        try {
-                            QrPreview.show(this, which == 0 ? QrIdentity.localPayload(id) : PhotosLink.validate(saved), which != 0);
-                        } catch (IllegalArgumentException | IllegalStateException e) { status.setText(R.string.qr_error); }
-                    }).setNegativeButton(android.R.string.cancel, null).show();
-        } catch (IllegalArgumentException | IllegalStateException e) { status.setText(R.string.qr_error); }
+            QrPreview.show(this, PhotosLink.validate(saved), true);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            status.setText(R.string.qr_error);
+        }
     }
     private void photosMenu(LocalMedia.Clip clip) {
         String saved = photosLinks.get(clip.id());
@@ -1229,20 +1228,33 @@ public class MainActivity extends AppCompatActivity {
                 .setTitle(R.string.delivery_add_recipient)
                 .setView(scroll)
                 .setNegativeButton(android.R.string.cancel, null).create();
+        // Category grid: 2x2 icon+word cards, glanceable, no list.
+        LinearLayout gridRow = null;
         for (DeliveryChannel channel : DeliveryChannel.values()) {
+            if (gridRow == null || gridRow.getChildCount() == 2) {
+                gridRow = new LinearLayout(this);
+                content.addView(gridRow, MaterialUi.spaced(this, 8));
+            }
             MaterialButton row = new MaterialButton(this, null,
                     com.google.android.material.R.attr.materialButtonOutlinedStyle);
             row.setId(R.id.delivery_channel_row);
             row.setText(channelLabel(channel));
             row.setIconResource(channelIcon(channel));
-            row.setIconPadding(MaterialUi.dp(this, 12));
+            row.setIconSize(MaterialUi.dp(this, 28));
+            row.setIconPadding(MaterialUi.dp(this, 8));
+            row.setIconGravity(com.google.android.material.button.MaterialButton
+                    .ICON_GRAVITY_TEXT_TOP);
             row.setAllCaps(false);
-            row.setGravity(android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL);
+            row.setCornerRadius(MaterialUi.dp(this, 20));
             row.setOnClickListener(v -> {
                 dialog.dismiss();
                 captureDelivery(clips, channel);
             });
-            content.addView(row, MaterialUi.spaced(this, 8));
+            LinearLayout.LayoutParams cell =
+                    new LinearLayout.LayoutParams(0, MaterialUi.dp(this, 88), 1);
+            if (gridRow.getChildCount() > 0)
+                cell.setMarginStart(MaterialUi.dp(this, 8));
+            gridRow.addView(row, cell);
         }
         dialog.show();
     }
@@ -1276,7 +1288,7 @@ public class MainActivity extends AppCompatActivity {
                                 enqueueDelivery(clip, DeliveryRequest.captureWithId(id, clip.id(),
                                         channel, null, System.currentTimeMillis()));
                             }
-                            QrPreview.show(this, QrIdentity.localPayload(firstId), false);
+                            status.setText(R.string.qr_firebase_only);
                         } catch (IllegalArgumentException | IllegalStateException e) {
                             status.setText(R.string.queue_error);
                         }

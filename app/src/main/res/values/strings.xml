@@ -184,12 +184,13 @@
     <string name="xposed_send_attempted">Send action attempted; check the conversation. Delivery is not verified.</string>
     <string name="xposed_action_unavailable">Provider action not verified. Continue manually; check the result before retrying.</string>
     <string name="qr_title">Video QR</string>
+    <string name="qr_firebase_only">QR is in Queue — Firebase registration link.</string>
     <string name="qr_local">Local identity preview</string>
     <string name="qr_direct">Direct Photos link QR</string>
     <string name="qr_local_note">This stable identifier is stored on this device. It is not a recipient link and cannot play a video. The dynamic resolver is not deployed yet.</string>
     <string name="qr_direct_note">This QR contains the saved Google Photos link. Anyone with it may be able to view the media. It is not a dynamic BeatDrop link.</string>
     <string name="qr_error">Could not save the identity or generate its QR.</string>
-    <string name="delivery_add_recipient">Who gets this video?</string>
+    <string name="delivery_add_recipient">Send to</string>
     <string name="delivery_channel_qr" translatable="false">QR</string>
     <string name="delivery_channel_instagram" translatable="false">Instagram</string>
     <string name="delivery_channel_whatsapp" translatable="false">WhatsApp</string>

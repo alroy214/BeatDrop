@@ -743,7 +743,7 @@ def card_dialog_open(tree, name, *, hold):
     """The exact dialog a card tap/long-press must open.
 
     Tapping opens recipient capture; long-pressing opens the review
-    menu (title is the clip filename, and "Who gets this video?" is
+    menu (title is the clip filename, and "Send to" is
     merely one of its rows). Round 8's dump of the recipient dialog
     held only its title, message and Cancel -- no list rows yet, and
     the Material title node is not android:id/alertTitle -- so
@@ -768,7 +768,7 @@ def card_dialog_open(tree, name, *, hold):
     recognition weakens nothing.
     """
     if not hold:
-        return bool(nodes(tree, "Who gets this video?")
+        return bool(nodes(tree, "Send to")
                     and nodes(tree, "Send when ready", starts=True))
     titles = [node.get("text", "") for node in tree.iter("node")
               if node.get("resource-id", "").endswith(":id/alertTitle")]
@@ -1970,7 +1970,7 @@ def main():
     # set is still asserted right after, scrolling the dialog content
     # to collect the rows.
     def recipient_capture_parts(tree):
-        return (("title", bool(nodes(tree, "Who gets this video?"))),
+        return (("title", bool(nodes(tree, "Send to"))),
                 ("capture message",
                  bool(nodes(tree, "Send when ready", starts=True))),
                 ("enabled Cancel",
@@ -2009,7 +2009,7 @@ def main():
           and nodes(tree, "Cancel", attribute=("enabled", "true")))
     tap("Cancel", button=True)
     assert_library(1, package, VIDEOS)
-    assert not nodes(snapshot(), "Who gets this video?"), \
+    assert not nodes(snapshot(), "Send to"), \
         "cancelling recipient capture queues nothing"
     print("PASS: card tap opens recipient capture with all four channels; "
           "Cancel keeps the mark.", flush=True)
@@ -2019,7 +2019,7 @@ def main():
     until("quick share opens recipient capture", recipient_capture_open)
     tap("Cancel", button=True)
     assert_library(1, package, VIDEOS)
-    assert not nodes(snapshot(), "Who gets this video?"), \
+    assert not nodes(snapshot(), "Send to"), \
         "cancelling quick share queues nothing"
     print("PASS: quick share icon opens recipient capture for its own "
           "video; Cancel leaves marks unchanged.", flush=True)
@@ -2229,7 +2229,7 @@ def main():
     assert_library(2, package, VIDEOS)
     assert_visible("Choose recipients (2)", enabled=True)
     tap("Choose recipients (2)", button=True)
-    assert_visible("Who gets this video?")
+    assert_visible("Send to")
     tap("Cancel", button=True)
     assert_library(2, package, VIDEOS)
     tap(LIBRARY_SHARE, button=True)
@@ -2293,43 +2293,27 @@ def main():
             assert_library(2, package, VIDEOS)
             tap(LIBRARY_SHARE, button=True)
             until("review follows the newly selected attachment order",
-                  lambda: confirmed_filenames("Share 2 marked videos?", VIDEOS[::-1]))
+                  lambda: confirmed_filenames("Share 2 videos?", VIDEOS[::-1]))
             tap("Cancel", button=True)
             adb("shell", "am", "force-stop", package)
             start_library(package)
             assert_library(2, package, VIDEOS)
             tap(LIBRARY_SHARE, button=True)
             until("reopened review retains the explicit video order",
-                  lambda: confirmed_filenames("Share 2 marked videos?", VIDEOS[::-1]))
+                  lambda: confirmed_filenames("Share 2 videos?", VIDEOS[::-1]))
             tap("Cancel", button=True)
             exercise_receiver(expected_digests[::-1])
 
             # This is a synthetic label, not a contact or an external destination.
             tap_card(VIDEOS[0], hold=True)
             assert_dialog_items(
-                ("Play", "Assign recipients", "Who gets this video?",
+                ("Play", "Send to",
                  "Google Photos link", "Video QR"),
                 "long-press review menu offers play, recipients, link and QR")
-            tap_dialog_item("Assign recipients")
-            tap("Name or phone number, one per line")
-            adb("shell", "input", "text", "Synthetic%sgroup")
-            adb("shell", "input", "keyevent", "KEYCODE_BACK")
-            tap("OK", button=True, resource_id="android:id/button1")
-            assert_library(2, package, VIDEOS)
-            tap("Share by recipient", button=True)
-            tap_dialog_item("Synthetic group · 1 videos")
-            assert_visible("Share 1 videos for Synthetic group?", starts=True)
-            tap("Share video", button=True)
-            until("recipient subset opens Android Sharesheet without a target being selected",
-                  chooser_input_ready)
-            adb("shell", "input", "keyevent", "KEYCODE_BACK")
-            try:
-                until("recipient Sharesheet no longer owns Back input",
-                      lambda: not input_focus_matches(chooser_component), seconds=6)
-            except AssertionError:
-                if not chooser_input_ready():
-                    raise
-                adb("shell", "input", "keyevent", "KEYCODE_BACK")
+            tap_dialog_item("Send to")
+            assert_visible("QR")
+            capture_screen("send-to-grid.png", "Send to category grid")
+            tap("Cancel", button=True)
             assert_library(2, package, VIDEOS)
             exercise_backlog_deleted_clip(package)
         finally:
@@ -2349,7 +2333,7 @@ def main():
     # Delete only the known synthetic fixture while its current review is open.
     tap(LIBRARY_SHARE, button=True)
     until("review is open before removing a marked fixture", lambda: confirmed_filenames(
-        "Share 2 marked videos?", VIDEOS[::-1]))
+        "Share 2 videos?", VIDEOS[::-1]))
     fixture = "/storage/emulated/0/Movies/" + VIDEOS[1]
     adb("shell", "rm", "--", fixture)
     adb("shell", "content", "call", "--uri", "content://media/",
