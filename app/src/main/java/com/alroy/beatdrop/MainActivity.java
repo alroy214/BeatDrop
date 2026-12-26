@@ -102,7 +102,7 @@ public class MainActivity extends AppCompatActivity {
         // Make the camera-button provider reachable to the two camera
         // apps (package visibility otherwise hides it); see
         // CameraEventProvider. No-op when a camera is absent.
-        CameraEventProvider.grantToCameras(this);
+        if (!BuildConfig.STORE) CameraEventProvider.grantToCameras(this);
         BeatDropNavigation.useFixedTransitions(this);
         appliedAppearance=appearanceKey();
         pendingDestination=destination(getIntent());
@@ -653,11 +653,13 @@ public class MainActivity extends AppCompatActivity {
     private void renderModeChip() {
         if (eventTier==null) return;
         eventTier.removeAllViews();
-        boolean xposed=TierDetector.tier(this)==CapabilityTier.Tier.XPOSED;
+        boolean xposed=!BuildConfig.STORE
+                && TierDetector.tier(this)==CapabilityTier.Tier.XPOSED;
         TextView chip=MaterialUi.chip(this,
                 getString(xposed?R.string.setup_xposed:R.string.setup_regular),true);
         eventTier.addView(chip);
-        if (TierDetector.rootState(this)==CapabilityTier.RootState.GRANTED) {
+        if (!BuildConfig.STORE
+                && TierDetector.rootState(this)==CapabilityTier.RootState.GRANTED) {
             TextView badge=MaterialUi.chip(this,getString(R.string.active_root_badge),true);
             LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-2,-2);
             params.setMarginStart(MaterialUi.dp(this,8));
@@ -1031,12 +1033,14 @@ public class MainActivity extends AppCompatActivity {
             actions.add(getString(R.string.share_photos_link));
             actions.add(getString(R.string.whatsapp_draft));
         }
-        if (XposedStatus.isModuleLoaded()) actions.add(getString(R.string.xposed_create_link));
+        if (!BuildConfig.STORE && XposedStatus.isModuleLoaded())
+            actions.add(getString(R.string.xposed_create_link));
         MaterialUi.dialog(this).setTitle(R.string.photos_link_action)
                 .setItems(actions.toArray(new String[0]), (dialog, which) -> {
                     if (which == 0) openPhotos();
                     else if (which == 1) editPhotosLink(clip);
-                    else if (XposedStatus.isModuleLoaded() && which == actions.size()-1) confirmXposedPhotos(clip);
+                    else if (!BuildConfig.STORE && XposedStatus.isModuleLoaded()
+                            && which == actions.size()-1) confirmXposedPhotos(clip);
                     else if (which == 2) confirmPhotosLink(saved);
                     else whatsappDraft(clip, saved);
                 }).setNegativeButton(android.R.string.cancel, null).show();

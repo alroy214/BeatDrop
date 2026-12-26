@@ -38,6 +38,8 @@ export/import in advanced details only.
 
 ## Settings (one Setup card)
 - Mode segment Regular | Xposed: clear selected state, checklist matches.
+  Store build (Regular only): no segment, no root/module status lines,
+  no Check root — Guide stays. Queue pending items offer Drive first.
 - Status bullets: what's running (mode, root, module, link, video,
   notifications, ready to record) — one line each, dot = active.
 - Checklist: auto-detected checks disabled-checked; manual checks toggle.

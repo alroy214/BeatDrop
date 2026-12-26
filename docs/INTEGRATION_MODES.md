@@ -67,3 +67,32 @@ optional, never required and never a mode of its own.
   by Muse only after the link is ready and the owner approves. BeatDrop
   never sends it itself. WhatsApp is a draft with the link; the owner
   presses send.
+
+## Two final versions (owner spec 2026-12-26, issue #220)
+
+BeatDrop ships as two separate builds from one codebase; the build
+property selects exactly one, and the shapes are asserted on the built
+APKs in CI (`scripts/verify-store-preview-apks.py`), not by intention.
+
+| | Store | Root/Xposed (Preview) |
+| --- | --- | --- |
+| Build | `-PbeatDropStore=true` | `-PbeatDropPreview=true` (existing Preview lane) |
+| Mode | Regular only: tile/widget start, no mode selector, no root check | Regular/Xposed selector, camera button, Photos link |
+| Link source | Google Drive: any pending queue item (WhatsApp, Instagram, email, QR) can upload its video and capture the confirmed Drive link from the queue | Google Photos after backup (Xposed), Drive in Regular |
+| Contains | Drive delivery (`drive.file` scope via AuthorizationClient), INTERNET | Xposed module (`META-INF/xposed`, BeatDropModule), camera broker, Preview updater |
+| Must not contain | Xposed module metadata/classes, broker components, root code paths (`su`, root managers, force-stop), updater install permission — verified in the APK | — (full build) |
+
+The Store build compiles the shared UI against inert stubs
+(`app/src/store/java`) for the few tier/module APIs it references, and
+`BuildConfig.STORE` gates the selector/root UI so R8 erases those
+branches. It is mutually exclusive with Preview, the managed-QR proof
+and the opt-in Drive Preview; combining properties fails the build.
+
+OAuth gate, honestly: "any Google user can connect" depends on a
+Google Cloud OAuth client registered for the Store package
+(`com.alroy.beatdrop`) and the store signing certificate SHA, with the
+`drive.file` scope consented per user through AuthorizationClient.
+Until that client exists for the final signing key and a physical
+sign-in/upload/link round-trip passes with a non-owner Google account,
+any-user Drive delivery is implemented but not verified. The candidate
+CI build is debug-signed and proves only the APK shape.

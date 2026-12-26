@@ -251,6 +251,19 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
 
     private void refreshTier() {
         if (tierChips == null) return;
+        if (BuildConfig.STORE) {
+            tierChips.removeAllViews();
+            TextView chip = MaterialUi.chip(requireContext(),
+                    getString(R.string.setup_regular), true);
+            tierChips.addView(chip);
+            appearance.tintOnCard(tierChips);
+            if (tierNormal != null) {
+                setStatusLine(tierNormal, R.string.tier_normal_title, true);
+                setStatusLine(tierLink, R.string.tier_link_drive, true);
+                appearance.tintOnCard(cardForBullets());
+            }
+            return;
+        }
         android.content.Context context = requireContext();
         CapabilityTier.Tier tier = TierDetector.tier(context);
         CapabilityTier.RootState root = TierDetector.rootState(context);
@@ -349,6 +362,11 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         tierNormal = addStatusLine(card, R.string.tier_normal_title, true);
         tierRoot = addStatusLine(card, R.string.tier_root_not_checked, false);
         tierXposed = addStatusLine(card, R.string.integration_module_not_detected, false);
+        if (BuildConfig.STORE) {
+            // Store is Regular only: no root/module status to report.
+            ((View) tierRoot.getParent()).setVisibility(View.GONE);
+            ((View) tierXposed.getParent()).setVisibility(View.GONE);
+        }
         tierLink = addStatusLine(card, R.string.tier_link_drive, true);
         videoAccess = addStatusLine(card, R.string.settings_video_access_missing, false);
         notificationAccess = addStatusLine(card,
@@ -395,9 +413,11 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
                 com.google.android.material.R.attr.materialButtonOutlinedStyle);
         xposed.setText(R.string.setup_xposed); xposed.setAllCaps(false);
         MaterialUi.weighted(choices, regular); MaterialUi.weighted(choices, xposed);
+        if (BuildConfig.STORE) choices.setVisibility(View.GONE);
         LinearLayout checklist = MaterialUi.column(requireActivity());
         details.addView(checklist, MaterialUi.spaced(requireContext(), 8));
-        boolean[] xposedMode = {setup.xposedChosen(TierDetector.moduleLoaded())};
+        boolean[] xposedMode = {!BuildConfig.STORE
+                && setup.xposedChosen(TierDetector.moduleLoaded())};
         Runnable[] render = new Runnable[1];
         render[0] = () -> {
             checklist.removeAllViews();
@@ -434,6 +454,7 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         LinearLayout actions = new LinearLayout(requireActivity());
         details.addView(actions, MaterialUi.spaced(requireContext(), 8));
         android.widget.Button checkRoot = tierAction(R.string.tier_root_check);
+        if (BuildConfig.STORE) checkRoot.setVisibility(View.GONE);
         MaterialUi.weighted(actions, checkRoot);
         checkRoot.setOnClickListener(v -> confirmRootCheck());
         MaterialButton guide = new MaterialButton(requireActivity(), null,

@@ -1,0 +1,19 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- Store build (issue #220): Drive delivery for any Google user in
+         Regular mode. INTERNET + the non-exported Drive activity only:
+         no Preview updater, no install permission, no camera-button
+         broker components, no root-manager package queries. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <queries>
+        <package android:name="com.topjohnwu.magisk" tools:node="remove" />
+        <package android:name="me.weishu.kernelsu" tools:node="remove" />
+    </queries>
+    <application android:description="@string/app_name">
+        <activity android:name=".DriveDeliveryActivity" android:exported="false" />
+        <provider android:name=".CameraEventProvider" tools:node="remove" />
+        <service android:name=".CameraEventBrokerService" tools:node="remove" />
+        <activity android:name=".CameraEventStartService" tools:node="remove" />
+        <receiver android:name=".ExternalEventStartReceiver" tools:node="remove" />
+    </application>
+</manifest>

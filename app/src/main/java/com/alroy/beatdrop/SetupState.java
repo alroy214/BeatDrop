@@ -16,13 +16,16 @@ final class SetupState {
     }
     boolean done() { return preferences.getBoolean("done", false); }
     boolean hasChosenMode() { return preferences.contains("xposed"); }
-    boolean xposedChosen() { return preferences.getBoolean("xposed", false); }
+    boolean xposedChosen() {
+        return !BuildConfig.STORE && preferences.getBoolean("xposed", false);
+    }
     /** No explicit choice yet: default to the detected active mode, so a
      *  phone already running the module opens on Xposed, not Regular. */
     boolean xposedChosen(boolean detectedActive) {
-        return preferences.getBoolean("xposed", detectedActive);
+        return !BuildConfig.STORE && preferences.getBoolean("xposed", detectedActive);
     }
     void choose(boolean xposed) {
+        if (BuildConfig.STORE) return;
         preferences.edit().putBoolean("xposed", xposed).apply();
     }
     boolean checked(String key) { return preferences.getBoolean("check_" + key, false); }
