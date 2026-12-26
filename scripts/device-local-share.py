@@ -615,17 +615,13 @@ def capture_setup():
     assert_visible("Tile / widget start")
     assert_visible("Video access")
     assert_visible("Allow notifications")
-    assert_visible("\u2713 Drive link")
-    assert_visible("Root")
     tree = snapshot()
     assert not [node for node in tree.iter("node")
                 if node.get("resource-id", "").endswith(
                     ":id/setup_expand_toggle")], \
         "Setup must not collapse behind a toggle (#218)"
-    for gone in ("Normal \u2014 no root needed",
-                 "BeatDrop notifications turned off",
-                 "Full video access needed"):
-        assert not nodes(tree, gone), f"duplicate Setup line still shown: {gone}"
+    # Prior what's-running bullet lines restored (#222).
+    assert_visible("Normal \u2014 no root needed")
     assert_visible("Setup")
     capture_screen("setup.png", "Setup card redesigned")
 
@@ -775,7 +771,7 @@ def card_dialog_open(tree, name, *, hold):
     if titles:
         return name in titles
     return bool(nodes(tree, name)
-                and nodes(tree, "Cancel", attribute=("enabled", "true"))
+                and nodes(tree, "Close", attribute=("enabled", "true"))
                 and not nodes(tree, "Choose how"))
 
 
@@ -926,7 +922,7 @@ def swipe_dialog_list(tree, *, down):
             "350")
         return True
     cancels = [box for box in (node_bounds(node) for node in tree.iter("node")
-                               if node.get("text") == "Cancel"
+                               if node.get("text") == "Close"
                                and node.get("enabled") == "true"
                                and node.get("class", "").endswith("Button"))
                if box]
@@ -1189,7 +1185,7 @@ def assert_recording_readiness(expected_label):
     # One summary line only, no status bullet wall.
     for label in ("Setup", expected_label):
         find_settings_control(lambda node: node.get("text") == label, label)
-    assert not nodes(until("Settings hierarchy after recording readiness", snapshot), "Cancel")
+    assert not nodes(until("Settings hierarchy after recording readiness", snapshot), "Close")
     # Leave Settings at its normal entry position for later navigation checks.
     scroll_to_page_top()
     find_settings_control(lambda node: node.get("text") == "App language", "App language")
@@ -1598,9 +1594,9 @@ def exercise_backlog_deleted_clip(package):
               and "datetaken=" + str(epoch * 1000) in row)
         tap_bottom_tab("Queue")
         tap("Backlog", button=True)
-        assert_visible("Paste chat text")
+        assert_visible("Paste")
         assert nodes(snapshot(), "Delivery"), "Queue mode toggle stays above Backlog"
-        tap("Paste chat text", button=True)
+        tap("Paste", button=True)
         tap("Paste text from your chat export")
         zone = adb("shell", "getprop", "persist.sys.timezone").strip() or "UTC"
         timestamp = datetime.fromtimestamp(epoch, ZoneInfo(zone)).strftime("%d/%m/%Y, %H:%M").replace(" ", "%s")
@@ -1630,7 +1626,7 @@ def exercise_backlog_deleted_clip(package):
               lambda: is_foreground(re.escape(package) + r"/(?:[^ ]*\.)?MainActivity\b"))
         # Backlog kept its scroll position at the results; Paste is at the top.
         scroll_to_page_top()
-        assert_visible("Paste chat text")
+        assert_visible("Paste")
         open_confirmation()
         remove()
         until("removed fixture no longer exists in MediaStore",
@@ -1729,11 +1725,9 @@ def exercise_status_import():
         for label in ("Sharing queue", "Delivery", "Backlog",
                       "No deliveries waiting.", "Nothing waiting", "Muse"):
             assert_visible(label)
-        # Manual export/import is an advanced fallback, collapsed until
-        # expanded (this helper runs twice; the second time it stays open).
-        if not nodes(snapshot(), "Export queue for Muse"):
-            assert_visible("Show details")
-            tap("Show details")
+        # No Show details expand on the Muse card: Export/Import visible.
+        assert not nodes(snapshot(), "Show details"), \
+            "Muse card must not hide Export/Import behind Show details"
         for label in ("Export queue for Muse", "Import delivery status"):
             assert_visible(label)
 
@@ -1745,7 +1739,7 @@ def exercise_status_import():
             report_initial_queue_failure()
             raise
         tap("Backlog", button=True)
-        assert_visible("Paste chat text")
+        assert_visible("Paste")
         assert_visible("No chat imported")
         assert not nodes(snapshot(), "Import delivery status"), \
             "Backlog mode hides the delivery page"
@@ -1819,7 +1813,7 @@ def main():
     # Actions first: entry shows the Session card, no dialog.
     scroll_to_page_top()
     assert_visible("Ready when they are")
-    assert not nodes(snapshot(), "Cancel"), \
+    assert not nodes(snapshot(), "Close"), \
         "Event entry shows no confirmation or permission dialog"
     # The Event page is taller than the viewport (How, Session, Tier,
     # Permissions), and off-fold children are absent from the hierarchy,
@@ -1892,7 +1886,7 @@ def main():
     assert_visible("One video", enabled=True)
     assert_visible("Event", enabled=True)
     assert not nodes(snapshot(), "Stop event"), "inactive Home shows no Stop"
-    assert not nodes(snapshot(), "Cancel"), "inactive Home shows no dialog"
+    assert not nodes(snapshot(), "Close"), "inactive Home shows no dialog"
     scroll_to_page_top()
     tap("Event", button=True)
     # Starting reads the baseline on a worker; wait in place for the
@@ -1903,7 +1897,7 @@ def main():
     assert_visible("Stop event", enabled=True)
     assert not nodes(snapshot(), "One video"), \
         "persistent event hides the one-video start"
-    assert not nodes(snapshot(), "Cancel"), "starting an event shows no dialog"
+    assert not nodes(snapshot(), "Close"), "starting an event shows no dialog"
     scroll_to_page_top()
     tap("Stop event", button=True)
     assert_visible("Ready when they are")
@@ -1976,8 +1970,8 @@ def main():
         return (("title", bool(nodes(tree, "Send to"))),
                 ("capture message",
                  bool(nodes(tree, "Choose how"))),
-                ("enabled Cancel",
-                 bool(nodes(tree, "Cancel", attribute=("enabled", "true")))))
+                ("enabled Close",
+                 bool(nodes(tree, "Close", attribute=("enabled", "true")))))
 
     last_capture_tree = None
 
@@ -2009,23 +2003,69 @@ def main():
           lambda: (tree := snapshot()) is not None
           and any(node.get("content-desc") == "email address"
                   for node in tree.iter("node"))
-          and nodes(tree, "Cancel", attribute=("enabled", "true")))
-    tap("Cancel", button=True)
+          and nodes(tree, "Close", attribute=("enabled", "true")))
+    tap("Close", button=True)
     assert_library(1, package, VIDEOS)
     assert not nodes(snapshot(), "Send to"), \
         "cancelling recipient capture queues nothing"
     print("PASS: card tap opens recipient capture with all four channels; "
-          "Cancel keeps the mark.", flush=True)
+          "Close keeps the mark.", flush=True)
     # Quick share icon on the unmarked video: same recipient choice,
     # and the mark count must not move (still only VIDEOS[0] marked).
     tap_quick_share(VIDEOS[1])
     until("quick share opens recipient capture", recipient_capture_open)
-    tap("Cancel", button=True)
+    tap("Close", button=True)
     assert_library(1, package, VIDEOS)
     assert not nodes(snapshot(), "Send to"), \
         "cancelling quick share queues nothing"
     print("PASS: quick share icon opens recipient capture for its own "
-          "video; Cancel leaves marks unchanged.", flush=True)
+          "video; Close leaves marks unchanged.", flush=True)
+    # Assigned recipients are per video (#222): no global side button,
+    # a count chip on the card, remove/edit in that video's list while
+    # the link is still pending, Close not Cancel.
+    assert not nodes(snapshot(), "Assigned recipients"), \
+        "global Assigned recipients button must be gone (#222)"
+    tap_card(VIDEOS[0])
+    until("recipient capture reopens for assignment", recipient_capture_open)
+    tap_dialog_item("Email")
+    until("email capture field", lambda: any(
+        node.get("content-desc") == "email address"
+        for node in snapshot().iter("node")))
+    tap("email address")
+    adb("shell", "input", "text", "synthetic@example.com")
+    tap("OK", button=True, resource_id="android:id/button1")
+    assert_visible("Assigned recipients (1)")
+    capture_screen("assigned-per-video.png", "Home per-video assigned chip")
+    tap("Assigned recipients (1)")
+    until("per-video assigned list", lambda: nodes(snapshot(), "synthetic@example.com", starts=True)
+          and nodes(snapshot(), "Edit", attribute=("enabled", "true"))
+          and nodes(snapshot(), "Remove", attribute=("enabled", "true"))
+          and nodes(snapshot(), "Close", attribute=("enabled", "true")))
+    # Close presence asserted above; pages behind the dialog
+    # legitimately carry their own labels.
+    capture_screen("assigned-dialog.png", "Per-video assigned recipients dialog")
+    tap("Edit", button=True)
+    until("edit channel choice", lambda: nodes(snapshot(), "WhatsApp"))
+    tap("Email")
+    until("edit identifier field", lambda: any(
+        node.get("content-desc") == "email address"
+        for node in snapshot().iter("node")))
+    _, fx, fy = find_visible(
+        lambda node: node.get("content-desc") == "email address",
+        "edit email field")
+    adb("shell", "input", "tap", str(fx), str(fy))
+    adb("shell", "input", "keycombination", "113", "29")
+    adb("shell", "input", "text", "changed@example.com")
+    tap("Save", button=True, resource_id="android:id/button1")
+    until("edited recipient shown", lambda: nodes(snapshot(), "changed@example.com", starts=True))
+    tap("Remove", button=True)
+    until("recipient removed while link pending",
+          lambda: nodes(snapshot(), "No recipients assigned yet."))
+    tap("Close", button=True)
+    assert not nodes(snapshot(), "Assigned recipients (1)"), \
+        "assigned chip leaves with its last recipient (#222)"
+    print("PASS: assigned recipients per video with edit and remove "
+          "while link pending; no global button.", flush=True)
     tap("Show only marked")
     assert_visible("1 video · 1 marked")
     assert_visible(VIDEOS[0])
@@ -2071,22 +2111,22 @@ def main():
     stable_geometry("Settings")
     tap_bottom_tab("Queue")
     assert_visible("Muse")
-    assert_visible("Show details")
+    assert_visible("Export queue for Muse")
     assert labels_present("Delivery", "Backlog"), \
         "Queue mode toggle stays above the delivery page"
     stable_geometry("Queue")
     tap("Backlog", button=True)
-    assert_visible("Paste chat text")
+    assert_visible("Paste")
     stable_geometry("Backlog toggle")
     pasted = "Chat imported. Choose Find matching videos."
     paste_hint = "Paste text from your chat export"
     assert_visible("No chat imported")
-    tap("Paste chat text", button=True)
+    tap("Paste", button=True)
     until("the paste dialog shows its text field", lambda: nodes(snapshot(), paste_hint))
-    tap("Cancel", button=True, resource_id="android:id/button2")
+    tap("Close", button=True, resource_id="android:id/button2")
     assert_visible("No chat imported")
     assert not nodes(snapshot(), paste_hint)
-    tap("Paste chat text", button=True)
+    tap("Paste", button=True)
     tap(paste_hint)
     adb("shell", "input", "text", "12/11/2026,%s12:00%s-%sTest:%sSynthetic%s0500000001")
     until("the synthetic line is in the dialog", lambda: any("Test: Synthetic" in node.get("text", "") for node in snapshot().iter("node")
@@ -2097,7 +2137,8 @@ def main():
     tap("Find matching videos", button=True)
     # Match entries render below the status line, off the first viewport.
     assert_visible("2026-11-12T12:00 | ", starts=True)
-    tap("MM/DD/YYYY", button=True)
+    tap("Date format (chat export): DD/MM/YYYY  \u203a", button=True)
+    tap("MM/DD/YYYY  (12/25/2026)", button=True)
     assert_visible("Matching options changed. Search again to review current matches.")
     assert not nodes(snapshot(), "2026-11-12T12:00 | ", starts=True), \
         "editing date order invalidates old matches"
@@ -2153,7 +2194,7 @@ def main():
     until("one-clip confirmation names only the marked video",
           lambda: confirmed_filenames(CONFIRMATION, VIDEOS[:1]))
     capture_screen("share-review.png", "Share review mini players")
-    tap("Cancel", button=True)
+    tap("Close", button=True)
     assert_library(1, package, VIDEOS)
     print("PASS: share review mini-player card, play marker, Include checkbox, no numbered list.", flush=True)
 
@@ -2193,7 +2234,7 @@ def main():
     # Confirm the actual carried selection by reopening its one-video dialog.
     tap(LIBRARY_SHARE, button=True)
     until("Back preserved the one-video confirmation", lambda: nodes(snapshot(), CONFIRMATION, starts=True))
-    tap("Cancel", button=True)
+    tap("Close", button=True)
     print("PASS: Android Back returned to BeatDrop and the one-video selection was retained.", flush=True)
 
     adb("shell", "am", "force-stop", package)
@@ -2233,7 +2274,7 @@ def main():
     assert_visible("Choose recipients (2)", enabled=True)
     tap("Choose recipients (2)", button=True)
     assert_visible("Send to")
-    tap("Cancel", button=True)
+    tap("Close", button=True)
     assert_library(2, package, VIDEOS)
     tap(LIBRARY_SHARE, button=True)
     until("two-clip confirmation names both marked videos", lambda: confirmed_filenames(
@@ -2256,14 +2297,14 @@ def main():
     adb("shell", "input", "tap", str(x), str(y))
     until("unchecking Include drops summary to one",
           lambda: nodes(snapshot(), CONFIRMATION, starts=True))
-    tap("Cancel", button=True)
+    tap("Close", button=True)
     assert_library(2, package, VIDEOS)
     print("PASS: share review play/pause marker and Include selection before final send.", flush=True)
 
     clear_message = "Videos are not deleted."
     tap("Clear marks", button=True)
     until("clear marks confirmation", lambda: nodes(snapshot(), clear_message))
-    tap("Cancel", button=True)
+    tap("Close", button=True)
     assert_library(2, package, VIDEOS)
     tap("Clear marks", button=True)
     until("clear marks reconfirmation", lambda: nodes(snapshot(), clear_message))
@@ -2297,26 +2338,25 @@ def main():
             tap(LIBRARY_SHARE, button=True)
             until("review follows the newly selected attachment order",
                   lambda: confirmed_filenames("Share 2 videos?", VIDEOS[::-1]))
-            tap("Cancel", button=True)
+            tap("Close", button=True)
             adb("shell", "am", "force-stop", package)
             start_library(package)
             assert_library(2, package, VIDEOS)
             tap(LIBRARY_SHARE, button=True)
             until("reopened review retains the explicit video order",
                   lambda: confirmed_filenames("Share 2 videos?", VIDEOS[::-1]))
-            tap("Cancel", button=True)
+            tap("Close", button=True)
             exercise_receiver(expected_digests[::-1])
 
             # This is a synthetic label, not a contact or an external destination.
             tap_card(VIDEOS[0], hold=True)
-            assert_dialog_items(
-                ("Play", "Send to",
-                 "Google Photos link", "Video QR"),
-                "long-press review menu offers play, recipients, link and QR")
-            tap_dialog_item("Send to")
+            for label in ("Play", "Send to", "Assigned recipients (0)",
+                          "Google Photos link", "Video QR", "Close"):
+                assert_visible(label)
+            tap("Send to")
             assert_visible("QR")
             capture_screen("send-to-grid.png", "Send to category grid")
-            tap("Cancel", button=True)
+            tap("Close", button=True)
             assert_library(2, package, VIDEOS)
             exercise_backlog_deleted_clip(package)
         finally:
@@ -2383,7 +2423,7 @@ def main():
     start_library(package)
     assert_visible(action)
     tap(action, button=True)
-    tap("Cancel", button=True)
+    tap("Close", button=True)
     assert_visible(action)
     tap(action, button=True)
     tap(action, button=True, resource_id="android:id/button1")
@@ -2391,7 +2431,7 @@ def main():
     tap(LIBRARY_SHARE, button=True)
     until("only the still-available fixture is ready to share",
           lambda: confirmed_filenames(CONFIRMATION, VIDEOS[:1]))
-    tap("Cancel", button=True)
+    tap("Close", button=True)
     print("PASS: clearing unavailable marks preserves available selections.", flush=True)
     exercise_language_and_appearance(package)
     # Both permissions granted: Setup readiness lines for review

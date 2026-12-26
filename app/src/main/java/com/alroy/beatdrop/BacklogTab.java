@@ -37,6 +37,7 @@ public final class BacklogTab extends androidx.fragment.app.Fragment {
     private Button batchReview;
     private final Map<String, String> batch = new LinkedHashMap<>();
     private CheckBox dayFirst;
+    private MaterialButton formatButton, zoneButton, windowButton;
     private EditText minutes, zone;
     private String imported;
     private final Backlog.LatestOperation operation = new Backlog.LatestOperation();
@@ -64,54 +65,46 @@ public final class BacklogTab extends androidx.fragment.app.Fragment {
         }
         TextView description = new TextView(requireActivity()); description.setText(R.string.description); root.addView(description); description.setPaddingRelative(0,MaterialUi.dp(requireContext(),8),0,MaterialUi.dp(requireContext(),16)); MaterialUi.secondary(description);
         LinearLayout input=root;
-        Button load = new MaterialButton(requireActivity()); load.setText(R.string.import_chat); input.addView(load);
+        // Import / Paste / Explain: one equal row, same height.
+        LinearLayout topRow = new LinearLayout(requireActivity());
+        input.addView(topRow);
+        Button load = new MaterialButton(requireActivity(), null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        load.setText(R.string.backlog_import_short); load.setAllCaps(false);
         load.setOnClickListener(v -> { Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("text/plain").addCategory(Intent.CATEGORY_OPENABLE); startActivityForResult(i,PICK); });
-        Button paste = new MaterialButton(requireActivity());
-        paste.setText(R.string.backlog_paste_chat);
-        input.addView(paste);
+        Button paste = new MaterialButton(requireActivity(), null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        paste.setText(R.string.backlog_paste_short); paste.setAllCaps(false);
         paste.setOnClickListener(v -> openPasteDialog());
-        // Date/time format picker instead of a bare checkbox.
-        TextView formatTitle = MaterialUi.sectionTitle(requireActivity(),
-                R.string.backlog_date_format);
-        input.addView(formatTitle, MaterialUi.spaced(requireContext(), 12));
-        com.google.android.material.button.MaterialButtonToggleGroup formats =
-                new com.google.android.material.button.MaterialButtonToggleGroup(requireActivity());
-        formats.setSingleSelection(true); formats.setSelectionRequired(true);
-        MaterialButton dayMonth = new MaterialButton(requireActivity(), null,
+        Button explain = new MaterialButton(requireActivity(), null,
                 com.google.android.material.R.attr.materialButtonOutlinedStyle);
-        dayMonth.setText(R.string.backlog_format_dmy); dayMonth.setAllCaps(false);
-        MaterialButton monthDay = new MaterialButton(requireActivity(), null,
-                com.google.android.material.R.attr.materialButtonOutlinedStyle);
-        monthDay.setText(R.string.backlog_format_mdy); monthDay.setAllCaps(false);
-        MaterialUi.weighted(formats, dayMonth);
-        MaterialUi.weighted(formats, monthDay);
-        input.addView(formats);
+        explain.setText(R.string.backlog_help); explain.setAllCaps(false);
+        explain.setOnClickListener(v -> showBacklogHelp());
+        for (Button b : new Button[]{load, paste, explain}) {
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                    0, MaterialUi.dp(requireContext(), 52), 1);
+            if (topRow.getChildCount() > 0)
+                params.setMarginStart(MaterialUi.dp(requireContext(), 8));
+            topRow.addView(b, params);
+        }
+        // Scrolling list pickers, one aligned row each: label + value.
         dayFirst = new CheckBox(requireActivity());
         dayFirst.setChecked(true);
         dayFirst.setVisibility(android.view.View.GONE);
-        formats.addOnButtonCheckedListener((g, id, checked) -> {
-            if (checked) dayFirst.setChecked(id == dayMonth.getId());
-        });
-        dayMonth.setChecked(true);
         zone = new EditText(requireActivity()); zone.setSingleLine(true);
         zone.setText(ZoneId.systemDefault().getId());
-        LinearLayout zoneField = MaterialUi.field(requireActivity(), zone,
-                R.string.timezone_hint);
-        zoneField.setPaddingRelative(0, MaterialUi.dp(requireContext(), 8), 0, 0);
-        input.addView(zoneField);
+        zone.setVisibility(android.view.View.GONE);
         minutes = new EditText(requireActivity()); minutes.setSingleLine(true);
         minutes.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         minutes.setText("15");
-        LinearLayout minutesField = MaterialUi.field(requireActivity(), minutes,
-                R.string.window_hint);
-        minutesField.setPaddingRelative(0, MaterialUi.dp(requireContext(), 8), 0, 0);
-        input.addView(minutesField);
-        Button help = new MaterialButton(requireActivity(), null,
-                com.google.android.material.R.attr.materialButtonOutlinedStyle);
-        help.setText(R.string.backlog_help);
-        help.setAllCaps(false);
-        help.setOnClickListener(v -> showBacklogHelp());
-        input.addView(help, MaterialUi.spaced(requireContext(), 8));
+        minutes.setVisibility(android.view.View.GONE);
+        formatButton = pickerRow(input, R.string.backlog_date_format,
+                () -> showFormatPicker());
+        zoneButton = pickerRow(input, R.string.timezone_hint,
+                () -> showZonePicker());
+        windowButton = pickerRow(input, R.string.window_hint,
+                () -> showWindowPicker());
+        refreshPickerLabels();
         Button scan = new MaterialButton(requireActivity()); scan.setText(R.string.find_matches); input.addView(scan); scan.setOnClickListener(v -> scan());
         status = new TextView(requireActivity()); status.setText(R.string.no_chat); root.addView(status); status.setPaddingRelative(0,pad/2,0,pad/2);
         batchReview = new MaterialButton(requireActivity());
@@ -133,12 +126,110 @@ public final class BacklogTab extends androidx.fragment.app.Fragment {
         return scroll;
     }
 
+    private MaterialButton pickerRow(LinearLayout parent, int label, Runnable action) {
+        MaterialButton row = new MaterialButton(requireActivity(), null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        row.setAllCaps(false);
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL
+                | android.view.Gravity.START);
+        row.setCornerRadius(MaterialUi.dp(requireContext(), 16));
+        row.setOnClickListener(v -> action.run());
+        parent.addView(row, new LinearLayout.LayoutParams(
+                -1, MaterialUi.dp(requireContext(), 56)));
+        LinearLayout.LayoutParams params =
+                (LinearLayout.LayoutParams) row.getLayoutParams();
+        params.topMargin = MaterialUi.dp(requireContext(), 8);
+        row.setTag(label);
+        return row;
+    }
+
+    private void refreshPickerLabels() {
+        if (formatButton != null) formatButton.setText(
+                getString(R.string.backlog_date_format) + ": "
+                        + getString(dayFirst.isChecked()
+                                ? R.string.backlog_format_dmy
+                                : R.string.backlog_format_mdy) + "  \u203a");
+        if (zoneButton != null) zoneButton.setText(
+                getString(R.string.timezone_hint) + ": "
+                        + zone.getText().toString() + "  \u203a");
+        if (windowButton != null) windowButton.setText(
+                getString(R.string.window_hint) + ": "
+                        + minutes.getText().toString() + "  \u203a");
+    }
+
+    /** Scrolling single-choice list picker, alignment standard. */
+    private void listPicker(int title, List<String> options, int checked,
+            java.util.function.IntConsumer onPick) {
+        LinearLayout content = MaterialUi.column(requireActivity());
+        int inset = MaterialUi.dp(requireContext(), 24);
+        content.setPaddingRelative(inset, MaterialUi.dp(requireContext(), 8), inset, 0);
+        ScrollView scroll = new ScrollView(requireActivity());
+        scroll.addView(content);
+        AlertDialog dialog = MaterialUi.dialog(requireActivity())
+                .setTitle(title).setView(scroll)
+                .setNegativeButton(R.string.close, null).create();
+        for (int i = 0; i < options.size(); i++) {
+            int index = i;
+            MaterialButton row = new MaterialButton(requireActivity(), null,
+                    i == checked
+                            ? com.google.android.material.R.attr.materialButtonStyle
+                            : com.google.android.material.R.attr.materialButtonOutlinedStyle);
+            row.setText(options.get(i));
+            row.setAllCaps(false);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL
+                    | android.view.Gravity.START);
+            row.setCornerRadius(MaterialUi.dp(requireContext(), 16));
+            row.setOnClickListener(v -> { dialog.dismiss(); onPick.accept(index); });
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                    -1, MaterialUi.dp(requireContext(), 52));
+            params.bottomMargin = MaterialUi.dp(requireContext(), 8);
+            content.addView(row, params);
+        }
+        dialog.show();
+    }
+
+    private void showFormatPicker() {
+        listPicker(R.string.backlog_date_format,
+                List.of(getString(R.string.backlog_format_dmy) + "  (25/12/2026)",
+                        getString(R.string.backlog_format_mdy) + "  (12/25/2026)"),
+                dayFirst.isChecked() ? 0 : 1,
+                index -> {
+                    dayFirst.setChecked(index == 0);
+                    refreshPickerLabels();
+                });
+    }
+
+    private void showZonePicker() {
+        List<String> zones = new ArrayList<>(ZoneId.getAvailableZoneIds());
+        Collections.sort(zones);
+        listPicker(R.string.timezone_hint, zones,
+                Math.max(zones.indexOf(zone.getText().toString()), 0),
+                index -> {
+                    zone.setText(zones.get(index));
+                    refreshPickerLabels();
+                });
+    }
+
+    private void showWindowPicker() {
+        List<String> windows = List.of("5", "10", "15", "30", "60", "120");
+        listPicker(R.string.window_hint, windows,
+                Math.max(windows.indexOf(minutes.getText().toString()), 0),
+                index -> {
+                    minutes.setText(windows.get(index));
+                    refreshPickerLabels();
+                });
+    }
+
     private void showBacklogHelp() {
-        String explanation = getString(R.string.backlog_help_body);
+        // Example prepared from the selected format/timezone/window.
+        String exampleDate = dayFirst.isChecked() ? "25/12/2026" : "12/25/2026";
+        String explanation = getString(R.string.backlog_help_body) + "\n\n"
+                + getString(R.string.backlog_explain_example, exampleDate,
+                        zone.getText().toString(), minutes.getText().toString());
         MaterialUi.dialog(requireActivity())
                 .setTitle(R.string.backlog_help)
                 .setMessage(explanation)
-                .setNegativeButton(android.R.string.cancel, null)
+                .setNegativeButton(R.string.close, null)
                 .setPositiveButton(R.string.backlog_help_copy, (d, w) -> {
                     android.content.ClipboardManager clipboard =
                             (android.content.ClipboardManager) requireActivity()

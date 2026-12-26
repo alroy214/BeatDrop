@@ -14,6 +14,8 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 public final class SettingsTab extends androidx.fragment.app.Fragment {
     private Appearance appearance;
     private Runnable setupRender;
+    private LinearLayout tierChips;
+    private TextView tierNormal, tierRoot, tierXposed, tierLink, videoAccess, notificationAccess, readyLine;
     @Override public android.view.View onCreateView(android.view.LayoutInflater inflater,
             android.view.ViewGroup container, Bundle state) {
         appearance = new Appearance(requireContext());
@@ -203,21 +205,32 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
 
 
     /**
-     * Setup, redesigned visible (Eitan, 26 Dec): collapsing half of it
-     * hid the duplication under the rug. Now each fact appears once:
-     * one mode selector, the checklist rows are the status, and link
-     * source + root share one short footer line. Nothing collapsed.
+     * Setup as it was, with only the formerly hidden collapsed part
+     * redesigned and visible (Eitan, 26 Dec): title, mode chips and
+     * what's-running bullets restored; below them the selector,
+     * switch checklist and actions that used to hide behind the
+     * chevron, now always shown. Nothing else changed.
      */
     private void addSetup(LinearLayout root) {
-        LinearLayout card = MaterialUi.section(root, 0);
+        LinearLayout card = MaterialUi.section(root, R.string.setup_title);
         SetupState setup = new SetupState(requireContext());
-        LinearLayout header = new LinearLayout(requireActivity());
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = MaterialUi.sectionTitle(requireContext(), R.string.setup_title);
-        header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        LinearLayout readySlot = new LinearLayout(requireActivity());
-        header.addView(readySlot);
-        card.addView(header);
+        android.widget.HorizontalScrollView chipScroll =
+                new android.widget.HorizontalScrollView(requireActivity());
+        chipScroll.setHorizontalScrollBarEnabled(false);
+        tierChips = new LinearLayout(requireActivity());
+        chipScroll.addView(tierChips);
+        card.addView(chipScroll);
+        // Prior what's-running bullet lines, restored (Eitan: revert
+        // Setup to what was before, only add what he said, keep the
+        // switch checklist). Each line is a detected fact.
+        tierNormal = addStatusLine(card, R.string.tier_normal_title, true);
+        tierRoot = addStatusLine(card, R.string.tier_root_not_checked, false);
+        tierXposed = addStatusLine(card, R.string.integration_module_not_detected, false);
+        tierLink = addStatusLine(card, R.string.tier_link_drive, true);
+        videoAccess = addStatusLine(card, R.string.settings_video_access_missing, false);
+        notificationAccess = addStatusLine(card,
+                R.string.settings_notification_access_missing, false);
+        readyLine = addStatusLine(card, R.string.setup_not_ready, false);
         com.google.android.material.button.MaterialButtonToggleGroup choices =
                 new com.google.android.material.button.MaterialButtonToggleGroup(requireActivity());
         choices.setSingleSelection(true); choices.setSelectionRequired(true);
@@ -228,12 +241,15 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         MaterialButton xposed = new MaterialButton(requireActivity(), null,
                 com.google.android.material.R.attr.materialButtonOutlinedStyle);
         xposed.setText(R.string.setup_xposed); xposed.setAllCaps(false);
-        MaterialUi.weighted(choices, regular); MaterialUi.weighted(choices, xposed);
+        // Segmented selector: equal halves, no margins between them.
+        // Weighted margins made the halves overlap and break corners.
+        choices.addView(regular, new LinearLayout.LayoutParams(
+                0, MaterialUi.dp(requireContext(), 52), 1));
+        choices.addView(xposed, new LinearLayout.LayoutParams(
+                0, MaterialUi.dp(requireContext(), 52), 1));
         if (BuildConfig.STORE) choices.setVisibility(View.GONE);
         LinearLayout checklist = MaterialUi.column(requireActivity());
         card.addView(checklist, MaterialUi.spaced(requireContext(), 4));
-        LinearLayout indicators = new LinearLayout(requireActivity());
-        card.addView(indicators, MaterialUi.spaced(requireContext(), 8));
         // Store is Regular only: never open on (or offer) Xposed.
         boolean[] xposedMode = {!BuildConfig.STORE
                 && setup.xposedChosen(TierDetector.moduleLoaded())};
@@ -264,26 +280,7 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
             addCheck(checklist, R.string.setup_check_videos, videos, true, null);
             addCheck(checklist, R.string.allow_event_notifications,
                     notifications, true, null);
-            boolean ready = videos && notifications
-                    && (!xposedMode[0] || TierDetector.moduleLoaded());
-            readySlot.removeAllViews();
-            readySlot.addView(MaterialUi.chip(requireContext(), getString(ready
-                    ? R.string.settings_ready_to_record
-                    : R.string.setup_not_ready), ready));
-            // Xposed / Root / link as indicator pills, not a sentence:
-            // filled with a check when active, plain when not. Each
-            // fact once; the checklist above owns the steps.
-            indicators.removeAllViews();
-            boolean module = TierDetector.moduleLoaded();
-            boolean rootActive = TierDetector.rootState(requireContext())
-                    == CapabilityTier.RootState.GRANTED;
-            if (!BuildConfig.STORE) {
-                addIndicator(indicators, R.string.setup_xposed, module);
-                addIndicator(indicators, R.string.active_root_badge, rootActive);
-            }
-            addIndicator(indicators, xposedMode[0]
-                    ? R.string.setup_link_photos_chip
-                    : R.string.setup_link_drive_chip, true);
+            refreshStatusLines(videos, notifications);
             appearance.tintOnCard(card);
         };
         // Initial checked state is the detected default, not a user
@@ -310,6 +307,99 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         guide.setAllCaps(false);
         MaterialUi.weighted(actions, guide);
         guide.setOnClickListener(v -> showGuide());
+    }
+
+
+    private void refreshStatusLines(boolean videos, boolean notifications) {
+        if (tierNormal == null) return;
+        if (tierChips != null) {
+            tierChips.removeAllViews();
+            CapabilityTier.Tier tier = TierDetector.tier(requireContext());
+            java.util.List<String> active = new java.util.ArrayList<>();
+            active.add(getString(tier == CapabilityTier.Tier.XPOSED
+                    ? R.string.setup_xposed : R.string.setup_regular));
+            if (TierDetector.rootState(requireContext())
+                    == CapabilityTier.RootState.GRANTED)
+                active.add(getString(R.string.active_root_badge));
+            for (String label : active) {
+                TextView chip = MaterialUi.chip(requireContext(), label, true);
+                LinearLayout.LayoutParams chipParams =
+                        new LinearLayout.LayoutParams(-2, -2);
+                chipParams.setMarginEnd(MaterialUi.dp(requireContext(), 8));
+                tierChips.addView(chip, chipParams);
+            }
+        }
+        CapabilityTier.RootState root = TierDetector.rootState(requireContext());
+        boolean loaded = TierDetector.moduleLoaded();
+        setStatusLine(tierNormal, R.string.tier_normal_title, true);
+        setStatusLine(tierRoot, switch (root) {
+            case NOT_CHECKED -> R.string.tier_root_not_checked;
+            case NOT_FOUND -> R.string.tier_root_not_found;
+            case PRESENT -> R.string.tier_root_present;
+            case GRANTED -> R.string.tier_root_granted;
+            case DENIED -> R.string.tier_root_denied;
+        }, root == CapabilityTier.RootState.GRANTED);
+        setStatusLine(tierXposed, loaded
+                ? R.string.integration_module_loaded
+                : R.string.integration_module_not_detected, loaded);
+        setStatusLine(tierLink, TierDetector.linkSource(requireContext())
+                == CapabilityTier.LinkSource.PHOTOS
+                ? R.string.tier_link_photos : R.string.tier_link_drive, true);
+        setStatusLine(videoAccess, videos
+                ? R.string.settings_video_access_granted
+                : R.string.settings_video_access_missing, videos);
+        setStatusLine(notificationAccess, notifications
+                ? R.string.settings_notification_access_granted
+                : R.string.settings_notification_access_missing, notifications);
+        boolean ready = videos && notifications
+                && (!new SetupState(requireContext())
+                        .xposedChosen(TierDetector.moduleLoaded())
+                        || TierDetector.moduleLoaded());
+        setStatusLine(readyLine, ready
+                ? R.string.settings_ready_to_record
+                : R.string.setup_not_ready, ready);
+    }
+
+    private TextView addStatusLine(LinearLayout root, int label, boolean active) {
+        LinearLayout row = new LinearLayout(requireActivity());
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPaddingRelative(0, MaterialUi.dp(requireContext(), 4), 0,
+                MaterialUi.dp(requireContext(), 4));
+        root.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        View indicator = new View(requireActivity());
+        indicator.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        int size = MaterialUi.dp(requireContext(), 8);
+        LinearLayout.LayoutParams indicatorParams =
+                new LinearLayout.LayoutParams(size, size);
+        indicatorParams.setMarginEnd(MaterialUi.dp(requireContext(), 12));
+        row.addView(indicator, indicatorParams);
+        setStatusIndicator(indicator, active);
+        TextView view = new TextView(requireActivity());
+        view.setText(label);
+        MaterialUi.secondary(view);
+        row.addView(view, new LinearLayout.LayoutParams(0, -2, 1));
+        return view;
+    }
+
+    private void setStatusLine(TextView view, int label, boolean active) {
+        view.setText(label);
+        View indicator = ((LinearLayout) view.getParent()).getChildAt(0);
+        setStatusIndicator(indicator, active);
+    }
+
+    private void setStatusIndicator(View indicator, boolean active) {
+        android.graphics.drawable.GradientDrawable dot =
+                new android.graphics.drawable.GradientDrawable();
+        dot.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        if (active) {
+            dot.setColor(com.google.android.material.color.MaterialColors.getColor(
+                    indicator, com.google.android.material.R.attr.colorPrimary));
+        } else {
+            dot.setStroke(MaterialUi.dp(requireContext(), 1),
+                    com.google.android.material.color.MaterialColors.getColor(
+                            indicator, com.google.android.material.R.attr.colorOutline));
+        }
+        indicator.setBackground(dot);
     }
 
     private void addIndicator(LinearLayout parent, int label, boolean active) {

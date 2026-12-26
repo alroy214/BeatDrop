@@ -21,13 +21,64 @@ final class MaterialUi {
      * inside a custom-background app), text/buttons tinted to match.
      */
     static com.google.android.material.dialog.MaterialAlertDialogBuilder dialog(Context c) {
+        // One exit on every dialog, always: a visible Close button
+        // (system Back also dismisses). A plain Cancel with no action
+        // is relabelled Close; a dialog built without any negative
+        // button gets Close added. No dialog is a dead end.
         return new com.google.android.material.dialog.MaterialAlertDialogBuilder(c) {
+            private boolean hasNegative;
+            private boolean hasNeutral;
+            private boolean negativeIsExit;
+            @Override public com.google.android.material.dialog.MaterialAlertDialogBuilder
+                    setNegativeButton(int textId,
+                            android.content.DialogInterface.OnClickListener listener) {
+                hasNegative = true;
+                negativeIsExit = listener == null
+                        && (textId == android.R.string.cancel
+                                || textId == R.string.close);
+                return super.setNegativeButton(
+                        textId == android.R.string.cancel && listener == null
+                                ? R.string.close : textId, listener);
+            }
+            @Override public com.google.android.material.dialog.MaterialAlertDialogBuilder
+                    setNegativeButton(CharSequence text,
+                            android.content.DialogInterface.OnClickListener listener) {
+                hasNegative = true;
+                negativeIsExit = listener == null;
+                return super.setNegativeButton(text, listener);
+            }
+            @Override public com.google.android.material.dialog.MaterialAlertDialogBuilder
+                    setNeutralButton(int textId,
+                            android.content.DialogInterface.OnClickListener listener) {
+                hasNeutral = true;
+                return super.setNeutralButton(textId, listener);
+            }
+            @Override public com.google.android.material.dialog.MaterialAlertDialogBuilder
+                    setNeutralButton(CharSequence text,
+                            android.content.DialogInterface.OnClickListener listener) {
+                hasNeutral = true;
+                return super.setNeutralButton(text, listener);
+            }
+            private void ensureClose() {
+                if (!hasNegative) {
+                    hasNegative = true;
+                    negativeIsExit = true;
+                    super.setNegativeButton(R.string.close, null);
+                } else if (!negativeIsExit && !hasNeutral) {
+                    // Negative button is an action (e.g. Revoke): the
+                    // dialog still gets a plain Close exit beside it.
+                    hasNeutral = true;
+                    super.setNeutralButton(R.string.close, null);
+                }
+            }
             @Override public androidx.appcompat.app.AlertDialog create() {
+                ensureClose();
                 androidx.appcompat.app.AlertDialog dialog = super.create();
                 styleDialog(c, dialog);
                 return dialog;
             }
             @Override public androidx.appcompat.app.AlertDialog show() {
+                ensureClose();
                 androidx.appcompat.app.AlertDialog dialog = super.show();
                 styleDialog(c, dialog);
                 return dialog;

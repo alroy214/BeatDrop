@@ -103,7 +103,7 @@ MaterialUi.field (outlined, 16dp corners, same inset) — never a raw
 EditText at the dialog edge. Horizontal alignment is start/end
 relative everywhere (RTL and LTR mirror): paddingRelative and
 marginStart/End only, textAlignment viewStart, field text padded
-16dp horizontal / 12dp vertical inside the outline. Card padding 16, video row padding 12,
+16dp horizontal / 12dp vertical inside the outline. Card padding 16, video row padding 16/14 with 72dp thumbnail and 16dp text gap,
 button rows equal height and baseline, header pill centered.
 Manual link paste is legacy: offered only where no automatic
 Drive/Photos route exists in the build, never beside Drive.
@@ -118,8 +118,10 @@ everything that exists. Short hints, one sentence max visible.
 Legible colors in every theme (contrast >= 4.5:1, user's palette kept).
 Header on every page: floating centered pill, logo + BeatDrop +
 page title one row, even internal spacing, soft shadow.
-Per-video send button is the original BeatDrop mark (drop carrying
-an up arrow, ic_send_beatdrop), never the generic share glyph;
-icon 26dp centered in its 48dp circle, even breathing room.
+Per-video send button is the original BeatDrop mark (solid drop with
+the send arrow cut out, ic_send_beatdrop), never the generic share
+glyph; icon 26dp centered in its 48dp circle, even breathing room.
+Play marker glyph is dead center on the thumbnail (icon gravity set
+for icon-only buttons, verified in screenshots).
 Event is not a screen; hero sentence carries its state.
 Before/after screenshots belong on the PR for UI changes.

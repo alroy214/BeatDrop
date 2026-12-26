@@ -2,7 +2,7 @@
     <string name="backlog_date_format">Formato de fecha (exportación)</string>
     <string name="backlog_format_dmy">DD/MM/YYYY</string>
     <string name="backlog_format_mdy">MM/DD/YYYY</string>
-    <string name="backlog_help">Ayuda</string>
+    <string name="backlog_help">Explicar</string>
     <string name="backlog_help_body">Exporta tu chat, impórtalo o pégalo aquí. BeatDrop lee las horas y sugiere vídeos grabados cerca de cada mensaje. Elige formato de fecha, zona horaria y minutos de búsqueda. Nada se envía; revisas cada coincidencia.</string>
     <string name="backlog_help_copy">Copiar explicación</string>
     <string name="backlog_help_copied">Explicación copiada.</string>
@@ -508,4 +508,11 @@
     <string name="muse_pairing_message">Conecta BeatDrop con Muse. Código: %1$s</string>
     <string name="choose_recipients">Elegir destinatarios</string>
     <string name="choose_recipients_count">Elegir destinatarios (%1$d)</string>
+    <string name="assigned_recipients_count">Destinatarios asignados (%1$d)</string>
+    <string name="close">Cerrar</string>
+    <string name="edit_recipient">Editar</string>
+    <string name="save_recipient">Guardar</string>
+    <string name="backlog_import_short">Importar</string>
+    <string name="backlog_paste_short">Pegar</string>
+    <string name="backlog_explain_example">Ejemplo con tus ajustes: un mensaje el %1$s a las 21:30 (%2$s) coincide con vídeos grabados en %3$s minutos de las 21:30.</string>
 </resources>
