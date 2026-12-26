@@ -2182,7 +2182,7 @@ def main():
             if not nodes(tree, name):
                 return False
             if not [n for n in tree.iter("node")
-                    if n.get("content-desc") == f"Play preview: {name}"]:
+                    if n.get("content-desc") == f"Play: {name}"]:
                 return False
             if not [n for n in tree.iter("node")
                     if n.get("content-desc") == f"Include: {name}"
@@ -2282,13 +2282,13 @@ def main():
     capture_screen("share-review-two.png", "Share review two mini players")
     # Play marker toggles to pause on the mini player.
     _, x, y = find_visible(
-        lambda node: node.get("content-desc") == f"Play preview: {VIDEOS[1]}",
+        lambda node: node.get("content-desc") == f"Play: {VIDEOS[1]}",
         "play marker second video", verify=True)
     adb("shell", "input", "tap", str(x), str(y))
     until("play marker becomes pause",
           lambda: [n for n in snapshot().iter("node")
                    if n.get("content-desc") in (
-                       f"Pause preview: {VIDEOS[1]}",
+                       f"Pause: {VIDEOS[1]}",
                        f"Replay preview: {VIDEOS[1]}")])
     # Uncheck Include for the second video: summary drops to one.
     _, x, y = find_visible(
