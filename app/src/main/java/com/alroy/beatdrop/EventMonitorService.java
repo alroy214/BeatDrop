@@ -238,6 +238,8 @@ public final class EventMonitorService extends Service {
         if (!ids.isEmpty()) events.markCaptured(ids);
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED) return;
+        // Notifications switch off means no ready notification shown.
+        if (!new SetupState(this).notificationsEnabled()) return;
         java.util.Set<String> already = events.notified();
         List<String> fresh = new ArrayList<>();
         PhotosLinkStore links = new PhotosLinkStore(this);

@@ -36,6 +36,12 @@ final class SetupState {
     }
     void finish() { preferences.edit().putBoolean("done", true).apply(); }
     void reset() { preferences.edit().putBoolean("done", false).apply(); }
+    boolean notificationsEnabled() {
+        return preferences.getBoolean("notifications_enabled", true);
+    }
+    void setNotificationsEnabled(boolean enabled) {
+        preferences.edit().putBoolean("notifications_enabled", enabled).apply();
+    }
     boolean notificationNoticeDismissed() {
         return preferences.getBoolean("notification_notice_dismissed", false);
     }

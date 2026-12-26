@@ -15,7 +15,7 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
     private Appearance appearance;
     private Runnable setupRender;
     private LinearLayout tierChips;
-    private TextView tierNormal, tierRoot, tierXposed, tierLink, videoAccess, notificationAccess, readyLine;
+    private TextView tierNormal, tierRoot, tierXposed, tierLink, videoAccess, notificationAccess, readyLine, scopeLine, restartLine;
     @Override public android.view.View onCreateView(android.view.LayoutInflater inflater,
             android.view.ViewGroup container, Bundle state) {
         appearance = new Appearance(requireContext());
@@ -226,6 +226,8 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         tierNormal = addStatusLine(card, R.string.tier_normal_title, true);
         tierRoot = addStatusLine(card, R.string.tier_root_not_checked, false);
         tierXposed = addStatusLine(card, R.string.integration_module_not_detected, false);
+        scopeLine = addStatusLine(card, R.string.setup_check_scope, setup.checked("scope"));
+        restartLine = addStatusLine(card, R.string.setup_check_restart, setup.checked("restart"));
         tierLink = addStatusLine(card, R.string.tier_link_drive, true);
         videoAccess = addStatusLine(card, R.string.settings_video_access_missing, false);
         notificationAccess = addStatusLine(card,
@@ -259,28 +261,24 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
             boolean videos = EventPermissions.hasFullVideoAccess(requireContext());
             boolean notifications =
                     EventPermissions.hasNotificationsAvailable(requireContext());
-            if (xposedMode[0]) {
-                addCheck(checklist, R.string.setup_check_module,
-                        TierDetector.moduleLoaded(), true, null);
-                addCheck(checklist, R.string.setup_check_scope,
-                        setup.checked("scope"), false,
-                        v -> setup.setChecked("scope", v));
-                boolean rootGranted = TierDetector.rootState(requireContext())
-                        == CapabilityTier.RootState.GRANTED;
-                if (rootGranted && !setup.checked("restart")) {
-                    setup.setChecked("restart", true);
-                    RootActions.restartCameras(requireActivity(), (ok, stopped) -> {});
-                }
-                addCheck(checklist, R.string.setup_check_restart,
-                        setup.checked("restart"), rootGranted,
-                        v -> setup.setChecked("restart", v));
-            } else {
-                addCheck(checklist, R.string.setup_check_tile, true, true, null);
-            }
-            addCheck(checklist, R.string.setup_check_videos, videos, true, null);
+            // Non-switch one-time/status items live only in the first
+            // part above; the second part holds switches only.
+            // Notifications stays a switch: off hides the notification.
             addCheck(checklist, R.string.allow_event_notifications,
-                    notifications, true, null);
-            refreshStatusLines(videos, notifications);
+                    notifications && setup.notificationsEnabled(), false,
+                    v -> {
+                        setup.setNotificationsEnabled(v);
+                        if (!v) {
+                            android.app.NotificationManager manager =
+                                    requireContext().getSystemService(
+                                            android.app.NotificationManager.class);
+                            if (manager != null) manager.cancelAll();
+                        }
+                        refreshStatusLines(videos,
+                                notifications && setup.notificationsEnabled());
+                    });
+            refreshStatusLines(videos,
+                    notifications && setup.notificationsEnabled());
             appearance.tintOnCard(card);
         };
         // Initial checked state is the detected default, not a user
@@ -342,6 +340,9 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         setStatusLine(tierXposed, loaded
                 ? R.string.integration_module_loaded
                 : R.string.integration_module_not_detected, loaded);
+        SetupState setup = new SetupState(requireContext());
+        setStatusLine(scopeLine, R.string.setup_check_scope, setup.checked("scope"));
+        setStatusLine(restartLine, R.string.setup_check_restart, setup.checked("restart"));
         setStatusLine(tierLink, TierDetector.linkSource(requireContext())
                 == CapabilityTier.LinkSource.PHOTOS
                 ? R.string.tier_link_photos : R.string.tier_link_drive, true);
@@ -366,12 +367,13 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         row.setPaddingRelative(0, MaterialUi.dp(requireContext(), 4), 0,
                 MaterialUi.dp(requireContext(), 4));
         root.addView(row, new LinearLayout.LayoutParams(-1, -2));
-        View indicator = new View(requireActivity());
+        TextView indicator = new TextView(requireActivity());
         indicator.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        int size = MaterialUi.dp(requireContext(), 8);
+        indicator.setGravity(Gravity.CENTER);
+        int size = MaterialUi.dp(requireContext(), 20);
         LinearLayout.LayoutParams indicatorParams =
                 new LinearLayout.LayoutParams(size, size);
-        indicatorParams.setMarginEnd(MaterialUi.dp(requireContext(), 12));
+        indicatorParams.setMarginEnd(MaterialUi.dp(requireContext(), 8));
         row.addView(indicator, indicatorParams);
         setStatusIndicator(indicator, active);
         TextView view = new TextView(requireActivity());
@@ -383,23 +385,17 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
 
     private void setStatusLine(TextView view, int label, boolean active) {
         view.setText(label);
-        View indicator = ((LinearLayout) view.getParent()).getChildAt(0);
+        TextView indicator = (TextView) ((LinearLayout) view.getParent()).getChildAt(0);
         setStatusIndicator(indicator, active);
     }
 
-    private void setStatusIndicator(View indicator, boolean active) {
-        android.graphics.drawable.GradientDrawable dot =
-                new android.graphics.drawable.GradientDrawable();
-        dot.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-        if (active) {
-            dot.setColor(com.google.android.material.color.MaterialColors.getColor(
-                    indicator, com.google.android.material.R.attr.colorPrimary));
-        } else {
-            dot.setStroke(MaterialUi.dp(requireContext(), 1),
-                    com.google.android.material.color.MaterialColors.getColor(
-                            indicator, com.google.android.material.R.attr.colorOutline));
-        }
-        indicator.setBackground(dot);
+    private void setStatusIndicator(TextView indicator, boolean active) {
+        // Checkmark restored for Xposed/Root status (Eitan, 26 Dec).
+        indicator.setText(active ? "\u2713" : "\u25cb");
+        indicator.setTextColor(com.google.android.material.color.MaterialColors.getColor(
+                indicator, active
+                        ? com.google.android.material.R.attr.colorPrimary
+                        : com.google.android.material.R.attr.colorOutline));
     }
 
     private void addIndicator(LinearLayout parent, int label, boolean active) {
