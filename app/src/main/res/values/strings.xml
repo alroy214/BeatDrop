@@ -1,11 +1,18 @@
 <resources>
     <string name="app_name" translatable="false">BeatDrop</string>
+    <string name="backlog_date_format">Date format (chat export)</string>
+    <string name="backlog_format_dmy">DD/MM/YYYY</string>
+    <string name="backlog_format_mdy">MM/DD/YYYY</string>
+    <string name="backlog_help">Help</string>
+    <string name="backlog_help_body">Export your chat, import or paste it here. BeatDrop reads message times, then suggests videos filmed near each message. Pick the date format your export uses, the time zone of its timestamps, and how many minutes around a message to search. Nothing is sent; you review every match.</string>
+    <string name="backlog_help_copy">Copy explanation</string>
+    <string name="backlog_help_copied">Explanation copied.</string>
     <string name="backlog_title">Backlog</string>
     <string name="description">Find your dance videos using the numbers and times you saved. BeatDrop does not upload videos or send them automatically.</string>
     <string name="import_chat">Import chat</string>
     <string name="date_order">Dates are day/month/year</string>
-    <string name="timezone_hint">Time zone of chat timestamps</string>
-    <string name="window_hint">Matching window in minutes</string>
+    <string name="timezone_hint">Time zone (chat timestamps)</string>
+    <string name="window_hint">Window (minutes around message)</string>
     <string name="find_matches">Find matching videos</string>
     <string name="no_chat">No chat imported</string>
     <string name="reading">Reading export…</string>

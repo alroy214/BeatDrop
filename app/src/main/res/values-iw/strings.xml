@@ -1,10 +1,17 @@
 <resources>
+    <string name="backlog_date_format">פורמט תאריך (ייצוא צ׳אט)</string>
+    <string name="backlog_format_dmy">DD/MM/YYYY</string>
+    <string name="backlog_format_mdy">MM/DD/YYYY</string>
+    <string name="backlog_help">עזרה</string>
+    <string name="backlog_help_body">ייצא את הצ׳אט, ייבא או הדבק כאן. BeatDrop קורא זמני הודעות ומציע סרטונים שצולמו ליד כל הודעה. בחר פורמט תאריך, אזור זמן, וכמה דקות סביב הודעה לחפש. שום דבר לא נשלח; אתה בודק כל התאמה.</string>
+    <string name="backlog_help_copy">העתק הסבר</string>
+    <string name="backlog_help_copied">ההסבר הועתק.</string>
     <string name="backlog_title">התאמות קודמות</string>
     <string name="description">מצא את סרטוני הריקוד לפי המספרים והשעות ששמרת. ביטדרופ לא מעלה סרטונים ולא שולחת אותם אוטומטית.</string>
     <string name="import_chat">ייבוא צ׳אט</string>
     <string name="date_order">התאריכים בסדר יום, חודש, שנה</string>
-    <string name="timezone_hint">אזור הזמן של הצ׳אט</string>
-    <string name="window_hint">טווח התאמה בדקות</string>
+    <string name="timezone_hint">אזור זמן (חותמות הצ׳אט)</string>
+    <string name="window_hint">חלון (דקות סביב הודעה)</string>
     <string name="find_matches">חיפוש סרטונים מתאימים</string>
     <string name="no_chat">לא יובא צ׳אט</string>
     <string name="reading">קוראת את הייצוא…</string>

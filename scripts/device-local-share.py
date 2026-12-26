@@ -2094,7 +2094,7 @@ def main():
     tap("Find matching videos", button=True)
     # Match entries render below the status line, off the first viewport.
     assert_visible("2026-11-12T12:00 | ", starts=True)
-    tap("Dates are day/month/year")
+    tap("MM/DD/YYYY", button=True)
     assert_visible("Matching options changed. Search again to review current matches.")
     assert not nodes(snapshot(), "2026-11-12T12:00 | ", starts=True), \
         "editing date order invalidates old matches"

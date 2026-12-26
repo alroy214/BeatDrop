@@ -70,9 +70,48 @@ public final class BacklogTab extends androidx.fragment.app.Fragment {
         paste.setText(R.string.backlog_paste_chat);
         input.addView(paste);
         paste.setOnClickListener(v -> openPasteDialog());
-        dayFirst = new CheckBox(requireActivity()); dayFirst.setText(R.string.date_order); dayFirst.setChecked(true); input.addView(dayFirst);
-        zone = new EditText(requireActivity()); zone.setSingleLine(true); zone.setText(ZoneId.systemDefault().getId()); zone.setHint(R.string.timezone_hint); input.addView(zone);
-        minutes = new EditText(requireActivity()); minutes.setSingleLine(true); minutes.setInputType(android.text.InputType.TYPE_CLASS_NUMBER); minutes.setText("15"); minutes.setHint(R.string.window_hint); input.addView(minutes);
+        // Date/time format picker instead of a bare checkbox.
+        TextView formatTitle = MaterialUi.sectionTitle(requireActivity(),
+                R.string.backlog_date_format);
+        input.addView(formatTitle, MaterialUi.spaced(requireContext(), 12));
+        com.google.android.material.button.MaterialButtonToggleGroup formats =
+                new com.google.android.material.button.MaterialButtonToggleGroup(requireActivity());
+        formats.setSingleSelection(true); formats.setSelectionRequired(true);
+        MaterialButton dayMonth = new MaterialButton(requireActivity(), null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        dayMonth.setText(R.string.backlog_format_dmy); dayMonth.setAllCaps(false);
+        MaterialButton monthDay = new MaterialButton(requireActivity(), null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        monthDay.setText(R.string.backlog_format_mdy); monthDay.setAllCaps(false);
+        MaterialUi.weighted(formats, dayMonth);
+        MaterialUi.weighted(formats, monthDay);
+        input.addView(formats);
+        dayFirst = new CheckBox(requireActivity());
+        dayFirst.setChecked(true);
+        dayFirst.setVisibility(android.view.View.GONE);
+        formats.addOnButtonCheckedListener((g, id, checked) -> {
+            if (checked) dayFirst.setChecked(id == dayMonth.getId());
+        });
+        dayMonth.setChecked(true);
+        zone = new EditText(requireActivity()); zone.setSingleLine(true);
+        zone.setText(ZoneId.systemDefault().getId());
+        LinearLayout zoneField = MaterialUi.field(requireActivity(), zone,
+                R.string.timezone_hint);
+        zoneField.setPaddingRelative(0, MaterialUi.dp(requireContext(), 8), 0, 0);
+        input.addView(zoneField);
+        minutes = new EditText(requireActivity()); minutes.setSingleLine(true);
+        minutes.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        minutes.setText("15");
+        LinearLayout minutesField = MaterialUi.field(requireActivity(), minutes,
+                R.string.window_hint);
+        minutesField.setPaddingRelative(0, MaterialUi.dp(requireContext(), 8), 0, 0);
+        input.addView(minutesField);
+        Button help = new MaterialButton(requireActivity(), null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        help.setText(R.string.backlog_help);
+        help.setAllCaps(false);
+        help.setOnClickListener(v -> showBacklogHelp());
+        input.addView(help, MaterialUi.spaced(requireContext(), 8));
         Button scan = new MaterialButton(requireActivity()); scan.setText(R.string.find_matches); input.addView(scan); scan.setOnClickListener(v -> scan());
         status = new TextView(requireActivity()); status.setText(R.string.no_chat); root.addView(status); status.setPaddingRelative(0,pad/2,0,pad/2);
         batchReview = new MaterialButton(requireActivity());
@@ -94,6 +133,21 @@ public final class BacklogTab extends androidx.fragment.app.Fragment {
         return scroll;
     }
 
+    private void showBacklogHelp() {
+        String explanation = getString(R.string.backlog_help_body);
+        MaterialUi.dialog(requireActivity())
+                .setTitle(R.string.backlog_help)
+                .setMessage(explanation)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.backlog_help_copy, (d, w) -> {
+                    android.content.ClipboardManager clipboard =
+                            (android.content.ClipboardManager) requireActivity()
+                                    .getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+                    clipboard.setPrimaryClip(android.content.ClipData
+                            .newPlainText("BeatDrop Backlog", explanation));
+                    status.setText(R.string.backlog_help_copied);
+                }).show();
+    }
     private void invalidateMatchOptions() {
         if (!matchingContextActive) return;
         matchingContextActive = false;

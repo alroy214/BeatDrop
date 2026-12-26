@@ -1,10 +1,17 @@
 <resources>
+    <string name="backlog_date_format">Formato de fecha (exportación)</string>
+    <string name="backlog_format_dmy">DD/MM/YYYY</string>
+    <string name="backlog_format_mdy">MM/DD/YYYY</string>
+    <string name="backlog_help">Ayuda</string>
+    <string name="backlog_help_body">Exporta tu chat, impórtalo o pégalo aquí. BeatDrop lee las horas y sugiere vídeos grabados cerca de cada mensaje. Elige formato de fecha, zona horaria y minutos de búsqueda. Nada se envía; revisas cada coincidencia.</string>
+    <string name="backlog_help_copy">Copiar explicación</string>
+    <string name="backlog_help_copied">Explicación copiada.</string>
     <string name="backlog_title">Historial de coincidencias</string>
     <string name="description">Encuentra tus videos de baile con los números y las horas guardados. BeatDrop no sube ni envía videos automáticamente.</string>
     <string name="import_chat">Importar chat</string>
     <string name="date_order">Las fechas usan día, mes y año</string>
-    <string name="timezone_hint">Zona horaria del chat</string>
-    <string name="window_hint">Margen de coincidencia en minutos</string>
+    <string name="timezone_hint">Zona horaria (marcas del chat)</string>
+    <string name="window_hint">Ventana (minutos alrededor del mensaje)</string>
     <string name="find_matches">Buscar videos coincidentes</string>
     <string name="no_chat">No se importó ningún chat</string>
     <string name="reading">Leyendo la exportación…</string>
