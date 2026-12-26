@@ -2048,7 +2048,7 @@ def main():
     capture_screen("assigned-dialog.png", "Per-video assigned recipients dialog")
     tap("Edit", button=True)
     until("edit channel choice", lambda: nodes(snapshot(), "WhatsApp"))
-    tap_dialog_item("Email")
+    tap("Email")
     until("edit identifier field", lambda: any(
         node.get("content-desc") == "email address"
         for node in snapshot().iter("node")))
