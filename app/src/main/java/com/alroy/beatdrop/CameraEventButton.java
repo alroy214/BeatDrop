@@ -313,14 +313,23 @@ public final class CameraEventButton {
                 for (int i=0;i<g.getChildCount();i++) collect(g.getChildAt(i), host, bounds, out);
         }
         boolean consumeTouch(MotionEvent event) {
-            if (closed || button == null || button.getVisibility() != View.VISIBLE
-                    || !allowed(activity)) return false;
+            if (closed || button == null) return false;
             int[] location = new int[2];
             button.getLocationOnScreen(location);
             float x = event.getRawX(), y = event.getRawY();
             if (x < location[0] || x >= location[0] + button.getWidth()
                     || y < location[1] || y >= location[1] + button.getHeight())
                 return false;
+            // A press inside the button that is not consumed must say why
+            // in the log; silently falling through to the camera is the
+            // exact failure this path exists to prevent.
+            if (button.getVisibility() != View.VISIBLE || !allowed(activity)) {
+                if (event.getActionMasked() == MotionEvent.ACTION_DOWN)
+                    Log.i(TAG, "TOUCH_IGNORED visible="
+                            + (button.getVisibility() == View.VISIBLE)
+                            + " reason=" + notAllowedReason(activity));
+                return false;
+            }
             MotionEvent copy = MotionEvent.obtain(event);
             try {
                 copy.offsetLocation(-location[0], -location[1]);

@@ -379,6 +379,16 @@ PYEOF
   service_running() {
     a shell dumpsys activity services "$PACKAGE" 2>/dev/null | grep -Fq EventMonitorService
   }
+  # Proof precondition only (run 52013700943: taps consumed, then the
+  # keyguard locked before the long press and the button gate hid it).
+  # Wake/unlock immediately before each BeatDrop gesture; no assertion
+  # below changes. While awake and unlocked both commands are no-ops,
+  # including mid-recording.
+  wake_unlock() {
+    a shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
+    a shell wm dismiss-keyguard >/dev/null 2>&1 || true
+    sleep 1
+  }
   wait_state() {  # $1 = expected button state text, $2 = service yes/no
     for attempt in $(seq 1 15); do
       local found
@@ -403,14 +413,18 @@ PYEOF
   }
   state="$(wait_state "one video" yes)"
   echo "CAMERA_GO_ONE_VIDEO=true camera_foreground=true"
+  wake_unlock
   # shellcheck disable=SC2086
   a shell input tap ${state#one video }
   state="$(wait_state "off" no)"
   echo "CAMERA_GO_TAP_STOPPED=true camera_foreground=true"
+  wake_unlock
+  state="$(button_state)"
   # shellcheck disable=SC2086
-  a shell input swipe ${state#off } ${state#off } 900
+  a shell input swipe ${state#off } ${state#off } 1200
   state="$(wait_state "persistent" yes)"
   echo "CAMERA_GO_LONG_PRESS_PERSISTENT=true camera_foreground=true"
+  wake_unlock
   # shellcheck disable=SC2086
   a shell input tap ${state#persistent }
   wait_state "off" no >/dev/null
@@ -463,17 +477,21 @@ PYEOF
   tap_control '^Record$|start recording|record video' record
   recording_active
   echo "CAMERA_GO_RECORDING_STARTED=true"
+  wake_unlock
   state="$(button_state)"
   # shellcheck disable=SC2086
   a shell input tap ${state#off }
   state="$(wait_state "one video" yes)"
   recording_active && camera_foreground
   echo "CAMERA_GO_TAP_MID_RECORDING=true recording=true camera_foreground=true"
+  wake_unlock
+  state="$(button_state)"
   # shellcheck disable=SC2086
-  a shell input swipe ${state#one video } ${state#one video } 900
+  a shell input swipe ${state#one video } ${state#one video } 1200
   state="$(wait_state "persistent" yes)"
   recording_active && camera_foreground
   echo "CAMERA_GO_LONG_PRESS_MID_RECORDING=true recording=true camera_foreground=true"
+  wake_unlock
   # shellcheck disable=SC2086
   a shell input tap ${state#persistent }
   wait_state "off" no >/dev/null
