@@ -832,7 +832,8 @@ public class MainActivity extends AppCompatActivity {
                 new com.google.android.material.button.MaterialButton(this, null,
                         com.google.android.material.R.attr.materialButtonOutlinedStyle);
         quickShare.setId(R.id.quick_share_button);
-        quickShare.setIconResource(R.drawable.ic_share);
+        quickShare.setIconResource(R.drawable.ic_send_beatdrop);
+        quickShare.setIconSize(MaterialUi.dp(this, 26));
         quickShare.setIconGravity(
                 com.google.android.material.button.MaterialButton.ICON_GRAVITY_TEXT_START);
         quickShare.setIconPadding(0);

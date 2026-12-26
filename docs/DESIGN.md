@@ -71,6 +71,10 @@ only mode-filmed videos, dismissable. Unavailable: simply absent.
 Focused remaining only: a screen shows what needs action now, not
 everything that exists. Short hints, one sentence max visible.
 Legible colors in every theme (contrast >= 4.5:1, user's palette kept).
-Logo sized in header beside name, uniform all screens.
+Header on every page: floating centered pill, logo + BeatDrop +
+page title one row, even internal spacing, soft shadow.
+Per-video send button is the original BeatDrop mark (drop carrying
+an up arrow, ic_send_beatdrop), never the generic share glyph;
+icon 26dp centered in its 48dp circle, even breathing room.
 Event is not a screen; hero sentence carries its state.
 Before/after screenshots belong on the PR for UI changes.
