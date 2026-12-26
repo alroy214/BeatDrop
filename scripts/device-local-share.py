@@ -2350,11 +2350,10 @@ def main():
 
             # This is a synthetic label, not a contact or an external destination.
             tap_card(VIDEOS[0], hold=True)
-            assert_dialog_items(
-                ("Play", "Send to",
-                 "Google Photos link", "Video QR"),
-                "long-press review menu offers play, recipients, link and QR")
-            tap_dialog_item("Send to")
+            for label in ("Play", "Send to", "Assigned recipients (0)",
+                          "Google Photos link", "Video QR", "Close"):
+                assert_visible(label)
+            tap("Send to")
             assert_visible("QR")
             capture_screen("send-to-grid.png", "Send to category grid")
             tap("Close", button=True)
