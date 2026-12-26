@@ -14,6 +14,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 public final class SettingsTab extends androidx.fragment.app.Fragment {
     private Appearance appearance;
     private Runnable setupRender;
+    private LinearLayout tierChips;
     private TextView tierNormal, tierRoot, tierXposed, tierLink, videoAccess, notificationAccess;
     @Override public android.view.View onCreateView(android.view.LayoutInflater inflater,
             android.view.ViewGroup container, Bundle state) {
@@ -204,21 +205,21 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
 
 
     /**
-     * Setup, redesigned visible (Eitan, 26 Dec): collapsing half of it
-     * hid the duplication under the rug. Now each fact appears once:
-     * one mode selector, the checklist rows are the status, and link
-     * source + root share one short footer line. Nothing collapsed.
+     * Setup as it was, with only the formerly hidden collapsed part
+     * redesigned and visible (Eitan, 26 Dec): title, mode chips and
+     * what's-running bullets restored; below them the selector,
+     * switch checklist and actions that used to hide behind the
+     * chevron, now always shown. Nothing else changed.
      */
     private void addSetup(LinearLayout root) {
-        LinearLayout card = MaterialUi.section(root, 0);
+        LinearLayout card = MaterialUi.section(root, R.string.setup_title);
         SetupState setup = new SetupState(requireContext());
-        LinearLayout header = new LinearLayout(requireActivity());
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = MaterialUi.sectionTitle(requireContext(), R.string.setup_title);
-        header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        LinearLayout readySlot = new LinearLayout(requireActivity());
-        header.addView(readySlot);
-        card.addView(header);
+        android.widget.HorizontalScrollView chipScroll =
+                new android.widget.HorizontalScrollView(requireActivity());
+        chipScroll.setHorizontalScrollBarEnabled(false);
+        tierChips = new LinearLayout(requireActivity());
+        chipScroll.addView(tierChips);
+        card.addView(chipScroll);
         // Prior what's-running bullet lines, restored (Eitan: revert
         // Setup to what was before, only add what he said, keep the
         // switch checklist). Each line is a detected fact.
@@ -248,8 +249,6 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         if (BuildConfig.STORE) choices.setVisibility(View.GONE);
         LinearLayout checklist = MaterialUi.column(requireActivity());
         card.addView(checklist, MaterialUi.spaced(requireContext(), 4));
-        LinearLayout indicators = new LinearLayout(requireActivity());
-        card.addView(indicators, MaterialUi.spaced(requireContext(), 8));
         // Store is Regular only: never open on (or offer) Xposed.
         boolean[] xposedMode = {!BuildConfig.STORE
                 && setup.xposedChosen(TierDetector.moduleLoaded())};
@@ -280,26 +279,6 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
             addCheck(checklist, R.string.setup_check_videos, videos, true, null);
             addCheck(checklist, R.string.allow_event_notifications,
                     notifications, true, null);
-            boolean ready = videos && notifications
-                    && (!xposedMode[0] || TierDetector.moduleLoaded());
-            readySlot.removeAllViews();
-            readySlot.addView(MaterialUi.chip(requireContext(), getString(ready
-                    ? R.string.settings_ready_to_record
-                    : R.string.setup_not_ready), ready));
-            // Xposed / Root / link as indicator pills, not a sentence:
-            // filled with a check when active, plain when not. Each
-            // fact once; the checklist above owns the steps.
-            indicators.removeAllViews();
-            boolean module = TierDetector.moduleLoaded();
-            boolean rootActive = TierDetector.rootState(requireContext())
-                    == CapabilityTier.RootState.GRANTED;
-            if (!BuildConfig.STORE) {
-                addIndicator(indicators, R.string.setup_xposed, module);
-                addIndicator(indicators, R.string.active_root_badge, rootActive);
-            }
-            addIndicator(indicators, xposedMode[0]
-                    ? R.string.setup_link_photos_chip
-                    : R.string.setup_link_drive_chip, true);
             refreshStatusLines(videos, notifications);
             appearance.tintOnCard(card);
         };
@@ -332,6 +311,23 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
 
     private void refreshStatusLines(boolean videos, boolean notifications) {
         if (tierNormal == null) return;
+        if (tierChips != null) {
+            tierChips.removeAllViews();
+            CapabilityTier.Tier tier = TierDetector.tier(requireContext());
+            java.util.List<String> active = new java.util.ArrayList<>();
+            active.add(getString(tier == CapabilityTier.Tier.XPOSED
+                    ? R.string.setup_xposed : R.string.setup_regular));
+            if (TierDetector.rootState(requireContext())
+                    == CapabilityTier.RootState.GRANTED)
+                active.add(getString(R.string.active_root_badge));
+            for (String label : active) {
+                TextView chip = MaterialUi.chip(requireContext(), label, true);
+                LinearLayout.LayoutParams chipParams =
+                        new LinearLayout.LayoutParams(-2, -2);
+                chipParams.setMarginEnd(MaterialUi.dp(requireContext(), 8));
+                tierChips.addView(chip, chipParams);
+            }
+        }
         CapabilityTier.RootState root = TierDetector.rootState(requireContext());
         boolean loaded = TierDetector.moduleLoaded();
         setStatusLine(tierNormal, R.string.tier_normal_title, true);
