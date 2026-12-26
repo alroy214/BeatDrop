@@ -272,10 +272,10 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
             // fact once; the checklist above owns the steps.
             indicators.removeAllViews();
             boolean module = TierDetector.moduleLoaded();
-            boolean root = TierDetector.rootState(requireContext())
+            boolean rootActive = TierDetector.rootState(requireContext())
                     == CapabilityTier.RootState.GRANTED;
             addIndicator(indicators, R.string.setup_xposed, module);
-            addIndicator(indicators, R.string.active_root_badge, root);
+            addIndicator(indicators, R.string.active_root_badge, rootActive);
             addIndicator(indicators, xposedMode[0]
                     ? R.string.setup_link_photos_chip
                     : R.string.setup_link_drive_chip, true);
