@@ -2039,7 +2039,7 @@ def main():
     assert_visible("Assigned recipients (1)")
     capture_screen("assigned-per-video.png", "Home per-video assigned chip")
     tap("Assigned recipients (1)")
-    until("per-video assigned list", lambda: nodes(snapshot(), "synthetic@example.com")
+    until("per-video assigned list", lambda: nodes(snapshot(), "synthetic@example.com", starts=True)
           and nodes(snapshot(), "Edit", attribute=("enabled", "true"))
           and nodes(snapshot(), "Remove", attribute=("enabled", "true"))
           and nodes(snapshot(), "Close", attribute=("enabled", "true")))
@@ -2056,7 +2056,7 @@ def main():
     adb("shell", "input", "keycombination", "113", "29")
     adb("shell", "input", "text", "changed@example.com")
     tap("Save", button=True, resource_id="android:id/button1")
-    until("edited recipient shown", lambda: nodes(snapshot(), "changed@example.com"))
+    until("edited recipient shown", lambda: nodes(snapshot(), "changed@example.com", starts=True))
     tap("Remove", button=True)
     until("recipient removed while link pending",
           lambda: nodes(snapshot(), "No recipients assigned yet."))
