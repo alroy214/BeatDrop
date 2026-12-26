@@ -602,34 +602,31 @@ def capture_home_cards():
 
 
 def capture_setup():
-    """Setup card as first shown, plus expanded when it can collapse.
+    """Redesigned Setup (#218): fully visible, nothing collapsed.
 
-    Before the collapse change there is no toggle and the single
-    capture is the fully expanded card; after it, the first capture
-    is the collapsed default and tapping the toggle must reveal the
-    second part for the expanded capture. Either way the following
-    assertions run against the expanded card.
+    One mode selector, checklist rows are the status, footer carries
+    link source + root. Assert no collapse toggle exists, both modes
+    and the matched checklist are on screen, and no fact is printed
+    twice (mode chip / status bullets are gone).
     """
-    # Scroll the status bullets into frame so the capture is the
-    # Setup card, not the Theme card above it.
-    assert_visible("BeatDrop notifications turned off")
-    capture_screen("setup.png", "Setup card")
+    assert_visible("Setup")
+    assert_visible("Regular")
+    assert_visible("Xposed")
+    assert_visible("Tile / widget start")
+    assert_visible("Video access")
+    assert_visible("Allow notifications")
+    assert_visible("Links: Google Drive", starts=True)
     tree = snapshot()
-    toggle = [node for node in tree.iter("node")
-              if node.get("resource-id", "").endswith(":id/setup_expand_toggle")]
-    if not toggle:
-        print("PASS: Setup has no collapse toggle; single capture is "
-              "the expanded card.", flush=True)
-        return
-    _, x, y = find_visible(
-        lambda node: node.get("resource-id", "").endswith(
-            ":id/setup_expand_toggle") and node.get("enabled") == "true",
-        "Setup expand toggle")
-    adb("shell", "input", "tap", str(x), str(y))
-    until("Setup second part expands",
-          lambda: nodes(snapshot(), "Tile / widget start"))
-    capture_screen("setup-expanded.png", "Setup card expanded")
-
+    assert not [node for node in tree.iter("node")
+                if node.get("resource-id", "").endswith(
+                    ":id/setup_expand_toggle")], \
+        "Setup must not collapse behind a toggle (#218)"
+    for gone in ("Normal \u2014 no root needed",
+                 "BeatDrop notifications turned off",
+                 "Full video access needed"):
+        assert not nodes(tree, gone), f"duplicate Setup line still shown: {gone}"
+    assert_visible("Setup")
+    capture_screen("setup.png", "Setup card redesigned")
 
 def tap_mark(name):
     # Tapping a Home card opens recipient capture; marking is the card's
@@ -1864,7 +1861,7 @@ def main():
         print("PASS: automatic update check switch defaults ON.", flush=True)
     else:
         print("PASS: no updater card outside the Preview package.", flush=True)
-    assert_recording_readiness("Full video access needed")
+    assert_recording_readiness("Not ready yet")
     tap_bottom_tab("Home")
     assert_initial_home()
     exercise_status_import()
@@ -1878,7 +1875,7 @@ def main():
     assert_visible("One video", enabled=True)
     assert_visible("Camera", enabled=True)
     tap_bottom_tab("Settings")
-    assert_recording_readiness("BeatDrop notifications turned off")
+    assert_recording_readiness("Not ready yet")
     tap_bottom_tab("Home")
     assert_library(0, package, VIDEOS)
     # Notifications are surfaced, not a gate: starting works without them,

@@ -38,17 +38,19 @@ export/import in advanced details only.
 
 ## Settings (one Setup card)
 - Mode segment Regular | Xposed: clear selected state, checklist matches.
-- Status bullets: what's running (mode, root, module, link, video,
-  notifications, ready to record) — one line each, dot = active.
-- Checklist: auto-detected checks disabled-checked; manual checks toggle.
-- Check root | Guide: equal outlined pills. Root restart is automatic.
+- Setup is fully visible, never collapsed: hiding half of it concealed
+  duplication instead of fixing it (Eitan, 26 Dec).
+- Checklist rows are the status — module/scope/restart or tile, then
+  video access and notifications, each fact exactly once. Auto-detected
+  checks disabled; manual checks toggle. No separate status bullets,
+  no mode chip repeating the selector.
+- Header chip: Ready to record / Not ready yet, once.
+- Footer line: link source + root state, short. Check root | Guide:
+  equal outlined pills. Root restart is automatic.
 - Muse: one sentence, one Connect/Confirmed/Disconnect button.
 - Updates: automatic check only notifies. Install filled = the single
   approval press, root or not; the verified APK then goes to the
   system installer. No silent or root install, never zero presses.
-- Setup second part (mode segment, checklist, Check root | Guide)
-  collapsed by default behind a chevron row; status bullets above it
-  stay visible. "Ready to record" prints once, not per permission.
 
 ## States
 Running: hero title/body swap, Stop replaces starts. Waiting recipient:

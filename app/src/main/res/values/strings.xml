@@ -470,6 +470,14 @@
     <string name="setup_check_restart">Restart camera</string>
     <string name="setup_check_tile">Tile / widget start</string>
     <string name="setup_check_videos">Video access</string>
+    <string name="setup_not_ready">Not ready yet</string>
+    <string name="setup_links_drive">Links: Google Drive</string>
+    <string name="setup_links_photos">Links: Google Photos</string>
+    <string name="setup_root_not_checked">Root: not checked</string>
+    <string name="setup_root_not_found">Root: not found</string>
+    <string name="setup_root_present">Root: present, not verified</string>
+    <string name="setup_root_granted">Root: verified</string>
+    <string name="setup_root_denied">Root: not granted</string>
     <string name="setup_rerun">Run setup again</string>
     <string name="settings_guide">Guide</string>
     <string name="quick_share">Quick share</string>

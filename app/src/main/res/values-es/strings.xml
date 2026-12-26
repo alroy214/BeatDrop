@@ -455,6 +455,14 @@
     <string name="setup_check_restart">Reiniciar cámara</string>
     <string name="setup_check_tile">Inicio por tile / widget</string>
     <string name="setup_check_videos">Acceso a vídeos</string>
+    <string name="setup_not_ready">Aún no listo</string>
+    <string name="setup_links_drive">Enlaces: Google Drive</string>
+    <string name="setup_links_photos">Enlaces: Google Photos</string>
+    <string name="setup_root_not_checked">Root: sin comprobar</string>
+    <string name="setup_root_not_found">Root: no encontrado</string>
+    <string name="setup_root_present">Root: presente, sin verificar</string>
+    <string name="setup_root_granted">Root: verificado</string>
+    <string name="setup_root_denied">Root: no concedido</string>
     <string name="setup_rerun">Repetir configuración</string>
     <string name="settings_guide">Guía</string>
     <string name="quick_share">Compartir rápido</string>

@@ -456,6 +456,14 @@
     <string name="setup_check_restart">הפעל מחדש מצלמה</string>
     <string name="setup_check_tile">התחלה מטייל / ווידג׳ט</string>
     <string name="setup_check_videos">גישה לסרטונים</string>
+    <string name="setup_not_ready">עוד לא מוכן</string>
+    <string name="setup_links_drive">קישורים: Google Drive</string>
+    <string name="setup_links_photos">קישורים: Google Photos</string>
+    <string name="setup_root_not_checked">Root: לא נבדק</string>
+    <string name="setup_root_not_found">Root: לא נמצא</string>
+    <string name="setup_root_present">Root: קיים, לא מאומת</string>
+    <string name="setup_root_granted">Root: מאומת</string>
+    <string name="setup_root_denied">Root: לא אושר</string>
     <string name="setup_rerun">הרץ הגדרה שוב</string>
     <string name="settings_guide">מדריך</string>
     <string name="quick_share">שיתוף מהיר</string>
