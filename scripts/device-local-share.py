@@ -769,14 +769,14 @@ def card_dialog_open(tree, name, *, hold):
     """
     if not hold:
         return bool(nodes(tree, "Send to")
-                    and nodes(tree, "Send when ready", starts=True))
+                    and nodes(tree, "Choose how"))
     titles = [node.get("text", "") for node in tree.iter("node")
               if node.get("resource-id", "").endswith(":id/alertTitle")]
     if titles:
         return name in titles
     return bool(nodes(tree, name)
                 and nodes(tree, "Cancel", attribute=("enabled", "true"))
-                and not nodes(tree, "Send when ready", starts=True))
+                and not nodes(tree, "Choose how"))
 
 
 def tap_card(name, *, hold=False):
