@@ -345,8 +345,13 @@ public class MainActivity extends AppCompatActivity {
         homeNotificationNotice = notice;
         libraryPage.addView(notice, MaterialUi.spaced(this, 12));
 
-        libraryPage.addView(MaterialUi.sectionTitle(this,R.string.home_needs_recipients),
-                MaterialUi.spaced(this,4));
+        LinearLayout needsHead=new LinearLayout(this);
+        needsHead.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        libraryPage.addView(needsHead,MaterialUi.spaced(this,4));
+        needsHead.addView(MaterialUi.sectionTitle(this,R.string.home_needs_recipients),
+                new LinearLayout.LayoutParams(0,-2,1));
+        Button assigned=outlinedAction(R.string.assigned_recipients,this::showAssignedRecipients);
+        needsHead.addView(assigned);
         needsRows=MaterialUi.column(this);
         libraryPage.addView(needsRows,MaterialUi.spaced(this,8));
 
@@ -806,7 +811,25 @@ public class MainActivity extends AppCompatActivity {
                 com.google.android.material.R.attr.colorSurfaceContainerHighest));
         thumb.setBackground(backdrop);
         thumb.setClipToOutline(true);
-        row.addView(thumb);
+        android.widget.FrameLayout thumbStage=new android.widget.FrameLayout(this);
+        thumbStage.setLayoutParams(thumbParams);
+        thumb.setLayoutParams(new android.widget.FrameLayout.LayoutParams(-1,-1));
+        thumbStage.addView(thumb);
+        MaterialButton playMarker=new MaterialButton(this,null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        playMarker.setIconResource(R.drawable.ic_play);
+        playMarker.setIconSize(MaterialUi.dp(this,18));
+        playMarker.setIconPadding(0);
+        playMarker.setCornerRadius(MaterialUi.dp(this,999));
+        playMarker.setPadding(0,0,0,0);
+        playMarker.setMinWidth(0); playMarker.setMinimumWidth(0);
+        playMarker.setInsetTop(0); playMarker.setInsetBottom(0);
+        playMarker.setContentDescription(getString(R.string.play_video)+": "+clip.name());
+        int markerSize=MaterialUi.dp(this,36);
+        thumbStage.addView(playMarker,new android.widget.FrameLayout.LayoutParams(
+                markerSize,markerSize,android.view.Gravity.CENTER));
+        playMarker.setOnClickListener(v->playOptions(clip));
+        row.addView(thumbStage);
         loadThumbnail(clip.id(), thumb);
         LinearLayout texts = MaterialUi.column(this);
         row.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
@@ -1028,7 +1051,7 @@ public class MainActivity extends AppCompatActivity {
                 .setItems(new CharSequence[]{getString(R.string.play_video),
                         getString(R.string.delivery_add_recipient),
                         getString(R.string.photos_link_action), getString(R.string.qr_title)}, (dialog, which) -> {
-                    if (which == 0) play(clip.id());
+                    if (which == 0) playOptions(clip);
                     else if (which == 1) chooseDeliveryChannel(clip);
                     else if (which == 2) photosMenu(clip);
                     else qrMenu(clip);
@@ -1219,7 +1242,7 @@ public class MainActivity extends AppCompatActivity {
         // Channel detail (e.g. the Instagram Muse handoff) lives in
         // that channel's own capture dialog, not here.
         TextView message = new TextView(this);
-        message.setText(R.string.delivery_capture_message);
+        message.setText(R.string.choose_how);
         MaterialUi.secondary(message);
         content.addView(message);
         ScrollView scroll = new ScrollView(this);
@@ -1720,6 +1743,77 @@ public class MainActivity extends AppCompatActivity {
                 });
             }
         });
+    }
+    /** Assigned recipients grouped by channel category. */
+    private void showAssignedRecipients() {
+        List<DeliveryRequest.Item> items = new DeliveryStore(this).read();
+        LinearLayout content = MaterialUi.column(this);
+        int inset = MaterialUi.dp(this, 24);
+        content.setPaddingRelative(inset, MaterialUi.dp(this, 8), inset, 0);
+        if (items.isEmpty()) {
+            content.addView(MaterialUi.body(this, R.string.assigned_none));
+        }
+        for (DeliveryChannel channel : DeliveryChannel.values()) {
+            List<DeliveryRequest.Item> group = items.stream()
+                    .filter(item -> item.channel() == channel).toList();
+            if (group.isEmpty()) continue;
+            TextView head = MaterialUi.sectionTitle(this, channelLabel(channel));
+            content.addView(head, MaterialUi.spaced(this, 12));
+            for (DeliveryRequest.Item item : group) {
+                LocalMedia.Clip clip = reviewClipsById().get(item.video());
+                String name = clip == null ? getString(R.string.unnamed_video)
+                        : clip.name();
+                TextView row = new TextView(this);
+                row.setText(channel.masked(item.identifier()) + " \u00b7 " + name);
+                MaterialUi.secondary(row);
+                content.addView(row, MaterialUi.spaced(this, 4));
+            }
+        }
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(content);
+        MaterialUi.dialog(this).setTitle(R.string.assigned_recipients)
+                .setView(scroll)
+                .setNegativeButton(android.R.string.cancel, null).show();
+    }
+    /** Play organized: here in a mini player, or externally. */
+    private void playOptions(LocalMedia.Clip clip) {
+        MaterialUi.dialog(this)
+                .setTitle(clip.name() == null ? getString(R.string.unnamed_video) : clip.name())
+                .setItems(new CharSequence[]{getString(R.string.play_here),
+                        getString(R.string.play_externally)}, (dialog, which) -> {
+                    if (which == 1) { play(clip.id()); return; }
+                    LinearLayout content = MaterialUi.column(this);
+                    int inset = MaterialUi.dp(this, 24);
+                    content.setPaddingRelative(inset, MaterialUi.dp(this, 8), inset, 0);
+                    android.widget.VideoView player = new android.widget.VideoView(this);
+                    content.addView(player, new LinearLayout.LayoutParams(
+                            -1, MaterialUi.dp(this, 220)));
+                    MaterialButton toggle = new MaterialButton(this, null,
+                            com.google.android.material.R.attr.materialButtonOutlinedStyle);
+                    toggle.setIconResource(R.drawable.ic_pause);
+                    toggle.setText(R.string.review_preview_pause);
+                    toggle.setAllCaps(false);
+                    content.addView(toggle, MaterialUi.spaced(this, 8));
+                    toggle.setOnClickListener(v -> {
+                        if (player.isPlaying()) {
+                            player.pause();
+                            toggle.setIconResource(R.drawable.ic_play);
+                            toggle.setText(R.string.review_preview_play);
+                        } else {
+                            player.start();
+                            toggle.setIconResource(R.drawable.ic_pause);
+                            toggle.setText(R.string.review_preview_pause);
+                        }
+                    });
+                    androidx.appcompat.app.AlertDialog mini = MaterialUi.dialog(this)
+                            .setTitle(R.string.play_here).setView(content)
+                            .setNegativeButton(android.R.string.cancel, null).create();
+                    mini.setOnDismissListener(d -> player.stopPlayback());
+                    mini.show();
+                    player.setVideoURI(Uri.parse(clip.id()));
+                    player.setOnPreparedListener(media -> player.start());
+                })
+                .setNegativeButton(android.R.string.cancel, null).show();
     }
     private void play(String id) {
         try {

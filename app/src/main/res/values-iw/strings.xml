@@ -67,6 +67,11 @@
     <string name="back_to_share_review">חזרה לבדיקה</string>
     <string name="mark_video">סימון לשיתוף</string>
     <string name="mark_added">סומן לשיתוף בבית.</string>
+    <string name="choose_how">בחר איך</string>
+    <string name="assigned_recipients">נמענים</string>
+    <string name="assigned_none">עוד לא שויכו נמענים.</string>
+    <string name="play_here">נגן כאן</string>
+    <string name="play_externally">נגן חיצונית</string>
     <string name="share_include">כלול</string>
     <string name="share_by_recipient">שיתוף לפי נמען</string>
     <string name="assign_recipients">בחירת נמענים</string>
