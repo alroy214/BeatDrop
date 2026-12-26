@@ -55,6 +55,11 @@ final class MaterialUi {
                         com.google.android.material.R.attr.textInputOutlinedStyle);
         layout.setHint(hint);
         layout.setBoxCornerRadii(dp(c, 16), dp(c, 16), dp(c, 16), dp(c, 16));
+        // Field padding standard, RTL/LTR alike: text starts at the
+        // start edge with 16dp horizontal / 12dp vertical breathing
+        // room inside the outline, never flush to either edge.
+        edit.setTextAlignment(android.view.View.TEXT_ALIGNMENT_VIEW_START);
+        edit.setPaddingRelative(dp(c, 16), dp(c, 12), dp(c, 16), dp(c, 12));
         layout.addView(edit);
         LinearLayout wrap = column(c);
         int inset = dp(c, 24);
@@ -98,32 +103,44 @@ final class MaterialUi {
         view.setTypeface(view.getTypeface(), android.graphics.Typeface.BOLD);
     }
     /**
-     * Uniform page header on every screen: logo 28dp + BeatDrop, then the
-     * page title. Returns the title view for dynamic titles (Home/Event).
+     * Floating centered header on every page: one pill card centered
+     * in the page, logo + BeatDrop + page title in a single row,
+     * even internal spacing, soft shadow. Returns the title view
+     * for dynamic titles (Home).
      */
     static TextView pageHeader(LinearLayout parent, int title) {
         Context c = parent.getContext();
-        LinearLayout brandRow = new LinearLayout(c);
-        brandRow.setGravity(Gravity.CENTER_VERTICAL);
+        MaterialCardView pill = card(c);
+        pill.setRadius(dp(c, 999));
+        pill.setCardElevation(dp(c, 6));
+        LinearLayout row = new LinearLayout(c);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        int padH = dp(c, 18), padV = dp(c, 10);
+        row.setPaddingRelative(padH, padV, padH, padV);
         android.widget.ImageView logo = new android.widget.ImageView(c);
         logo.setImageResource(R.drawable.ic_beatdrop);
         logo.setContentDescription(c.getString(R.string.app_name));
         int logoSize = dp(c, 28);
-        brandRow.addView(logo, new LinearLayout.LayoutParams(logoSize, logoSize));
+        row.addView(logo, new LinearLayout.LayoutParams(logoSize, logoSize));
         TextView brand = new TextView(c);
         brand.setText(R.string.app_name);
         secondary(brand);
         LinearLayout.LayoutParams brandParams = new LinearLayout.LayoutParams(-2, -2);
-        brandParams.setMarginStart(dp(c, 8));
-        brandRow.addView(brand, brandParams);
-        parent.addView(brandRow);
+        brandParams.setMarginStart(dp(c, 10));
+        row.addView(brand, brandParams);
         TextView pageTitle = new TextView(c);
         if (title != 0) pageTitle.setText(title);
         header(pageTitle);
-        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(-1, -2);
-        titleParams.topMargin = dp(c, 4);
-        titleParams.bottomMargin = dp(c, 12);
-        parent.addView(pageTitle, titleParams);
+        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(-2, -2);
+        titleParams.setMarginStart(dp(c, 12));
+        row.addView(pageTitle, titleParams);
+        pill.addView(row);
+        LinearLayout.LayoutParams pillParams =
+                new LinearLayout.LayoutParams(-2, -2);
+        pillParams.gravity = Gravity.CENTER_HORIZONTAL;
+        pillParams.topMargin = dp(c, 4);
+        pillParams.bottomMargin = dp(c, 16);
+        parent.addView(pill, pillParams);
         return pageTitle;
     }
     static void secondary(TextView view) {
@@ -190,30 +207,47 @@ final class MaterialUi {
     }
 
     /**
-     * Collapsed-by-default detail block: summary stays visible in the
-     * parent, excess explanation hides behind a Show/Hide details toggle.
-     * Returns the container to fill with detail views.
+     * THE expand standard (docs/DESIGN.md): one header row — title at
+     * start, chevron at end — whole row toggles, chevron rotates
+     * 0 to 90 degrees in 200ms, content expands under the header.
+     * Used everywhere expansion exists (Queue Muse advanced details);
+     * never to hide a section that should be redesigned visible
+     * (Setup stays fully visible, #218).
      */
     static LinearLayout expandableDetails(LinearLayout parent) {
+        return expandableSection(parent, R.string.show_details);
+    }
+    static LinearLayout expandableSection(LinearLayout parent, int title) {
         Context c=parent.getContext();
         LinearLayout details=column(c);
         details.setVisibility(View.GONE);
-        com.google.android.material.button.MaterialButton toggle=
-                new com.google.android.material.button.MaterialButton(c,null,
-                        com.google.android.material.R.attr.materialButtonOutlinedStyle);
-        toggle.setAllCaps(false);
-        toggle.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
-        toggle.setText(R.string.show_details);
-        toggle.setContentDescription(c.getString(R.string.show_details));
+        LinearLayout header=new LinearLayout(c);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setClickable(true); header.setFocusable(true);
+        header.setContentDescription(c.getString(title));
+        android.util.TypedValue ripple=new android.util.TypedValue();
+        c.getTheme().resolveAttribute(
+                android.R.attr.selectableItemBackground, ripple, true);
+        header.setBackgroundResource(ripple.resourceId);
+        int pad=dp(c,8); header.setPaddingRelative(0,pad,0,pad);
+        TextView label=new TextView(c); label.setText(title);
+        label.setTextAppearance(
+                com.google.android.material.R.style.TextAppearance_Material3_TitleSmall);
+        header.addView(label,new LinearLayout.LayoutParams(0,-2,1));
+        TextView chevron=new TextView(c); chevron.setText("\u203a");
+        chevron.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP,20);
+        secondary(chevron);
+        chevron.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+        chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        header.addView(chevron);
         parent.setLayoutTransition(new android.animation.LayoutTransition());
-        toggle.setOnClickListener(v -> {
+        header.setOnClickListener(v -> {
             boolean expand=details.getVisibility()!=View.VISIBLE;
             details.setVisibility(expand?View.VISIBLE:View.GONE);
-            toggle.setText(expand?R.string.hide_details:R.string.show_details);
-            toggle.setContentDescription(c.getString(
-                    expand?R.string.hide_details:R.string.show_details));
+            chevron.animate().rotation(expand?90f:0f).setDuration(200).start();
+            header.setContentDescription(c.getString(title));
         });
-        parent.addView(toggle,spaced(c,4));
+        parent.addView(header,spaced(c,4));
         parent.addView(details);
         return details;
     }

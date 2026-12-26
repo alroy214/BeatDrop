@@ -28,4 +28,6 @@
     <string name="drive_review_video">Video: %1$s</string>
     <string name="drive_copy_link">Copy link</string>
     <string name="drive_link_copied">Drive link copied</string>
+    <string name="drive_disconnect">Disconnect Drive</string>
+    <string name="drive_disconnected">Drive disconnected. Uploaded files stay in your Drive.</string>
 </resources>

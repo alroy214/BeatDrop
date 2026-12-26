@@ -17,7 +17,7 @@ from zoneinfo import ZoneInfo
 ROOT = Path(__file__).resolve().parent.parent
 REMOTE_XML = "/data/local/tmp/beatdrop-local-share-smoke.xml"
 LIBRARY_SHARE = "Share"
-CONFIRMATION = "Share 1 marked video?"
+CONFIRMATION = "Share 1 video?"
 VIDEOS = ("BeatDrop-synthetic-selected.mp4", "BeatDrop-synthétic-unselected.mp4")
 
 # Scroll/search bookkeeping that lets the smoke avoid re-traversing a
@@ -602,34 +602,32 @@ def capture_home_cards():
 
 
 def capture_setup():
-    """Setup card as first shown, plus expanded when it can collapse.
+    """Redesigned Setup (#218): fully visible, nothing collapsed.
 
-    Before the collapse change there is no toggle and the single
-    capture is the fully expanded card; after it, the first capture
-    is the collapsed default and tapping the toggle must reveal the
-    second part for the expanded capture. Either way the following
-    assertions run against the expanded card.
+    One mode selector, checklist rows are the status, footer carries
+    link source + root. Assert no collapse toggle exists, both modes
+    and the matched checklist are on screen, and no fact is printed
+    twice (mode chip / status bullets are gone).
     """
-    # Scroll the status bullets into frame so the capture is the
-    # Setup card, not the Theme card above it.
-    assert_visible("BeatDrop notifications turned off")
-    capture_screen("setup.png", "Setup card")
+    assert_visible("Setup")
+    assert_visible("Regular")
+    assert_visible("Xposed")
+    assert_visible("Tile / widget start")
+    assert_visible("Video access")
+    assert_visible("Allow notifications")
+    assert_visible("\u2713 Drive link")
+    assert_visible("Root")
     tree = snapshot()
-    toggle = [node for node in tree.iter("node")
-              if node.get("resource-id", "").endswith(":id/setup_expand_toggle")]
-    if not toggle:
-        print("PASS: Setup has no collapse toggle; single capture is "
-              "the expanded card.", flush=True)
-        return
-    _, x, y = find_visible(
-        lambda node: node.get("resource-id", "").endswith(
-            ":id/setup_expand_toggle") and node.get("enabled") == "true",
-        "Setup expand toggle")
-    adb("shell", "input", "tap", str(x), str(y))
-    until("Setup second part expands",
-          lambda: nodes(snapshot(), "Tile / widget start"))
-    capture_screen("setup-expanded.png", "Setup card expanded")
-
+    assert not [node for node in tree.iter("node")
+                if node.get("resource-id", "").endswith(
+                    ":id/setup_expand_toggle")], \
+        "Setup must not collapse behind a toggle (#218)"
+    for gone in ("Normal \u2014 no root needed",
+                 "BeatDrop notifications turned off",
+                 "Full video access needed"):
+        assert not nodes(tree, gone), f"duplicate Setup line still shown: {gone}"
+    assert_visible("Setup")
+    capture_screen("setup.png", "Setup card redesigned")
 
 def tap_mark(name):
     # Tapping a Home card opens recipient capture; marking is the card's
@@ -745,7 +743,7 @@ def card_dialog_open(tree, name, *, hold):
     """The exact dialog a card tap/long-press must open.
 
     Tapping opens recipient capture; long-pressing opens the review
-    menu (title is the clip filename, and "Who gets this video?" is
+    menu (title is the clip filename, and "Send to" is
     merely one of its rows). Round 8's dump of the recipient dialog
     held only its title, message and Cancel -- no list rows yet, and
     the Material title node is not android:id/alertTitle -- so
@@ -770,15 +768,15 @@ def card_dialog_open(tree, name, *, hold):
     recognition weakens nothing.
     """
     if not hold:
-        return bool(nodes(tree, "Who gets this video?")
-                    and nodes(tree, "Send when ready", starts=True))
+        return bool(nodes(tree, "Send to")
+                    and nodes(tree, "Choose how"))
     titles = [node.get("text", "") for node in tree.iter("node")
               if node.get("resource-id", "").endswith(":id/alertTitle")]
     if titles:
         return name in titles
     return bool(nodes(tree, name)
                 and nodes(tree, "Cancel", attribute=("enabled", "true"))
-                and not nodes(tree, "Send when ready", starts=True))
+                and not nodes(tree, "Choose how"))
 
 
 def tap_card(name, *, hold=False):
@@ -1733,7 +1731,8 @@ def exercise_status_import():
             assert_visible(label)
         # Manual export/import is an advanced fallback, collapsed until
         # expanded (this helper runs twice; the second time it stays open).
-        if nodes(snapshot(), "Show details"):
+        if not nodes(snapshot(), "Export queue for Muse"):
+            assert_visible("Show details")
             tap("Show details")
         for label in ("Export queue for Muse", "Import delivery status"):
             assert_visible(label)
@@ -1864,7 +1863,7 @@ def main():
         print("PASS: automatic update check switch defaults ON.", flush=True)
     else:
         print("PASS: no updater card outside the Preview package.", flush=True)
-    assert_recording_readiness("Full video access needed")
+    assert_recording_readiness("Not ready yet")
     tap_bottom_tab("Home")
     assert_initial_home()
     exercise_status_import()
@@ -1878,7 +1877,7 @@ def main():
     assert_visible("One video", enabled=True)
     assert_visible("Camera", enabled=True)
     tap_bottom_tab("Settings")
-    assert_recording_readiness("BeatDrop notifications turned off")
+    assert_recording_readiness("Not ready yet")
     tap_bottom_tab("Home")
     assert_library(0, package, VIDEOS)
     # Notifications are surfaced, not a gate: starting works without them,
@@ -1915,10 +1914,12 @@ def main():
     until("one-video mode arms from Home",
           lambda: nodes(snapshot(), "The next finished video will ask for its recipients, then this mode turns off."))
     assert_visible("The next finished video will ask for its recipients, then this mode turns off.")
-    assert_visible("Stop event", enabled=True)
+    assert_visible("Cancel one video", enabled=True)
+    assert not nodes(snapshot(), "Stop event"), \
+        "one-video armed must not say Stop event"
     assert not nodes(snapshot(), "One video"), \
         "one-video mode hides its own start"
-    tap("Stop event", button=True)
+    tap("Cancel one video", button=True)
     assert_visible("One video", enabled=True)
     assert not nodes(snapshot(), "Stop event"), \
         "stopping one-video mode restores the start controls"
@@ -1972,9 +1973,9 @@ def main():
     # set is still asserted right after, scrolling the dialog content
     # to collect the rows.
     def recipient_capture_parts(tree):
-        return (("title", bool(nodes(tree, "Who gets this video?"))),
+        return (("title", bool(nodes(tree, "Send to"))),
                 ("capture message",
-                 bool(nodes(tree, "Send when ready", starts=True))),
+                 bool(nodes(tree, "Choose how"))),
                 ("enabled Cancel",
                  bool(nodes(tree, "Cancel", attribute=("enabled", "true")))))
 
@@ -2011,7 +2012,7 @@ def main():
           and nodes(tree, "Cancel", attribute=("enabled", "true")))
     tap("Cancel", button=True)
     assert_library(1, package, VIDEOS)
-    assert not nodes(snapshot(), "Who gets this video?"), \
+    assert not nodes(snapshot(), "Send to"), \
         "cancelling recipient capture queues nothing"
     print("PASS: card tap opens recipient capture with all four channels; "
           "Cancel keeps the mark.", flush=True)
@@ -2021,16 +2022,16 @@ def main():
     until("quick share opens recipient capture", recipient_capture_open)
     tap("Cancel", button=True)
     assert_library(1, package, VIDEOS)
-    assert not nodes(snapshot(), "Who gets this video?"), \
+    assert not nodes(snapshot(), "Send to"), \
         "cancelling quick share queues nothing"
     print("PASS: quick share icon opens recipient capture for its own "
           "video; Cancel leaves marks unchanged.", flush=True)
-    tap("Marked only")
+    tap("Show only marked")
     assert_visible("1 video · 1 marked")
     assert_visible(VIDEOS[0])
     assert_share_enabled(True)
     assert not nodes(snapshot(), "Show all local videos")
-    tap("Marked only")
+    tap("Show only marked")
     assert_visible("2 videos · 1 marked")
     assert_library(1, package, VIDEOS)
     print("PASS: marked-only filter narrows Recent videos and restores both "
@@ -2096,7 +2097,7 @@ def main():
     tap("Find matching videos", button=True)
     # Match entries render below the status line, off the first viewport.
     assert_visible("2026-11-12T12:00 | ", starts=True)
-    tap("Dates are day/month/year")
+    tap("MM/DD/YYYY", button=True)
     assert_visible("Matching options changed. Search again to review current matches.")
     assert not nodes(snapshot(), "2026-11-12T12:00 | ", starts=True), \
         "editing date order invalidates old matches"
@@ -2130,27 +2131,31 @@ def main():
     tap(LIBRARY_SHARE, button=True)
 
     def confirmed_filenames(confirmation, selected):
-        seconds = (sum(durations[name] for name in selected) + 999) // 1000
-        minutes, seconds = divmod(seconds, 60)
-        expected_total = f"Total playback: {minutes:02d}:{seconds:02d}"
-        for node in nodes(snapshot(), confirmation, starts=True):
-            lines = node.get("text", "").splitlines()
-            numbered = [line for line in lines if re.match(r"^\d+\. ", line)]
-            if expected_total in lines and numbered == [f"{i}. {name}" for i, name in enumerate(selected, start=1)]:
-                return True
-        return False
+        # Redesigned share review (#218): horizontal mini-player
+        # cards, no numbered list. Summary line + each card name +
+        # play marker + Include checkbox present.
+        tree = snapshot()
+        if not nodes(tree, confirmation, starts=True):
+            return False
+        for name in selected:
+            if not nodes(tree, name):
+                return False
+            if not [n for n in tree.iter("node")
+                    if n.get("content-desc") == f"Play preview: {name}"]:
+                return False
+            if not [n for n in tree.iter("node")
+                    if n.get("content-desc") == f"Include: {name}"
+                    and n.get("checked") == "true"]:
+                return False
+        return not [n for n in tree.iter("node")
+                    if re.match(r"^\d+\. ", n.get("text", ""))]
 
     until("one-clip confirmation names only the marked video",
           lambda: confirmed_filenames(CONFIRMATION, VIDEOS[:1]))
-    tap("Preview video", button=True)
-    until("the single reviewed clip prepares without autoplay",
-          lambda: labels_present("Preview ready", "Play preview"))
-    tap("Back to review", button=True)
-    until("single-clip preview preserves its mark and review",
-          lambda: confirmed_filenames(CONFIRMATION, VIDEOS[:1]))
+    capture_screen("share-review.png", "Share review mini players")
     tap("Cancel", button=True)
     assert_library(1, package, VIDEOS)
-    print("PASS: both synthetic videos were shown; exactly one was marked; Cancel retained it.", flush=True)
+    print("PASS: share review mini-player card, play marker, Include checkbox, no numbered list.", flush=True)
 
     tap(LIBRARY_SHARE, button=True)
     until("confirmation still says exactly one clip", lambda: nodes(snapshot(), CONFIRMATION, starts=True))
@@ -2194,11 +2199,11 @@ def main():
     adb("shell", "am", "force-stop", package)
     start_library(package)
     assert_library(1, package, VIDEOS)
-    tap("Marked only")
+    tap("Show only marked")
     assert_visible("1 video · 1 marked")
     assert_visible(VIDEOS[0])
     assert_share_enabled(True)
-    tap("Marked only")
+    tap("Show only marked")
     assert_library(1, package, VIDEOS)
     assert not nodes(snapshot(), "Search video names"), \
         "Video-name search was removed in the redesign"
@@ -2211,7 +2216,7 @@ def main():
     tap_mark(VIDEOS[1])
     assert_library(0, package, VIDEOS)
     assert_share_enabled(False)
-    tap("Marked only")
+    tap("Show only marked")
     assert_visible("No marked videos in this view")
     assert_visible("Show all local videos", enabled=True)
     assert_share_enabled(False)
@@ -2227,51 +2232,33 @@ def main():
     assert_library(2, package, VIDEOS)
     assert_visible("Choose recipients (2)", enabled=True)
     tap("Choose recipients (2)", button=True)
-    assert_visible("Who gets this video?")
+    assert_visible("Send to")
     tap("Cancel", button=True)
     assert_library(2, package, VIDEOS)
     tap(LIBRARY_SHARE, button=True)
     until("two-clip confirmation names both marked videos", lambda: confirmed_filenames(
-        "Share 2 marked videos?", VIDEOS))
+        "Share 2 videos?", VIDEOS))
+    capture_screen("share-review-two.png", "Share review two mini players")
+    # Play marker toggles to pause on the mini player.
+    _, x, y = find_visible(
+        lambda node: node.get("content-desc") == f"Play preview: {VIDEOS[1]}",
+        "play marker second video", verify=True)
+    adb("shell", "input", "tap", str(x), str(y))
+    until("play marker becomes pause",
+          lambda: [n for n in snapshot().iter("node")
+                   if n.get("content-desc") in (
+                       f"Pause preview: {VIDEOS[1]}",
+                       f"Replay preview: {VIDEOS[1]}")])
+    # Uncheck Include for the second video: summary drops to one.
+    _, x, y = find_visible(
+        lambda node: node.get("content-desc") == f"Include: {VIDEOS[1]}",
+        "include checkbox second video", verify=True)
+    adb("shell", "input", "tap", str(x), str(y))
+    until("unchecking Include drops summary to one",
+          lambda: nodes(snapshot(), CONFIRMATION, starts=True))
     tap("Cancel", button=True)
     assert_library(2, package, VIDEOS)
-
-    tap(LIBRARY_SHARE, button=True)
-    tap("Edit selection", button=True)
-    assert_dialog_items(("1. " + VIDEOS[0], "2. " + VIDEOS[1]),
-                        "numbered unmark choices are displayed")
-    tap("Back to review", button=True)
-    until("back keeps both marked videos", lambda: confirmed_filenames("Share 2 marked videos?", VIDEOS))
-    tap("Edit selection", button=True)
-    tap("Preview video", button=True)
-    tap_dialog_item(VIDEOS[1])
-    until("the selected synthetic clip prepares for local playback",
-          lambda: labels_present("Preview ready", VIDEOS[1]))
-    tap("Play preview", button=True)
-    until("playback ends and can be replayed",
-          lambda: labels_present("Preview finished", "Replay preview"))
-    tap("Replay preview", button=True)
-    until("the same selected clip can play again", lambda: nodes(snapshot(), "Preview finished"))
-    tap("Back to review", button=True)
-    until("preview returns to the original review without changing marks",
-          lambda: confirmed_filenames("Share 2 marked videos?", VIDEOS))
-    tap("Edit selection", button=True)
-    tap("Reverse order", button=True)
-    until("reversing keeps both videos but swaps their order",
-          lambda: confirmed_filenames("Share 2 marked videos?", VIDEOS[::-1]))
-    tap("Edit selection", button=True)
-    tap("Reverse order", button=True)
-    until("reversing again restores original review order",
-          lambda: confirmed_filenames("Share 2 marked videos?", VIDEOS))
-    tap("Edit selection", button=True)
-    tap_dialog_item("2. " + VIDEOS[1])
-    until("unmark returns to a one-video confirmation", lambda: confirmed_filenames(CONFIRMATION, VIDEOS[:1]))
-    tap("Unmark this video", button=True)
-    assert_library(0, package, VIDEOS)
-    tap_mark(VIDEOS[0])
-    tap_mark(VIDEOS[1])
-    assert_library(2, package, VIDEOS)
-    print("PASS: review can unmark one clip without deleting it; Back leaves both marks intact.", flush=True)
+    print("PASS: share review play/pause marker and Include selection before final send.", flush=True)
 
     clear_message = "Videos are not deleted."
     tap("Clear marks", button=True)
@@ -2309,43 +2296,27 @@ def main():
             assert_library(2, package, VIDEOS)
             tap(LIBRARY_SHARE, button=True)
             until("review follows the newly selected attachment order",
-                  lambda: confirmed_filenames("Share 2 marked videos?", VIDEOS[::-1]))
+                  lambda: confirmed_filenames("Share 2 videos?", VIDEOS[::-1]))
             tap("Cancel", button=True)
             adb("shell", "am", "force-stop", package)
             start_library(package)
             assert_library(2, package, VIDEOS)
             tap(LIBRARY_SHARE, button=True)
             until("reopened review retains the explicit video order",
-                  lambda: confirmed_filenames("Share 2 marked videos?", VIDEOS[::-1]))
+                  lambda: confirmed_filenames("Share 2 videos?", VIDEOS[::-1]))
             tap("Cancel", button=True)
             exercise_receiver(expected_digests[::-1])
 
             # This is a synthetic label, not a contact or an external destination.
             tap_card(VIDEOS[0], hold=True)
             assert_dialog_items(
-                ("Play", "Assign recipients", "Who gets this video?",
+                ("Play", "Send to",
                  "Google Photos link", "Video QR"),
                 "long-press review menu offers play, recipients, link and QR")
-            tap_dialog_item("Assign recipients")
-            tap("Name or phone number, one per line")
-            adb("shell", "input", "text", "Synthetic%sgroup")
-            adb("shell", "input", "keyevent", "KEYCODE_BACK")
-            tap("OK", button=True, resource_id="android:id/button1")
-            assert_library(2, package, VIDEOS)
-            tap("Share by recipient", button=True)
-            tap_dialog_item("Synthetic group · 1 videos")
-            assert_visible("Share 1 videos for Synthetic group?", starts=True)
-            tap("Share video", button=True)
-            until("recipient subset opens Android Sharesheet without a target being selected",
-                  chooser_input_ready)
-            adb("shell", "input", "keyevent", "KEYCODE_BACK")
-            try:
-                until("recipient Sharesheet no longer owns Back input",
-                      lambda: not input_focus_matches(chooser_component), seconds=6)
-            except AssertionError:
-                if not chooser_input_ready():
-                    raise
-                adb("shell", "input", "keyevent", "KEYCODE_BACK")
+            tap_dialog_item("Send to")
+            assert_visible("QR")
+            capture_screen("send-to-grid.png", "Send to category grid")
+            tap("Cancel", button=True)
             assert_library(2, package, VIDEOS)
             exercise_backlog_deleted_clip(package)
         finally:
@@ -2365,7 +2336,7 @@ def main():
     # Delete only the known synthetic fixture while its current review is open.
     tap(LIBRARY_SHARE, button=True)
     until("review is open before removing a marked fixture", lambda: confirmed_filenames(
-        "Share 2 marked videos?", VIDEOS[::-1]))
+        "Share 2 videos?", VIDEOS[::-1]))
     fixture = "/storage/emulated/0/Movies/" + VIDEOS[1]
     adb("shell", "rm", "--", fixture)
     adb("shell", "content", "call", "--uri", "content://media/",
@@ -2383,13 +2354,13 @@ def main():
         "failed readability must not open a chooser"
     # The marked-only filter must not hide why Share is disabled or the
     # recovery action for the now-missing marked fixture.
-    tap("Marked only")
+    tap("Show only marked")
     assert_visible(unavailable_status)
     assert_visible(VIDEOS[0])
     assert not nodes(snapshot(), "No marked videos in this view")
     assert_visible(action)
     assert_share_enabled(False)
-    tap("Marked only")
+    tap("Show only marked")
     assert_visible(VIDEOS[0])
     assert_visible(action)
     # Revoking access must never convert unknown files into removable marks.

@@ -9,11 +9,11 @@ final class OwnerWhatsAppTest {
     public static void main(String[] args) {
         expect(OwnerWhatsApp.normalize("+1 202 555 0100").equals("+12025550100"));
         expect(OwnerWhatsApp.normalize("0012025550100").equals("+12025550100"));
-        expect(OwnerWhatsApp.masked("+1 202 555 0100").equals("+1\u2022\u2022\u20220100"));
+        expect(OwnerWhatsApp.display("+1 202 555 0100").equals("+12025550100"));
         reject(() -> OwnerWhatsApp.normalize("202 555 0100"));
         reject(() -> OwnerWhatsApp.normalize("not a number"));
         reject(() -> OwnerWhatsApp.normalize(null));
-        reject(() -> OwnerWhatsApp.masked(""));
+        reject(() -> OwnerWhatsApp.display(""));
 
         expect(OwnerWhatsApp.isSelf("+1 202 555 0100", "+12025550100"));
         expect(OwnerWhatsApp.isSelf("0012025550100", "+1 (202) 555-0100"));
