@@ -86,6 +86,19 @@ jobs:
           path: candidate/
           if-no-files-found: error
           retention-days: 7
+      - name: Verify explicit Drive Preview packaging without distributing it
+        if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'qa/85-drive-preview')
+        run: |
+          set -euo pipefail
+          gradle --no-daemon :app:assembleRelease \
+            -PbeatDropPreview=true -PbeatDropPreviewDrive=true -PbeatDropRun="$GITHUB_RUN_NUMBER" -PbeatDropCandidate=true
+          apk=app/build/outputs/apk/release/app-release.apk
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/apksigner" verify "$apk"
+          "$tools/aapt" dump badging "$apk" | grep -F "package: name='com.alroy.beatdrop.preview'"
+          "$tools/aapt" dump xmltree "$apk" AndroidManifest.xml \
+            | python3 scripts/check-preview-drive-manifest.py true
+          (cd candidate && sha256sum -c SHA256SUMS)
       - uses: actions/upload-artifact@v7
         if: always()
         with:
