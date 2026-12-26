@@ -2050,7 +2050,10 @@ def main():
     until("edit identifier field", lambda: any(
         node.get("content-desc") == "email address"
         for node in snapshot().iter("node")))
-    tap("email address")
+    _, fx, fy = find_visible(
+        lambda node: node.get("content-desc") == "email address",
+        "edit email field")
+    adb("shell", "input", "tap", str(fx), str(fy))
     adb("shell", "input", "keycombination", "113", "29")
     adb("shell", "input", "text", "changed@example.com")
     tap("Save", button=True, resource_id="android:id/button1")
