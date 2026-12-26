@@ -1731,7 +1731,8 @@ def exercise_status_import():
             assert_visible(label)
         # Manual export/import is an advanced fallback, collapsed until
         # expanded (this helper runs twice; the second time it stays open).
-        if nodes(snapshot(), "Show details"):
+        if not nodes(snapshot(), "Export queue for Muse"):
+            assert_visible("Show details")
             tap("Show details")
         for label in ("Export queue for Muse", "Import delivery status"):
             assert_visible(label)
