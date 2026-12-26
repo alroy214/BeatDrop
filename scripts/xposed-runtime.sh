@@ -415,6 +415,72 @@ PYEOF
   a shell input tap ${state#persistent }
   wait_state "off" no >/dev/null
   echo "CAMERA_GO_GESTURES_OK=true"
+
+  # Mid-recording proof: the physical defect was tapping again while
+  # filming. Record in Camera Go, tap and long-press BeatDrop during the
+  # recording, and require recording + camera foreground throughout.
+  find_control() {  # $1 = regex for text/content-desc
+    a shell uiautomator dump /data/local/tmp/beatdrop-camera-go.xml >/dev/null 2>&1 || return 1
+    a pull /data/local/tmp/beatdrop-camera-go.xml xposed-evidence/camera-go.xml >/dev/null 2>&1 || return 1
+    python3 - "$1" xposed-evidence/camera-go.xml <<'PYEOF'
+import re, sys
+pattern, path = sys.argv[1], sys.argv[2]
+text = open(path, encoding="utf-8", errors="replace").read()
+for node in re.finditer(r'<node[^>]*>', text):
+    tag = node.group(0)
+    label = re.search(r'(?:text|content-desc)="([^"]*)"', tag)
+    bounds = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', tag)
+    if label and bounds and re.search(pattern, label.group(1), re.I):
+        x1, y1, x2, y2 = map(int, bounds.groups())
+        if x2 > x1 and y2 > y1:
+            print((x1 + x2) // 2, (y1 + y2) // 2)
+            break
+PYEOF
+  }
+  tap_control() {  # $1 = regex, $2 = label
+    local coords=""
+    for attempt in $(seq 1 15); do
+      coords="$(find_control "$1" || true)"
+      [[ -n "$coords" ]] && break
+      sleep 2
+    done
+    if [[ -z "$coords" ]]; then
+      echo "CAMERA_GO_PROOF_FAIL=recording-control-$2" >&2
+      cat xposed-evidence/camera-go.xml >&2 || true
+      return 1
+    fi
+    # shellcheck disable=SC2086
+    a shell input tap $coords
+    sleep 2
+  }
+  recording_active() {
+    a shell uiautomator dump /data/local/tmp/beatdrop-camera-go.xml >/dev/null 2>&1 || return 1
+    a pull /data/local/tmp/beatdrop-camera-go.xml xposed-evidence/camera-go.xml >/dev/null 2>&1 || return 1
+    grep -Eqi 'stop recording|content-desc="[^"]*recording' xposed-evidence/camera-go.xml \
+      || grep -Eq 'text="[0-9]+:[0-9]{2}"' xposed-evidence/camera-go.xml
+  }
+  tap_control '^Video$|switch to video|video mode' video-mode
+  tap_control '^Record$|start recording|record video' record
+  recording_active
+  echo "CAMERA_GO_RECORDING_STARTED=true"
+  state="$(button_state)"
+  # shellcheck disable=SC2086
+  a shell input tap ${state#off }
+  state="$(wait_state "one video" yes)"
+  recording_active && camera_foreground
+  echo "CAMERA_GO_TAP_MID_RECORDING=true recording=true camera_foreground=true"
+  # shellcheck disable=SC2086
+  a shell input swipe ${state#one video } ${state#one video } 900
+  state="$(wait_state "persistent" yes)"
+  recording_active && camera_foreground
+  echo "CAMERA_GO_LONG_PRESS_MID_RECORDING=true recording=true camera_foreground=true"
+  # shellcheck disable=SC2086
+  a shell input tap ${state#persistent }
+  wait_state "off" no >/dev/null
+  recording_active && camera_foreground
+  echo "CAMERA_GO_TAP_AGAIN_MID_RECORDING=true recording=true camera_foreground=true"
+  tap_control 'stop recording|^Stop$' stop-recording
+  echo "CAMERA_GO_MID_RECORDING_GESTURES_OK=true"
   a exec-out screencap -p > xposed-evidence/camera-go.png || true
   a logcat -d -s BeatDropCamera > xposed-evidence/camera-go-log.txt || true
   cat xposed-evidence/camera-go-log.txt || true
@@ -434,6 +500,8 @@ PYEOF
   done
   grep -Eq "MODE=(ONE|PERSISTENT|OFF) transport=(provider|bind)" \
     xposed-evidence/camera-go-log.txt
+  grep -Fq "TOUCH_CONSUMED camera_never_saw_touch=true" xposed-evidence/camera-go-log.txt
+  echo "CAMERA_GO_TOUCH_CONSUMED=true"
   if grep -Fq "BROKER_ACTIVITY" xposed-evidence/camera-go-log.txt; then
     echo "CAMERA_GO_PROOF_FAIL=broker-activity-launched" >&2
     return 1

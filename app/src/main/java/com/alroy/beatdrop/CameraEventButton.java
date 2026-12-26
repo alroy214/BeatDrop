@@ -19,7 +19,7 @@ import android.view.ViewTreeObserver;
 import android.view.WindowInsets;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
-import android.widget.Toast;
+import android.view.MotionEvent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.WeakHashMap;
@@ -72,6 +72,17 @@ public final class CameraEventButton {
         Binding binding = ACTIVE.get(a);
         if (binding != null && data != null)
             binding.onBrokerResult(data.getStringExtra("com.alroy.beatdrop.CAMERA_MODE"));
+    }
+    /**
+     * Consume touches on the button before the camera Activity sees them.
+     * Activity.dispatchTouchEvent runs before child views, so a consumed
+     * ImageButton click still let Pixel Camera observe the touch and exit
+     * video on the physical device. Returning true here means the camera
+     * never receives DOWN/MOVE/UP for our button at all.
+     */
+    public static boolean consumeTouch(Activity a, MotionEvent event) {
+        Binding binding = ACTIVE.get(a);
+        return binding != null && binding.consumeTouch(event);
     }
     public static void detach(Activity a) {
         Binding binding = ACTIVE.remove(a);
@@ -228,7 +239,10 @@ public final class CameraEventButton {
                     button.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
                     button.setPadding(dp(8), dp(8), dp(8), dp(8));
                     button.setClickable(true);
-                    button.setFocusable(true);
+                    button.setFocusable(false);
+                    button.setFocusableInTouchMode(false);
+                    button.setSoundEffectsEnabled(false);
+                    button.setHapticFeedbackEnabled(false);
                     button.setElevation(dp(8));
                     button.setOnClickListener(v -> open(EventMode.Gesture.TAP));
                     button.setOnLongClickListener(v -> {
@@ -297,6 +311,24 @@ public final class CameraEventButton {
                         r.right-bounds.left, r.bottom-bounds.top));
             if (v instanceof ViewGroup g)
                 for (int i=0;i<g.getChildCount();i++) collect(g.getChildAt(i), host, bounds, out);
+        }
+        boolean consumeTouch(MotionEvent event) {
+            if (closed || button == null || button.getVisibility() != View.VISIBLE
+                    || !allowed(activity)) return false;
+            int[] location = new int[2];
+            button.getLocationOnScreen(location);
+            float x = event.getRawX(), y = event.getRawY();
+            if (x < location[0] || x >= location[0] + button.getWidth()
+                    || y < location[1] || y >= location[1] + button.getHeight())
+                return false;
+            MotionEvent copy = MotionEvent.obtain(event);
+            try {
+                copy.offsetLocation(-location[0], -location[1]);
+                button.dispatchTouchEvent(copy);
+            } finally { copy.recycle(); }
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN)
+                Log.i(TAG, "TOUCH_CONSUMED camera_never_saw_touch=true");
+            return true;
         }
         boolean starting;
         // No activity launch, ever: starting BeatDrop's no-display broker
@@ -512,7 +544,9 @@ public final class CameraEventButton {
             });
         }
         private void unavailable() {
-            Toast.makeText(activity, "BeatDrop not ready", Toast.LENGTH_SHORT).show();
+            // No Toast/window over the camera: a new window can pause
+            // filming. The button visual already reverts on failure.
+            Log.i(TAG, "UNAVAILABLE no_window=true");
         }
     }
 }
