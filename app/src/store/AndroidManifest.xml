@@ -12,6 +12,11 @@
     <application android:description="@string/app_name"
         tools:replace="android:description">
         <activity android:name=".DriveDeliveryActivity" android:exported="false" />
+        <service android:name=".EventMonitorService" android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-started event session observing newly saved local videos for review" />
+        </service>
         <provider android:name=".CameraEventProvider" tools:node="remove" />
         <service android:name=".CameraEventBrokerService" tools:node="remove" />
         <activity android:name=".CameraEventStartService" tools:node="remove" />
