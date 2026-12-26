@@ -499,6 +499,9 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
     private void configureQr(DeliveryRequest.Item item, ManagedQr.Entry entry) {
         LinearLayout fields = new LinearLayout(requireActivity());
         fields.setOrientation(LinearLayout.VERTICAL);
+        int fieldInset = MaterialUi.dp(requireContext(), 24);
+        fields.setPaddingRelative(fieldInset, MaterialUi.dp(requireContext(), 8),
+                fieldInset, 0);
         android.widget.EditText origin = new android.widget.EditText(requireActivity());
         origin.setHint(R.string.qr_managed_origin);
         origin.setSingleLine();

@@ -55,6 +55,11 @@ final class MaterialUi {
                         com.google.android.material.R.attr.textInputOutlinedStyle);
         layout.setHint(hint);
         layout.setBoxCornerRadii(dp(c, 16), dp(c, 16), dp(c, 16), dp(c, 16));
+        // Field padding standard, RTL/LTR alike: text starts at the
+        // start edge with 16dp horizontal / 12dp vertical breathing
+        // room inside the outline, never flush to either edge.
+        edit.setTextAlignment(android.view.View.TEXT_ALIGNMENT_VIEW_START);
+        edit.setPaddingRelative(dp(c, 16), dp(c, 12), dp(c, 16), dp(c, 12));
         layout.addView(edit);
         LinearLayout wrap = column(c);
         int inset = dp(c, 24);

@@ -115,7 +115,8 @@ public final class BacklogTab extends androidx.fragment.app.Fragment {
         input.setHint(R.string.backlog_paste_hint);
         AlertDialog dialog = MaterialUi.dialog(requireActivity())
                 .setTitle(R.string.backlog_paste_chat)
-                .setView(input)
+                .setView(MaterialUi.field(requireActivity(), input,
+                        R.string.backlog_paste_hint))
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.backlog_use_chat_text, null)
                 .show();

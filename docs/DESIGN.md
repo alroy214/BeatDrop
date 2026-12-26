@@ -97,7 +97,10 @@ outlined exception, by design.
 ## Alignment standard
 Dialog content inset 24dp on every dialog, fields only through
 MaterialUi.field (outlined, 16dp corners, same inset) — never a raw
-EditText at the dialog edge. Card padding 16, video row padding 12,
+EditText at the dialog edge. Horizontal alignment is start/end
+relative everywhere (RTL and LTR mirror): paddingRelative and
+marginStart/End only, textAlignment viewStart, field text padded
+16dp horizontal / 12dp vertical inside the outline. Card padding 16, video row padding 12,
 button rows equal height and baseline, header pill centered.
 Manual link paste is legacy: offered only where no automatic
 Drive/Photos route exists in the build, never beside Drive.

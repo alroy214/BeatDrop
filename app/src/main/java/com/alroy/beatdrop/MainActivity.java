@@ -1121,7 +1121,7 @@ public class MainActivity extends AppCompatActivity {
         if (numbers.size() == 1) field.setText(numbers.get(0));
         androidx.appcompat.app.AlertDialog dialog = MaterialUi.dialog(this)
                 .setTitle(R.string.whatsapp_draft).setMessage(R.string.whatsapp_number_message)
-                .setView(field).setNegativeButton(android.R.string.cancel, null)
+                .setView(MaterialUi.field(this, field, R.string.whatsapp_number_hint)).setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok, null).create();
         dialog.setOnShowListener(ignored -> dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
                 .setOnClickListener(v -> {
@@ -1163,7 +1163,7 @@ public class MainActivity extends AppCompatActivity {
         field.setHint(R.string.photos_link_hint);
         androidx.appcompat.app.AlertDialog dialog = MaterialUi.dialog(this)
                 .setTitle(R.string.save_photos_link).setMessage(R.string.photos_link_message)
-                .setView(field).setNegativeButton(android.R.string.cancel, null)
+                .setView(MaterialUi.field(this, field, R.string.photos_link_hint)).setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok, null).create();
         dialog.setOnShowListener(ignored -> dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
                 .setOnClickListener(v -> {
