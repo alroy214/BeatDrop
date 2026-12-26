@@ -1939,6 +1939,7 @@ public class MainActivity extends AppCompatActivity {
             case EMAIL -> R.string.delivery_email_hint;
             case QR -> R.string.delivery_channel_qr;
         };
+        field.setContentDescription(getString(hint));
         androidx.appcompat.app.AlertDialog dialog = MaterialUi.dialog(this)
                 .setTitle(R.string.edit_recipient)
                 .setView(MaterialUi.field(this, field, hint))
