@@ -1975,7 +1975,7 @@ def main():
     def recipient_capture_parts(tree):
         return (("title", bool(nodes(tree, "Send to"))),
                 ("capture message",
-                 bool(nodes(tree, "Send when ready", starts=True))),
+                 bool(nodes(tree, "Choose how"))),
                 ("enabled Cancel",
                  bool(nodes(tree, "Cancel", attribute=("enabled", "true")))))
 
