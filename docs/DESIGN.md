@@ -87,6 +87,13 @@ state updates in place, no silent side effects.
 - Queue history: Remove history entry (Queue item).
 - Marks: Clear marks (Home sticky bar), videos never deleted.
 
+## Icon standard
+One style everywhere: 24dp viewport, single-color filled glyph
+(tintable black), same optical size in its container. Channel,
+nav, play/pause and send icons share it; no white-on-transparent
+or mixed stroke/fill sets. The BeatDrop send mark is the one
+outlined exception, by design.
+
 ## Alignment standard
 Dialog content inset 24dp on every dialog, fields only through
 MaterialUi.field (outlined, 16dp corners, same inset) — never a raw

@@ -68,10 +68,10 @@
     <string name="mark_video">Marcar para compartir</string>
     <string name="mark_added">Marcado para compartir en Inicio.</string>
     <string name="choose_how">Elige cómo</string>
-    <string name="assigned_recipients">Destinatarios</string>
+    <string name="assigned_recipients">Destinatarios asignados</string>
     <string name="assigned_none">Aún no hay destinatarios.</string>
     <string name="play_here">Reproducir aquí</string>
-    <string name="play_externally">Reproducir fuera</string>
+    <string name="play_externally">Abrir en reproductor</string>
     <string name="share_include">Incluir</string>
     <string name="share_by_recipient">Compartir por destinatario</string>
     <string name="assign_recipients">Asignar destinatarios</string>

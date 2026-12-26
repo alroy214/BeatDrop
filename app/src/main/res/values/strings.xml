@@ -76,10 +76,10 @@
     <string name="mark_video">Mark for sharing</string>
     <string name="mark_added">Marked for sharing on Home.</string>
     <string name="choose_how">Choose how</string>
-    <string name="assigned_recipients">Recipients</string>
+    <string name="assigned_recipients">Assigned recipients</string>
     <string name="assigned_none">No recipients assigned yet.</string>
     <string name="play_here">Play here</string>
-    <string name="play_externally">Play externally</string>
+    <string name="play_externally">Open in player</string>
     <string name="share_include">Include</string>
     <string name="share_by_recipient">Share by recipient</string>
     <string name="assign_recipients">Assign recipients</string>
