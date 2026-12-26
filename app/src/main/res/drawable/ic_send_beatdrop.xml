@@ -1,10 +1,12 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp"
     android:viewportWidth="24" android:viewportHeight="24">
-    <!-- Original BeatDrop send mark v2: a solid drop with the send
-         arrow cut out of it (even-odd), readable at 26dp and unlike
-         any generic share glyph. Options sheet on the PR (#222). -->
+    <!-- BeatDrop send mark v3: beat bars launching a paper plane.
+         No drop/teardrop silhouette; the plane reads as send at 24dp. -->
+    <path android:strokeColor="#FF000000" android:strokeWidth="2.2"
+        android:strokeLineCap="round"
+        android:pathData="M3.2,10 L3.2,14 M6.2,7.5 L6.2,16.5"/>
     <path android:fillColor="#FF000000" android:fillType="evenOdd"
-        android:pathData="M12,2.6 C12,2.6 5.2,10.2 5.2,14.2 C5.2,18 8.2,21 12,21 C15.8,21 18.8,18 18.8,14.2 C18.8,10.2 12,2.6 12,2.6 Z
-        M10.9,17.2 L10.9,12.6 L8.7,14.8 L7.6,13.7 L12,9.3 L16.4,13.7 L15.3,14.8 L13.1,12.6 L13.1,17.2 Z"/>
+        android:pathData="M8.8,12.2 L21.6,3.2 L15.4,20.8 L12.7,14.8 Z
+        M12.7,14.8 L21.6,3.2 L13.9,13.4 Z"/>
 </vector>

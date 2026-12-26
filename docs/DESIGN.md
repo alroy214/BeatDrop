@@ -118,8 +118,9 @@ everything that exists. Short hints, one sentence max visible.
 Legible colors in every theme (contrast >= 4.5:1, user's palette kept).
 Header on every page: floating centered pill, logo + BeatDrop +
 page title one row, even internal spacing, soft shadow.
-Per-video send button is the original BeatDrop mark (solid drop with
-the send arrow cut out, ic_send_beatdrop), never the generic share
+Per-video send button is the original BeatDrop mark (beat bars
+launching a paper plane, ic_send_beatdrop; never a drop/teardrop
+silhouette), never the generic share
 glyph; icon 26dp centered in its 48dp circle, even breathing room.
 Play marker glyph is dead center on the thumbnail (icon gravity set
 for icon-only buttons, verified in screenshots).
