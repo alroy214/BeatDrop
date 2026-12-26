@@ -463,6 +463,8 @@
     <string name="setup_root_present">Root: presente, sin verificar</string>
     <string name="setup_root_granted">Root: verificado</string>
     <string name="setup_root_denied">Root: no concedido</string>
+    <string name="setup_link_drive_chip">Enlace Drive</string>
+    <string name="setup_link_photos_chip">Enlace Photos</string>
     <string name="setup_rerun">Repetir configuración</string>
     <string name="settings_guide">Guía</string>
     <string name="quick_share">Compartir rápido</string>

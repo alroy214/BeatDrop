@@ -464,6 +464,8 @@
     <string name="setup_root_present">Root: קיים, לא מאומת</string>
     <string name="setup_root_granted">Root: מאומת</string>
     <string name="setup_root_denied">Root: לא אושר</string>
+    <string name="setup_link_drive_chip">קישור Drive</string>
+    <string name="setup_link_photos_chip">קישור Photos</string>
     <string name="setup_rerun">הרץ הגדרה שוב</string>
     <string name="settings_guide">מדריך</string>
     <string name="quick_share">שיתוף מהיר</string>

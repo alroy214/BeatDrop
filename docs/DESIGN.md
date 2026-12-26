@@ -45,7 +45,11 @@ export/import in advanced details only.
   checks disabled; manual checks toggle. No separate status bullets,
   no mode chip repeating the selector.
 - Header chip: Ready to record / Not ready yet, once.
-- Footer line: link source + root state, short. Check root | Guide:
+- Checklist rows are Pointify-style switch rows: label, switch with a
+  check in the thumb at the end, whole row toggles; auto rows show
+  detected state and never toggle by hand.
+- Indicator pills: Xposed, Root, link source — filled with a check
+  when active, plain when not, never a sentence. Check root | Guide:
   equal outlined pills. Root restart is automatic.
 - Muse: one sentence, one Connect/Confirmed/Disconnect button.
 - Updates: automatic check only notifies. Install filled = the single

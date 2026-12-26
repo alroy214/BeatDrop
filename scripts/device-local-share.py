@@ -615,7 +615,8 @@ def capture_setup():
     assert_visible("Tile / widget start")
     assert_visible("Video access")
     assert_visible("Allow notifications")
-    assert_visible("Links: Google Drive", starts=True)
+    assert_visible("\u2713 Drive link")
+    assert_visible("Root")
     tree = snapshot()
     assert not [node for node in tree.iter("node")
                 if node.get("resource-id", "").endswith(

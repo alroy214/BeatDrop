@@ -231,8 +231,8 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         MaterialUi.weighted(choices, regular); MaterialUi.weighted(choices, xposed);
         LinearLayout checklist = MaterialUi.column(requireActivity());
         card.addView(checklist, MaterialUi.spaced(requireContext(), 4));
-        TextView footer = MaterialUi.body(requireContext(), 0);
-        card.addView(footer, MaterialUi.spaced(requireContext(), 8));
+        LinearLayout indicators = new LinearLayout(requireActivity());
+        card.addView(indicators, MaterialUi.spaced(requireContext(), 8));
         boolean[] xposedMode = {setup.xposedChosen(TierDetector.moduleLoaded())};
         Runnable[] render = new Runnable[1];
         render[0] = () -> {
@@ -267,16 +267,18 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
             readySlot.addView(MaterialUi.chip(requireContext(), getString(ready
                     ? R.string.settings_ready_to_record
                     : R.string.setup_not_ready), ready));
-            int rootLabel = switch (TierDetector.rootState(requireContext())) {
-                case NOT_CHECKED -> R.string.setup_root_not_checked;
-                case NOT_FOUND -> R.string.setup_root_not_found;
-                case PRESENT -> R.string.setup_root_present;
-                case GRANTED -> R.string.setup_root_granted;
-                case DENIED -> R.string.setup_root_denied;
-            };
-            footer.setText(getString(xposedMode[0]
-                    ? R.string.setup_links_photos : R.string.setup_links_drive)
-                    + " \u00b7 " + getString(rootLabel));
+            // Xposed / Root / link as indicator pills, not a sentence:
+            // filled with a check when active, plain when not. Each
+            // fact once; the checklist above owns the steps.
+            indicators.removeAllViews();
+            boolean module = TierDetector.moduleLoaded();
+            boolean root = TierDetector.rootState(requireContext())
+                    == CapabilityTier.RootState.GRANTED;
+            addIndicator(indicators, R.string.setup_xposed, module);
+            addIndicator(indicators, R.string.active_root_badge, root);
+            addIndicator(indicators, xposedMode[0]
+                    ? R.string.setup_link_photos_chip
+                    : R.string.setup_link_drive_chip, true);
             appearance.tintOnCard(card);
         };
         choices.addOnButtonCheckedListener((g, id, checked) -> {
@@ -301,20 +303,56 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         guide.setOnClickListener(v -> showGuide());
     }
 
+    private void addIndicator(LinearLayout parent, int label, boolean active) {
+        TextView pill = MaterialUi.chip(requireContext(),
+                (active ? "\u2713 " : "") + getString(label), active);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
+        if (parent.getChildCount() > 0)
+            params.setMarginStart(MaterialUi.dp(requireContext(), 8));
+        parent.addView(pill, params);
+    }
+
+    /**
+     * Checklist row in Pointify switch style: label, switch at the
+     * end with a check in the thumb, whole row is the toggle. Auto
+     * rows show detected state and never toggle by hand — an auto
+     * switch flipped manually would read as granted while missing.
+     */
     private void addCheck(LinearLayout parent, int label, boolean checked,
             boolean auto, java.util.function.Consumer<Boolean> onToggle) {
-        com.google.android.material.checkbox.MaterialCheckBox box =
-                new com.google.android.material.checkbox.MaterialCheckBox(requireActivity());
-        box.setText(label); box.setChecked(checked);
-        // Auto-detected means detected: never tappable, checked or
-        // not. An unchecked auto box that could be ticked by hand
-        // read as granted while the permission was still missing.
-        if (auto) box.setEnabled(false);
-        box.setOnCheckedChangeListener((b, v) -> {
-            if (onToggle != null) onToggle.accept(v);
-            if (auto && v != checked) b.setChecked(checked);
-        });
-        parent.addView(box);
+        LinearLayout row = new LinearLayout(requireActivity());
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        int pad = MaterialUi.dp(requireContext(), 6);
+        row.setPaddingRelative(0, pad, 0, pad);
+        TextView text = new TextView(requireActivity());
+        text.setText(label);
+        text.setTextAppearance(
+                com.google.android.material.R.style.TextAppearance_Material3_BodyLarge);
+        row.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
+        com.google.android.material.materialswitch.MaterialSwitch toggle =
+                new com.google.android.material.materialswitch.MaterialSwitch(
+                        requireActivity());
+        toggle.setChecked(checked);
+        toggle.setThumbIconResource(R.drawable.ic_check);
+        toggle.setContentDescription(getString(label));
+        row.addView(toggle);
+        if (auto) {
+            toggle.setClickable(false);
+            toggle.setFocusable(false);
+        } else {
+            row.setClickable(true);
+            row.setFocusable(true);
+            row.setContentDescription(getString(label));
+            android.util.TypedValue ripple = new android.util.TypedValue();
+            requireActivity().getTheme().resolveAttribute(
+                    android.R.attr.selectableItemBackground, ripple, true);
+            row.setBackgroundResource(ripple.resourceId);
+            toggle.setOnCheckedChangeListener((b, v) -> {
+                if (onToggle != null) onToggle.accept(v);
+            });
+            row.setOnClickListener(v -> toggle.toggle());
+        }
+        parent.addView(row, new LinearLayout.LayoutParams(-1, -2));
     }
 
     /** Built-in guide: a short checklist, not a document wall. */
