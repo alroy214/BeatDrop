@@ -212,22 +212,31 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
         logoParams.setMarginEnd(MaterialUi.dp(c, 10));
         titleRow.addView(logo, logoParams);
         TextView title = new TextView(c);
-        title.setText(getString(R.string.queue_row_title,
-                getString(item.channel() == DeliveryChannel.INSTAGRAM
-                        ? R.string.queue_instagram_muse_title
-                        : channelLabel(item.channel())),
-                item.channel().display(item.identifier())));
+        title.setText(item.channel() == DeliveryChannel.QR
+                ? getString(R.string.qr_title)
+                : item.channel().display(item.identifier()));
+        title.setSingleLine(true);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         title.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleMedium);
         titleRow.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         body.addView(titleRow);
         ManagedQr.Entry entry = item.channel() == DeliveryChannel.QR ? managedQr.get(item.id()) : null;
         int stateLabel = entry == null ? label(item) : managedLabel(entry.state());
-        boolean ready = item.state() == DeliveryRequest.State.READY
-                || item.state() == DeliveryRequest.State.SENT;
-        LinearLayout chipRow = new LinearLayout(c);
-        chipRow.addView(MaterialUi.chip(c, getString(stateLabel), ready));
-        body.addView(chipRow, MaterialUi.spaced(c, 8));
-        card.setContentDescription(title.getText() + ". " + getString(stateLabel));
+        TextView subtitle = new TextView(c);
+        subtitle.setText(item.channel() == DeliveryChannel.QR
+                ? getString(stateLabel)
+                : getString(R.string.queue_row_title,
+                        getString(item.channel() == DeliveryChannel.INSTAGRAM
+                                ? R.string.queue_instagram_muse_title
+                                : channelLabel(item.channel())),
+                        getString(stateLabel)));
+        subtitle.setSingleLine(true);
+        subtitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        MaterialUi.secondary(subtitle);
+        LinearLayout.LayoutParams subtitleParams = MaterialUi.spaced(c, 4);
+        subtitleParams.setMarginStart(logoSize + MaterialUi.dp(c, 10));
+        body.addView(subtitle, subtitleParams);
+        card.setContentDescription(title.getText() + ". " + subtitle.getText());
         card.setOnClickListener(v -> review(item));
         return card;
     }

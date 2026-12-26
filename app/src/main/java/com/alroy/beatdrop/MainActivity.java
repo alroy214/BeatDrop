@@ -186,10 +186,15 @@ public class MainActivity extends AppCompatActivity {
         byRecipient=outlinedAction(R.string.share_by_recipient,this::chooseRecipient);
         int actionHeight=MaterialUi.dp(this,48);
         markedAction.setSingleLine(true);
+        markedAction.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP,13);
+        markedAction.setMinWidth(0);
+        markedAction.setPaddingRelative(MaterialUi.dp(this,8),0,MaterialUi.dp(this,8),0);
         markedActions.addView(markedAction,new LinearLayout.LayoutParams(0,actionHeight,2));
         for (Button extra:new Button[]{share,byRecipient,clear}) {
             extra.setSingleLine(true);
-            extra.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP,13);
+            extra.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP,12);
+            extra.setMinWidth(0);
+            extra.setPaddingRelative(MaterialUi.dp(this,4),0,MaterialUi.dp(this,4),0);
             LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,actionHeight,1);
             params.setMarginStart(MaterialUi.dp(this,8));
             markedActions.addView(extra,params);
@@ -1670,7 +1675,11 @@ public class MainActivity extends AppCompatActivity {
         content.addView(playbackStatus);
         Button playback = new MaterialButton(this);
         playback.setText(R.string.review_preview_play);
-        content.addView(playback);
+        playback.setSingleLine(true);
+        playback.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP,14);
+        LinearLayout.LayoutParams playbackParams=new LinearLayout.LayoutParams(-2,-2);
+        playbackParams.gravity=android.view.Gravity.CENTER_HORIZONTAL;
+        content.addView(playback,playbackParams);
         playback.setEnabled(false);
         playback.setOnClickListener(v -> {
             if (player.isPlaying()) {
@@ -2068,6 +2077,8 @@ public class MainActivity extends AppCompatActivity {
         toggle.setGravity(android.view.Gravity.CENTER);
         toggle.setText(R.string.review_preview_pause);
         toggle.setAllCaps(false);
+        toggle.setSingleLine(true);
+        toggle.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP,14);
         toggle.setCornerRadius(MaterialUi.dp(this, 999));
         controls.addView(toggle, new LinearLayout.LayoutParams(
                 MaterialUi.dp(this, 160), MaterialUi.dp(this, 52)));
