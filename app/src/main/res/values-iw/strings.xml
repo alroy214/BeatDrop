@@ -67,6 +67,7 @@
     <string name="back_to_share_review">חזרה לבדיקה</string>
     <string name="mark_video">סימון לשיתוף</string>
     <string name="mark_added">סומן לשיתוף בבית.</string>
+    <string name="share_include">כלול</string>
     <string name="share_by_recipient">שיתוף לפי נמען</string>
     <string name="assign_recipients">בחירת נמענים</string>
     <string name="recipient_hint">שם או מספר טלפון, אחד בכל שורה</string>
@@ -246,7 +247,7 @@
     <string-array name="color_choices"><item>סגול</item><item>כחול</item><item>ירוק</item><item>ורוד</item><item>כתום</item><item>צבע מותאם אישית</item></string-array>
     <string-array name="theme_choices"><item>לפי המכשיר</item><item>בהיר</item><item>כהה</item></string-array>
     <string-array name="language_choices"><item>לפי המכשיר</item><item>English</item><item>עברית</item><item>Español</item></string-array>
-    <plurals name="share_marked_message"><item quantity="one">לשתף את הסרטון המסומן (%1$d)? במסך הבא תבחר איפה לשתף. ביטדרופ לא יכולה לאמת מסירה.</item><item quantity="two">לשתף %1$d סרטונים מסומנים? במסך הבא תבחר איפה לשתף. ביטדרופ לא יכולה לאמת מסירה.</item><item quantity="other">לשתף %1$d סרטונים מסומנים? במסך הבא תבחר איפה לשתף. ביטדרופ לא יכולה לאמת מסירה.</item></plurals>
+    <plurals name="share_marked_message"><item quantity="one">לשתף סרטון %1$d?</item><item quantity="two">לשתף %1$d סרטונים?</item><item quantity="other">לשתף %1$d סרטונים?</item></plurals>
     <string name="shared_theme_apply_replace_wallpaper">להחיל את פלטת הצבעים הזו במקום צבעי הטפט? עיצובי הסמנים והגדרות הפריסה יישארו ללא שינוי.</string>
     <string name="shared_theme_apply_palette">להחיל את פלטת הצבעים הזו ב-Pointify? עיצובי הסמנים והגדרות הפריסה יישארו ללא שינוי.</string>
     <string name="shared_ui_apply_theme">החלת ערכת נושא</string>

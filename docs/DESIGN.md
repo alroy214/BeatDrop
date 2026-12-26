@@ -30,6 +30,12 @@ selected, matching the checklist below it.
   Pointify-style horizontal swipe moves between the three, same order;
   clear fling only, vertical scroll untouched.
 
+## Share review
+Horizontal mini-player cards, one per video: thumbnail with a
+Pointify-style play/pause marker centered, name one line, Include
+checkbox selecting what goes in the final send. One short summary
+line. No numbered list, no single Preview button, no excess text.
+
 ## Recipient choice
 Four icon+word rows: QR, Instagram, WhatsApp, Email. Dialog per channel:
 title, one field, at most one hint, Cancel / OK pills.

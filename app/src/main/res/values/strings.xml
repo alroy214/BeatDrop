@@ -69,12 +69,13 @@
     <string name="review_remove_mark_item" translatable="false">%1$d. %2$s</string>
     <string name="back_to_share_review">Back to review</string>
     <plurals name="share_marked_message">
-        <item quantity="one">Share %1$d marked video? Choose where to share it on the next screen. BeatDrop cannot confirm delivery.</item>
-        <item quantity="other">Share %1$d marked videos? Choose where to share them on the next screen. BeatDrop cannot confirm delivery.</item>
+        <item quantity="one">Share %1$d video?</item>
+        <item quantity="other">Share %1$d videos?</item>
     </plurals>
     <string name="library_review_title" translatable="false">%1$s · %2$s</string>
     <string name="mark_video">Mark for sharing</string>
     <string name="mark_added">Marked for sharing on Home.</string>
+    <string name="share_include">Include</string>
     <string name="share_by_recipient">Share by recipient</string>
     <string name="assign_recipients">Assign recipients</string>
     <string name="recipient_hint">Name or phone number, one per line</string>

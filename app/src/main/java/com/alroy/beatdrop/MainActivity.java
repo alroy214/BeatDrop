@@ -1391,35 +1391,142 @@ public class MainActivity extends AppCompatActivity {
                     selection.clear(); marks.save(selection); renderRows(); updateStatus();
                 }).show();
     }
+    /**
+     * Share review, redesigned (Eitan, 26 Dec): no excess text, no
+     * numbered list, no single Preview button. A horizontal row of
+     * video cards, each a mini player with a Pointify-style
+     * play/pause marker on the thumbnail, and a checkbox selecting
+     * what actually goes in the final send.
+     */
     private void confirmShare() {
         List<String> ids = selection.snapshot();
         if (ids.isEmpty() || !selection.allAvailable(available()) || !hasAccess()) return;
-        var builder = MaterialUi.dialog(this).setTitle(R.string.share_marked)
-                .setMessage(shareReviewMessage(ids))
-                .setNegativeButton(android.R.string.cancel, null)
-                .setNeutralButton(ids.size() == 1 ? R.string.review_remove_only_mark : R.string.review_edit_selection,
-                        (d, w) -> {
-                            if (ids.size() == 1) removeReviewedMark(ids, 0);
-                            else chooseMarkToRemove(ids);
-                        })
-                .setPositiveButton(R.string.share_video, (d, w) -> openShare(ids));
-        if (ids.size() == 1) {
-            android.widget.FrameLayout actions = new android.widget.FrameLayout(this);
-            int inset = (int) (24 * getResources().getDisplayMetrics().density);
-            actions.setPaddingRelative(inset, 0, inset, 0);
-            Button preview = new com.google.android.material.button.MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
-            preview.setText(R.string.review_preview_video);
-            actions.addView(preview, new android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.START));
-            var dialog = builder.setView(actions).create();
-            preview.setOnClickListener(v -> {
-                if (!shareReviewIsCurrent(ids)) return;
-                dialog.dismiss();
-                previewReviewedVideo(ids, 0, shareReviewNames(ids, reviewClipsById()).get(0));
+        Map<String, LocalMedia.Clip> clipsById = reviewClipsById();
+        java.util.Set<String> included = new java.util.LinkedHashSet<>(ids);
+        LinearLayout content = MaterialUi.column(this);
+        int inset = MaterialUi.dp(this, 24);
+        content.setPaddingRelative(inset, MaterialUi.dp(this, 8), inset, 0);
+        TextView summary = new TextView(this);
+        MaterialUi.secondary(summary);
+        Runnable refreshSummary = () -> {
+            long duration = reviewDurationMillis(
+                    new ArrayList<>(included), clipsById);
+            summary.setText(getResources().getQuantityString(
+                    R.plurals.share_marked_message, included.size(), included.size())
+                    + (duration > 0 ? " \u00b7 " + elapsedVideoTime(duration) : ""));
+        };
+        refreshSummary.run();
+        content.addView(summary);
+        android.widget.HorizontalScrollView strip =
+                new android.widget.HorizontalScrollView(this);
+        strip.setHorizontalScrollBarEnabled(false);
+        LinearLayout cards = new LinearLayout(this);
+        strip.addView(cards);
+        content.addView(strip, MaterialUi.spaced(this, 12));
+        List<android.widget.VideoView> players = new ArrayList<>();
+        for (String id : ids) {
+            LocalMedia.Clip clip = clipsById.get(id);
+            String name = clip == null || clip.name() == null
+                    || clip.name().trim().isEmpty()
+                    ? getString(R.string.unnamed_video) : clip.name();
+            LinearLayout card = MaterialUi.column(this);
+            int cardWidth = MaterialUi.dp(this, 150);
+            LinearLayout.LayoutParams cardParams =
+                    new LinearLayout.LayoutParams(cardWidth, -2);
+            if (cards.getChildCount() > 0)
+                cardParams.setMarginStart(MaterialUi.dp(this, 12));
+            cards.addView(card, cardParams);
+            android.widget.FrameLayout stage = new android.widget.FrameLayout(this);
+            int stageHeight = MaterialUi.dp(this, 190);
+            card.addView(stage, new LinearLayout.LayoutParams(-1, stageHeight));
+            ImageView thumb = new ImageView(this);
+            thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            thumb.setImageResource(R.drawable.ic_nav_videos);
+            thumb.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            stage.addView(thumb, new android.widget.FrameLayout.LayoutParams(-1, -1));
+            loadThumbnail(id, thumb);
+            android.widget.VideoView player = new android.widget.VideoView(this);
+            player.setVisibility(View.GONE);
+            stage.addView(player, new android.widget.FrameLayout.LayoutParams(-1, -1));
+            players.add(player);
+            MaterialButton marker = new MaterialButton(this, null,
+                    com.google.android.material.R.attr.materialButtonOutlinedStyle);
+            marker.setIconResource(R.drawable.ic_play);
+            marker.setIconSize(MaterialUi.dp(this, 24));
+            marker.setIconPadding(0);
+            marker.setCornerRadius(MaterialUi.dp(this, 999));
+            marker.setPadding(0, 0, 0, 0);
+            marker.setMinWidth(0); marker.setMinimumWidth(0);
+            marker.setInsetTop(0); marker.setInsetBottom(0);
+            marker.setContentDescription(
+                    getString(R.string.review_preview_play) + ": " + name);
+            int markerSize = MaterialUi.dp(this, 48);
+            android.widget.FrameLayout.LayoutParams markerParams =
+                    new android.widget.FrameLayout.LayoutParams(markerSize, markerSize,
+                            android.view.Gravity.CENTER);
+            stage.addView(marker, markerParams);
+            boolean[] prepared = {false};
+            marker.setOnClickListener(v -> {
+                if (player.isPlaying()) {
+                    player.pause();
+                    marker.setIconResource(R.drawable.ic_play);
+                    marker.setContentDescription(
+                            getString(R.string.review_preview_play) + ": " + name);
+                    return;
+                }
+                for (android.widget.VideoView other : players)
+                    if (other != player && other.isPlaying()) other.pause();
+                thumb.setVisibility(View.GONE);
+                player.setVisibility(View.VISIBLE);
+                if (!prepared[0]) {
+                    prepared[0] = true;
+                    player.setVideoURI(Uri.parse(id));
+                    player.setOnPreparedListener(media -> player.start());
+                } else player.start();
+                marker.setIconResource(R.drawable.ic_pause);
+                marker.setContentDescription(
+                        getString(R.string.review_preview_pause) + ": " + name);
             });
-            dialog.show();
-        } else {
-            builder.show();
+            player.setOnCompletionListener(media -> {
+                marker.setIconResource(R.drawable.ic_play);
+                marker.setContentDescription(
+                        getString(R.string.review_preview_replay) + ": " + name);
+            });
+            TextView title = new TextView(this);
+            title.setText(name);
+            title.setMaxLines(1);
+            title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            card.addView(title, MaterialUi.spaced(this, 8));
+            com.google.android.material.checkbox.MaterialCheckBox include =
+                    new com.google.android.material.checkbox.MaterialCheckBox(this);
+            include.setText(R.string.share_include);
+            include.setChecked(true);
+            include.setContentDescription(
+                    getString(R.string.share_include) + ": " + name);
+            include.setOnCheckedChangeListener((b, checked) -> {
+                if (checked) included.add(id); else included.remove(id);
+                refreshSummary.run();
+            });
+            card.addView(include);
         }
+        androidx.appcompat.app.AlertDialog dialog = MaterialUi.dialog(this)
+                .setTitle(R.string.share_marked)
+                .setView(content)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.share_video, null).create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(
+                androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    if (included.isEmpty() || !shareReviewIsCurrent(ids)) return;
+                    List<String> send = new ArrayList<>();
+                    for (String id : ids) if (included.contains(id)) send.add(id);
+                    dialog.dismiss();
+                    openShare(send);
+                }));
+        dialog.setOnDismissListener(d -> {
+            for (android.widget.VideoView player : players) player.stopPlayback();
+        });
+        dialog.show();
     }
     private void chooseMarkToRemove(List<String> ids) {
         if (!shareReviewIsCurrent(ids)) return;

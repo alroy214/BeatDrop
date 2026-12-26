@@ -67,6 +67,7 @@
     <string name="back_to_share_review">Volver a la revisión</string>
     <string name="mark_video">Marcar para compartir</string>
     <string name="mark_added">Marcado para compartir en Inicio.</string>
+    <string name="share_include">Incluir</string>
     <string name="share_by_recipient">Compartir por destinatario</string>
     <string name="assign_recipients">Asignar destinatarios</string>
     <string name="recipient_hint">Nombre o número de teléfono, uno por línea</string>
@@ -246,7 +247,7 @@
     <string-array name="color_choices"><item>Violeta</item><item>Azul</item><item>Verde</item><item>Rosa</item><item>Naranja</item><item>Color personalizado</item></string-array>
     <string-array name="theme_choices"><item>Seguir al sistema</item><item>Claro</item><item>Oscuro</item></string-array>
     <string-array name="language_choices"><item>Seguir al sistema</item><item>English</item><item>עברית</item><item>Español</item></string-array>
-    <plurals name="share_marked_message"><item quantity="one">¿Compartir %1$d video marcado? Elige dónde compartirlo en la siguiente pantalla. BeatDrop no puede confirmar la entrega.</item><item quantity="other">¿Compartir %1$d videos marcados? Elige dónde compartirlos en la siguiente pantalla. BeatDrop no puede confirmar la entrega.</item></plurals>
+    <plurals name="share_marked_message"><item quantity="one">¿Compartir %1$d video?</item><item quantity="other">¿Compartir %1$d videos?</item></plurals>
     <string name="shared_theme_apply_replace_wallpaper">¿Usar esta paleta en lugar de los colores del fondo de pantalla? Los diseños del puntero y los ajustes de diseño de la interfaz no cambian.</string>
     <string name="shared_theme_apply_palette">¿Aplicar esta paleta a Pointify? Los diseños del puntero y los ajustes de diseño de la interfaz no cambian.</string>
     <string name="shared_ui_apply_theme">Aplicar tema</string>

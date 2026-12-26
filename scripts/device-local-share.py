@@ -17,7 +17,7 @@ from zoneinfo import ZoneInfo
 ROOT = Path(__file__).resolve().parent.parent
 REMOTE_XML = "/data/local/tmp/beatdrop-local-share-smoke.xml"
 LIBRARY_SHARE = "Share"
-CONFIRMATION = "Share 1 marked video?"
+CONFIRMATION = "Share 1 video?"
 VIDEOS = ("BeatDrop-synthetic-selected.mp4", "BeatDrop-synthétic-unselected.mp4")
 
 # Scroll/search bookkeeping that lets the smoke avoid re-traversing a
@@ -2128,27 +2128,31 @@ def main():
     tap(LIBRARY_SHARE, button=True)
 
     def confirmed_filenames(confirmation, selected):
-        seconds = (sum(durations[name] for name in selected) + 999) // 1000
-        minutes, seconds = divmod(seconds, 60)
-        expected_total = f"Total playback: {minutes:02d}:{seconds:02d}"
-        for node in nodes(snapshot(), confirmation, starts=True):
-            lines = node.get("text", "").splitlines()
-            numbered = [line for line in lines if re.match(r"^\d+\. ", line)]
-            if expected_total in lines and numbered == [f"{i}. {name}" for i, name in enumerate(selected, start=1)]:
-                return True
-        return False
+        # Redesigned share review (#218): horizontal mini-player
+        # cards, no numbered list. Summary line + each card name +
+        # play marker + Include checkbox present.
+        tree = snapshot()
+        if not nodes(tree, confirmation, starts=True):
+            return False
+        for name in selected:
+            if not nodes(tree, name):
+                return False
+            if not [n for n in tree.iter("node")
+                    if n.get("content-desc") == f"Play preview: {name}"]:
+                return False
+            if not [n for n in tree.iter("node")
+                    if n.get("content-desc") == f"Include: {name}"
+                    and n.get("checked") == "true"]:
+                return False
+        return not [n for n in tree.iter("node")
+                    if re.match(r"^\d+\. ", n.get("text", ""))]
 
     until("one-clip confirmation names only the marked video",
           lambda: confirmed_filenames(CONFIRMATION, VIDEOS[:1]))
-    tap("Preview video", button=True)
-    until("the single reviewed clip prepares without autoplay",
-          lambda: labels_present("Preview ready", "Play preview"))
-    tap("Back to review", button=True)
-    until("single-clip preview preserves its mark and review",
-          lambda: confirmed_filenames(CONFIRMATION, VIDEOS[:1]))
+    capture_screen("share-review.png", "Share review mini players")
     tap("Cancel", button=True)
     assert_library(1, package, VIDEOS)
-    print("PASS: both synthetic videos were shown; exactly one was marked; Cancel retained it.", flush=True)
+    print("PASS: share review mini-player card, play marker, Include checkbox, no numbered list.", flush=True)
 
     tap(LIBRARY_SHARE, button=True)
     until("confirmation still says exactly one clip", lambda: nodes(snapshot(), CONFIRMATION, starts=True))
@@ -2230,46 +2234,28 @@ def main():
     assert_library(2, package, VIDEOS)
     tap(LIBRARY_SHARE, button=True)
     until("two-clip confirmation names both marked videos", lambda: confirmed_filenames(
-        "Share 2 marked videos?", VIDEOS))
+        "Share 2 videos?", VIDEOS))
+    capture_screen("share-review-two.png", "Share review two mini players")
+    # Play marker toggles to pause on the mini player.
+    _, x, y = find_visible(
+        lambda node: node.get("content-desc") == f"Play preview: {VIDEOS[1]}",
+        "play marker second video", verify=True)
+    adb("shell", "input", "tap", str(x), str(y))
+    until("play marker becomes pause",
+          lambda: [n for n in snapshot().iter("node")
+                   if n.get("content-desc") in (
+                       f"Pause preview: {VIDEOS[1]}",
+                       f"Replay preview: {VIDEOS[1]}")])
+    # Uncheck Include for the second video: summary drops to one.
+    _, x, y = find_visible(
+        lambda node: node.get("content-desc") == f"Include: {VIDEOS[1]}",
+        "include checkbox second video", verify=True)
+    adb("shell", "input", "tap", str(x), str(y))
+    until("unchecking Include drops summary to one",
+          lambda: nodes(snapshot(), CONFIRMATION, starts=True))
     tap("Cancel", button=True)
     assert_library(2, package, VIDEOS)
-
-    tap(LIBRARY_SHARE, button=True)
-    tap("Edit selection", button=True)
-    assert_dialog_items(("1. " + VIDEOS[0], "2. " + VIDEOS[1]),
-                        "numbered unmark choices are displayed")
-    tap("Back to review", button=True)
-    until("back keeps both marked videos", lambda: confirmed_filenames("Share 2 marked videos?", VIDEOS))
-    tap("Edit selection", button=True)
-    tap("Preview video", button=True)
-    tap_dialog_item(VIDEOS[1])
-    until("the selected synthetic clip prepares for local playback",
-          lambda: labels_present("Preview ready", VIDEOS[1]))
-    tap("Play preview", button=True)
-    until("playback ends and can be replayed",
-          lambda: labels_present("Preview finished", "Replay preview"))
-    tap("Replay preview", button=True)
-    until("the same selected clip can play again", lambda: nodes(snapshot(), "Preview finished"))
-    tap("Back to review", button=True)
-    until("preview returns to the original review without changing marks",
-          lambda: confirmed_filenames("Share 2 marked videos?", VIDEOS))
-    tap("Edit selection", button=True)
-    tap("Reverse order", button=True)
-    until("reversing keeps both videos but swaps their order",
-          lambda: confirmed_filenames("Share 2 marked videos?", VIDEOS[::-1]))
-    tap("Edit selection", button=True)
-    tap("Reverse order", button=True)
-    until("reversing again restores original review order",
-          lambda: confirmed_filenames("Share 2 marked videos?", VIDEOS))
-    tap("Edit selection", button=True)
-    tap_dialog_item("2. " + VIDEOS[1])
-    until("unmark returns to a one-video confirmation", lambda: confirmed_filenames(CONFIRMATION, VIDEOS[:1]))
-    tap("Unmark this video", button=True)
-    assert_library(0, package, VIDEOS)
-    tap_mark(VIDEOS[0])
-    tap_mark(VIDEOS[1])
-    assert_library(2, package, VIDEOS)
-    print("PASS: review can unmark one clip without deleting it; Back leaves both marks intact.", flush=True)
+    print("PASS: share review play/pause marker and Include selection before final send.", flush=True)
 
     clear_message = "Videos are not deleted."
     tap("Clear marks", button=True)
