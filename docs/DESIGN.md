@@ -71,6 +71,21 @@ header (MaterialUi.expandableSection). Queue Muse advanced details
 uses it. Expansion is for secondary detail only — never to hide a
 section that needs redesign; Setup is fully visible, no collapse.
 
+## Unlink map (one pattern everywhere)
+Every connection can be undone where it was made, same shape:
+outlined pill, verb + object, confirm only when destructive,
+state updates in place, no silent side effects.
+- Muse: Disconnect Muse (Settings Muse card). Queue stays.
+- QR / published link: Revoke QR (Queue item) unpublishes the
+  link, deletes registrations, registration after revoke denied.
+- Drive: Disconnect Drive (Drive screen) drops the session token
+  and receipt; uploaded file stays in the user's Drive, link
+  permission unchanged until they change it in Drive.
+- Recipients: Remove recipients (recipient editor) clears names
+  for that video; marks and queue history stay.
+- Queue history: Remove history entry (Queue item).
+- Marks: Clear marks (Home sticky bar), videos never deleted.
+
 ## States
 Running: hero title/body swap, Stop replaces starts. Waiting recipient:
 only mode-filmed videos, dismissable. Unavailable: simply absent.

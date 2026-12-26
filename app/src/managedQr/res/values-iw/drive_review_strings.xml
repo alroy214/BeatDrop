@@ -2,4 +2,6 @@
     <string name="drive_review_video">סרטון: %1$s</string>
     <string name="drive_copy_link">העתקת קישור</string>
     <string name="drive_link_copied">הקישור לדרייב הועתק</string>
+    <string name="drive_disconnect">נתק Drive</string>
+    <string name="drive_disconnected">Drive נותק. קבצים שהועלו נשארים ב־Drive שלך.</string>
 </resources>

@@ -69,6 +69,7 @@
     <string name="mark_added">סומן לשיתוף בבית.</string>
     <string name="share_include">כלול</string>
     <string name="share_by_recipient">שיתוף לפי נמען</string>
+    <string name="remove_recipients">הסר נמענים</string>
     <string name="assign_recipients">בחירת נמענים</string>
     <string name="recipient_hint">שם או מספר טלפון, אחד בכל שורה</string>
     <string name="recipient_message">רק במכשיר הזה.</string>

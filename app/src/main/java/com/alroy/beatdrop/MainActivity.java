@@ -1336,6 +1336,10 @@ public class MainActivity extends AppCompatActivity {
         androidx.appcompat.app.AlertDialog dialog = MaterialUi.dialog(this)
                 .setTitle(R.string.assign_recipients)
                 .setView(MaterialUi.field(this, field, R.string.recipient_hint)).setNegativeButton(android.R.string.cancel, null)
+                .setNeutralButton(R.string.remove_recipients, (d, w) -> {
+                    recipients.put(id, List.of());
+                    renderRows(); updateStatus();
+                })
                 .setPositiveButton(android.R.string.ok, null).create();
         dialog.setOnShowListener(ignored -> dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
                 .setOnClickListener(v -> {
