@@ -83,6 +83,12 @@
     <string name="info_remove">הסר</string>
     <string name="linked_title">כבר מקושר</string>
     <string name="linked_none">עוד לא מקושר כלום.</string>
+    <string name="link_drive_uploading">Drive: מעלה, קישור ממתין</string>
+    <string name="link_drive_done">Drive: קישור מוכן</string>
+    <string name="link_drive_error">Drive: שגיאת קישור</string>
+    <string name="link_photos_uploading">Google Photos: מעלה, קישור ממתין</string>
+    <string name="link_photos_done">Google Photos: קישור מוכן</string>
+    <string name="link_photos_error">Google Photos: שגיאת קישור</string>
     <string name="share_include">כלול</string>
     <string name="share_by_recipient">שיתוף לפי נמען</string>
     <string name="assign_recipients">בחירת נמענים</string>

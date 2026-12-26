@@ -83,6 +83,12 @@
     <string name="info_remove">Quitar</string>
     <string name="linked_title">Ya vinculado</string>
     <string name="linked_none">Aún nada vinculado.</string>
+    <string name="link_drive_uploading">Drive: subiendo, enlace pendiente</string>
+    <string name="link_drive_done">Drive: enlace listo</string>
+    <string name="link_drive_error">Drive: error de enlace</string>
+    <string name="link_photos_uploading">Google Photos: subiendo, enlace pendiente</string>
+    <string name="link_photos_done">Google Photos: enlace listo</string>
+    <string name="link_photos_error">Google Photos: error de enlace</string>
     <string name="share_include">Incluir</string>
     <string name="share_by_recipient">Compartir por destinatario</string>
     <string name="assign_recipients">Asignar destinatarios</string>

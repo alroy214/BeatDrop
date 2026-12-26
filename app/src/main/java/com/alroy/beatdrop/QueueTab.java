@@ -216,7 +216,7 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
                 getString(item.channel() == DeliveryChannel.INSTAGRAM
                         ? R.string.queue_instagram_muse_title
                         : channelLabel(item.channel())),
-                item.channel().masked(item.identifier())));
+                item.channel().display(item.identifier())));
         title.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleMedium);
         titleRow.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         body.addView(titleRow);
@@ -357,7 +357,7 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
                 .setTitle(getString(item.channel() == DeliveryChannel.INSTAGRAM
                                 ? R.string.queue_instagram_muse_title
                                 : channelLabel(item.channel()))
-                        + " " + item.channel().masked(item.identifier()))
+                        + " " + item.channel().display(item.identifier()))
                 .setMessage((item.link() == null ? "" : item.link() + "\n\n") + getString(label(item))
                         + (item.channel() == DeliveryChannel.INSTAGRAM
                                 ? "\n\n" + getString(R.string.queue_instagram_note) : ""))
@@ -686,7 +686,7 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
         };
         MaterialUi.dialog(requireActivity()).setTitle(R.string.queue_associate_link)
                 .setMessage(getString(R.string.delivery_link_confirm, getString(kind),
-                        item.channel().masked(item.identifier()), link.url()))
+                        item.channel().display(item.identifier()), link.url()))
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok, (d,w) -> {
                     try {
@@ -725,7 +725,7 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
         if (owner == null) { promptOwnerNumber(item); return; }
         String saved = owner;
         MaterialUi.dialog(requireActivity()).setTitle(R.string.queue_self_forward)
-                .setMessage(getString(R.string.self_forward_confirm, OwnerWhatsApp.masked(saved)))
+                .setMessage(getString(R.string.self_forward_confirm, OwnerWhatsApp.display(saved)))
                 .setNegativeButton(android.R.string.cancel, null)
                 .setNeutralButton(R.string.self_forward_change_number,
                         (d, w) -> promptOwnerNumber(item))

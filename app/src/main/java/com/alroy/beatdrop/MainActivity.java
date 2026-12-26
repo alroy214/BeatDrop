@@ -711,19 +711,27 @@ public class MainActivity extends AppCompatActivity {
 
     /** One-line delivery state for a clip, from queue + assigned names + saved link. */
     private String clipState(LocalMedia.Clip clip, List<DeliveryRequest.Item> items) {
-        boolean pending=false, ready=false, awaiting=false, sent=false, active=false;
+        boolean pending=false, ready=false, awaiting=false, sent=false, active=false, failed=false;
         for (DeliveryRequest.Item item : items) {
             switch (item.state()) {
                 case PENDING_LINK -> { pending=true; active=true; }
                 case READY -> { ready=true; active=true; }
                 case AWAITING_APPROVAL, REVIEW_REQUIRED -> { awaiting=true; active=true; }
                 case SENT -> sent=true;
-                case FAILED, CANCELLED -> { }
+                case FAILED -> failed=true;
+                case CANCELLED -> { }
             }
         }
-        if (pending) return getString(TierDetector.linkSource(this)
-                == CapabilityTier.LinkSource.PHOTOS
-                ? R.string.clip_link_pending : R.string.delivery_link_pending_drive);
+        // Link status, named by source: Drive has/uploading/done/error,
+        // Xposed Google Photos waiting/done/error. Never a vague pending.
+        boolean photos = TierDetector.linkSource(this)
+                == CapabilityTier.LinkSource.PHOTOS;
+        if (failed && !active) return getString(photos
+                ? R.string.link_photos_error : R.string.link_drive_error);
+        if (pending) return getString(photos
+                ? R.string.link_photos_uploading : R.string.link_drive_uploading);
+        if (ready || awaiting) return getString(photos
+                ? R.string.link_photos_done : R.string.link_drive_done);
         if (awaiting) return getString(R.string.clip_awaiting);
         if (ready) return getString(R.string.clip_link_ready);
         if (sent && !active) return getString(R.string.clip_sent);
@@ -1776,7 +1784,7 @@ public class MainActivity extends AppCompatActivity {
                     MaterialUi.spaced(this, 12));
             for (DeliveryRequest.Item item : group) {
                 TextView row = new TextView(this);
-                row.setText(channel.masked(item.identifier()) + " \u00b7 "
+                row.setText(channel.display(item.identifier()) + " \u00b7 "
                         + (item.link() == null
                                 ? getString(R.string.clip_link_pending)
                                 : item.link()));
@@ -1817,7 +1825,7 @@ public class MainActivity extends AppCompatActivity {
                 String name = clip == null ? getString(R.string.unnamed_video)
                         : clip.name();
                 TextView row = new TextView(this);
-                row.setText(channel.masked(item.identifier()) + " \u00b7 " + name);
+                row.setText(channel.display(item.identifier()) + " \u00b7 " + name);
                 MaterialUi.secondary(row);
                 content.addView(row, MaterialUi.spaced(this, 4));
             }
