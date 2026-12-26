@@ -613,7 +613,7 @@ def capture_setup():
     assert_visible("Regular")
     assert_visible("Xposed")
     assert_visible("Allow notifications")
-    assert_visible("Video access")
+    assert_visible("Full video access", starts=True)
     assert_visible("Allow notifications")
     tree = snapshot()
     assert not [node for node in tree.iter("node")
