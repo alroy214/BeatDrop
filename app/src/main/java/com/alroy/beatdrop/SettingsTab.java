@@ -15,7 +15,7 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
     private Appearance appearance;
     private Runnable setupRender;
     private LinearLayout tierChips;
-    private TextView tierNormal, tierRoot, tierXposed, tierLink, videoAccess, notificationAccess;
+    private TextView tierNormal, tierRoot, tierXposed, tierLink, videoAccess, notificationAccess, readyLine;
     @Override public android.view.View onCreateView(android.view.LayoutInflater inflater,
             android.view.ViewGroup container, Bundle state) {
         appearance = new Appearance(requireContext());
@@ -230,6 +230,7 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         videoAccess = addStatusLine(card, R.string.settings_video_access_missing, false);
         notificationAccess = addStatusLine(card,
                 R.string.settings_notification_access_missing, false);
+        readyLine = addStatusLine(card, R.string.setup_not_ready, false);
         com.google.android.material.button.MaterialButtonToggleGroup choices =
                 new com.google.android.material.button.MaterialButtonToggleGroup(requireActivity());
         choices.setSingleSelection(true); choices.setSelectionRequired(true);
@@ -350,6 +351,13 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         setStatusLine(notificationAccess, notifications
                 ? R.string.settings_notification_access_granted
                 : R.string.settings_notification_access_missing, notifications);
+        boolean ready = videos && notifications
+                && (!new SetupState(requireContext())
+                        .xposedChosen(TierDetector.moduleLoaded())
+                        || TierDetector.moduleLoaded());
+        setStatusLine(readyLine, ready
+                ? R.string.settings_ready_to_record
+                : R.string.setup_not_ready, ready);
     }
 
     private TextView addStatusLine(LinearLayout root, int label, boolean active) {
