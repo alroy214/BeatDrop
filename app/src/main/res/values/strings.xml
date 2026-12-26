@@ -80,6 +80,8 @@
     <string name="assigned_none">No recipients assigned yet.</string>
     <string name="play_here">Play here</string>
     <string name="play_externally">Open in player</string>
+    <string name="info_add">Add</string>
+    <string name="info_remove">Remove</string>
     <string name="share_include">Include</string>
     <string name="share_by_recipient">Share by recipient</string>
     <string name="assign_recipients">Assign recipients</string>

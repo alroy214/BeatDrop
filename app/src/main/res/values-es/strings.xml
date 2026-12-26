@@ -72,6 +72,8 @@
     <string name="assigned_none">Aún no hay destinatarios.</string>
     <string name="play_here">Reproducir aquí</string>
     <string name="play_externally">Abrir en reproductor</string>
+    <string name="info_add">Añadir</string>
+    <string name="info_remove">Quitar</string>
     <string name="share_include">Incluir</string>
     <string name="share_by_recipient">Compartir por destinatario</string>
     <string name="assign_recipients">Asignar destinatarios</string>

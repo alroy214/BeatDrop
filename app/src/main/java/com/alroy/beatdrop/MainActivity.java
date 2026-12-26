@@ -1318,40 +1318,42 @@ public class MainActivity extends AppCompatActivity {
                     }).show();
             return;
         }
-        EditText field = new EditText(this);
-        field.setSingleLine(true);
-        field.setInputType(switch (channel) {
-            case INSTAGRAM -> InputType.TYPE_CLASS_TEXT;
-            case WHATSAPP_DRAFT -> InputType.TYPE_CLASS_PHONE;
-            case EMAIL -> InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS;
-            case QR -> InputType.TYPE_CLASS_TEXT;
-        });
         int hint = switch (channel) {
             case INSTAGRAM -> R.string.delivery_instagram_hint;
             case WHATSAPP_DRAFT -> R.string.whatsapp_number_hint;
             case EMAIL -> R.string.delivery_email_hint;
             case QR -> R.string.delivery_channel_qr;
         };
-        field.setContentDescription(getString(hint));
-        androidx.appcompat.app.AlertDialog dialog = MaterialUi.dialog(this)
-                .setTitle(channelLabel(channel))
-                .setMessage(R.string.delivery_capture_message)
-                .setView(MaterialUi.field(this, field, hint))
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(android.R.string.ok, null).create();
-        dialog.setOnShowListener(ignored -> dialog.getButton(
-                androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            try {
-                String identifier = channel.normalizeIdentifier(field.getText().toString());
-                dialog.dismiss();
-                for (LocalMedia.Clip clip : clips)
-                    enqueueDelivery(clip, DeliveryRequest.capture(clip.id(), channel,
-                            identifier, System.currentTimeMillis()));
-            } catch (IllegalArgumentException e) {
-                field.setError(getString(R.string.delivery_identifier_invalid));
-            }
-        }));
-        dialog.show();
+        // General InfoDialog: add/remove recipient rows, any channel.
+        new InfoDialog.Builder(this)
+                .title(channelLabel(channel))
+                .hint(hint)
+                .multi(true)
+                .inputType(switch (channel) {
+                    case INSTAGRAM -> InputType.TYPE_CLASS_TEXT;
+                    case WHATSAPP_DRAFT -> InputType.TYPE_CLASS_PHONE;
+                    case EMAIL -> InputType.TYPE_CLASS_TEXT
+                            | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS;
+                    case QR -> InputType.TYPE_CLASS_TEXT;
+                })
+                .validator(value -> {
+                    try {
+                        channel.normalizeIdentifier(value);
+                        return null;
+                    } catch (IllegalArgumentException e) {
+                        return getString(R.string.delivery_identifier_invalid);
+                    }
+                })
+                .onSave(values -> {
+                    for (String value : values) {
+                        String identifier = channel.normalizeIdentifier(value);
+                        for (LocalMedia.Clip clip : clips)
+                            enqueueDelivery(clip, DeliveryRequest.capture(
+                                    clip.id(), channel, identifier,
+                                    System.currentTimeMillis()));
+                    }
+                })
+                .build().show();
     }
     private void enqueueDelivery(LocalMedia.Clip clip, DeliveryRequest.Item item) {
         try {

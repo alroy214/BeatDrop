@@ -72,6 +72,8 @@
     <string name="assigned_none">עוד לא שויכו נמענים.</string>
     <string name="play_here">נגן כאן</string>
     <string name="play_externally">פתח בנגן</string>
+    <string name="info_add">הוסף</string>
+    <string name="info_remove">הסר</string>
     <string name="share_include">כלול</string>
     <string name="share_by_recipient">שיתוף לפי נמען</string>
     <string name="assign_recipients">בחירת נמענים</string>
