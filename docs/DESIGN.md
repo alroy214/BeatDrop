@@ -56,6 +56,13 @@ export/import in advanced details only.
   approval press, root or not; the verified APK then goes to the
   system installer. No silent or root install, never zero presses.
 
+## Expand standard (one, everywhere)
+Header row: title at start, chevron at end, whole row toggles,
+chevron rotates 0 to 90 degrees in 200ms, content expands under the
+header (MaterialUi.expandableSection). Queue Muse advanced details
+uses it. Expansion is for secondary detail only — never to hide a
+section that needs redesign; Setup is fully visible, no collapse.
+
 ## States
 Running: hero title/body swap, Stop replaces starts. Waiting recipient:
 only mode-filmed videos, dismissable. Unavailable: simply absent.

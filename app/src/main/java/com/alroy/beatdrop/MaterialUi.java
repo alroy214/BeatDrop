@@ -190,30 +190,47 @@ final class MaterialUi {
     }
 
     /**
-     * Collapsed-by-default detail block: summary stays visible in the
-     * parent, excess explanation hides behind a Show/Hide details toggle.
-     * Returns the container to fill with detail views.
+     * THE expand standard (docs/DESIGN.md): one header row — title at
+     * start, chevron at end — whole row toggles, chevron rotates
+     * 0 to 90 degrees in 200ms, content expands under the header.
+     * Used everywhere expansion exists (Queue Muse advanced details);
+     * never to hide a section that should be redesigned visible
+     * (Setup stays fully visible, #218).
      */
     static LinearLayout expandableDetails(LinearLayout parent) {
+        return expandableSection(parent, R.string.show_details);
+    }
+    static LinearLayout expandableSection(LinearLayout parent, int title) {
         Context c=parent.getContext();
         LinearLayout details=column(c);
         details.setVisibility(View.GONE);
-        com.google.android.material.button.MaterialButton toggle=
-                new com.google.android.material.button.MaterialButton(c,null,
-                        com.google.android.material.R.attr.materialButtonOutlinedStyle);
-        toggle.setAllCaps(false);
-        toggle.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
-        toggle.setText(R.string.show_details);
-        toggle.setContentDescription(c.getString(R.string.show_details));
+        LinearLayout header=new LinearLayout(c);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setClickable(true); header.setFocusable(true);
+        header.setContentDescription(c.getString(title));
+        android.util.TypedValue ripple=new android.util.TypedValue();
+        c.getTheme().resolveAttribute(
+                android.R.attr.selectableItemBackground, ripple, true);
+        header.setBackgroundResource(ripple.resourceId);
+        int pad=dp(c,8); header.setPaddingRelative(0,pad,0,pad);
+        TextView label=new TextView(c); label.setText(title);
+        label.setTextAppearance(
+                com.google.android.material.R.style.TextAppearance_Material3_TitleSmall);
+        header.addView(label,new LinearLayout.LayoutParams(0,-2,1));
+        TextView chevron=new TextView(c); chevron.setText("\u203a");
+        chevron.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP,20);
+        secondary(chevron);
+        chevron.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+        chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        header.addView(chevron);
         parent.setLayoutTransition(new android.animation.LayoutTransition());
-        toggle.setOnClickListener(v -> {
+        header.setOnClickListener(v -> {
             boolean expand=details.getVisibility()!=View.VISIBLE;
             details.setVisibility(expand?View.VISIBLE:View.GONE);
-            toggle.setText(expand?R.string.hide_details:R.string.show_details);
-            toggle.setContentDescription(c.getString(
-                    expand?R.string.hide_details:R.string.show_details));
+            chevron.animate().rotation(expand?90f:0f).setDuration(200).start();
+            header.setContentDescription(c.getString(title));
         });
-        parent.addView(toggle,spaced(c,4));
+        parent.addView(header,spaced(c,4));
         parent.addView(details);
         return details;
     }
