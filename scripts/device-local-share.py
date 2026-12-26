@@ -1729,11 +1729,9 @@ def exercise_status_import():
         for label in ("Sharing queue", "Delivery", "Backlog",
                       "No deliveries waiting.", "Nothing waiting", "Muse"):
             assert_visible(label)
-        # Manual export/import is an advanced fallback, collapsed until
-        # expanded (this helper runs twice; the second time it stays open).
-        if not nodes(snapshot(), "Export queue for Muse"):
-            assert_visible("Show details")
-            tap("Show details")
+        # No Show details expand on the Muse card: Export/Import visible.
+        assert not nodes(snapshot(), "Show details"), \
+            "Muse card must not hide Export/Import behind Show details"
         for label in ("Export queue for Muse", "Import delivery status"):
             assert_visible(label)
 
@@ -2114,7 +2112,7 @@ def main():
     stable_geometry("Settings")
     tap_bottom_tab("Queue")
     assert_visible("Muse")
-    assert_visible("Show details")
+    assert_visible("Export queue for Muse")
     assert labels_present("Delivery", "Backlog"), \
         "Queue mode toggle stays above the delivery page"
     stable_geometry("Queue")
