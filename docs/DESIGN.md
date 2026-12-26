@@ -27,6 +27,8 @@ selected, matching the checklist below it.
   single line, aligned baseline. Share marked videos shortened to Share
   so nothing wraps.
 - Bottom nav: Home, Queue, Settings. No Event tab — hero owns it.
+  Pointify-style horizontal swipe moves between the three, same order;
+  clear fling only, vertical scroll untouched.
 
 ## Recipient choice
 Four icon+word rows: QR, Instagram, WhatsApp, Email. Dialog per channel:

@@ -226,6 +226,34 @@ public class MainActivity extends AppCompatActivity {
     }
     void returnToPrimaryTab() { navigation.setSelectedItemId(page); }
 
+    // Pointify-style swipe navigation: horizontal swipe moves between
+    // Home, Queue and Settings, same order as the bottom bar. A clear
+    // horizontal fling only, so vertical scrolling and taps are untouched.
+    private float swipeDownX, swipeDownY;
+    @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+        if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) {
+            swipeDownX = event.getX(); swipeDownY = event.getY();
+        } else if (event.getAction() == android.view.MotionEvent.ACTION_UP) {
+            float dx = event.getX() - swipeDownX;
+            float dy = event.getY() - swipeDownY;
+            int threshold = MaterialUi.dp(this, 96);
+            if (Math.abs(dx) > threshold && Math.abs(dy) < Math.abs(dx) / 2) {
+                int[] order = {BeatDropNavigation.HOME,
+                        BeatDropNavigation.QUEUE, BeatDropNavigation.SETTINGS};
+                int index = java.util.Arrays.binarySearch(order, activeTab);
+                // IDs are not sorted by tab order; find position directly.
+                index = activeTab == BeatDropNavigation.HOME ? 0
+                        : activeTab == BeatDropNavigation.QUEUE ? 1 : 2;
+                int next = index + (dx < 0 ? 1 : -1);
+                if (next >= 0 && next < order.length) {
+                    navigation.setSelectedItemId(order[next]);
+                    return true;
+                }
+            }
+        }
+        return super.dispatchTouchEvent(event);
+    }
+
     private boolean navigate(int id) {
         if (id==BeatDropNavigation.BACKLOG) { pendingBacklogMode=true; id=BeatDropNavigation.QUEUE; }
         boolean primary = id==BeatDropNavigation.HOME;
