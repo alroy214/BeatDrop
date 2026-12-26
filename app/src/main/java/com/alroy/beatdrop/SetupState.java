@@ -16,15 +16,18 @@ final class SetupState {
     }
     boolean done() { return preferences.getBoolean("done", false); }
     boolean hasChosenMode() { return preferences.contains("xposed"); }
-    boolean xposedChosen() { return preferences.getBoolean("xposed", false); }
+    boolean xposedChosen() {
+        return !BuildConfig.STORE && preferences.getBoolean("xposed", false);
+    }
     /** The selector always opens on the detected active mode: one
      *  clear active mode, never a stale earlier tap hiding that the
      *  module is now running (or no longer is). Tapping switches the
-     *  checklist view for this visit. */
+     *  checklist view for this visit. Store is Regular only. */
     boolean xposedChosen(boolean detectedActive) {
-        return detectedActive;
+        return !BuildConfig.STORE && detectedActive;
     }
     void choose(boolean xposed) {
+        if (BuildConfig.STORE) return;
         preferences.edit().putBoolean("xposed", xposed).apply();
     }
     boolean checked(String key) { return preferences.getBoolean("check_" + key, false); }

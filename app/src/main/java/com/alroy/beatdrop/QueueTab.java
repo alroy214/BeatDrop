@@ -344,6 +344,17 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
                 == android.content.pm.PackageManager.PERMISSION_GRANTED;
     }
 
+    /**
+     * Drive delivery is a Regular-mode capability (issue #220): in the
+     * Store build (and the opt-in Drive Preview / managed-QR proof) any
+     * pending queue item may upload its video and capture the Drive
+     * link, not only QR items. Builds without the Drive activity keep
+     * the paste-a-link flow only.
+     */
+    private boolean canUseDrive() {
+        return BuildConfig.DRIVE_DELIVERY && canUseManagedQr();
+    }
+
     private void review(DeliveryRequest.Item item) {
         if (item.channel() == DeliveryChannel.QR
                 && (managedQr.get(item.id()) != null || canUseManagedQr())
@@ -392,12 +403,29 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
                         (d, which) -> actions.get(which).run());
             }
             case PENDING_LINK -> {
-                dialog.setPositiveButton(R.string.queue_associate_link, (d,w) -> associateLink(item));
-                if (item.channel() == DeliveryChannel.QR)
-                    dialog.setNeutralButton(R.string.queue_qr_show, (d,w) -> showQr(item));
-                dialog.setNegativeButton(item.channel() == DeliveryChannel.QR
-                        ? R.string.queue_qr_revoke : R.string.queue_cancel_item,
-                        (d,w) -> confirmCancel(item));
+                if (canUseDrive()) {
+                    List<String> labels = new ArrayList<>();
+                    List<Runnable> actions = new ArrayList<>();
+                    labels.add(getString(R.string.qr_link_drive));
+                    actions.add(() -> launchDrive(item));
+                    if (item.channel() == DeliveryChannel.QR) {
+                        labels.add(getString(R.string.queue_qr_show));
+                        actions.add(() -> showQr(item));
+                    }
+                    labels.add(getString(item.channel() == DeliveryChannel.QR
+                            ? R.string.queue_qr_revoke : R.string.queue_cancel_item));
+                    actions.add(() -> confirmCancel(item));
+                    dialog.setItems(labels.toArray(new String[0]),
+                            (d, which) -> actions.get(which).run());
+                } else {
+                    dialog.setPositiveButton(R.string.queue_associate_link,
+                            (d,w) -> associateLink(item));
+                    if (item.channel() == DeliveryChannel.QR)
+                        dialog.setNeutralButton(R.string.queue_qr_show, (d,w) -> showQr(item));
+                    dialog.setNegativeButton(item.channel() == DeliveryChannel.QR
+                            ? R.string.queue_qr_revoke : R.string.queue_cancel_item,
+                            (d,w) -> confirmCancel(item));
+                }
             }
             case AWAITING_APPROVAL, REVIEW_REQUIRED -> dialog
                     .setPositiveButton(R.string.queue_confirm_sent, (d,w) -> reconcile(item, true))
@@ -431,7 +459,11 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
                 actions.add(getString(R.string.qr_managed_enable));
                 commands.add(() -> configureQr(item, null));
             }
-            if (item.link() == null) {
+            if (item.link() == null && canUseDrive()) {
+                actions.add(getString(R.string.qr_link_drive));
+                commands.add(() -> launchDrive(item));
+            }
+            if (item.link() == null && !canUseDrive()) {
                 actions.add(getString(R.string.queue_associate_link));
                 commands.add(() -> associateLink(item));
             }
@@ -472,31 +504,57 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
     }
 
     private void chooseLinkSource(DeliveryRequest.Item item) {
-        if (!canUseManagedQr()) { associateLink(item); return; }
+        if (!canUseDrive()) { associateLink(item); return; }
         // Automatic Drive route exists in this build: manual paste
         // is legacy and not offered. Paste remains only where no
-        // automatic route exists (chooseLinkSource fallback above).
+        // automatic route exists (the fallback above).
         MaterialUi.dialog(requireActivity()).setTitle(R.string.queue_associate_link)
                 .setItems(new String[]{getString(R.string.qr_link_drive)},
                         (d,w) -> {
-                            try {
-                                driveHandoff.launch(new android.content.Intent()
-                                        .setClassName(requireActivity(), "com.alroy.beatdrop.DriveDeliveryActivity")
-                                        .putExtra("video", item.video()).putExtra("qrItem", item.id()));
-                            } catch (ActivityNotFoundException e) {
-                                status.setText(R.string.qr_drive_handoff_rejected);
-                            }
+                            launchDrive(item);
                         }).show();
     }
 
-    private void receiveDriveHandoff(android.content.Intent result) {
-        if (!canUseManagedQr()) return;
+    /**
+     * Opens the explicit Drive upload/link screen for one pending item.
+     * QR items keep their publish-on-return semantics via the qrItem
+     * extra; every other channel returns through queueItem and simply
+     * becomes ready with the confirmed Drive link.
+     */
+    private void launchDrive(DeliveryRequest.Item item) {
         try {
-            String id = result.getStringExtra("qrItem");
+            android.content.Intent intent = new android.content.Intent()
+                    .setClassName(requireActivity(), "com.alroy.beatdrop.DriveDeliveryActivity")
+                    .putExtra("video", item.video()).putExtra("queueItem", item.id());
+            if (item.channel() == DeliveryChannel.QR) intent.putExtra("qrItem", item.id());
+            driveHandoff.launch(intent);
+        } catch (ActivityNotFoundException e) {
+            status.setText(R.string.qr_drive_handoff_rejected);
+        }
+    }
+
+    private void receiveDriveHandoff(android.content.Intent result) {
+        if (!canUseDrive()) return;
+        try {
+            String qrId = result.getStringExtra("qrItem");
+            String id = qrId != null ? qrId : result.getStringExtra("queueItem");
             String video = result.getStringExtra("video");
             String link = result.getStringExtra("confirmedDriveLink");
             DeliveryRequest.Item item = store.read().stream()
                     .filter(row -> row.id().equals(id)).findFirst().orElseThrow();
+            if (qrId == null) {
+                // Regular queue item (WhatsApp/Instagram/email/QR without a
+                // managed reservation): the confirmed Drive link makes every
+                // pending item for this video ready; nothing is published.
+                String canonical = ManagedDriveHandoff.queueLink(item, video, link);
+                if (canonical != null) {
+                    store.replaceAll(DeliveryRequest.associatePendingForVideo(
+                            store.read(), item.video(), canonical));
+                }
+                render();
+                status.setText(R.string.delivery_link_associated);
+                return;
+            }
             ManagedQr.Entry entry = managedQr.get(id);
             if (entry == null) throw new IllegalStateException("Unreserved QR");
             ManagedDriveHandoff.Plan plan = ManagedDriveHandoff.forward(item, entry.state(), video, link);
@@ -784,7 +842,7 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
         }
     }
     private void chooseLaunch(DeliveryRequest.Item item, boolean business) {
-        if (!XposedStatus.isModuleLoaded()) { launch(item,business,false); return; }
+        if (BuildConfig.STORE || !XposedStatus.isModuleLoaded()) { launch(item,business,false); return; }
         MaterialUi.dialog(requireActivity()).setTitle(R.string.xposed_send)
                 .setMessage(getString(R.string.xposed_send_confirmation,item.identifier(),item.link()))
                 .setNegativeButton(android.R.string.cancel,null)

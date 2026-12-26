@@ -46,6 +46,9 @@ export/import in advanced details only.
 
 ## Settings (one Setup card)
 - Mode segment Regular | Xposed: clear selected state, checklist matches.
+  Store build (Regular only): no segment, no Xposed/Root indicator
+  pills, no Check root — Guide stays, Drive link pill only. Queue
+  pending items offer Drive first.
 - Setup is fully visible, never collapsed: hiding half of it concealed
   duplication instead of fixing it (Eitan, 26 Dec).
 - Checklist rows are the status — module/scope/restart or tile, then

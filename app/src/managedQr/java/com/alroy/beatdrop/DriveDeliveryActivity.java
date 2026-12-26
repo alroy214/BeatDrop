@@ -42,6 +42,7 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
     static final String VIDEO = "video";
     static final String LABEL = "label";
     private String qrItem;
+    private String queueItem;
     private ActivityResultLauncher<IntentSenderRequest> authorization;
     private TextView status;
     private Button upload;
@@ -173,6 +174,7 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         video = getIntent().getStringExtra(VIDEO);
         label = getIntent().getStringExtra(LABEL);
         qrItem = getIntent().getStringExtra("qrItem");
+        queueItem = getIntent().getStringExtra("queueItem");
         if (!VideoAttachment.isLocalVideo(video)) {
             finish();
             return;
@@ -510,6 +512,10 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         options.setView(actions);
         if (qrItem != null && !qrItem.isBlank()) {
             options.setNeutralButton(R.string.drive_use_for_qr, (d, w) -> confirmQr(link));
+        } else if (queueItem != null && !queueItem.isBlank()) {
+            // Regular queue item (issue #220): return the confirmed link
+            // to the queue; no QR publication is involved.
+            options.setNeutralButton(R.string.drive_use_for_queue, (d, w) -> confirmQueue(link));
         }
         androidx.appcompat.app.AlertDialog dialog = options.show();
         copy.setOnClickListener(v -> {
@@ -563,6 +569,23 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
                     }
                     // Pass only the clip-bound approved receipt. No Google call here.
                     setResult(RESULT_OK, new Intent().putExtra("qrItem", qrItem)
+                            .putExtra(VIDEO, video).putExtra("confirmedDriveLink", confirmed));
+                    finish();
+                }).show();
+    }
+
+    private void confirmQueue(String link) {
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.drive_use_for_queue)
+                .setMessage(R.string.drive_queue_confirmation)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.drive_use_for_queue, (d, w) -> {
+                    String confirmed = linkState.review.forVideo(video);
+                    if (queueItem == null || !link.equals(confirmed)) {
+                        showIdle(R.string.drive_queue_unavailable);
+                        return;
+                    }
+                    // Pass only the clip-bound approved receipt. No Google call here.
+                    setResult(RESULT_OK, new Intent().putExtra("queueItem", queueItem)
                             .putExtra(VIDEO, video).putExtra("confirmedDriveLink", confirmed));
                     finish();
                 }).show();

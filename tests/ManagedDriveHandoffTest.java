@@ -59,6 +59,26 @@ final class ManagedDriveHandoffTest {
                 CLIP, "https://drive.google.com/file/d/AnotherVideo/view"));
         reject(() -> ManagedDriveHandoff.forward(item, ManagedQr.State.REVOCATION_PENDING, CLIP, approved));
         reject(() -> ManagedDriveHandoff.forward(item, ManagedQr.State.PENDING, CLIP, null));
+        // Regular queue return: any pending channel accepts the Drive link.
+        for (DeliveryChannel channel : new DeliveryChannel[]{
+                DeliveryChannel.WHATSAPP_DRAFT, DeliveryChannel.EMAIL,
+                DeliveryChannel.INSTAGRAM, DeliveryChannel.QR}) {
+            String identifier = switch (channel) {
+                case QR -> null;
+                case WHATSAPP_DRAFT -> "+15550000000";
+                case EMAIL -> "synthetic@example.com";
+                case INSTAGRAM -> "synthetic";
+            };
+            var pending = DeliveryRequest.capture(CLIP, channel, identifier, 2L);
+            check(approved.equals(
+                    ManagedDriveHandoff.queueLink(pending, CLIP, approved)));
+            var ready = DeliveryRequest.associateLink(pending, approved);
+            check(ManagedDriveHandoff.queueLink(ready, CLIP, approved) == null);
+            reject(() -> ManagedDriveHandoff.queueLink(pending, OTHER, approved));
+            reject(() -> ManagedDriveHandoff.queueLink(ready, CLIP,
+                    "https://drive.google.com/file/d/AnotherVideo/view"));
+            reject(() -> ManagedDriveHandoff.queueLink(pending, CLIP, null));
+        }
         check(uploads[0] == 1 && permissions[0] == 1);
         System.out.println("ManagedDriveHandoffTest OK (one synthetic upload, one permission, no repeats)");
     }

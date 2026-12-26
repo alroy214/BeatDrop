@@ -229,11 +229,14 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
                 com.google.android.material.R.attr.materialButtonOutlinedStyle);
         xposed.setText(R.string.setup_xposed); xposed.setAllCaps(false);
         MaterialUi.weighted(choices, regular); MaterialUi.weighted(choices, xposed);
+        if (BuildConfig.STORE) choices.setVisibility(View.GONE);
         LinearLayout checklist = MaterialUi.column(requireActivity());
         card.addView(checklist, MaterialUi.spaced(requireContext(), 4));
         LinearLayout indicators = new LinearLayout(requireActivity());
         card.addView(indicators, MaterialUi.spaced(requireContext(), 8));
-        boolean[] xposedMode = {setup.xposedChosen(TierDetector.moduleLoaded())};
+        // Store is Regular only: never open on (or offer) Xposed.
+        boolean[] xposedMode = {!BuildConfig.STORE
+                && setup.xposedChosen(TierDetector.moduleLoaded())};
         Runnable[] render = new Runnable[1];
         render[0] = () -> {
             checklist.removeAllViews();
@@ -274,8 +277,10 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
             boolean module = TierDetector.moduleLoaded();
             boolean rootActive = TierDetector.rootState(requireContext())
                     == CapabilityTier.RootState.GRANTED;
-            addIndicator(indicators, R.string.setup_xposed, module);
-            addIndicator(indicators, R.string.active_root_badge, rootActive);
+            if (!BuildConfig.STORE) {
+                addIndicator(indicators, R.string.setup_xposed, module);
+                addIndicator(indicators, R.string.active_root_badge, rootActive);
+            }
             addIndicator(indicators, xposedMode[0]
                     ? R.string.setup_link_photos_chip
                     : R.string.setup_link_drive_chip, true);
@@ -296,6 +301,7 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         LinearLayout actions = new LinearLayout(requireActivity());
         card.addView(actions, MaterialUi.spaced(requireContext(), 4));
         android.widget.Button checkRoot = tierAction(R.string.tier_root_check);
+        if (BuildConfig.STORE) checkRoot.setVisibility(View.GONE);
         MaterialUi.weighted(actions, checkRoot);
         checkRoot.setOnClickListener(v -> confirmRootCheck());
         MaterialButton guide = new MaterialButton(requireActivity(), null,

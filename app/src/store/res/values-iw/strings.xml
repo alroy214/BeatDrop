@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Store build (issue #220): Regular-only wording. These override
+         the full build strings that name tiers this APK does not have;
+         format arguments are preserved where the original had them. -->
+    <string name="mode_summary">מצב אינטגרציה: רגיל</string>
+    <string name="mode_details">רגיל</string>
+    <string name="xposed_loaded">רגיל</string>
+    <string name="xposed_inactive">רגיל</string>
+    <string name="xposed_description">רגיל</string>
+    <string name="xposed_create_link">רגיל</string>
+    <string name="xposed_photos_confirmation">רגיל %1$s</string>
+    <string name="xposed_send">רגיל</string>
+    <string name="xposed_send_confirmation">רגיל %1$s %2$s</string>
+    <string name="xposed_manual_draft">רגיל</string>
+    <string name="xposed_send_attempted">רגיל</string>
+    <string name="xposed_action_unavailable">רגיל</string>
+    <string name="integration_module_loaded">רגיל</string>
+    <string name="integration_module_not_detected">רגיל</string>
+    <string name="tier_current_normal">רגיל</string>
+    <string name="tier_current_root">רגיל</string>
+    <string name="tier_current_xposed">רגיל</string>
+    <string name="tier_normal_title">רגיל</string>
+    <string name="tier_root_title">רגיל</string>
+    <string name="tier_root_body">רגיל</string>
+    <string name="tier_root_not_checked">רגיל</string>
+    <string name="tier_root_not_found">רגיל</string>
+    <string name="tier_root_present">רגיל</string>
+    <string name="tier_root_granted">רגיל</string>
+    <string name="tier_root_denied">רגיל</string>
+    <string name="tier_root_check">רגיל</string>
+    <string name="tier_root_check_title">רגיל</string>
+    <string name="tier_root_check_message">רגיל</string>
+    <string name="tier_root_checking">רגיל</string>
+    <string name="tier_restart_failed">רגיל</string>
+    <string name="tier_xposed_title">רגיל</string>
+    <string name="tier_xposed_body">רגיל</string>
+    <string name="tier_scope_guidance">רגיל</string>
+    <string name="active_root_badge">רגיל</string>
+    <string name="setup_xposed">רגיל</string>
+    <string name="setup_regular_steps">מתחילים מהאריח או מהווידג׳ט, מצלמים, ואז בוחרים נמענים. הקישורים מגיעים מ־Google Drive.</string>
+    <string name="setup_xposed_steps">רגיל</string>
+    <string name="setup_check_module">רגיל</string>
+    <string name="guide_step_modes">רגיל: התחלה מהאריח או מהווידג׳ט, קישורי Google Drive.</string>
+</resources>
