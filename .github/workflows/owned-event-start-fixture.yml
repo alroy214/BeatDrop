@@ -1,0 +1,48 @@
+name: Owned event handoff fixture
+on:
+  pull_request:
+    branches: [integration/36-74-tab-status]
+    paths:
+      - 'tests/owned-event-start/**'
+      - '.github/workflows/owned-event-start-fixture.yml'
+permissions:
+  contents: read
+jobs:
+  synthetic-fixture-installed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - name: Build and validate both synthetic fixture APKs
+        run: bash tests/owned-event-start/build-fixtures.sh "$RUNNER_TEMP/owned-event-start"
+      - name: Enable hardware acceleration for the synthetic emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Verify foreground start and Stop using the two synthetic apps
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
+          disable-animations: true
+          script: python3 tests/owned-event-start/installed-smoke.py "$RUNNER_TEMP/owned-event-start"
+      - name: Keep the synthetic failure screenshot
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: owned-event-synthetic-failure
+          retention-days: 2
+          path: ${{ runner.temp }}/owned-event-diagnostic/synthetic-window.png
+          if-no-files-found: ignore

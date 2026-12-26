@@ -1,0 +1,17 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.alroy.eventproof.publisher">
+    <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="35"/>
+    <permission android:name="com.alroy.eventproof.permission.REQUEST_START" android:protectionLevel="signature"/>
+    <queries><package android:name="com.alroy.eventproof.caller"/></queries>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
+    <application android:label="Synthetic event publisher">
+        <activity android:name=".Setup" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity>
+        <service android:name=".Broker" android:permission="com.alroy.eventproof.permission.REQUEST_START" android:exported="true"/>
+        <service android:name=".Monitor" android:foregroundServiceType="specialUse" android:exported="false">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Synthetic user-started event test"/>
+        </service>
+    </application>
+</manifest>
