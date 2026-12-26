@@ -9,7 +9,8 @@
         <package android:name="com.topjohnwu.magisk" tools:node="remove" />
         <package android:name="me.weishu.kernelsu" tools:node="remove" />
     </queries>
-    <application android:description="@string/app_name">
+    <application android:description="@string/app_name"
+        tools:replace="android:description">
         <activity android:name=".DriveDeliveryActivity" android:exported="false" />
         <provider android:name=".CameraEventProvider" tools:node="remove" />
         <service android:name=".CameraEventBrokerService" tools:node="remove" />
