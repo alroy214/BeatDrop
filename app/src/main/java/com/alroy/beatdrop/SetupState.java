@@ -19,10 +19,12 @@ final class SetupState {
     boolean xposedChosen() {
         return !BuildConfig.STORE && preferences.getBoolean("xposed", false);
     }
-    /** No explicit choice yet: default to the detected active mode, so a
-     *  phone already running the module opens on Xposed, not Regular. */
+    /** The selector always opens on the detected active mode: one
+     *  clear active mode, never a stale earlier tap hiding that the
+     *  module is now running (or no longer is). Tapping switches the
+     *  checklist view for this visit. Store is Regular only. */
     boolean xposedChosen(boolean detectedActive) {
-        return !BuildConfig.STORE && preferences.getBoolean("xposed", detectedActive);
+        return !BuildConfig.STORE && detectedActive;
     }
     void choose(boolean xposed) {
         if (BuildConfig.STORE) return;

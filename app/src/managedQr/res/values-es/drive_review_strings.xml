@@ -31,4 +31,6 @@
     <string name="drive_qr_confirmation">¿Publicar este enlace de Drive existente en el QR seleccionado? No se vuelve a subir el video ni cambia su permiso de Drive.</string>
     <string name="drive_qr_unavailable">No hay un QR pendiente libre para este video. No se cambió ningún QR.</string>
     <string name="drive_link_options">Opciones del enlace</string>
+    <string name="drive_disconnect">Desconectar Drive</string>
+    <string name="drive_disconnected">Drive desconectado. Los archivos subidos quedan en tu Drive.</string>
 </resources>

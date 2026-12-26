@@ -31,4 +31,6 @@
     <string name="drive_qr_confirmation">לפרסם את קישור ה־Drive הקיים ל־QR שנבחר? הסרטון לא יועלה שוב והרשאת ה־Drive לא תשתנה.</string>
     <string name="drive_qr_unavailable">אין QR ממתין פנוי לסרטון זה. שום QR לא שונה.</string>
     <string name="drive_link_options">אפשרויות קישור</string>
+    <string name="drive_disconnect">נתק Drive</string>
+    <string name="drive_disconnected">Drive נותק. קבצים שהועלו נשארים ב־Drive שלך.</string>
 </resources>

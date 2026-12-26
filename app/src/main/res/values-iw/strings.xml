@@ -1,10 +1,17 @@
 <resources>
+    <string name="backlog_date_format">פורמט תאריך (ייצוא צ׳אט)</string>
+    <string name="backlog_format_dmy">DD/MM/YYYY</string>
+    <string name="backlog_format_mdy">MM/DD/YYYY</string>
+    <string name="backlog_help">עזרה</string>
+    <string name="backlog_help_body">ייצא את הצ׳אט, ייבא או הדבק כאן. BeatDrop קורא זמני הודעות ומציע סרטונים שצולמו ליד כל הודעה. בחר פורמט תאריך, אזור זמן, וכמה דקות סביב הודעה לחפש. שום דבר לא נשלח; אתה בודק כל התאמה.</string>
+    <string name="backlog_help_copy">העתק הסבר</string>
+    <string name="backlog_help_copied">ההסבר הועתק.</string>
     <string name="backlog_title">התאמות קודמות</string>
     <string name="description">מצא את סרטוני הריקוד לפי המספרים והשעות ששמרת. ביטדרופ לא מעלה סרטונים ולא שולחת אותם אוטומטית.</string>
     <string name="import_chat">ייבוא צ׳אט</string>
     <string name="date_order">התאריכים בסדר יום, חודש, שנה</string>
-    <string name="timezone_hint">אזור הזמן של הצ׳אט</string>
-    <string name="window_hint">טווח התאמה בדקות</string>
+    <string name="timezone_hint">אזור זמן (חותמות הצ׳אט)</string>
+    <string name="window_hint">חלון (דקות סביב הודעה)</string>
     <string name="find_matches">חיפוש סרטונים מתאימים</string>
     <string name="no_chat">לא יובא צ׳אט</string>
     <string name="reading">קוראת את הייצוא…</string>
@@ -29,7 +36,7 @@
     <string name="share_opened">ביטדרופ לא יכולה לאמת שהסרטון נשלח. יש לבדוק באפליקציה שבחרת.</string>
     <string name="video_unavailable">הסרטון כבר לא זמין. יש לבדוק את הגישה לסרטונים ולחפש שוב.</string>
     <string name="no_share_app">לא נמצאה אפליקציה לשיתוף הסרטון.</string>
-    <string name="library_marked_only">מסומנים בלבד</string>
+    <string name="library_marked_only">הצג רק מסומנים</string>
     <string name="library_no_marked_matches">אין סרטונים מסומנים בתצוגה הזאת</string>
     <string name="library_hint">לחיצה על סרטון לבחירת נמענים. לחיצה ארוכה לניגון, קישור וקוד QR.</string>
     <string name="share_marked">שיתוף הסרטונים המסומנים</string>
@@ -67,6 +74,22 @@
     <string name="back_to_share_review">חזרה לבדיקה</string>
     <string name="mark_video">סימון לשיתוף</string>
     <string name="mark_added">סומן לשיתוף בבית.</string>
+    <string name="choose_how">בחר איך</string>
+    <string name="assigned_recipients">נמענים משויכים</string>
+    <string name="assigned_none">עוד לא שויכו נמענים.</string>
+    <string name="play_here">נגן כאן</string>
+    <string name="play_externally">פתח בנגן</string>
+    <string name="info_add">הוסף</string>
+    <string name="info_remove">הסר</string>
+    <string name="linked_title">כבר מקושר</string>
+    <string name="linked_none">עוד לא מקושר כלום.</string>
+    <string name="link_drive_uploading">Drive: מעלה, קישור ממתין</string>
+    <string name="link_drive_done">Drive: קישור מוכן</string>
+    <string name="link_drive_error">Drive: שגיאת קישור</string>
+    <string name="link_photos_uploading">Google Photos: מעלה, קישור ממתין</string>
+    <string name="link_photos_done">Google Photos: קישור מוכן</string>
+    <string name="link_photos_error">Google Photos: שגיאת קישור</string>
+    <string name="share_include">כלול</string>
     <string name="share_by_recipient">שיתוף לפי נמען</string>
     <string name="assign_recipients">בחירת נמענים</string>
     <string name="recipient_hint">שם או מספר טלפון, אחד בכל שורה</string>
@@ -95,12 +118,13 @@
     <string name="start_event">התחלת אירוע</string>
     <string name="event_active">אירוע פעיל</string>
     <string name="event_one_video">סרטון אחד</string>
+    <string name="cancel_one_video">בטל סרטון אחד</string>
     <string name="stop_event">עצירת אירוע</string>
     <string name="show_all">כל הסרטונים במכשיר</string>
     <string name="show_details">הצג פרטים</string>
     <string name="dismiss_video">הסר</string>
     <string name="hide_details">הסתר פרטים</string>
-    <string name="show_event">סרטונים חדשים מהאירוע</string>
+    <string name="show_event">הצג רק אירוע פעיל</string>
     <string name="open_camera">פתיחת מצלמת וידאו</string>
     <string name="camera_unavailable">לא נמצאה מצלמת וידאו. אפשר לפתוח את המצלמה הרגילה בעצמך.</string>
     <string name="event_full_permission">כדי לזהות קליפים חדשים, אפשר גישה לכל הסרטונים.</string>
@@ -170,12 +194,13 @@
     <string name="xposed_send_attempted">נעשה ניסיון שליחה. יש לבדוק את השיחה. המסירה לא אומתה.</string>
     <string name="xposed_action_unavailable">הפעולה באפליקציה לא אומתה. אפשר להמשיך ידנית; יש לבדוק מה קרה לפני ניסיון חוזר.</string>
     <string name="qr_title">קוד QR לסרטון</string>
+    <string name="qr_firebase_only">ה־QR בתור — קישור רישום Firebase.</string>
     <string name="qr_local">תצוגה של מזהה מקומי</string>
     <string name="qr_direct">קוד QR עם קישור ישיר לגוגל תמונות</string>
     <string name="qr_local_note">המזהה הזה נשמר במכשיר. הוא אינו קישור לנמען ולא פותח סרטון. השירות לקישורים דינמיים עדיין לא נפרס.</string>
     <string name="qr_direct_note">הקוד מכיל את הקישור השמור לגוגל תמונות. מי שמחזיק בו עשוי לראות את הסרטון. זה אינו קישור דינמי של ביטדרופ.</string>
     <string name="qr_error">לא ניתן לשמור את המזהה או ליצור את הקוד.</string>
-    <string name="delivery_add_recipient">מי מקבל את הסרטון?</string>
+    <string name="delivery_add_recipient">שליחה אל</string>
     <string name="delivery_channel_email">אימייל</string>
     <string name="delivery_capture_message">נשלח כשמוכן — קודם האישור שלך.</string>
     <string name="delivery_instagram_hint">שם משתמש באינסטגרם עם @</string>
@@ -246,7 +271,7 @@
     <string-array name="color_choices"><item>סגול</item><item>כחול</item><item>ירוק</item><item>ורוד</item><item>כתום</item><item>צבע מותאם אישית</item></string-array>
     <string-array name="theme_choices"><item>לפי המכשיר</item><item>בהיר</item><item>כהה</item></string-array>
     <string-array name="language_choices"><item>לפי המכשיר</item><item>English</item><item>עברית</item><item>Español</item></string-array>
-    <plurals name="share_marked_message"><item quantity="one">לשתף את הסרטון המסומן (%1$d)? במסך הבא תבחר איפה לשתף. ביטדרופ לא יכולה לאמת מסירה.</item><item quantity="two">לשתף %1$d סרטונים מסומנים? במסך הבא תבחר איפה לשתף. ביטדרופ לא יכולה לאמת מסירה.</item><item quantity="other">לשתף %1$d סרטונים מסומנים? במסך הבא תבחר איפה לשתף. ביטדרופ לא יכולה לאמת מסירה.</item></plurals>
+    <plurals name="share_marked_message"><item quantity="one">לשתף סרטון %1$d?</item><item quantity="two">לשתף %1$d סרטונים?</item><item quantity="other">לשתף %1$d סרטונים?</item></plurals>
     <string name="shared_theme_apply_replace_wallpaper">להחיל את פלטת הצבעים הזו במקום צבעי הטפט? עיצובי הסמנים והגדרות הפריסה יישארו ללא שינוי.</string>
     <string name="shared_theme_apply_palette">להחיל את פלטת הצבעים הזו ב-Pointify? עיצובי הסמנים והגדרות הפריסה יישארו ללא שינוי.</string>
     <string name="shared_ui_apply_theme">החלת ערכת נושא</string>
@@ -456,6 +481,16 @@
     <string name="setup_check_restart">הפעל מחדש מצלמה</string>
     <string name="setup_check_tile">התחלה מטייל / ווידג׳ט</string>
     <string name="setup_check_videos">גישה לסרטונים</string>
+    <string name="setup_not_ready">עוד לא מוכן</string>
+    <string name="setup_links_drive">קישורים: Google Drive</string>
+    <string name="setup_links_photos">קישורים: Google Photos</string>
+    <string name="setup_root_not_checked">Root: לא נבדק</string>
+    <string name="setup_root_not_found">Root: לא נמצא</string>
+    <string name="setup_root_present">Root: קיים, לא מאומת</string>
+    <string name="setup_root_granted">Root: מאומת</string>
+    <string name="setup_root_denied">Root: לא אושר</string>
+    <string name="setup_link_drive_chip">קישור Drive</string>
+    <string name="setup_link_photos_chip">קישור Photos</string>
     <string name="setup_rerun">הרץ הגדרה שוב</string>
     <string name="settings_guide">מדריך</string>
     <string name="quick_share">שיתוף מהיר</string>

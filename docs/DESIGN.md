@@ -27,6 +27,14 @@ selected, matching the checklist below it.
   single line, aligned baseline. Share marked videos shortened to Share
   so nothing wraps.
 - Bottom nav: Home, Queue, Settings. No Event tab — hero owns it.
+  Pointify-style horizontal swipe moves between the three, same order;
+  clear fling only, vertical scroll untouched.
+
+## Share review
+Horizontal mini-player cards, one per video: thumbnail with a
+Pointify-style play/pause marker centered, name one line, Include
+checkbox selecting what goes in the final send. One short summary
+line. No numbered list, no single Preview button, no excess text.
 
 ## Recipient choice
 Four icon+word rows: QR, Instagram, WhatsApp, Email. Dialog per channel:
@@ -38,19 +46,67 @@ export/import in advanced details only.
 
 ## Settings (one Setup card)
 - Mode segment Regular | Xposed: clear selected state, checklist matches.
-  Store build (Regular only): no segment, no root/module status lines,
-  no Check root — Guide stays. Queue pending items offer Drive first.
-- Status bullets: what's running (mode, root, module, link, video,
-  notifications, ready to record) — one line each, dot = active.
-- Checklist: auto-detected checks disabled-checked; manual checks toggle.
-- Check root | Guide: equal outlined pills. Root restart is automatic.
+  Store build (Regular only): no segment, no Xposed/Root indicator
+  pills, no Check root — Guide stays, Drive link pill only. Queue
+  pending items offer Drive first.
+- Setup is fully visible, never collapsed: hiding half of it concealed
+  duplication instead of fixing it (Eitan, 26 Dec).
+- Checklist rows are the status — module/scope/restart or tile, then
+  video access and notifications, each fact exactly once. Auto-detected
+  checks disabled; manual checks toggle. No separate status bullets,
+  no mode chip repeating the selector.
+- Header chip: Ready to record / Not ready yet, once.
+- Checklist rows are Pointify-style switch rows: label, switch with a
+  check in the thumb at the end, whole row toggles; auto rows show
+  detected state and never toggle by hand.
+- Indicator pills: Xposed, Root, link source — filled with a check
+  when active, plain when not, never a sentence. Check root | Guide:
+  equal outlined pills. Root restart is automatic.
 - Muse: one sentence, one Connect/Confirmed/Disconnect button.
 - Updates: automatic check only notifies. Install filled = the single
   approval press, root or not; the verified APK then goes to the
   system installer. No silent or root install, never zero presses.
-- Setup second part (mode segment, checklist, Check root | Guide)
-  collapsed by default behind a chevron row; status bullets above it
-  stay visible. "Ready to record" prints once, not per permission.
+
+## Expand standard (one, everywhere)
+Header row: title at start, chevron at end, whole row toggles,
+chevron rotates 0 to 90 degrees in 200ms, content expands under the
+header (MaterialUi.expandableSection). Queue Muse advanced details
+uses it. Expansion is for secondary detail only — never to hide a
+section that needs redesign; Setup is fully visible, no collapse.
+
+## Unlink map (one pattern everywhere)
+Every connection can be undone where it was made, same shape:
+outlined pill, verb + object, confirm only when destructive,
+state updates in place, no silent side effects.
+- Muse: Disconnect Muse (Settings Muse card). Queue stays.
+- QR / published link: Revoke QR (Queue item) unpublishes the
+  link, deletes registrations, registration after revoke denied.
+- Drive: Disconnect Drive (Drive screen) drops the session token
+  and receipt; uploaded file stays in the user's Drive, link
+  permission unchanged until they change it in Drive.
+- Recipients: assign-recipients name list removed as legacy;
+  delivery capture per channel owns recipients, Queue item
+  removal unlinks them.
+- Queue history: Remove history entry (Queue item).
+- Marks: Clear marks (Home sticky bar), videos never deleted.
+
+## Icon standard
+One style everywhere: 24dp viewport, single-color filled glyph
+(tintable black), same optical size in its container. Channel,
+nav, play/pause and send icons share it; no white-on-transparent
+or mixed stroke/fill sets. The BeatDrop send mark is the one
+outlined exception, by design.
+
+## Alignment standard
+Dialog content inset 24dp on every dialog, fields only through
+MaterialUi.field (outlined, 16dp corners, same inset) — never a raw
+EditText at the dialog edge. Horizontal alignment is start/end
+relative everywhere (RTL and LTR mirror): paddingRelative and
+marginStart/End only, textAlignment viewStart, field text padded
+16dp horizontal / 12dp vertical inside the outline. Card padding 16, video row padding 12,
+button rows equal height and baseline, header pill centered.
+Manual link paste is legacy: offered only where no automatic
+Drive/Photos route exists in the build, never beside Drive.
 
 ## States
 Running: hero title/body swap, Stop replaces starts. Waiting recipient:
@@ -60,6 +116,10 @@ only mode-filmed videos, dismissable. Unavailable: simply absent.
 Focused remaining only: a screen shows what needs action now, not
 everything that exists. Short hints, one sentence max visible.
 Legible colors in every theme (contrast >= 4.5:1, user's palette kept).
-Logo sized in header beside name, uniform all screens.
+Header on every page: floating centered pill, logo + BeatDrop +
+page title one row, even internal spacing, soft shadow.
+Per-video send button is the original BeatDrop mark (drop carrying
+an up arrow, ic_send_beatdrop), never the generic share glyph;
+icon 26dp centered in its 48dp circle, even breathing room.
 Event is not a screen; hero sentence carries its state.
 Before/after screenshots belong on the PR for UI changes.

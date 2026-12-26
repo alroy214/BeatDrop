@@ -1,11 +1,18 @@
 <resources>
     <string name="app_name" translatable="false">BeatDrop</string>
+    <string name="backlog_date_format">Date format (chat export)</string>
+    <string name="backlog_format_dmy">DD/MM/YYYY</string>
+    <string name="backlog_format_mdy">MM/DD/YYYY</string>
+    <string name="backlog_help">Help</string>
+    <string name="backlog_help_body">Export your chat, import or paste it here. BeatDrop reads message times, then suggests videos filmed near each message. Pick the date format your export uses, the time zone of its timestamps, and how many minutes around a message to search. Nothing is sent; you review every match.</string>
+    <string name="backlog_help_copy">Copy explanation</string>
+    <string name="backlog_help_copied">Explanation copied.</string>
     <string name="backlog_title">Backlog</string>
     <string name="description">Find your dance videos using the numbers and times you saved. BeatDrop does not upload videos or send them automatically.</string>
     <string name="import_chat">Import chat</string>
     <string name="date_order">Dates are day/month/year</string>
-    <string name="timezone_hint">Time zone of chat timestamps</string>
-    <string name="window_hint">Matching window in minutes</string>
+    <string name="timezone_hint">Time zone (chat timestamps)</string>
+    <string name="window_hint">Window (minutes around message)</string>
     <string name="find_matches">Find matching videos</string>
     <string name="no_chat">No chat imported</string>
     <string name="reading">Reading export…</string>
@@ -31,7 +38,7 @@
     <string name="share_opened">BeatDrop can’t confirm delivery. Check the app you shared with.</string>
     <string name="video_unavailable">This video is no longer available. Check video access and find matches again.</string>
     <string name="no_share_app">No app is available to share this video.</string>
-    <string name="library_marked_only">Marked only</string>
+    <string name="library_marked_only">Show only marked</string>
     <string name="library_no_marked_matches">No marked videos in this view</string>
     <string name="library_hint">Tap a video to choose recipients. Long-press for play, link and QR options.</string>
     <string name="share_marked">Share</string>
@@ -69,12 +76,28 @@
     <string name="review_remove_mark_item" translatable="false">%1$d. %2$s</string>
     <string name="back_to_share_review">Back to review</string>
     <plurals name="share_marked_message">
-        <item quantity="one">Share %1$d marked video? Choose where to share it on the next screen. BeatDrop cannot confirm delivery.</item>
-        <item quantity="other">Share %1$d marked videos? Choose where to share them on the next screen. BeatDrop cannot confirm delivery.</item>
+        <item quantity="one">Share %1$d video?</item>
+        <item quantity="other">Share %1$d videos?</item>
     </plurals>
     <string name="library_review_title" translatable="false">%1$s · %2$s</string>
     <string name="mark_video">Mark for sharing</string>
     <string name="mark_added">Marked for sharing on Home.</string>
+    <string name="choose_how">Choose how</string>
+    <string name="assigned_recipients">Assigned recipients</string>
+    <string name="assigned_none">No recipients assigned yet.</string>
+    <string name="play_here">Play here</string>
+    <string name="play_externally">Open in player</string>
+    <string name="info_add">Add</string>
+    <string name="info_remove">Remove</string>
+    <string name="linked_title">Already linked</string>
+    <string name="linked_none">Nothing linked yet.</string>
+    <string name="link_drive_uploading">Drive: uploading, link pending</string>
+    <string name="link_drive_done">Drive: link ready</string>
+    <string name="link_drive_error">Drive: link error</string>
+    <string name="link_photos_uploading">Google Photos: uploading, link pending</string>
+    <string name="link_photos_done">Google Photos: link ready</string>
+    <string name="link_photos_error">Google Photos: link error</string>
+    <string name="share_include">Include</string>
     <string name="share_by_recipient">Share by recipient</string>
     <string name="assign_recipients">Assign recipients</string>
     <string name="recipient_hint">Name or phone number, one per line</string>
@@ -105,12 +128,13 @@
     <string name="start_event">Start event</string>
     <string name="event_active">Event active</string>
     <string name="event_one_video">One video</string>
+    <string name="cancel_one_video">Cancel one video</string>
     <string name="stop_event">Stop event</string>
     <string name="show_all">Show all local videos</string>
     <string name="show_details">Show details</string>
     <string name="dismiss_video">Dismiss</string>
     <string name="hide_details">Hide details</string>
-    <string name="show_event">Show new event videos</string>
+    <string name="show_event">Show only ongoing event</string>
     <string name="open_camera">Open video camera</string>
     <string name="camera_unavailable">No video camera app available. Use your regular camera manually.</string>
     <string name="event_full_permission">To detect new clips, allow access to all videos.</string>
@@ -183,12 +207,13 @@
     <string name="xposed_send_attempted">Send action attempted; check the conversation. Delivery is not verified.</string>
     <string name="xposed_action_unavailable">Provider action not verified. Continue manually; check the result before retrying.</string>
     <string name="qr_title">Video QR</string>
+    <string name="qr_firebase_only">QR is in Queue — Firebase registration link.</string>
     <string name="qr_local">Local identity preview</string>
     <string name="qr_direct">Direct Photos link QR</string>
     <string name="qr_local_note">This stable identifier is stored on this device. It is not a recipient link and cannot play a video. The dynamic resolver is not deployed yet.</string>
     <string name="qr_direct_note">This QR contains the saved Google Photos link. Anyone with it may be able to view the media. It is not a dynamic BeatDrop link.</string>
     <string name="qr_error">Could not save the identity or generate its QR.</string>
-    <string name="delivery_add_recipient">Who gets this video?</string>
+    <string name="delivery_add_recipient">Send to</string>
     <string name="delivery_channel_qr" translatable="false">QR</string>
     <string name="delivery_channel_instagram" translatable="false">Instagram</string>
     <string name="delivery_channel_whatsapp" translatable="false">WhatsApp</string>
@@ -470,6 +495,16 @@
     <string name="setup_check_restart">Restart camera</string>
     <string name="setup_check_tile">Tile / widget start</string>
     <string name="setup_check_videos">Video access</string>
+    <string name="setup_not_ready">Not ready yet</string>
+    <string name="setup_links_drive">Links: Google Drive</string>
+    <string name="setup_links_photos">Links: Google Photos</string>
+    <string name="setup_root_not_checked">Root: not checked</string>
+    <string name="setup_root_not_found">Root: not found</string>
+    <string name="setup_root_present">Root: present, not verified</string>
+    <string name="setup_root_granted">Root: verified</string>
+    <string name="setup_root_denied">Root: not granted</string>
+    <string name="setup_link_drive_chip">Drive link</string>
+    <string name="setup_link_photos_chip">Photos link</string>
     <string name="setup_rerun">Run setup again</string>
     <string name="settings_guide">Guide</string>
     <string name="quick_share">Quick share</string>

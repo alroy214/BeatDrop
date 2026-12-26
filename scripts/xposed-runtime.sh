@@ -87,24 +87,24 @@ ui_status() {
   # cards precede the Setup card) and off-fold children are
   # absent from the uiautomator hierarchy, so polling the first viewport
   # can never see the module line. Scroll-search top-down instead, in
-  # page order: Setup heading, active-capabilities line, then the
-  # exact module status line (strings integration_module_* /
-  # active_*; the old "LSPosed module: ..." labels are no longer
-  # shown). Seeing the opposite module or tier line fails immediately,
-  # so this is stricter than the old single-label poll, not weaker.
+  # page order: Setup heading, then the mode selector. Redesigned
+  # Setup (#218) has no mode chip or status bullets: the selector's
+  # checked button is the active mode (Xposed when the module is
+  # loaded, Regular when it is not, absent an explicit user choice).
+  # Seeing the opposite mode checked fails immediately.
   local phase="$1" state="$2" expected forbidden tier forbidden_tier
   case "$state" in
     loaded)
       expected=''
       forbidden='BeatDrop module: not detected — the camera button and Photos link need it'
-      tier='text="Xposed"[^>]*class="android.widget.TextView"'
-      forbidden_tier='text="Regular"[^>]*class="android.widget.TextView"'
+      tier='text="Xposed"[^>]*checked="true"'
+      forbidden_tier='text="Regular"[^>]*checked="true"'
       ;;
     not_detected)
       expected=''
       forbidden='BeatDrop module: loaded'
-      tier='text="Regular"[^>]*class="android.widget.TextView"'
-      forbidden_tier='text="Xposed"[^>]*class="android.widget.TextView"'
+      tier='text="Regular"[^>]*checked="true"'
+      forbidden_tier='text="Xposed"[^>]*checked="true"'
       ;;
     *)
       echo "XPOSED_PHASE_FAIL=$phase unknown-state=$state"

@@ -201,14 +201,25 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
         int pad = MaterialUi.dp(c, 16);
         body.setPaddingRelative(pad, pad, pad, pad);
         card.addView(body);
+        LinearLayout titleRow = new LinearLayout(c);
+        titleRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        android.widget.ImageView logo = new android.widget.ImageView(c);
+        logo.setImageResource(channelIcon(item.channel()));
+        logo.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        int logoSize = MaterialUi.dp(c, 24);
+        LinearLayout.LayoutParams logoParams =
+                new LinearLayout.LayoutParams(logoSize, logoSize);
+        logoParams.setMarginEnd(MaterialUi.dp(c, 10));
+        titleRow.addView(logo, logoParams);
         TextView title = new TextView(c);
         title.setText(getString(R.string.queue_row_title,
                 getString(item.channel() == DeliveryChannel.INSTAGRAM
                         ? R.string.queue_instagram_muse_title
                         : channelLabel(item.channel())),
-                item.channel().masked(item.identifier())));
+                item.channel().display(item.identifier())));
         title.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleMedium);
-        body.addView(title);
+        titleRow.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        body.addView(titleRow);
         ManagedQr.Entry entry = item.channel() == DeliveryChannel.QR ? managedQr.get(item.id()) : null;
         int stateLabel = entry == null ? label(item) : managedLabel(entry.state());
         boolean ready = item.state() == DeliveryRequest.State.READY
@@ -221,6 +232,14 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
         return card;
     }
 
+    private int channelIcon(DeliveryChannel channel) {
+        return switch (channel) {
+            case QR -> R.drawable.ic_channel_qr;
+            case INSTAGRAM -> R.drawable.ic_channel_instagram;
+            case WHATSAPP_DRAFT -> R.drawable.ic_channel_whatsapp;
+            case EMAIL -> R.drawable.ic_channel_email;
+        };
+    }
     private int channelLabel(DeliveryChannel channel) {
         return switch (channel) {
             case QR -> R.string.delivery_channel_qr;
@@ -349,7 +368,7 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
                 .setTitle(getString(item.channel() == DeliveryChannel.INSTAGRAM
                                 ? R.string.queue_instagram_muse_title
                                 : channelLabel(item.channel()))
-                        + " " + item.channel().masked(item.identifier()))
+                        + " " + item.channel().display(item.identifier()))
                 .setMessage((item.link() == null ? "" : item.link() + "\n\n") + getString(label(item))
                         + (item.channel() == DeliveryChannel.INSTAGRAM
                                 ? "\n\n" + getString(R.string.queue_instagram_note) : ""))
@@ -389,8 +408,6 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
                     List<Runnable> actions = new ArrayList<>();
                     labels.add(getString(R.string.qr_link_drive));
                     actions.add(() -> launchDrive(item));
-                    labels.add(getString(R.string.qr_link_paste));
-                    actions.add(() -> associateLink(item));
                     if (item.channel() == DeliveryChannel.QR) {
                         labels.add(getString(R.string.queue_qr_show));
                         actions.add(() -> showQr(item));
@@ -442,13 +459,11 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
                 actions.add(getString(R.string.qr_managed_enable));
                 commands.add(() -> configureQr(item, null));
             }
-            actions.add(getString(R.string.qr_managed_show_local));
-            commands.add(() -> showQr(item));
             if (item.link() == null && canUseDrive()) {
                 actions.add(getString(R.string.qr_link_drive));
                 commands.add(() -> launchDrive(item));
             }
-            if (item.link() == null) {
+            if (item.link() == null && !canUseDrive()) {
                 actions.add(getString(R.string.queue_associate_link));
                 commands.add(() -> associateLink(item));
             }
@@ -490,10 +505,12 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
 
     private void chooseLinkSource(DeliveryRequest.Item item) {
         if (!canUseDrive()) { associateLink(item); return; }
+        // Automatic Drive route exists in this build: manual paste
+        // is legacy and not offered. Paste remains only where no
+        // automatic route exists (the fallback above).
         MaterialUi.dialog(requireActivity()).setTitle(R.string.queue_associate_link)
-                .setItems(new String[]{getString(R.string.qr_link_drive), getString(R.string.qr_link_paste)},
+                .setItems(new String[]{getString(R.string.qr_link_drive)},
                         (d,w) -> {
-                            if (w == 1) { associateLink(item); return; }
                             launchDrive(item);
                         }).show();
     }
@@ -557,6 +574,9 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
     private void configureQr(DeliveryRequest.Item item, ManagedQr.Entry entry) {
         LinearLayout fields = new LinearLayout(requireActivity());
         fields.setOrientation(LinearLayout.VERTICAL);
+        int fieldInset = MaterialUi.dp(requireContext(), 24);
+        fields.setPaddingRelative(fieldInset, MaterialUi.dp(requireContext(), 8),
+                fieldInset, 0);
         android.widget.EditText origin = new android.widget.EditText(requireActivity());
         origin.setHint(R.string.qr_managed_origin);
         origin.setSingleLine();
@@ -702,7 +722,7 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
         androidx.appcompat.app.AlertDialog dialog = MaterialUi.dialog(requireActivity())
                 .setTitle(R.string.queue_associate_link)
                 .setMessage(R.string.delivery_link_message)
-                .setView(field).setNegativeButton(android.R.string.cancel, null)
+                .setView(MaterialUi.field(requireActivity(), field, R.string.delivery_link_hint)).setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok, null).create();
         dialog.setOnShowListener(ignored -> dialog.getButton(
                 androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
@@ -724,7 +744,7 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
         };
         MaterialUi.dialog(requireActivity()).setTitle(R.string.queue_associate_link)
                 .setMessage(getString(R.string.delivery_link_confirm, getString(kind),
-                        item.channel().masked(item.identifier()), link.url()))
+                        item.channel().display(item.identifier()), link.url()))
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok, (d,w) -> {
                     try {
@@ -763,7 +783,7 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
         if (owner == null) { promptOwnerNumber(item); return; }
         String saved = owner;
         MaterialUi.dialog(requireActivity()).setTitle(R.string.queue_self_forward)
-                .setMessage(getString(R.string.self_forward_confirm, OwnerWhatsApp.masked(saved)))
+                .setMessage(getString(R.string.self_forward_confirm, OwnerWhatsApp.display(saved)))
                 .setNegativeButton(android.R.string.cancel, null)
                 .setNeutralButton(R.string.self_forward_change_number,
                         (d, w) -> promptOwnerNumber(item))
@@ -779,7 +799,7 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
         androidx.appcompat.app.AlertDialog dialog = MaterialUi.dialog(requireActivity())
                 .setTitle(R.string.queue_self_forward)
                 .setMessage(R.string.self_forward_explain)
-                .setView(field).setNegativeButton(android.R.string.cancel, null)
+                .setView(MaterialUi.field(requireActivity(), field, R.string.delivery_link_hint)).setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.self_forward_save_open, null).create();
         dialog.setOnShowListener(ignored -> dialog.getButton(
                 androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {

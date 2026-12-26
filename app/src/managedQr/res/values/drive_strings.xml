@@ -31,4 +31,6 @@
     <string name="drive_use_for_queue">Use for this recipient</string>
     <string name="drive_queue_confirmation">Use this existing Drive link for the selected recipient? This does not upload the video again or change its Drive permission.</string>
     <string name="drive_queue_unavailable">There is no unused pending recipient for this video. Nothing was changed.</string>
+    <string name="drive_disconnect">Disconnect Drive</string>
+    <string name="drive_disconnected">Drive disconnected. Uploaded files stay in your Drive.</string>
 </resources>

@@ -210,6 +210,22 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         share.setEnabled(false);
         share.setOnClickListener(v -> confirmSharing());
         panel.addView(share);
+        Button disconnect = new MaterialButton(this, null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        disconnect.setText(R.string.drive_disconnect);
+        disconnect.setAllCaps(false);
+        disconnect.setOnClickListener(v -> {
+            // Unlink pattern (DESIGN): drop session token + receipt
+            // in place. The uploaded file and its link permission
+            // stay exactly as the user left them in Drive.
+            accessToken = null;
+            fileId = null;
+            linkState.uploadToken = null;
+            linkState.uploadSession = null;
+            linkState.privateReceipt.clear();
+            showIdle(R.string.drive_disconnected);
+        });
+        panel.addView(disconnect);
         Button done = new MaterialButton(this);
         done.setText(android.R.string.cancel);
         done.setOnClickListener(v -> finish());
