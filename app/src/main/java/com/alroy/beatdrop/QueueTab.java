@@ -418,8 +418,8 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
                     dialog.setItems(labels.toArray(new String[0]),
                             (d, which) -> actions.get(which).run());
                 } else {
-                    dialog.setPositiveButton(R.string.queue_associate_link,
-                            (d,w) -> associateLink(item));
+                    // Manual link paste removed: automatic Drive/Photos
+                    // only. Pending items wait or cancel.
                     if (item.channel() == DeliveryChannel.QR)
                         dialog.setNeutralButton(R.string.queue_qr_show, (d,w) -> showQr(item));
                     dialog.setNegativeButton(item.channel() == DeliveryChannel.QR
@@ -463,10 +463,6 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
                 actions.add(getString(R.string.qr_link_drive));
                 commands.add(() -> launchDrive(item));
             }
-            if (item.link() == null && !canUseDrive()) {
-                actions.add(getString(R.string.queue_associate_link));
-                commands.add(() -> associateLink(item));
-            }
             actions.add(getString(R.string.queue_cancel_item));
             commands.add(() -> confirmCancel(item));
             dialog.setItems(actions.toArray(new String[0]), (d, i) -> commands.get(i).run()).show();
@@ -487,12 +483,12 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
                         QrPreview.show(requireActivity(), current.recipientUrl(), current.state() == ManagedQr.State.READY);
                     } catch (IllegalStateException e) { status.setText(R.string.qr_error); }
                 });
-                if (entry.state() != ManagedQr.State.READY) dialog.setNeutralButton(item.link() == null
-                                ? R.string.queue_associate_link : R.string.qr_managed_publish,
-                        (d,w) -> {
-                            if (item.link() == null) chooseLinkSource(item);
-                            else confirmRemotePublish(item);
-                        });
+                if (entry.state() != ManagedQr.State.READY && item.link() != null)
+                    dialog.setNeutralButton(R.string.qr_managed_publish,
+                            (d,w) -> confirmRemotePublish(item));
+                else if (entry.state() != ManagedQr.State.READY && canUseDrive())
+                    dialog.setNeutralButton(R.string.qr_link_drive,
+                            (d,w) -> launchDrive(item));
                 dialog.setNegativeButton(R.string.queue_qr_revoke, (d,w) -> confirmRemoteRevoke(item));
                 checkRegistrations(item);
             }
@@ -501,18 +497,6 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
             case REVOKED -> dialog.setPositiveButton(R.string.queue_remove, (d,w) -> confirmRemove(item));
         }
         dialog.show();
-    }
-
-    private void chooseLinkSource(DeliveryRequest.Item item) {
-        if (!canUseDrive()) { associateLink(item); return; }
-        // Automatic Drive route exists in this build: manual paste
-        // is legacy and not offered. Paste remains only where no
-        // automatic route exists (the fallback above).
-        MaterialUi.dialog(requireActivity()).setTitle(R.string.queue_associate_link)
-                .setItems(new String[]{getString(R.string.qr_link_drive)},
-                        (d,w) -> {
-                            launchDrive(item);
-                        }).show();
     }
 
     /**
@@ -712,50 +696,6 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
             status.setText(R.string.qr_error);
         }
     }
-    private void associateLink(DeliveryRequest.Item item) {
-        android.widget.EditText field = new android.widget.EditText(requireActivity());
-        field.setSingleLine(true);
-        field.setInputType(android.text.InputType.TYPE_CLASS_TEXT
-                | android.text.InputType.TYPE_TEXT_VARIATION_URI);
-        field.setHint(R.string.delivery_link_hint);
-        field.setContentDescription(getString(R.string.queue_associate_link));
-        androidx.appcompat.app.AlertDialog dialog = MaterialUi.dialog(requireActivity())
-                .setTitle(R.string.queue_associate_link)
-                .setMessage(R.string.delivery_link_message)
-                .setView(MaterialUi.field(requireActivity(), field, R.string.delivery_link_hint)).setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(android.R.string.ok, null).create();
-        dialog.setOnShowListener(ignored -> dialog.getButton(
-                androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            try {
-                DeliveryLink.Validated link = DeliveryLink.validate(field.getText().toString());
-                dialog.dismiss();
-                confirmAssociate(item, link);
-            } catch (IllegalArgumentException e) {
-                field.setError(getString(R.string.delivery_link_invalid));
-            }
-        }));
-        dialog.show();
-    }
-    private void confirmAssociate(DeliveryRequest.Item item, DeliveryLink.Validated link) {
-        int kind = switch (link.kind()) {
-            case PHOTOS -> R.string.delivery_link_kind_photos;
-            case DRIVE -> R.string.delivery_link_kind_drive;
-            case RESOLVER -> R.string.delivery_link_kind_resolver;
-        };
-        MaterialUi.dialog(requireActivity()).setTitle(R.string.queue_associate_link)
-                .setMessage(getString(R.string.delivery_link_confirm, getString(kind),
-                        item.channel().display(item.identifier()), link.url()))
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(android.R.string.ok, (d,w) -> {
-                    try {
-                        store.replaceAll(DeliveryRequest.associatePendingForVideo(
-                                store.read(), item.video(), link.url()));
-                        render();
-                        status.setText(R.string.delivery_link_associated);
-                    } catch (IllegalStateException e) { status.setText(R.string.queue_error); }
-                }).show();
-    }
-
     private void launchEmail(DeliveryRequest.Item item) {
         DeliveryRequest.Item pending = DeliveryRequest.beginApproval(item);
         try {

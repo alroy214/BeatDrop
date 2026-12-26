@@ -1157,7 +1157,6 @@ public class MainActivity extends AppCompatActivity {
         String saved = photosLinks.get(clip.id());
         List<String> actions = new ArrayList<>();
         actions.add(getString(R.string.open_photos));
-        actions.add(getString(R.string.save_photos_link));
         if (!saved.isEmpty()) {
             actions.add(getString(R.string.share_photos_link));
             actions.add(getString(R.string.whatsapp_draft));
@@ -1167,10 +1166,9 @@ public class MainActivity extends AppCompatActivity {
         MaterialUi.dialog(this).setTitle(R.string.photos_link_action)
                 .setItems(actions.toArray(new String[0]), (dialog, which) -> {
                     if (which == 0) openPhotos();
-                    else if (which == 1) editPhotosLink(clip);
                     else if (!BuildConfig.STORE && XposedStatus.isModuleLoaded()
                             && which == actions.size()-1) confirmXposedPhotos(clip);
-                    else if (which == 2) confirmPhotosLink(saved);
+                    else if (which == 1) confirmPhotosLink(saved);
                     else whatsappDraft(clip, saved);
                 }).setNegativeButton(android.R.string.cancel, null).show();
     }

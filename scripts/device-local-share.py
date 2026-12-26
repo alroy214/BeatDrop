@@ -1598,9 +1598,9 @@ def exercise_backlog_deleted_clip(package):
               and "datetaken=" + str(epoch * 1000) in row)
         tap_bottom_tab("Queue")
         tap("Backlog", button=True)
-        assert_visible("Paste chat text")
+        assert_visible("Paste")
         assert nodes(snapshot(), "Delivery"), "Queue mode toggle stays above Backlog"
-        tap("Paste chat text", button=True)
+        tap("Paste", button=True)
         tap("Paste text from your chat export")
         zone = adb("shell", "getprop", "persist.sys.timezone").strip() or "UTC"
         timestamp = datetime.fromtimestamp(epoch, ZoneInfo(zone)).strftime("%d/%m/%Y, %H:%M").replace(" ", "%s")
@@ -1630,7 +1630,7 @@ def exercise_backlog_deleted_clip(package):
               lambda: is_foreground(re.escape(package) + r"/(?:[^ ]*\.)?MainActivity\b"))
         # Backlog kept its scroll position at the results; Paste is at the top.
         scroll_to_page_top()
-        assert_visible("Paste chat text")
+        assert_visible("Paste")
         open_confirmation()
         remove()
         until("removed fixture no longer exists in MediaStore",
@@ -1743,7 +1743,7 @@ def exercise_status_import():
             report_initial_queue_failure()
             raise
         tap("Backlog", button=True)
-        assert_visible("Paste chat text")
+        assert_visible("Paste")
         assert_visible("No chat imported")
         assert not nodes(snapshot(), "Import delivery status"), \
             "Backlog mode hides the delivery page"
@@ -2117,17 +2117,17 @@ def main():
         "Queue mode toggle stays above the delivery page"
     stable_geometry("Queue")
     tap("Backlog", button=True)
-    assert_visible("Paste chat text")
+    assert_visible("Paste")
     stable_geometry("Backlog toggle")
     pasted = "Chat imported. Choose Find matching videos."
     paste_hint = "Paste text from your chat export"
     assert_visible("No chat imported")
-    tap("Paste chat text", button=True)
+    tap("Paste", button=True)
     until("the paste dialog shows its text field", lambda: nodes(snapshot(), paste_hint))
     tap("Close", button=True, resource_id="android:id/button2")
     assert_visible("No chat imported")
     assert not nodes(snapshot(), paste_hint)
-    tap("Paste chat text", button=True)
+    tap("Paste", button=True)
     tap(paste_hint)
     adb("shell", "input", "text", "12/11/2026,%s12:00%s-%sTest:%sSynthetic%s0500000001")
     until("the synthetic line is in the dialog", lambda: any("Test: Synthetic" in node.get("text", "") for node in snapshot().iter("node")
@@ -2138,7 +2138,8 @@ def main():
     tap("Find matching videos", button=True)
     # Match entries render below the status line, off the first viewport.
     assert_visible("2026-11-12T12:00 | ", starts=True)
-    tap("MM/DD/YYYY", button=True)
+    tap("Date format (chat export): DD/MM/YYYY  \u203a", button=True)
+    tap("MM/DD/YYYY  (12/25/2026)", button=True)
     assert_visible("Matching options changed. Search again to review current matches.")
     assert not nodes(snapshot(), "2026-11-12T12:00 | ", starts=True), \
         "editing date order invalidates old matches"

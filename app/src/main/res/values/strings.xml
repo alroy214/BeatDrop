@@ -3,7 +3,7 @@
     <string name="backlog_date_format">Date format (chat export)</string>
     <string name="backlog_format_dmy">DD/MM/YYYY</string>
     <string name="backlog_format_mdy">MM/DD/YYYY</string>
-    <string name="backlog_help">Help</string>
+    <string name="backlog_help">Explain</string>
     <string name="backlog_help_body">Export your chat, import or paste it here. BeatDrop reads message times, then suggests videos filmed near each message. Pick the date format your export uses, the time zone of its timestamps, and how many minutes around a message to search. Nothing is sent; you review every match.</string>
     <string name="backlog_help_copy">Copy explanation</string>
     <string name="backlog_help_copied">Explanation copied.</string>
@@ -527,4 +527,7 @@
     <string name="close">Close</string>
     <string name="edit_recipient">Edit</string>
     <string name="save_recipient">Save</string>
+    <string name="backlog_import_short">Import</string>
+    <string name="backlog_paste_short">Paste</string>
+    <string name="backlog_explain_example">Example with your settings: a message at %1$s, 21:30 (%2$s) matches videos filmed within %3$s minutes of 21:30.</string>
 </resources>

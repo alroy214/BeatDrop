@@ -2,7 +2,7 @@
     <string name="backlog_date_format">פורמט תאריך (ייצוא צ׳אט)</string>
     <string name="backlog_format_dmy">DD/MM/YYYY</string>
     <string name="backlog_format_mdy">MM/DD/YYYY</string>
-    <string name="backlog_help">עזרה</string>
+    <string name="backlog_help">הסבר</string>
     <string name="backlog_help_body">ייצא את הצ׳אט, ייבא או הדבק כאן. BeatDrop קורא זמני הודעות ומציע סרטונים שצולמו ליד כל הודעה. בחר פורמט תאריך, אזור זמן, וכמה דקות סביב הודעה לחפש. שום דבר לא נשלח; אתה בודק כל התאמה.</string>
     <string name="backlog_help_copy">העתק הסבר</string>
     <string name="backlog_help_copied">ההסבר הועתק.</string>
@@ -513,4 +513,7 @@
     <string name="close">סגירה</string>
     <string name="edit_recipient">עריכה</string>
     <string name="save_recipient">שמירה</string>
+    <string name="backlog_import_short">ייבוא</string>
+    <string name="backlog_paste_short">הדבקה</string>
+    <string name="backlog_explain_example">דוגמה עם ההגדרות שלך: הודעה ב־%1$s בשעה 21:30 (%2$s) תתאים לסרטונים שצולמו בתוך %3$s דקות מ־21:30.</string>
 </resources>
