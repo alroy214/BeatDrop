@@ -14,6 +14,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 public final class SettingsTab extends androidx.fragment.app.Fragment {
     private Appearance appearance;
     private Runnable setupRender;
+    private TextView tierNormal, tierRoot, tierXposed, tierLink, videoAccess, notificationAccess;
     @Override public android.view.View onCreateView(android.view.LayoutInflater inflater,
             android.view.ViewGroup container, Bundle state) {
         appearance = new Appearance(requireContext());
@@ -218,6 +219,16 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         LinearLayout readySlot = new LinearLayout(requireActivity());
         header.addView(readySlot);
         card.addView(header);
+        // Prior what's-running bullet lines, restored (Eitan: revert
+        // Setup to what was before, only add what he said, keep the
+        // switch checklist). Each line is a detected fact.
+        tierNormal = addStatusLine(card, R.string.tier_normal_title, true);
+        tierRoot = addStatusLine(card, R.string.tier_root_not_checked, false);
+        tierXposed = addStatusLine(card, R.string.integration_module_not_detected, false);
+        tierLink = addStatusLine(card, R.string.tier_link_drive, true);
+        videoAccess = addStatusLine(card, R.string.settings_video_access_missing, false);
+        notificationAccess = addStatusLine(card,
+                R.string.settings_notification_access_missing, false);
         com.google.android.material.button.MaterialButtonToggleGroup choices =
                 new com.google.android.material.button.MaterialButtonToggleGroup(requireActivity());
         choices.setSingleSelection(true); choices.setSelectionRequired(true);
@@ -228,7 +239,12 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         MaterialButton xposed = new MaterialButton(requireActivity(), null,
                 com.google.android.material.R.attr.materialButtonOutlinedStyle);
         xposed.setText(R.string.setup_xposed); xposed.setAllCaps(false);
-        MaterialUi.weighted(choices, regular); MaterialUi.weighted(choices, xposed);
+        // Segmented selector: equal halves, no margins between them.
+        // Weighted margins made the halves overlap and break corners.
+        choices.addView(regular, new LinearLayout.LayoutParams(
+                0, MaterialUi.dp(requireContext(), 52), 1));
+        choices.addView(xposed, new LinearLayout.LayoutParams(
+                0, MaterialUi.dp(requireContext(), 52), 1));
         if (BuildConfig.STORE) choices.setVisibility(View.GONE);
         LinearLayout checklist = MaterialUi.column(requireActivity());
         card.addView(checklist, MaterialUi.spaced(requireContext(), 4));
@@ -284,6 +300,7 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
             addIndicator(indicators, xposedMode[0]
                     ? R.string.setup_link_photos_chip
                     : R.string.setup_link_drive_chip, true);
+            refreshStatusLines(videos, notifications);
             appearance.tintOnCard(card);
         };
         // Initial checked state is the detected default, not a user
@@ -310,6 +327,75 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         guide.setAllCaps(false);
         MaterialUi.weighted(actions, guide);
         guide.setOnClickListener(v -> showGuide());
+    }
+
+
+    private void refreshStatusLines(boolean videos, boolean notifications) {
+        if (tierNormal == null) return;
+        CapabilityTier.RootState root = TierDetector.rootState(requireContext());
+        boolean loaded = TierDetector.moduleLoaded();
+        setStatusLine(tierNormal, R.string.tier_normal_title, true);
+        setStatusLine(tierRoot, switch (root) {
+            case NOT_CHECKED -> R.string.tier_root_not_checked;
+            case NOT_FOUND -> R.string.tier_root_not_found;
+            case PRESENT -> R.string.tier_root_present;
+            case GRANTED -> R.string.tier_root_granted;
+            case DENIED -> R.string.tier_root_denied;
+        }, root == CapabilityTier.RootState.GRANTED);
+        setStatusLine(tierXposed, loaded
+                ? R.string.integration_module_loaded
+                : R.string.integration_module_not_detected, loaded);
+        setStatusLine(tierLink, TierDetector.linkSource(requireContext())
+                == CapabilityTier.LinkSource.PHOTOS
+                ? R.string.tier_link_photos : R.string.tier_link_drive, true);
+        setStatusLine(videoAccess, videos
+                ? R.string.settings_video_access_granted
+                : R.string.settings_video_access_missing, videos);
+        setStatusLine(notificationAccess, notifications
+                ? R.string.settings_notification_access_granted
+                : R.string.settings_notification_access_missing, notifications);
+    }
+
+    private TextView addStatusLine(LinearLayout root, int label, boolean active) {
+        LinearLayout row = new LinearLayout(requireActivity());
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPaddingRelative(0, MaterialUi.dp(requireContext(), 4), 0,
+                MaterialUi.dp(requireContext(), 4));
+        root.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        View indicator = new View(requireActivity());
+        indicator.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        int size = MaterialUi.dp(requireContext(), 8);
+        LinearLayout.LayoutParams indicatorParams =
+                new LinearLayout.LayoutParams(size, size);
+        indicatorParams.setMarginEnd(MaterialUi.dp(requireContext(), 12));
+        row.addView(indicator, indicatorParams);
+        setStatusIndicator(indicator, active);
+        TextView view = new TextView(requireActivity());
+        view.setText(label);
+        MaterialUi.secondary(view);
+        row.addView(view, new LinearLayout.LayoutParams(0, -2, 1));
+        return view;
+    }
+
+    private void setStatusLine(TextView view, int label, boolean active) {
+        view.setText(label);
+        View indicator = ((LinearLayout) view.getParent()).getChildAt(0);
+        setStatusIndicator(indicator, active);
+    }
+
+    private void setStatusIndicator(View indicator, boolean active) {
+        android.graphics.drawable.GradientDrawable dot =
+                new android.graphics.drawable.GradientDrawable();
+        dot.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        if (active) {
+            dot.setColor(com.google.android.material.color.MaterialColors.getColor(
+                    indicator, com.google.android.material.R.attr.colorPrimary));
+        } else {
+            dot.setStroke(MaterialUi.dp(requireContext(), 1),
+                    com.google.android.material.color.MaterialColors.getColor(
+                            indicator, com.google.android.material.R.attr.colorOutline));
+        }
+        indicator.setBackground(dot);
     }
 
     private void addIndicator(LinearLayout parent, int label, boolean active) {

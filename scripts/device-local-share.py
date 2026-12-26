@@ -622,10 +622,8 @@ def capture_setup():
                 if node.get("resource-id", "").endswith(
                     ":id/setup_expand_toggle")], \
         "Setup must not collapse behind a toggle (#218)"
-    for gone in ("Normal \u2014 no root needed",
-                 "BeatDrop notifications turned off",
-                 "Full video access needed"):
-        assert not nodes(tree, gone), f"duplicate Setup line still shown: {gone}"
+    # Prior what's-running bullet lines restored (#222).
+    assert_visible("Normal \u2014 no root needed")
     assert_visible("Setup")
     capture_screen("setup.png", "Setup card redesigned")
 
