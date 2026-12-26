@@ -2025,12 +2025,12 @@ def main():
         "cancelling quick share queues nothing"
     print("PASS: quick share icon opens recipient capture for its own "
           "video; Cancel leaves marks unchanged.", flush=True)
-    tap("Marked only")
+    tap("Show only marked")
     assert_visible("1 video · 1 marked")
     assert_visible(VIDEOS[0])
     assert_share_enabled(True)
     assert not nodes(snapshot(), "Show all local videos")
-    tap("Marked only")
+    tap("Show only marked")
     assert_visible("2 videos · 1 marked")
     assert_library(1, package, VIDEOS)
     print("PASS: marked-only filter narrows Recent videos and restores both "
@@ -2198,11 +2198,11 @@ def main():
     adb("shell", "am", "force-stop", package)
     start_library(package)
     assert_library(1, package, VIDEOS)
-    tap("Marked only")
+    tap("Show only marked")
     assert_visible("1 video · 1 marked")
     assert_visible(VIDEOS[0])
     assert_share_enabled(True)
-    tap("Marked only")
+    tap("Show only marked")
     assert_library(1, package, VIDEOS)
     assert not nodes(snapshot(), "Search video names"), \
         "Video-name search was removed in the redesign"
@@ -2215,7 +2215,7 @@ def main():
     tap_mark(VIDEOS[1])
     assert_library(0, package, VIDEOS)
     assert_share_enabled(False)
-    tap("Marked only")
+    tap("Show only marked")
     assert_visible("No marked videos in this view")
     assert_visible("Show all local videos", enabled=True)
     assert_share_enabled(False)
@@ -2353,13 +2353,13 @@ def main():
         "failed readability must not open a chooser"
     # The marked-only filter must not hide why Share is disabled or the
     # recovery action for the now-missing marked fixture.
-    tap("Marked only")
+    tap("Show only marked")
     assert_visible(unavailable_status)
     assert_visible(VIDEOS[0])
     assert not nodes(snapshot(), "No marked videos in this view")
     assert_visible(action)
     assert_share_enabled(False)
-    tap("Marked only")
+    tap("Show only marked")
     assert_visible(VIDEOS[0])
     assert_visible(action)
     # Revoking access must never convert unknown files into removable marks.

@@ -859,7 +859,14 @@ public class MainActivity extends AppCompatActivity {
             boolean ready = state.equals(getString(R.string.clip_link_ready))
                     || state.equals(getString(R.string.clip_sent));
             LinearLayout chipRow = new LinearLayout(this);
-            chipRow.addView(MaterialUi.chip(this, state, ready));
+            TextView chip = MaterialUi.chip(this, state, ready);
+            // Tapping Link pending (or any link state) opens what's
+            // already linked for this video, by category.
+            chip.setClickable(true);
+            chip.setFocusable(true);
+            chip.setOnClickListener(v -> showLinked(clip,
+                    byVideo.getOrDefault(clip.id(), List.of())));
+            chipRow.addView(chip);
             texts.addView(chipRow, MaterialUi.spaced(this, 6));
         }
         if (dismissible) {
@@ -1753,6 +1760,44 @@ public class MainActivity extends AppCompatActivity {
         });
     }
     /** Assigned recipients grouped by channel category. */
+    /** What's already linked for one video, grouped by category. */
+    private void showLinked(LocalMedia.Clip clip, List<DeliveryRequest.Item> items) {
+        LinearLayout content = MaterialUi.column(this);
+        int inset = MaterialUi.dp(this, 24);
+        content.setPaddingRelative(inset, MaterialUi.dp(this, 8), inset, 0);
+        String saved = photosLinks.get(clip.id());
+        if (items.isEmpty() && saved.isEmpty())
+            content.addView(MaterialUi.body(this, R.string.linked_none));
+        for (DeliveryChannel channel : DeliveryChannel.values()) {
+            List<DeliveryRequest.Item> group = items.stream()
+                    .filter(item -> item.channel() == channel).toList();
+            if (group.isEmpty()) continue;
+            content.addView(MaterialUi.sectionTitle(this, channelLabel(channel)),
+                    MaterialUi.spaced(this, 12));
+            for (DeliveryRequest.Item item : group) {
+                TextView row = new TextView(this);
+                row.setText(channel.masked(item.identifier()) + " \u00b7 "
+                        + (item.link() == null
+                                ? getString(R.string.clip_link_pending)
+                                : item.link()));
+                MaterialUi.secondary(row);
+                content.addView(row, MaterialUi.spaced(this, 4));
+            }
+        }
+        if (!saved.isEmpty()) {
+            content.addView(MaterialUi.sectionTitle(this,
+                    R.string.photos_link_action), MaterialUi.spaced(this, 12));
+            TextView row = new TextView(this);
+            row.setText(saved);
+            MaterialUi.secondary(row);
+            content.addView(row, MaterialUi.spaced(this, 4));
+        }
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(content);
+        MaterialUi.dialog(this).setTitle(R.string.linked_title)
+                .setView(scroll)
+                .setNegativeButton(android.R.string.cancel, null).show();
+    }
     private void showAssignedRecipients() {
         List<DeliveryRequest.Item> items = new DeliveryStore(this).read();
         LinearLayout content = MaterialUi.column(this);

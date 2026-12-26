@@ -38,7 +38,7 @@
     <string name="share_opened">BeatDrop can’t confirm delivery. Check the app you shared with.</string>
     <string name="video_unavailable">This video is no longer available. Check video access and find matches again.</string>
     <string name="no_share_app">No app is available to share this video.</string>
-    <string name="library_marked_only">Marked only</string>
+    <string name="library_marked_only">Show only marked</string>
     <string name="library_no_marked_matches">No marked videos in this view</string>
     <string name="library_hint">Tap a video to choose recipients. Long-press for play, link and QR options.</string>
     <string name="share_marked">Share</string>
@@ -89,6 +89,8 @@
     <string name="play_externally">Open in player</string>
     <string name="info_add">Add</string>
     <string name="info_remove">Remove</string>
+    <string name="linked_title">Already linked</string>
+    <string name="linked_none">Nothing linked yet.</string>
     <string name="share_include">Include</string>
     <string name="share_by_recipient">Share by recipient</string>
     <string name="assign_recipients">Assign recipients</string>
@@ -126,7 +128,7 @@
     <string name="show_details">Show details</string>
     <string name="dismiss_video">Dismiss</string>
     <string name="hide_details">Hide details</string>
-    <string name="show_event">Show new event videos</string>
+    <string name="show_event">Show only ongoing event</string>
     <string name="open_camera">Open video camera</string>
     <string name="camera_unavailable">No video camera app available. Use your regular camera manually.</string>
     <string name="event_full_permission">To detect new clips, allow access to all videos.</string>

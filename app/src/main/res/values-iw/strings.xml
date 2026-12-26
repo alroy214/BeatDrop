@@ -36,7 +36,7 @@
     <string name="share_opened">ביטדרופ לא יכולה לאמת שהסרטון נשלח. יש לבדוק באפליקציה שבחרת.</string>
     <string name="video_unavailable">הסרטון כבר לא זמין. יש לבדוק את הגישה לסרטונים ולחפש שוב.</string>
     <string name="no_share_app">לא נמצאה אפליקציה לשיתוף הסרטון.</string>
-    <string name="library_marked_only">מסומנים בלבד</string>
+    <string name="library_marked_only">הצג רק מסומנים</string>
     <string name="library_no_marked_matches">אין סרטונים מסומנים בתצוגה הזאת</string>
     <string name="library_hint">לחיצה על סרטון לבחירת נמענים. לחיצה ארוכה לניגון, קישור וקוד QR.</string>
     <string name="share_marked">שיתוף הסרטונים המסומנים</string>
@@ -81,6 +81,8 @@
     <string name="play_externally">פתח בנגן</string>
     <string name="info_add">הוסף</string>
     <string name="info_remove">הסר</string>
+    <string name="linked_title">כבר מקושר</string>
+    <string name="linked_none">עוד לא מקושר כלום.</string>
     <string name="share_include">כלול</string>
     <string name="share_by_recipient">שיתוף לפי נמען</string>
     <string name="assign_recipients">בחירת נמענים</string>
@@ -116,7 +118,7 @@
     <string name="show_details">הצג פרטים</string>
     <string name="dismiss_video">הסר</string>
     <string name="hide_details">הסתר פרטים</string>
-    <string name="show_event">סרטונים חדשים מהאירוע</string>
+    <string name="show_event">הצג רק אירוע פעיל</string>
     <string name="open_camera">פתיחת מצלמת וידאו</string>
     <string name="camera_unavailable">לא נמצאה מצלמת וידאו. אפשר לפתוח את המצלמה הרגילה בעצמך.</string>
     <string name="event_full_permission">כדי לזהות קליפים חדשים, אפשר גישה לכל הסרטונים.</string>
