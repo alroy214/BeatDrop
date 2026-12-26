@@ -2289,7 +2289,7 @@ def main():
           lambda: [n for n in snapshot().iter("node")
                    if n.get("content-desc") in (
                        f"Pause: {VIDEOS[1]}",
-                       f"Replay preview: {VIDEOS[1]}")])
+                       f"Replay: {VIDEOS[1]}")])
     # Uncheck Include for the second video: summary drops to one.
     _, x, y = find_visible(
         lambda node: node.get("content-desc") == f"Include: {VIDEOS[1]}",
