@@ -77,7 +77,6 @@
     <string name="mark_added">Marked for sharing on Home.</string>
     <string name="share_include">Include</string>
     <string name="share_by_recipient">Share by recipient</string>
-    <string name="remove_recipients">Remove recipients</string>
     <string name="assign_recipients">Assign recipients</string>
     <string name="recipient_hint">Name or phone number, one per line</string>
     <string name="recipient_message">On this device only.</string>

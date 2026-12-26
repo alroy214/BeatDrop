@@ -456,10 +456,12 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
 
     private void chooseLinkSource(DeliveryRequest.Item item) {
         if (!canUseManagedQr()) { associateLink(item); return; }
+        // Automatic Drive route exists in this build: manual paste
+        // is legacy and not offered. Paste remains only where no
+        // automatic route exists (chooseLinkSource fallback above).
         MaterialUi.dialog(requireActivity()).setTitle(R.string.queue_associate_link)
-                .setItems(new String[]{getString(R.string.qr_link_drive), getString(R.string.qr_link_paste)},
+                .setItems(new String[]{getString(R.string.qr_link_drive)},
                         (d,w) -> {
-                            if (w == 1) { associateLink(item); return; }
                             try {
                                 driveHandoff.launch(new android.content.Intent()
                                         .setClassName(requireActivity(), "com.alroy.beatdrop.DriveDeliveryActivity")
@@ -642,7 +644,7 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
         androidx.appcompat.app.AlertDialog dialog = MaterialUi.dialog(requireActivity())
                 .setTitle(R.string.queue_associate_link)
                 .setMessage(R.string.delivery_link_message)
-                .setView(field).setNegativeButton(android.R.string.cancel, null)
+                .setView(MaterialUi.field(requireActivity(), field, R.string.delivery_link_hint)).setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok, null).create();
         dialog.setOnShowListener(ignored -> dialog.getButton(
                 androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
@@ -719,7 +721,7 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
         androidx.appcompat.app.AlertDialog dialog = MaterialUi.dialog(requireActivity())
                 .setTitle(R.string.queue_self_forward)
                 .setMessage(R.string.self_forward_explain)
-                .setView(field).setNegativeButton(android.R.string.cancel, null)
+                .setView(MaterialUi.field(requireActivity(), field, R.string.delivery_link_hint)).setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.self_forward_save_open, null).create();
         dialog.setOnShowListener(ignored -> dialog.getButton(
                 androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {

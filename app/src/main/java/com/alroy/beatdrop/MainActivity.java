@@ -1023,13 +1023,14 @@ public class MainActivity extends AppCompatActivity {
     private void review(LocalMedia.Clip clip) {
         MaterialUi.dialog(this)
                 .setTitle(clip.name() == null ? getString(R.string.unnamed_video) : clip.name())
-                .setItems(new CharSequence[]{getString(R.string.play_video), getString(R.string.assign_recipients),
+                // Assign-recipients name list is legacy: delivery
+                // capture per channel superseded it. No entry point.
+                .setItems(new CharSequence[]{getString(R.string.play_video),
                         getString(R.string.delivery_add_recipient),
                         getString(R.string.photos_link_action), getString(R.string.qr_title)}, (dialog, which) -> {
                     if (which == 0) play(clip.id());
-                    else if (which == 1) editRecipients(clip.id());
-                    else if (which == 2) chooseDeliveryChannel(clip);
-                    else if (which == 3) photosMenu(clip);
+                    else if (which == 1) chooseDeliveryChannel(clip);
+                    else if (which == 2) photosMenu(clip);
                     else qrMenu(clip);
                 })
                 .setNegativeButton(android.R.string.cancel, null).show();
@@ -1327,30 +1328,6 @@ public class MainActivity extends AppCompatActivity {
         } catch (IllegalArgumentException | IllegalStateException e) {
             status.setText(R.string.queue_error);
         }
-    }
-    private void editRecipients(String id) {
-        EditText field = new EditText(this);
-        field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-
-        field.setText(String.join("\n", recipients.get(id)));
-        androidx.appcompat.app.AlertDialog dialog = MaterialUi.dialog(this)
-                .setTitle(R.string.assign_recipients)
-                .setView(MaterialUi.field(this, field, R.string.recipient_hint)).setNegativeButton(android.R.string.cancel, null)
-                .setNeutralButton(R.string.remove_recipients, (d, w) -> {
-                    recipients.put(id, List.of());
-                    renderRows(); updateStatus();
-                })
-                .setPositiveButton(android.R.string.ok, null).create();
-        dialog.setOnShowListener(ignored -> dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
-                .setOnClickListener(v -> {
-                    try {
-                        List<String> labels = Recipients.parse(field.getText().toString());
-                        recipients.put(id, labels);
-                        if (!labels.isEmpty()) { selection.setMarked(id, true); marks.save(selection); }
-                        renderRows(); updateStatus(); dialog.dismiss();
-                    } catch (IllegalArgumentException e) { field.setError(getString(R.string.recipient_invalid)); }
-                }));
-        dialog.show();
     }
     private void chooseRecipient() {
         List<String> reviewedMarks = selection.snapshot();

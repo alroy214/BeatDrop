@@ -69,7 +69,6 @@
     <string name="mark_added">Marcado para compartir en Inicio.</string>
     <string name="share_include">Incluir</string>
     <string name="share_by_recipient">Compartir por destinatario</string>
-    <string name="remove_recipients">Quitar destinatarios</string>
     <string name="assign_recipients">Asignar destinatarios</string>
     <string name="recipient_hint">Nombre o número de teléfono, uno por línea</string>
     <string name="recipient_message">Solo en este dispositivo.</string>

@@ -81,10 +81,19 @@ state updates in place, no silent side effects.
 - Drive: Disconnect Drive (Drive screen) drops the session token
   and receipt; uploaded file stays in the user's Drive, link
   permission unchanged until they change it in Drive.
-- Recipients: Remove recipients (recipient editor) clears names
-  for that video; marks and queue history stay.
+- Recipients: assign-recipients name list removed as legacy;
+  delivery capture per channel owns recipients, Queue item
+  removal unlinks them.
 - Queue history: Remove history entry (Queue item).
 - Marks: Clear marks (Home sticky bar), videos never deleted.
+
+## Alignment standard
+Dialog content inset 24dp on every dialog, fields only through
+MaterialUi.field (outlined, 16dp corners, same inset) — never a raw
+EditText at the dialog edge. Card padding 16, video row padding 12,
+button rows equal height and baseline, header pill centered.
+Manual link paste is legacy: offered only where no automatic
+Drive/Photos route exists in the build, never beside Drive.
 
 ## States
 Running: hero title/body swap, Stop replaces starts. Waiting recipient:
