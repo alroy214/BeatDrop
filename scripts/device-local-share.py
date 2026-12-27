@@ -702,11 +702,11 @@ def capture_setup():
             texts = {node.get("text", "") for node in tree.iter("node")}
             if any("keeps stopping" in text for text in texts):
                 try:
-                    log = adb("logcat", "-d", "-t", "1500")
+                    log = adb("logcat", "-d", "-t", "6000")
                     lines = [line for line in log.splitlines()
-                             if "AndroidRuntime" in line
-                             or "FATAL" in line
-                             or "com.alroy.beatdrop" in line]
+                             if ("FATAL" in line
+                                 or "E AndroidRuntime" in line)
+                             and "uiautomator" not in line]
                     print("device smoke: crash logcat:\n"
                           + "\n".join(lines[-120:]),
                           file=sys.stderr, flush=True)
@@ -1338,11 +1338,11 @@ def tap_bottom_tab(label):
             texts = {node.get("text", "") for node in tree.iter("node")}
             if any("keeps stopping" in text for text in texts):
                 try:
-                    log = adb("logcat", "-d", "-t", "1500")
+                    log = adb("logcat", "-d", "-t", "6000")
                     lines = [line for line in log.splitlines()
-                             if "AndroidRuntime" in line
-                             or "FATAL" in line
-                             or "com.alroy.beatdrop" in line]
+                             if ("FATAL" in line
+                                 or "E AndroidRuntime" in line)
+                             and "uiautomator" not in line]
                     print("device smoke: crash logcat:\n"
                           + "\n".join(lines[-120:]),
                           file=sys.stderr, flush=True)
