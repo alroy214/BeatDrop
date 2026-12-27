@@ -13,6 +13,10 @@ final class PreviewUpdateContract {
     private PreviewUpdateContract() {}
     // Only ordinary application UIDs in the primary Android user; profile/secondary
     // users use the normal installer, and the fixed supervisor rechecks user 0.
+    // Release variants may omit the setup-only CapabilityTier helper.
+    static boolean isRootId(String output) {
+        return output != null && output.trim().startsWith("uid=0(");
+    }
     static boolean ownerUserUid(int uid) { return uid >= 10000 && uid <= 19999; }
     static boolean usableRootGrant(boolean live, boolean foreground, boolean consumed, long now, long expiry) {
         return live && foreground && !consumed && now < expiry;
