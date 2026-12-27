@@ -1219,6 +1219,22 @@ def tap_bottom_tab(label):
             return None
         bars = [node for node in tree.iter("node")
                 if node.get("resource-id", "").endswith(":id/beatdrop_bottom_navigation")]
+        if not bars:
+            texts = {node.get("text", "") for node in tree.iter("node")}
+            # The app can be backgrounded to the launcher by a stray
+            # gesture/back on a loaded emulator (run 52044361159:
+            # At a glance / BeatDrop Preview icon, no BeatDrop page).
+            # Relaunch it and let the caller retry, throttled so a
+            # genuinely broken launch still times out with a dump.
+            if "At a glance" in texts and "BeatDrop Preview" in texts:
+                now = time.monotonic()
+                if now - getattr(target, "relaunched_at", 0) > 10:
+                    target.relaunched_at = now
+                    package = os.environ.get("PACKAGE", "")
+                    if package:
+                        adb("shell", "am", "start", "-W", "-n",
+                            f"{package}/com.alroy.beatdrop.MainActivity")
+                return None
         # Prefer the navigation bar; fall back to any clickable node
         # carrying the label so a hierarchy shape change cannot stall
         # the whole smoke on one exact structure.
