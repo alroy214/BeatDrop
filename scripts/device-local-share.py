@@ -1256,19 +1256,23 @@ def tap_bottom_tab(label):
             for node in scope.iter("node"):
                 if node is scope or node.get("clickable") != "true" or node.get("enabled") != "true":
                     continue
-                if node.get("content-desc", "").casefold() != label.casefold() and not nodes(node, label):
+                exact = node.get("content-desc", "").casefold() == label.casefold()
+                if not exact and not nodes(node, label):
                     continue
                 bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
                 if bounds:
                     left, top, right, bottom = map(int, bounds.groups())
                     if right > left and bottom > top:
-                        hits.append(((right - left) * (bottom - top),
+                        hits.append((exact, (right - left) * (bottom - top),
                                      (left + right) // 2, (top + bottom) // 2))
         if not hits:
             return None
-        # Largest matching clickable is the tab item itself, not a
-        # nested label/icon inside it.
-        _, x, y = max(hits)
+        # The tab item itself carries the label as its content
+        # description; a container merely containing the label text
+        # (the whole bar) must never win, or its centre taps the
+        # middle tab. Among exact matches, largest is the item.
+        exact_hits = [hit for hit in hits if hit[0]]
+        _, _, x, y = max(exact_hits or hits)
         return x, y
 
     # A tap can land while the page is still settling and be lost;
