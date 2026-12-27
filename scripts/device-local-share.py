@@ -681,6 +681,10 @@ def capture_setup():
     # and dismiss it / change tabs before asserting. A tap can be
     # lost while the page settles, so retry it while still on Setup.
     for attempt in range(3):
+        if page_key(snapshot()) != "Settings":
+            tap_bottom_tab("Settings")
+            until("Setup card after returning to Settings",
+                  lambda: nodes(snapshot(), "Setup"))
         tap_content_description("Explain: Full video access needed")
         try:
             until("Setup explanation dialog",
