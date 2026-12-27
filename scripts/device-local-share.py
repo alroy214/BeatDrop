@@ -699,6 +699,20 @@ def capture_setup():
                   f"open dialog; page_key={page_key(tree)!r}",
                   file=sys.stderr, flush=True)
             dump_visible("Setup explanation dialog", tree)
+            texts = {node.get("text", "") for node in tree.iter("node")}
+            if any("keeps stopping" in text for text in texts):
+                try:
+                    log = adb("logcat", "-d", "-t", "1500")
+                    lines = [line for line in log.splitlines()
+                             if "AndroidRuntime" in line
+                             or "FATAL" in line
+                             or "com.alroy.beatdrop" in line]
+                    print("device smoke: crash logcat:\n"
+                          + "\n".join(lines[-120:]),
+                          file=sys.stderr, flush=True)
+                except Exception as error:
+                    print(f"device smoke: logcat failed: {error}",
+                          file=sys.stderr, flush=True)
             if attempt == 2:
                 raise
     capture_screen("setup-explain.png", "Setup line explanation")
