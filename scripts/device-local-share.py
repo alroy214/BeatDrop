@@ -1147,19 +1147,19 @@ def collapse_shade_if_open(tree):
 
     if not shade_open(tree):
         return False
-    adb("shell", "cmd", "statusbar", "collapse")
-    time.sleep(0.3)
-    try:
-        if shade_open(snapshot()):
-            # The quick-settings panel can survive a collapse command
-            # on a loaded emulator; Back closes the shade itself and
-            # is only sent while the shade is verified still open, so
-            # it cannot navigate the app underneath.
-            adb("shell", "input", "keyevent", "4")
-            time.sleep(0.3)
-            snapshot()
-    except (subprocess.SubprocessError, ET.ParseError):
-        pass
+    # Collapse repeatedly, never Back: on a loaded emulator the
+    # shade can close between the verifying snapshot and a Back
+    # keyevent, and that Back then exits BeatDrop to the launcher
+    # (runs 52044361159 / 52046150912). Collapse is harmless when
+    # the shade is already closed.
+    for _ in range(3):
+        adb("shell", "cmd", "statusbar", "collapse")
+        time.sleep(0.4)
+        try:
+            if not shade_open(snapshot()):
+                break
+        except (subprocess.SubprocessError, ET.ParseError):
+            break
     return True
 
 
@@ -1226,7 +1226,7 @@ def tap_bottom_tab(label):
             # At a glance / BeatDrop Preview icon, no BeatDrop page).
             # Relaunch it and let the caller retry, throttled so a
             # genuinely broken launch still times out with a dump.
-            if "At a glance" in texts and "BeatDrop Preview" in texts:
+            if "At a glance" in texts and "Google search" in texts:
                 now = time.monotonic()
                 if now - getattr(target, "relaunched_at", 0) > 10:
                     target.relaunched_at = now
