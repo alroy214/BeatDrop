@@ -32,9 +32,6 @@
         <item name="colorOutlineVariant">#CAC4D0</item>
         <item name="android:windowBackground">#FFFBFE</item>
         <!-- One typography standard app-wide (docs/DESIGN.md). -->
-        <item name="materialButtonStyle">@style/Widget.BeatDrop.Button</item>
-        <item name="materialButtonOutlinedStyle">@style/Widget.BeatDrop.Button.Outlined</item>
-        <item name="materialAlertDialogTheme">@style/ThemeOverlay.BeatDrop.Dialog</item>
     </style>
     <style name="TextAppearance.BeatDrop.PageTitle" parent="TextAppearance.Material3.TitleLarge">
         <item name="android:textStyle">bold</item>
