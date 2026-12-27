@@ -17,6 +17,16 @@ final class PreviewUpdateContract {
     static boolean usableRootGrant(boolean live, boolean foreground, boolean consumed, long now, long expiry) {
         return live && foreground && !consumed && now < expiry;
     }
+    enum RootReadback { PENDING, VERIFIED, SUPERSEDED, FAILED }
+    static RootReadback rootReadback(boolean official, boolean retainedIdentity, long observedVersion,
+            long targetVersion, boolean exactTarget, boolean exactOld, boolean terminalFailure) {
+        if (!official || !retainedIdentity || targetVersion <= 100000 || observedVersion <= 0)
+            return RootReadback.PENDING;
+        if (observedVersion == targetVersion && exactTarget) return RootReadback.VERIFIED;
+        if (observedVersion > targetVersion) return RootReadback.SUPERSEDED;
+        if (observedVersion < targetVersion && exactOld && terminalFailure) return RootReadback.FAILED;
+        return RootReadback.PENDING;
+    }
     static boolean rootInstallScalars(long size, String digest, long targetVersion) {
         return size > 0 && size <= MAX_APK && digest != null && digest.matches("[0-9a-f]{64}")
                 && targetVersion > 100000 && targetVersion <= 2100000000L;
