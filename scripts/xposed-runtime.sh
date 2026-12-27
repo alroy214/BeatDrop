@@ -293,6 +293,12 @@ camera_go_proof() {
   a shell am start -W -n "$PACKAGE/com.alroy.beatdrop.MainActivity" >/dev/null || true
   sleep 3
   a shell settings put global hide_error_dialogs 1 || true
+  # Record button stays disabled without mic/camera/media grants
+  # (run 52045543385: "Take a video" enabled=false after three taps).
+  for perm in android.permission.CAMERA android.permission.RECORD_AUDIO \
+      android.permission.READ_MEDIA_VIDEO android.permission.READ_MEDIA_IMAGES; do
+    a shell pm grant com.google.android.apps.cameralite "$perm" >/dev/null 2>&1 || true
+  done
   a shell monkey -p com.google.android.apps.cameralite -c android.intent.category.LAUNCHER 1 >/dev/null
   # One clean pass: wait for the button (dismissing only the initial
   # system dialogs), tap once, then poll for the service. No retaps,
