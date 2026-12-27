@@ -117,6 +117,8 @@ def check_store(path):
         fail("store dex has no DriveDeliveryActivity class")
     if not any("drive.file" in s for s in strings):
         fail("store dex has no drive.file OAuth scope")
+    if not any("beatdrop-delivery-queue" in s for s in strings):
+        fail("store dex has no Muse queue transfer file convention")
     for text in STORE_RESOURCE_FORBIDDEN:
         if contains_text(resources, text):
             fail(f"store resources still contain {text!r}")

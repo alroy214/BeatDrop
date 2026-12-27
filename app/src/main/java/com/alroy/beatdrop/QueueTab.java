@@ -29,6 +29,7 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
     private MaterialButtonToggleGroup modeToggle;
     private boolean backlogMode;
     private List<DeliveryRequest.Item> items = List.of();
+    private final java.util.Set<String> qrAutoSyncing = new java.util.HashSet<>();
 
     static QueueTab create(boolean backlog) {
         QueueTab tab = new QueueTab();
@@ -160,6 +161,7 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
         super.onResume();
         resumed = true;
         render();
+        autoSyncQr();
         if (pendingImportFeedback != null) {
             status.setText(pendingImportFeedback);
             pendingImportFeedback = null;
@@ -169,6 +171,52 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
     @Override public void onPause() {
         resumed = false;
         super.onPause();
+    }
+
+    /**
+     * QR current flow, automatic (#6): opening the Queue reserves any
+     * unreserved QR on the default Firestore resolver, publishes a
+     * reserved QR whose link is already ready, and pulls registrations.
+     * No origin/key dialog on the happy path; failures stay quiet and
+     * the manual actions in the QR dialog remain the retry route.
+     * Nothing is sent to recipients here.
+     */
+    private void autoSyncQr() {
+        if (!canUseManagedQr()) return;
+        for (DeliveryRequest.Item item : items) {
+            if (item.channel() != DeliveryChannel.QR) continue;
+            if (item.state() != DeliveryRequest.State.PENDING_LINK
+                    && item.state() != DeliveryRequest.State.READY) continue;
+            if (!qrAutoSyncing.add(item.id())) continue;
+            QR_NETWORK.execute(() -> {
+                try {
+                    ManagedQr.Entry entry = managedQr.get(item.id());
+                    if (entry == null) {
+                        managedQr.create(item.id(), ManagedQr.DEFAULT_ORIGIN, "");
+                        entry = managedQr.perform(item.id(), ManagedQr.Action.RESERVE, "");
+                    } else if (entry.state() == ManagedQr.State.UNCONFIRMED
+                            && ManagedQr.firebase(entry.origin())) {
+                        entry = managedQr.perform(item.id(), ManagedQr.Action.RESERVE, "");
+                    }
+                    if (entry.state() == ManagedQr.State.PENDING && item.link() != null) {
+                        managedQr.markPublish(item.id(), item.link());
+                        entry = managedQr.resumeApproved(item.id(), ManagedQr.Action.PUBLISH);
+                    }
+                    if (entry.state() == ManagedQr.State.PENDING
+                            || entry.state() == ManagedQr.State.READY) {
+                        fetchRegistrations(item.id());
+                    }
+                } catch (java.io.IOException | org.json.JSONException
+                        | RuntimeException ignored) {
+                    // Quiet: manual QR actions remain available for retry.
+                } finally {
+                    new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                        qrAutoSyncing.remove(item.id());
+                        if (resumed && isAdded() && getView() != null) render();
+                    });
+                }
+            });
+        }
     }
 
     private void showImportFeedback(String message) {

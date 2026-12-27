@@ -30,6 +30,8 @@
     <string name="drive_link_copied">Drive link copied</string>
     <string name="drive_use_for_queue">Use for this recipient</string>
     <string name="drive_queue_confirmation">Use this existing Drive link for the selected recipient? This does not upload the video again or change its Drive permission.</string>
+    <string name="drive_muse_transfer_note">Muse is connected: the ready queue will also be saved privately in your Drive for Muse. Nothing is sent to recipients.</string>
+    <string name="drive_muse_transfer_failed">Link is ready, but saving the queue for Muse failed. Export it from the Queue instead.</string>
     <string name="drive_queue_unavailable">There is no unused pending recipient for this video. Nothing was changed.</string>
     <string name="drive_disconnect">Disconnect Drive</string>
     <string name="drive_disconnected">Drive disconnected. Uploaded files stay in your Drive.</string>

@@ -140,19 +140,24 @@ review and never sends.
 
 ## Muse handoff (owner's personal workflow)
 
-BeatDrop has no INTERNET permission and the fast gate asserts that. The
-first handoff therefore needs no network permission: BeatDrop exports a
-versioned queue file through the Android share sheet or file picker, the
-owner places it in the Drive ready folder alongside uploaded videos, and
-the owner's personal agent matches uploads to queue items, prepares the
-Instagram or email message with the resolver link, sends only after owner
-approval of the exact recipient and text, and writes a status file back for
-import. WhatsApp items surface as ready-to-tap drafts.
+Automatic transfer (#57): when a Drive link is confirmed and Muse is
+connected in Settings, BeatDrop saves the ready queue payload as a
+private (never shared) `beatdrop-delivery-queue-<millis>.json` file in
+the owner's own Drive, using the same already-authorized `drive.file`
+session as the video upload (Store build and official Preview both
+carry Drive delivery; the default no-network build does not). Muse
+reads those files through the owner's connected Drive, dedupes by item
+id + link, matches each READY item to its Drive file id, and prepares
+the Instagram or email message, sending only after owner approval of
+the exact recipient and text. `scripts/muse-queue-check.py` is that
+matching step; it never sends. WhatsApp items surface as ready-to-tap
+drafts. The manual share-sheet export/import remains the fallback, and
+the status file still returns by manual import.
 
-Adding in-app Drive upload (INTERNET permission, Google auth) is a separate
-owner privacy and distribution decision, taken only if the share-sheet
-handoff proves too much friction in real event use. The same decision gate
-applies to in-app QR resolver sync.
+QR flow (#6) is automatic on the happy path: opening the Queue
+reserves an unreserved QR on the default Firestore resolver, publishes
+it once its link is ready, and pulls encrypted registrations into the
+queue. The origin/key dialog remains only as a manual retry route.
 
 ## Non-goals
 

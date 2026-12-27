@@ -48,7 +48,7 @@ CASES = [
     ("false", "true", manifest(**UPDATER), True),
     ("false", "true", manifest(), False),
     ("false", "true", manifest(internet=True, install=True), False),
-    ("false", "true", manifest(drive=True, **UPDATER), False),
+    ("false", "true", manifest(drive=True, **UPDATER), True),  # Preview carries Drive by default
     ("true", "true", manifest(drive=True, **UPDATER), True),
     ("true", "true", manifest(**UPDATER), False),
     ("true", "true", manifest(drive=True, internet=True), False),

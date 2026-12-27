@@ -557,9 +557,54 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         }
     }
 
+    private String confirmMessage(int base) {
+        String message = getString(base);
+        return new SetupState(this).museConnected()
+                ? message + "\n\n" + getString(R.string.drive_muse_transfer_note)
+                : message;
+    }
+
+    /**
+     * Automatic Muse queue transfer (#57): with Muse connected, save the
+     * ready queue privately in the owner's Drive before returning the
+     * link, using this session's already-authorized drive.file token.
+     * A transfer failure never blocks the link itself.
+     */
+    private void finishWithTransfer(String confirmed, Intent result) {
+        if (!new SetupState(this).museConnected() || accessToken == null) {
+            setResult(RESULT_OK, result);
+            finish();
+            return;
+        }
+        String token = accessToken;
+        setBusy(R.string.drive_link_ready);
+        linkState.privateUploadIo.execute(() -> {
+            boolean saved;
+            try {
+                long now = System.currentTimeMillis();
+                String json = DeliveryHandoff.transferJson(
+                        new DeliveryStore(this).read(), video, confirmed, now);
+                DriveQueueTransfer.upload(new DriveHttpTransport(token), json, now);
+                saved = true;
+            } catch (IOException | RuntimeException e) {
+                saved = false;
+            }
+            boolean ok = saved;
+            linkState.main.post(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (!ok) {
+                    showIdle(R.string.drive_muse_transfer_failed);
+                    return;
+                }
+                setResult(RESULT_OK, result);
+                finish();
+            });
+        });
+    }
+
     private void confirmQr(String link) {
         new MaterialAlertDialogBuilder(this).setTitle(R.string.drive_use_for_qr)
-                .setMessage(R.string.drive_qr_confirmation)
+                .setMessage(confirmMessage(R.string.drive_qr_confirmation))
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.drive_use_for_qr, (d,w) -> {
                     String confirmed = linkState.review.forVideo(video);
@@ -567,16 +612,14 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
                         showIdle(R.string.drive_qr_unavailable);
                         return;
                     }
-                    // Pass only the clip-bound approved receipt. No Google call here.
-                    setResult(RESULT_OK, new Intent().putExtra("qrItem", qrItem)
+                    finishWithTransfer(confirmed, new Intent().putExtra("qrItem", qrItem)
                             .putExtra(VIDEO, video).putExtra("confirmedDriveLink", confirmed));
-                    finish();
                 }).show();
     }
 
     private void confirmQueue(String link) {
         new MaterialAlertDialogBuilder(this).setTitle(R.string.drive_use_for_queue)
-                .setMessage(R.string.drive_queue_confirmation)
+                .setMessage(confirmMessage(R.string.drive_queue_confirmation))
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.drive_use_for_queue, (d, w) -> {
                     String confirmed = linkState.review.forVideo(video);
@@ -584,10 +627,8 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
                         showIdle(R.string.drive_queue_unavailable);
                         return;
                     }
-                    // Pass only the clip-bound approved receipt. No Google call here.
-                    setResult(RESULT_OK, new Intent().putExtra("queueItem", queueItem)
+                    finishWithTransfer(confirmed, new Intent().putExtra("queueItem", queueItem)
                             .putExtra(VIDEO, video).putExtra("confirmedDriveLink", confirmed));
-                    finish();
                 }).show();
     }
 

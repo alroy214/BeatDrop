@@ -42,6 +42,26 @@ final class DeliveryHandoff {
         return DeliveryJson.write(root);
     }
 
+    /**
+     * Automatic Muse transfer payload (#57): applying the just-confirmed
+     * link to every pending item for that clip, keep only READY items
+     * Muse can act on (Instagram/email; WhatsApp surfaces as a draft).
+     * QR anchors are excluded: their registered recipients are the
+     * transferable items. Nothing here sends to a recipient.
+     */
+    static java.util.List<DeliveryRequest.Item> readyForTransfer(
+            java.util.List<DeliveryRequest.Item> items, String video, String link) {
+        return DeliveryRequest.associatePendingForVideo(items, video, link).stream()
+                .filter(item -> item.state() == DeliveryRequest.State.READY)
+                .filter(item -> item.channel() != DeliveryChannel.QR)
+                .toList();
+    }
+
+    static String transferJson(java.util.List<DeliveryRequest.Item> items,
+            String video, String link, long exportedAtMillis) {
+        return exportJson(readyForTransfer(items, video, link), exportedAtMillis);
+    }
+
     static String driveFileId(String link) {
         if (link == null) return null;
         try {
