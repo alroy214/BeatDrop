@@ -43,7 +43,7 @@ def make_apk(path, dex_strings, manifest_text, extra=None):
 
 
 STORE_DEX = ["Lcom/alroy/beatdrop/DriveDeliveryActivity;",
-             "https://www.googleapis.com/auth/drive.file", "Regular"]
+             "https://www.googleapis.com/auth/drive.file", "Regular", "beatdrop-delivery-queue-"]
 STORE_MANIFEST = ("com.alroy.beatdrop.DriveDeliveryActivity "
                   "android.permission.INTERNET")
 FULL_DEX = ["Lcom/alroy/beatdrop/xposed/BeatDropModule;"]
@@ -82,7 +82,7 @@ class StorePreviewApksTest(unittest.TestCase):
                 verify.check_store(self.store)
 
     def test_store_requires_drive(self):
-        make_apk(self.store, ["Regular"], "android.permission.INTERNET")
+        make_apk(self.store, ["Regular", "beatdrop-delivery-queue-"], "android.permission.INTERNET")
         with self.assertRaises(SystemExit):
             verify.check_store(self.store)
 
