@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="foreground_update_offer_enabled">Check for updates automatically</string>
+    <string name="foreground_update_offer_channel">System updates</string>
+    <string name="foreground_update_offer_title">BeatDrop update available</string>
+    <string name="foreground_update_offer_action">View update</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="foreground_update_offer_enabled">בדיקת עדכון אוטומטי</string>
+    <string name="foreground_update_offer_channel">עדכוני מערכת</string>
+    <string name="foreground_update_offer_title">עדכון BeatDrop זמין</string>
+    <string name="foreground_update_offer_action">הצגת העדכון</string>
+</resources>
