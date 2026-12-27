@@ -163,12 +163,17 @@ final class MaterialUi {
     static void rowTitle(TextView view) {
         view.setTextAppearance(R.style.TextAppearance_BeatDrop_RowTitle);
     }
+    static void body(TextView view) {
+        view.setTextAppearance(R.style.TextAppearance_BeatDrop_Body);
+    }
     static void caption(TextView view) {
         view.setTextAppearance(R.style.TextAppearance_BeatDrop_Caption);
         view.setTextColor(MaterialColors.getColor(view,com.google.android.material.R.attr.colorOnSurfaceVariant));
     }
-    static void compactButton(android.widget.Button view) {
-        view.setTextAppearance(R.style.TextAppearance_BeatDrop_CompactButton);
+    static void statusLabel(TextView view) {
+        view.setTextAppearance(R.style.TextAppearance_BeatDrop_StatusLabel);
+        view.setTextColor(MaterialColors.getColor(view,
+                com.google.android.material.R.attr.colorOnSurfaceVariant));
     }
     /**
      * Floating centered header on every page: one pill card centered
@@ -212,7 +217,7 @@ final class MaterialUi {
         return pageTitle;
     }
     static void secondary(TextView view) {
-        view.setTextAppearance(R.style.TextAppearance_BeatDrop_Body);
+        body(view);
         view.setTextColor(MaterialColors.getColor(view,com.google.android.material.R.attr.colorOnSurfaceVariant));
     }
     /** Expressive hero surface: primary container, same 20dp shape as cards. */
@@ -251,7 +256,7 @@ final class MaterialUi {
     /** Small state pill; text carries the meaning, color only supports it. */
     static TextView chip(Context c,String text,boolean ready) {
         TextView view=new TextView(c); view.setText(text);
-        view.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_LabelMedium);
+        statusLabel(view);
         int padH=dp(c,10),padV=dp(c,4); view.setPaddingRelative(padH,padV,padH,padV);
         GradientDrawable pill=new GradientDrawable(); pill.setShape(GradientDrawable.RECTANGLE);
         pill.setCornerRadius(dp(c,999));
@@ -259,9 +264,6 @@ final class MaterialUi {
                 ? com.google.android.material.R.attr.colorSecondaryContainer
                 : com.google.android.material.R.attr.colorSurfaceContainerHighest));
         view.setBackground(pill);
-        view.setTextColor(MaterialColors.getColor(view, ready
-                ? com.google.android.material.R.attr.colorOnSecondaryContainer
-                : com.google.android.material.R.attr.colorOnSurfaceVariant));
         view.setTag(CHIP_TAG);
         return view;
     }

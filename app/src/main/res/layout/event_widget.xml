@@ -11,7 +11,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="@string/event_tile"
-        android:textAppearance="@android:style/TextAppearance.Material.Medium"
+        android:textAppearance="@style/TextAppearance.BeatDrop.SectionTitle"
         android:textColor="#FFFFFF" />
 
     <TextView
@@ -20,7 +20,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="2dp"
         android:text="@string/widget_state_off"
-        android:textAppearance="@android:style/TextAppearance.Material.Small"
+        android:textAppearance="@style/TextAppearance.BeatDrop.Caption"
         android:textColor="#E8EAED" />
 
     <LinearLayout
@@ -35,6 +35,7 @@
             android:layout_height="wrap_content"
             android:layout_marginEnd="6dp"
             android:layout_weight="1"
+            android:textAppearance="@style/TextAppearance.BeatDrop.Button"
             android:text="@string/widget_one_video" />
 
         <Button
@@ -43,6 +44,7 @@
             android:layout_height="wrap_content"
             android:layout_marginEnd="6dp"
             android:layout_weight="1"
+            android:textAppearance="@style/TextAppearance.BeatDrop.Button"
             android:text="@string/widget_persistent" />
 
         <Button
@@ -50,6 +52,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:textAppearance="@style/TextAppearance.BeatDrop.Button"
             android:text="@string/stop_event" />
     </LinearLayout>
 </LinearLayout>

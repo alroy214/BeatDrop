@@ -162,6 +162,7 @@
     <string name="queue_empty">No deliveries waiting.</string>
     <string name="queue_hint">Tap a delivery to review it. Links stay pending until they are captured.</string>
     <string name="queue_pending_link">Link pending · Google Photos</string>
+    <string name="link_pending_label">Link pending</string>
     <string name="queue_ready">Link ready</string>
     <string name="queue_awaiting_approval">Awaiting approval</string>
     <string name="queue_failed">Failed</string>
@@ -453,7 +454,6 @@
     <string name="delivery_link_pending_drive">Link pending · Google Drive</string>
     <string name="video_ready_pending_drive">Link pending until the Google Drive link is captured.</string>
     <string name="queue_instagram_muse_title">Instagram · Muse</string>
-    <string name="queue_instagram_pending">Awaiting link</string>
     <string name="queue_instagram_ready">Link ready · awaiting approval</string>
     <string name="queue_instagram_approved">Approved · awaiting result</string>
     <string name="delivery_instagram_confirm">Queue for %1$s?</string>

@@ -186,13 +186,11 @@ public class MainActivity extends AppCompatActivity {
         byRecipient=outlinedAction(R.string.share_by_recipient,this::chooseRecipient);
         int actionHeight=MaterialUi.dp(this,48);
         markedAction.setSingleLine(true);
-        MaterialUi.compactButton(markedAction);
         markedAction.setMinWidth(0);
         markedAction.setPaddingRelative(MaterialUi.dp(this,8),0,MaterialUi.dp(this,8),0);
         markedActions.addView(markedAction,new LinearLayout.LayoutParams(0,actionHeight,2));
         for (Button extra:new Button[]{share,byRecipient,clear}) {
             extra.setSingleLine(true);
-            MaterialUi.compactButton(extra);
             extra.setMinWidth(0);
             extra.setPaddingRelative(MaterialUi.dp(this,4),0,MaterialUi.dp(this,4),0);
             LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,actionHeight,1);
@@ -378,10 +376,12 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout filters=new LinearLayout(this);
         libraryPage.addView(filters);
         markedOnly=new com.google.android.material.checkbox.MaterialCheckBox(this);
+        MaterialUi.body(markedOnly);
         markedOnly.setText(R.string.library_marked_only);
         markedOnly.setChecked(state!=null && state.getBoolean(MARKED_ONLY_STATE));
         filters.addView(markedOnly,new LinearLayout.LayoutParams(0,-2,1));
         eventOnlyCheck=new com.google.android.material.checkbox.MaterialCheckBox(this);
+        MaterialUi.body(eventOnlyCheck);
         eventOnlyCheck.setText(R.string.show_event);
         eventOnlyCheck.setChecked(eventOnly);
         filters.addView(eventOnlyCheck,new LinearLayout.LayoutParams(0,-2,1));
@@ -857,7 +857,7 @@ public class MainActivity extends AppCompatActivity {
                 ? getString(R.string.unnamed_video) : clip.name();
         TextView title = new TextView(this);
         title.setText(name);
-        title.setTextAppearance(R.style.TextAppearance_BeatDrop_RowTitle);
+        MaterialUi.rowTitle(title);
         title.setMaxLines(1);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         texts.addView(title);
@@ -947,6 +947,7 @@ public class MainActivity extends AppCompatActivity {
         row.addView(quickShare, quickParams);
         com.google.android.material.checkbox.MaterialCheckBox mark =
                 new com.google.android.material.checkbox.MaterialCheckBox(this);
+        MaterialUi.body(mark);
         mark.setChecked(selection.contains(clip.id()));
         mark.setContentDescription(getString(R.string.mark_video) + ": " + name);
         markBoxes.computeIfAbsent(clip.id(), id -> new ArrayList<>()).add(mark);
@@ -1603,6 +1604,7 @@ public class MainActivity extends AppCompatActivity {
             card.addView(title, MaterialUi.spaced(this, 8));
             com.google.android.material.checkbox.MaterialCheckBox include =
                     new com.google.android.material.checkbox.MaterialCheckBox(this);
+            MaterialUi.body(include);
             include.setText(R.string.share_include);
             include.setChecked(true);
             include.setContentDescription(
