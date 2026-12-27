@@ -1225,7 +1225,9 @@ def tap_bottom_tab(label):
         bars = [node for node in tree.iter("node")
                 if node.get("resource-id", "").endswith(":id/beatdrop_bottom_navigation")]
         if not bars:
-            texts = {node.get("text", "") for node in tree.iter("node")}
+            texts = {value for node in tree.iter("node")
+                     for value in (node.get("text", ""),
+                                   node.get("content-desc", ""))}
             # The app can be backgrounded to the launcher by a stray
             # gesture/back on a loaded emulator (run 52044361159:
             # At a glance / BeatDrop Preview icon, no BeatDrop page).
