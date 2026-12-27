@@ -316,7 +316,7 @@
     <string name="shared_theme_light">בהיר</string>
     <string name="shared_theme_dark">כהה</string>
     <string name="integration_module_loaded">מודול BeatDrop: נטען</string>
-    <string name="integration_module_not_detected">מודול BeatDrop: לא זוהה — כפתור המצלמה וקישור Photos צריכים אותו</string>
+    <string name="integration_module_not_detected">מודול BeatDrop: לא זוהה</string>
 
     <string name="backlog_clock_change">לא הוצע סרטון: השעה הזאת חוזרת או מדולגת במעבר השעון באזור הזמן שבחרת.</string>
     <string name="backlog_share_file_confirmation">לשתף את קובץ הסרטון? במסך הבא תבחר לאן. ביטדרופ לא שולחת אותו אוטומטית.</string>
@@ -397,11 +397,11 @@
     <string name="tier_normal_body">האריח בהגדרות המהירות והווידג\'ט במסך הבית מכינים סרטון אחד או אירוע בלי לפתוח את BeatDrop. כל ארבע אפשרויות הנמענים עובדות; הקישור הוא קישור Google Drive, בהמתנה עד שיילכד.</string>
     <string name="tier_root_title">רוט — אופציונלי</string>
     <string name="tier_root_body">מוסיף דבר אחד: הפעלה מחדש של המצלמה כדי להחיל שינויי היקף של Xposed. כל השאר, כולל קישור Google Drive, עובד כמו ברמה הרגילה.</string>
-    <string name="tier_root_not_checked">רוט: טרם נבדק. BeatDrop אף פעם לא מבקשת רוט בעצמה.</string>
-    <string name="tier_root_not_found">רוט: לא נמצא במכשיר הזה.</string>
-    <string name="tier_root_present">רוט: נמצאו סימנים (su או אפליקציית ניהול רוט), טרם אומת.</string>
-    <string name="tier_root_granted">רוט: אומת — ל־BeatDrop יש הרשאת רוט.</string>
-    <string name="tier_root_denied">רוט: קיים, אבל BeatDrop לא קיבלה הרשאת רוט.</string>
+    <string name="tier_root_not_checked">רוט (אופציונלי): טרם נבדק</string>
+    <string name="tier_root_not_found">רוט (אופציונלי): לא נמצא</string>
+    <string name="tier_root_present">רוט (אופציונלי): נמצאו סימנים, טרם אומת</string>
+    <string name="tier_root_granted">רוט (אופציונלי): אומת</string>
+    <string name="tier_root_denied">רוט (אופציונלי): לא ניתנה הרשאה</string>
     <string name="tier_root_check">בדיקת רוט</string>
     <string name="tier_root_check_title">לבדוק רוט?</string>
     <string name="tier_root_check_message">פקודת רוט אחת (id). מנהל הרוט עשוי לשאול.</string>
@@ -482,6 +482,11 @@
     <string name="setup_check_tile">התחלה מטייל / ווידג׳ט</string>
     <string name="setup_check_videos">גישה לסרטונים</string>
     <string name="setup_not_ready">עוד לא מוכן</string>
+    <string name="setup_explain_action">הסבר: %1$s</string>
+    <string name="setup_explain_mode">מצב רגיל לא צריך רוט ולא מודול: מתחילים מהבית, מהאריח או מהווידג׳ט, מצלמים ובוחרים נמענים. הקישור מגיע מ־Google Drive אחרי ההעלאה. מצב Xposed מוסיף כפתור בתוך Google Camera וקישור Google Photos אחרי סיום הגיבוי. קישור מוכן רק כשהוא באמת נקלט; ההגדרה לא מסמנת אותו מוכן מראש.</string>
+    <string name="setup_explain_videos">BeatDrop צריכה גישה מלאה לסרטונים כדי להציג סרטונים שהסתיימו ולחבר נמענים לקליפ הנכון. גישה לסרטונים נבחרים בלבד יכולה להסתיר קליפים חדשים, ולכן היא לא נחשבת מוכנה.</string>
+    <string name="setup_explain_notifications">ההתראות מאפשרות לכל סרטון שהסתיים לבקש נמענים. המתג דלוק רק כשאנדרואיד מאפשר התראות BeatDrop וגם המתג הזה דלוק. כיבוי מסתיר התראות BeatDrop; הדלקה מבקשת מאנדרואיד הרשאה אם היא חסרה.</string>
+    <string name="setup_explain_ready">מוכן אומר שיש גישה מלאה לסרטונים, ההתראות דלוקות, ובמצב Xposed המודול נטען. רוט אופציונלי ואף פעם לא חוסם מוכנות. קישור Drive או Photos נוצר אחר כך, אחרי העלאה או גיבוי.</string>
     <string name="setup_links_drive">קישורים: Google Drive</string>
     <string name="setup_links_photos">קישורים: Google Photos</string>
     <string name="setup_root_not_checked">Root: לא נבדק</string>

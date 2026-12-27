@@ -645,28 +645,42 @@ def capture_home_cards():
 
 
 def capture_setup():
-    """Redesigned Setup (#218): fully visible, nothing collapsed.
+    """Setup audit: fully visible, every line a detected fact once.
 
-    One mode selector, checklist rows are the status, footer carries
-    link source + root. Assert no collapse toggle exists, both modes
-    and the matched checklist are on screen, and no fact is printed
-    twice (mode chip / status bullets are gone).
+    No mode chip or Normal bullet repeating the selector, no dead
+    scope/restart flags, no link-source line checked before a link
+    exists, no notification status duplicating the switch. Every
+    line explains itself in a copyable dialog.
     """
     assert_visible("Setup")
     assert_visible("Regular")
     assert_visible("Xposed")
-    assert_visible("Allow notifications")
     assert_visible("Full video access", starts=True)
+    assert_visible("Not ready yet")
     assert_visible("Allow notifications")
     tree = snapshot()
     assert not [node for node in tree.iter("node")
                 if node.get("resource-id", "").endswith(
                     ":id/setup_expand_toggle")], \
         "Setup must not collapse behind a toggle (#218)"
-    # Prior what's-running bullet lines restored (#222).
-    assert_visible("Normal \u2014 no root needed")
-    assert_visible("Setup")
-    capture_screen("setup.png", "Setup card redesigned")
+    for gone in ("Normal \u2014 no root needed", "Scope Camera + Photos",
+                 "Restart camera", "BeatDrop notifications turned off"):
+        assert not nodes(tree, gone), f"duplicated/dead Setup line: {gone}"
+    assert not [node for node in tree.iter("node")
+                if node.get("text", "").startswith("Link source:")], \
+        "link source must not read ready before a link exists"
+    switches = [node for node in tree.iter("node")
+                if node.get("content-desc") == "Allow notifications"
+                and node.get("class", "").endswith("Switch")]
+    assert len(switches) == 1 and switches[0].get("checked") == "false", \
+        "notifications switch reads off while permission is missing"
+    capture_screen("setup.png", "Setup card audited")
+    tap_content_description("Explain: Full video access needed")
+    assert_visible("BeatDrop needs full video access", starts=True)
+    capture_screen("setup-explain.png", "Setup line explanation")
+    tap("Copy explanation", button=True, resource_id="android:id/button1")
+    assert not nodes(snapshot(), "BeatDrop needs full video access",
+                     starts=True), "explanation dialog closes after copy"
 
 def tap_mark(name):
     # Tapping a Home card opens recipient capture; marking is the card's
@@ -1239,15 +1253,14 @@ def assert_connected_apps():
                           "App language")
     find_settings_control(lambda node: node.get("text") == "Setup",
                           "Setup")
-    # One chips line: each capability is its own chip node.
-    for chip in ("Regular",):
-        find_settings_control(lambda node, chip=chip: node.get("text") == chip, chip)
-    # No document in the app: mode chip + actions + guide link only.
-    for label in ("Check root", "Guide"):
+    # The selector is the one place the mode is named.
+    find_settings_control(lambda node: node.get("text") == "Regular", "Regular")
+    # Check root belongs to Xposed mode only; Guide always shows.
+    for label in ("Guide",):
         find_settings_control(lambda node, label=label: node.get("text") == label, label)
     assert not nodes(snapshot(), "Show details"), "Settings must not carry a details document"
-    print("PASS: Settings shows the capability tier and connected apps "
-          "(Camera module, Drive link, WhatsApp draft, Instagram handoff).", flush=True)
+    print("PASS: Settings Setup lines are detected facts, printed once.",
+          flush=True)
 
 
 def assert_recording_readiness(expected_label):
@@ -1927,10 +1940,15 @@ def main():
     capture_setup()
     assert_visible("Allow notifications")
     tap("Xposed", button=True)
+    assert_visible("BeatDrop module: not detected")
+    assert_visible("Root (optional): not checked")
+    assert_visible("Check root")
     assert_visible("Allow notifications")
-    assert_visible("Scope Camera + Photos")
-    assert_visible("Restart camera")
+    assert not nodes(snapshot(), "Scope Camera + Photos")
+    assert not nodes(snapshot(), "Restart camera")
     tap("Regular", button=True)
+    assert not nodes(snapshot(), "BeatDrop module: not detected")
+    assert not nodes(snapshot(), "Root (optional): not checked")
     assert_connected_apps()
     # Updates card for before/after review (#215): automatic check
     # switch state as first shown, before any toggle. The card only

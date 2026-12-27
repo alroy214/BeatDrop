@@ -316,7 +316,7 @@
     <string name="shared_theme_light">Claro</string>
     <string name="shared_theme_dark">Oscuro</string>
     <string name="integration_module_loaded">Módulo de BeatDrop: cargado</string>
-    <string name="integration_module_not_detected">Módulo de BeatDrop: no detectado — el botón de la cámara y el enlace de Photos lo necesitan</string>
+    <string name="integration_module_not_detected">Módulo de BeatDrop: no detectado</string>
 
     <string name="backlog_clock_change">No se sugirió ningún vídeo: esta hora se repite o se omite por un cambio de hora en la zona seleccionada.</string>
     <string name="backlog_share_file_confirmation">¿Compartir este archivo de vídeo? Elige el destino en la siguiente pantalla. BeatDrop no lo envía automáticamente.</string>
@@ -396,11 +396,11 @@
     <string name="tier_normal_body">El mosaico de ajustes rápidos y el widget de la pantalla de inicio preparan un video o un evento sin abrir BeatDrop. Las cuatro opciones de destinatario funcionan; el enlace es de Google Drive, pendiente hasta que se capture.</string>
     <string name="tier_root_title">Root — opcional</string>
     <string name="tier_root_body">Añade una cosa: reiniciar la cámara para aplicar cambios de alcance de Xposed. Todo lo demás, incluido el enlace de Google Drive, funciona como en Normal.</string>
-    <string name="tier_root_not_checked">Root: aún no comprobado. BeatDrop nunca pide root por sí misma.</string>
-    <string name="tier_root_not_found">Root: no encontrado en este dispositivo.</string>
-    <string name="tier_root_present">Root: se encontraron señales (su o una app de gestión root), aún sin verificar.</string>
-    <string name="tier_root_granted">Root: verificado — BeatDrop tiene permiso root.</string>
-    <string name="tier_root_denied">Root: presente, pero BeatDrop no recibió permiso root.</string>
+    <string name="tier_root_not_checked">Root (opcional): aún no comprobado</string>
+    <string name="tier_root_not_found">Root (opcional): no encontrado</string>
+    <string name="tier_root_present">Root (opcional): señales encontradas, sin verificar</string>
+    <string name="tier_root_granted">Root (opcional): verificado</string>
+    <string name="tier_root_denied">Root (opcional): sin permiso</string>
     <string name="tier_root_check">Comprobar root</string>
     <string name="tier_root_check_title">¿Comprobar root?</string>
     <string name="tier_root_check_message">Un comando root (id). Tu gestor root puede preguntar.</string>
@@ -481,6 +481,11 @@
     <string name="setup_check_tile">Inicio por tile / widget</string>
     <string name="setup_check_videos">Acceso a vídeos</string>
     <string name="setup_not_ready">Aún no listo</string>
+    <string name="setup_explain_action">Explicar: %1$s</string>
+    <string name="setup_explain_mode">Regular no necesita root ni módulo: empieza desde Inicio, el mosaico o el widget, graba y elige destinatarios. El enlace viene de Google Drive tras la subida. Xposed añade el botón dentro de Google Camera y un enlace de Google Photos al terminar la copia. Un enlace solo está listo cuando realmente se captura; la configuración nunca lo marca listo antes.</string>
+    <string name="setup_explain_videos">BeatDrop necesita acceso completo a los vídeos para listar los vídeos terminados y asignar destinatarios al clip correcto. El acceso solo a vídeos seleccionados puede ocultar clips nuevos, así que no cuenta como listo.</string>
+    <string name="setup_explain_notifications">Las notificaciones permiten que cada vídeo terminado pida sus destinatarios. El interruptor está activado solo cuando Android permite las notificaciones de BeatDrop y este interruptor está activado. Desactivarlo oculta las notificaciones de BeatDrop; activarlo pide permiso a Android si falta.</string>
+    <string name="setup_explain_ready">Listo significa acceso completo a los vídeos, notificaciones activadas y, en modo Xposed, el módulo cargado. Root es opcional y nunca bloquea la preparación. El enlace de Drive o Photos se crea después, tras la subida o la copia.</string>
     <string name="setup_links_drive">Enlaces: Google Drive</string>
     <string name="setup_links_photos">Enlaces: Google Photos</string>
     <string name="setup_root_not_checked">Root: sin comprobar</string>

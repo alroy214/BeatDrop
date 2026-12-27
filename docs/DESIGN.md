@@ -45,23 +45,30 @@ Delivery | Backlog segment. Muse handoff actions outlined; manual
 export/import in advanced details only.
 
 ## Settings (one Setup card)
-- Mode segment Regular | Xposed: clear selected state, checklist matches.
-  Store build (Regular only): no segment, no Xposed/Root indicator
-  pills, no Check root — Guide stays, Drive link pill only. Queue
-  pending items offer Drive first.
+- Mode segment Regular | Xposed is the one place the mode is named:
+  no mode chip, no "Normal" bullet repeating it. Store build
+  (Regular only): no segment, no module/root lines, no Check root.
 - Setup is fully visible, never collapsed: hiding half of it concealed
   duplication instead of fixing it (Eitan, 26 Dec).
-- Checklist rows are the status — module/scope/restart or tile, then
-  video access and notifications, each fact exactly once. Auto-detected
-  checks disabled; manual checks toggle. No separate status bullets,
-  no mode chip repeating the selector.
-- Header chip: Ready to record / Not ready yet, once.
-- Checklist rows are Pointify-style switch rows: label, switch with a
-  check in the thumb at the end, whole row toggles; auto rows show
-  detected state and never toggle by hand.
-- Indicator pills: Xposed, Root, link source — filled with a check
-  when active, plain when not, never a sentence. Check root | Guide:
-  equal outlined pills. Root restart is automatic.
+- Every Setup line is a detected fact, printed once, and nothing
+  unverified reads as ready. Xposed mode only: module loaded/not
+  detected, root (optional) state. Always: full video access,
+  Ready to record / Not ready yet once, and the notifications
+  switch. No scope/restart lines (manual flags nothing set; the
+  guidance lives in the explanations), no link-source line checked
+  before a link exists, no notification status line duplicating
+  the switch.
+- Every Setup line, the mode selector and the notifications switch
+  carry an info button: explanation dialog, Copy explanation,
+  Close. Detail lives there, not in longer lines.
+- One switch standard everywhere (Setup, Updates): RowTitle label,
+  switch at the end, check in the thumb only while on — an off
+  switch never shows a check — whole row toggles where the row is
+  the control. The notifications switch reads on only when Android
+  allows notifications and the preference is on; turning it on
+  without permission asks Android instead of painting it on.
+- Check root shows only in Xposed mode; Guide always. Equal
+  outlined pills. Root restart is automatic.
 - Muse: one sentence, one Connect/Confirmed/Disconnect button.
 - Updates: automatic check only notifies. Install filled = the single
   approval press, root or not; the verified APK then goes to the

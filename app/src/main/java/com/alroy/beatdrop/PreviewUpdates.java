@@ -57,14 +57,19 @@ final class PreviewUpdates {
         TextView autoLabel = new TextView(activity);
         autoLabel.setText(R.string.preview_update_auto_check);
         autoLabel.setTextAppearance(
-                R.style.TextAppearance_BeatDrop_Body);
+                R.style.TextAppearance_BeatDrop_RowTitle);
         autoRow.addView(autoLabel, new LinearLayout.LayoutParams(0, -2, 1));
         com.google.android.material.materialswitch.MaterialSwitch autoSwitch =
                 new com.google.android.material.materialswitch.MaterialSwitch(activity);
         autoSwitch.setChecked(autoCheckEnabled(activity));
+        // Same switch standard as Setup: check in the thumb only
+        // while on, never on an off switch.
+        autoSwitch.setThumbIconResource(
+                autoSwitch.isChecked() ? R.drawable.ic_check : 0);
         autoSwitch.setContentDescription(
                 activity.getString(R.string.preview_update_auto_check));
         autoSwitch.setOnCheckedChangeListener((v, checked) -> {
+            autoSwitch.setThumbIconResource(checked ? R.drawable.ic_check : 0);
             activity.getSharedPreferences("preview_updates", Activity.MODE_PRIVATE)
                     .edit().putBoolean("auto_check", checked).apply();
             if (checked) check();
