@@ -234,6 +234,14 @@ def dump_visible(description, tree):
                 texts.append(value[:120])
     print(f"device smoke: {description} not found; "
           f"visible texts: {texts[:80]!r}", file=sys.stderr, flush=True)
+    clickables = []
+    for node in tree.iter("node"):
+        if node.get("clickable") == "true":
+            label = node.get("text") or node.get("content-desc", "")
+            if label:
+                clickables.append((label[:80], node_bounds(node)))
+    print(f"device smoke: clickable bounds: {clickables[:40]!r}",
+          file=sys.stderr, flush=True)
 
 
 def page_key(tree):
@@ -395,13 +403,15 @@ def search_page(description, extract, failure, done=None, verify=True):
                 # 52027418740, both attempts).
                 tree = None
                 tree_is_reused = False
-                if swipe_direction is not None:
-                    # The shade only pulls when the page cannot
-                    # scroll further that way, so that direction is
-                    # a verified end; sweeping it again would just
-                    # reopen the shade until the swipe cap.
+                if swipe_direction == -1:
+                    # The shade only pulls on a downward finger swipe
+                    # when the page cannot scroll further up, so the
+                    # top is a verified end; sweeping that way again
+                    # would just reopen the shade until the swipe cap.
+                    # A shade found after any other swipe was already
+                    # open over the page and verifies no end at all.
                     ends.add(swipe_direction)
-                    at_region = "bottom" if swipe_direction > 0 else "top"
+                    at_region = "top"
                     direction = -swipe_direction
                 pre_swipe_signature = swipe_kind = swipe_direction = None
                 if len(ends) == 2:
@@ -518,7 +528,12 @@ def search_page(description, extract, failure, done=None, verify=True):
                     break
                 direction = -direction
                 continue
-            swipe_page(width, nav_top, direction * (nav_top // 2), x=x)
+            # Third-viewport steps, not half: the marked bar shrinks
+            # the effective viewport below nav_top, and a half step
+            # plus fling overshoot can jump a card title from behind
+            # that bar to above the top edge between two snapshots
+            # (runs 52027418740, 52031758013, 52034187257).
+            swipe_page(width, nav_top, direction * (nav_top // 3), x=x)
             swipes[direction] += 1
             last_direction = direction
             pre_swipe_signature, swipe_kind = signature, "sweep"
@@ -705,24 +720,43 @@ def card_title_point(tree, name, width, nav_top):
         if not bounds:
             continue
         left, top, right, bottom = bounds
-        if right <= left or bottom <= top or top < 8 or bottom > nav_top - 8:
+        if right <= left or bottom <= top or top < 8 or top > nav_top - 16:
             continue
-        y = (top + bottom) // 2
-        for x in ((left + right) // 2, left + (right - left) // 4):
-            if not 0 <= x < width:
+        # Try several points on the title, not only its centre: the
+        # sticky marked bar sits between the scroll viewport and the
+        # bottom navigation, so a title whose centre is behind that
+        # bar can still have a clean, tappable upper part, and a
+        # quick-share circle can cover one side of the row.
+        found = None
+        for y in ((top + bottom) // 2, top + (bottom - top) // 4,
+                  top + 3 * (bottom - top) // 4):
+            if not 8 <= y < nav_top - 8:
                 continue
-            if any(box and box[0] - 8 <= x < box[2] + 8
-                   and box[1] - 8 <= y < box[3] + 8 for box in checkboxes):
-                continue
-            if cards and not any(card and card[0] <= x < card[2]
-                                 and card[1] <= y < card[3] for card in cards):
-                continue
-            if any(box and box[0] <= x < box[2] and box[1] <= y < box[3]
-                   and not other.get("content-desc", "").startswith(name + ". ")
-                   for other, box in clickables):
-                continue
-            points.append((top, x, y, bounds))
-            break
+            for x in ((left + right) // 2, left + (right - left) // 4,
+                      left + 3 * (right - left) // 4,
+                      left + (right - left) // 8):
+                if not 0 <= x < width:
+                    continue
+                if any(box and box[0] - 8 <= x < box[2] + 8
+                       and box[1] - 8 <= y < box[3] + 8
+                       for box in checkboxes):
+                    continue
+                if cards and not any(card and card[0] <= x < card[2]
+                                     and card[1] <= y < card[3]
+                                     for card in cards):
+                    continue
+                if any(box and box[0] <= x < box[2]
+                       and box[1] <= y < box[3]
+                       and not other.get("content-desc", "").startswith(
+                           name + ". ")
+                       for other, box in clickables):
+                    continue
+                found = (top, x, y, bounds)
+                break
+            if found:
+                break
+        if found:
+            points.append(found)
     return min(points) if points else None
 
 
@@ -1084,11 +1118,27 @@ def collapse_shade_if_open(tree):
     # assertion timed out on a page that was actually fine underneath.
     # A downward scroll-to-top swipe at the very top can pull the
     # shade; collapse it and let the caller re-snapshot.
-    texts = {node.get("text", "") for node in tree.iter("node")}
-    if "Notification history" in texts or "Notification settings" in texts:
-        adb("shell", "cmd", "statusbar", "collapse")
-        return True
-    return False
+    def shade_open(candidate):
+        texts = {node.get("text", "") for node in candidate.iter("node")}
+        return ("Notification history" in texts
+                or "Notification settings" in texts)
+
+    if not shade_open(tree):
+        return False
+    adb("shell", "cmd", "statusbar", "collapse")
+    time.sleep(0.3)
+    try:
+        if shade_open(snapshot()):
+            # The quick-settings panel can survive a collapse command
+            # on a loaded emulator; Back closes the shade itself and
+            # is only sent while the shade is verified still open, so
+            # it cannot navigate the app underneath.
+            adb("shell", "input", "keyevent", "4")
+            time.sleep(0.3)
+            snapshot()
+    except (subprocess.SubprocessError, ET.ParseError):
+        pass
+    return True
 
 
 def scroll_to_page_top():
@@ -1400,6 +1450,8 @@ def scan_page():
     # Always start from a fresh dump: collected state must be current,
     # never a reused tree from before an asynchronous refresh.
     tree = until("hierarchy while scanning page", snapshot)
+    if collapse_shade_if_open(tree):
+        tree = until("hierarchy while scanning page", snapshot)
     collect(tree)
     if dialog_open(tree):
         # A dialog over Home means the step before this scan did not
@@ -1436,6 +1488,17 @@ def scan_page():
             x = width // 2 if step % 2 == 0 else width // 3
             swipe_page(width, nav_top, direction * (nav_top // 2), x=x)
             tree = until("hierarchy while scanning page", snapshot)
+            if collapse_shade_if_open(tree):
+                # A downward verification swipe at the page top pulls
+                # the shade instead of proving the end by an unmoved
+                # hierarchy; the pull itself verifies the top, and
+                # the scan must not sweep the shade or record a hint
+                # from it (runs 52027418740, 52034187257).
+                tree = until("hierarchy while scanning page", snapshot)
+                collect(tree)
+                if direction == -1:
+                    break
+                continue
             collect(tree)
             if tree_signature(tree) == signature:
                 break
