@@ -395,7 +395,17 @@ def search_page(description, extract, failure, done=None, verify=True):
                 # 52027418740, both attempts).
                 tree = None
                 tree_is_reused = False
+                if swipe_direction is not None:
+                    # The shade only pulls when the page cannot
+                    # scroll further that way, so that direction is
+                    # a verified end; sweeping it again would just
+                    # reopen the shade until the swipe cap.
+                    ends.add(swipe_direction)
+                    at_region = "bottom" if swipe_direction > 0 else "top"
+                    direction = -swipe_direction
                 pre_swipe_signature = swipe_kind = swipe_direction = None
+                if len(ends) == 2:
+                    break
                 continue
             if done is not None and done(tree):
                 if not tree_is_reused:
