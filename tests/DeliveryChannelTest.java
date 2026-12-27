@@ -39,12 +39,12 @@ final class DeliveryChannelTest {
         reject(() -> DeliveryChannel.EMAIL.normalizeIdentifier("@example.com"));
         reject(() -> DeliveryChannel.EMAIL.normalizeIdentifier("dancer@example..com"));
 
-        expect(DeliveryChannel.QR.masked(null).equals("QR"));
-        expect(DeliveryChannel.INSTAGRAM.masked("@dancer.one").equals("@d\u2022\u2022\u2022e"));
-        expect(DeliveryChannel.WHATSAPP_DRAFT.masked("+12025550100")
-                .equals("+1\u2022\u2022\u20220100"));
-        expect(DeliveryChannel.EMAIL.masked("dancer@example.com")
-                .equals("d\u2022\u2022\u2022r@example.com"));
+        expect(DeliveryChannel.QR.display(null).equals("QR"));
+        expect(DeliveryChannel.INSTAGRAM.display("@dancer.one").equals("@dancer.one"));
+        expect(DeliveryChannel.WHATSAPP_DRAFT.display("+12025550100")
+                .equals("+12025550100"));
+        expect(DeliveryChannel.EMAIL.display("dancer@example.com")
+                .equals("dancer@example.com"));
     }
 
     private static void lifecycle() {

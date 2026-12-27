@@ -17,7 +17,7 @@ from zoneinfo import ZoneInfo
 ROOT = Path(__file__).resolve().parent.parent
 REMOTE_XML = "/data/local/tmp/beatdrop-local-share-smoke.xml"
 LIBRARY_SHARE = "Share"
-CONFIRMATION = "Share 1 marked video?"
+CONFIRMATION = "Share 1 video?"
 VIDEOS = ("BeatDrop-synthetic-selected.mp4", "BeatDrop-synthétic-unselected.mp4")
 
 # Scroll/search bookkeeping that lets the smoke avoid re-traversing a
@@ -234,6 +234,14 @@ def dump_visible(description, tree):
                 texts.append(value[:120])
     print(f"device smoke: {description} not found; "
           f"visible texts: {texts[:80]!r}", file=sys.stderr, flush=True)
+    clickables = []
+    for node in tree.iter("node"):
+        if node.get("clickable") == "true":
+            label = node.get("text") or node.get("content-desc", "")
+            if label:
+                clickables.append((label[:80], node_bounds(node)))
+    print(f"device smoke: clickable bounds: {clickables[:40]!r}",
+          file=sys.stderr, flush=True)
 
 
 def page_key(tree):
@@ -387,6 +395,28 @@ def search_page(description, extract, failure, done=None, verify=True):
                 tree = until(f"hierarchy while finding {description!r}", snapshot)
                 tree_is_reused = False
             last_tree = tree
+            if collapse_shade_if_open(tree):
+                # A downward sweep at the page top can pull the
+                # notification shade over the app; without this the
+                # search sweeps the shade for its whole deadline and
+                # fails on a page that is fine underneath (run
+                # 52027418740, both attempts).
+                tree = None
+                tree_is_reused = False
+                if swipe_direction == -1:
+                    # The shade only pulls on a downward finger swipe
+                    # when the page cannot scroll further up, so the
+                    # top is a verified end; sweeping that way again
+                    # would just reopen the shade until the swipe cap.
+                    # A shade found after any other swipe was already
+                    # open over the page and verifies no end at all.
+                    ends.add(swipe_direction)
+                    at_region = "top"
+                    direction = -swipe_direction
+                pre_swipe_signature = swipe_kind = swipe_direction = None
+                if len(ends) == 2:
+                    break
+                continue
             if done is not None and done(tree):
                 if not tree_is_reused:
                     return None
@@ -498,7 +528,12 @@ def search_page(description, extract, failure, done=None, verify=True):
                     break
                 direction = -direction
                 continue
-            swipe_page(width, nav_top, direction * (nav_top // 2), x=x)
+            # Third-viewport steps, not half: the marked bar shrinks
+            # the effective viewport below nav_top, and a half step
+            # plus fling overshoot can jump a card title from behind
+            # that bar to above the top edge between two snapshots
+            # (runs 52027418740, 52031758013, 52034187257).
+            swipe_page(width, nav_top, direction * (nav_top // 3), x=x)
             swipes[direction] += 1
             last_direction = direction
             pre_swipe_signature, swipe_kind = signature, "sweep"
@@ -576,6 +611,122 @@ def tap(label, *, starts=False, button=False, resource_id=None, hold=False):
         adb("shell", "input", "tap", str(x), str(y))
 
 
+def tap_content_description(label):
+    _, x, y = find_visible(
+        lambda node: node.get("content-desc") == label
+        and node.get("enabled") == "true",
+        f"field {label!r}")
+    print(f"device smoke: tapping {label!r} at {x},{y}",
+          file=sys.stderr, flush=True)
+    adb("shell", "input", "tap", str(x), str(y))
+
+
+def capture_screen(filename, label):
+    """Rendered screenshot for before/after UI review (#215).
+
+    Synthetic emulator media only, like the rest of this proof. The
+    caller has already scrolled the subject fully on screen. Saved
+    under home-screenshots/ for the CI artifact upload; a capture
+    failure fails the proof rather than silently losing the review
+    evidence.
+    """
+    png = subprocess.run(
+        ["adb", "exec-out", "screencap", "-p"],
+        check=True, capture_output=True, timeout=25).stdout
+    assert png.startswith(b"\x89PNG\r\n\x1a\n") and len(png) > 10000, \
+        f"{label} screenshot is not a real PNG ({len(png)} bytes)"
+    out = ROOT / "home-screenshots"
+    out.mkdir(exist_ok=True)
+    (out / filename).write_bytes(png)
+    print(f"PASS: captured rendered {label} "
+          f"({len(png)} bytes, synthetic media only).", flush=True)
+
+
+def capture_home_cards():
+    capture_screen("home-video-cards.png", "Home video cards")
+
+
+def capture_setup():
+    """Setup audit: fully visible, every line a detected fact once.
+
+    No mode chip or Normal bullet repeating the selector, no dead
+    scope/restart flags, no link-source line checked before a link
+    exists, no notification status duplicating the switch. Every
+    line explains itself in a copyable dialog.
+    """
+    assert_visible("Setup")
+    assert_visible("Regular")
+    assert_visible("Xposed")
+    assert_visible("Full video access", starts=True)
+    assert_visible("Not ready yet")
+    assert_visible("Allow notifications")
+    tree = snapshot()
+    assert not [node for node in tree.iter("node")
+                if node.get("resource-id", "").endswith(
+                    ":id/setup_expand_toggle")], \
+        "Setup must not collapse behind a toggle (#218)"
+    for gone in ("Normal \u2014 no root needed", "Scope Camera + Photos",
+                 "Restart camera", "BeatDrop notifications turned off"):
+        assert not nodes(tree, gone), f"duplicated/dead Setup line: {gone}"
+    assert not [node for node in tree.iter("node")
+                if node.get("text", "").startswith("Link source:")], \
+        "link source must not read ready before a link exists"
+    switches = [node for node in tree.iter("node")
+                if node.get("content-desc") == "Allow notifications"
+                and node.get("class", "").endswith("Switch")]
+    assert len(switches) == 1 and switches[0].get("checked") == "false", \
+        "notifications switch reads off while permission is missing"
+    capture_screen("setup.png", "Setup card audited")
+    # Wait in place: a searching sweep would swipe behind the dialog
+    # and dismiss it / change tabs before asserting. A tap can be
+    # lost while the page settles, so retry it while still on Setup.
+    for attempt in range(3):
+        if page_key(snapshot()) != "Settings":
+            tap_bottom_tab("Settings")
+            until("Setup card after returning to Settings",
+                  lambda: nodes(snapshot(), "Setup"))
+        tap_content_description("Explain: Full video access needed")
+        time.sleep(1)
+        try:
+            capture_screen(f"setup-explain-after-tap-{attempt + 1}.png",
+                           "Setup explanation after tap")
+        except AssertionError as error:
+            print(f"device smoke: after-tap capture failed: {error}",
+                  file=sys.stderr, flush=True)
+        try:
+            until("Setup explanation dialog",
+                  lambda: nodes(snapshot(),
+                                "BeatDrop needs full video access",
+                                starts=True),
+                  seconds=12)
+            break
+        except AssertionError:
+            tree = snapshot()
+            print(f"device smoke: explanation tap {attempt + 1} did not "
+                  f"open dialog; page_key={page_key(tree)!r}",
+                  file=sys.stderr, flush=True)
+            dump_visible("Setup explanation dialog", tree)
+            texts = {node.get("text", "") for node in tree.iter("node")}
+            if any("keeps stopping" in text for text in texts):
+                try:
+                    log = adb("logcat", "-d", "-t", "6000")
+                    lines = [line for line in log.splitlines()
+                             if ("FATAL" in line
+                                 or "E AndroidRuntime" in line)
+                             and "uiautomator" not in line]
+                    print("device smoke: crash logcat:\n"
+                          + "\n".join(lines[-120:]),
+                          file=sys.stderr, flush=True)
+                except Exception as error:
+                    print(f"device smoke: logcat failed: {error}",
+                          file=sys.stderr, flush=True)
+            if attempt == 2:
+                raise
+    capture_screen("setup-explain.png", "Setup line explanation")
+    tap("Copy explanation", button=True, resource_id="android:id/button1")
+    assert not nodes(snapshot(), "BeatDrop needs full video access",
+                     starts=True), "explanation dialog closes after copy"
+
 def tap_mark(name):
     # Tapping a Home card opens recipient capture; marking is the card's
     # checkbox, labelled "Mark for sharing: <name>" for accessibility. The
@@ -588,6 +739,19 @@ def tap_mark(name):
     _, x, y = find_visible(
         lambda node: node.get("content-desc") == label and node.get("enabled") == "true",
         f"mark checkbox for {name!r}")
+    adb("shell", "input", "tap", str(x), str(y))
+
+
+def tap_quick_share(name):
+    # Per-video quick share icon (#215): a circular icon button on the
+    # card, labelled "Quick share: <name>", opening recipient choice
+    # for exactly that video without toggling its mark checkbox.
+    label = "Quick share: " + name
+    _, x, y = find_visible(
+        lambda node: node.get("content-desc") == label
+        and node.get("resource-id", "").endswith(":id/quick_share_button")
+        and node.get("enabled") == "true",
+        f"quick share icon for {name!r}")
     adb("shell", "input", "tap", str(x), str(y))
 
 
@@ -623,24 +787,43 @@ def card_title_point(tree, name, width, nav_top):
         if not bounds:
             continue
         left, top, right, bottom = bounds
-        if right <= left or bottom <= top or top < 8 or bottom > nav_top - 8:
+        if right <= left or bottom <= top or top < 8 or top > nav_top - 16:
             continue
-        y = (top + bottom) // 2
-        for x in ((left + right) // 2, left + (right - left) // 4):
-            if not 0 <= x < width:
+        # Try several points on the title, not only its centre: the
+        # sticky marked bar sits between the scroll viewport and the
+        # bottom navigation, so a title whose centre is behind that
+        # bar can still have a clean, tappable upper part, and a
+        # quick-share circle can cover one side of the row.
+        found = None
+        for y in ((top + bottom) // 2, top + (bottom - top) // 4,
+                  top + 3 * (bottom - top) // 4):
+            if not 8 <= y < nav_top - 8:
                 continue
-            if any(box and box[0] - 8 <= x < box[2] + 8
-                   and box[1] - 8 <= y < box[3] + 8 for box in checkboxes):
-                continue
-            if cards and not any(card and card[0] <= x < card[2]
-                                 and card[1] <= y < card[3] for card in cards):
-                continue
-            if any(box and box[0] <= x < box[2] and box[1] <= y < box[3]
-                   and not other.get("content-desc", "").startswith(name + ". ")
-                   for other, box in clickables):
-                continue
-            points.append((top, x, y, bounds))
-            break
+            for x in ((left + right) // 2, left + (right - left) // 4,
+                      left + 3 * (right - left) // 4,
+                      left + (right - left) // 8):
+                if not 0 <= x < width:
+                    continue
+                if any(box and box[0] - 8 <= x < box[2] + 8
+                       and box[1] - 8 <= y < box[3] + 8
+                       for box in checkboxes):
+                    continue
+                if cards and not any(card and card[0] <= x < card[2]
+                                     and card[1] <= y < card[3]
+                                     for card in cards):
+                    continue
+                if any(box and box[0] <= x < box[2]
+                       and box[1] <= y < box[3]
+                       and not other.get("content-desc", "").startswith(
+                           name + ". ")
+                       for other, box in clickables):
+                    continue
+                found = (top, x, y, bounds)
+                break
+            if found:
+                break
+        if found:
+            points.append(found)
     return min(points) if points else None
 
 
@@ -677,7 +860,7 @@ def card_dialog_open(tree, name, *, hold):
     """The exact dialog a card tap/long-press must open.
 
     Tapping opens recipient capture; long-pressing opens the review
-    menu (title is the clip filename, and "Who gets this video?" is
+    menu (title is the clip filename, and "Send to" is
     merely one of its rows). Round 8's dump of the recipient dialog
     held only its title, message and Cancel -- no list rows yet, and
     the Material title node is not android:id/alertTitle -- so
@@ -702,15 +885,15 @@ def card_dialog_open(tree, name, *, hold):
     recognition weakens nothing.
     """
     if not hold:
-        return bool(nodes(tree, "Who gets this video?")
-                    and nodes(tree, "Send when ready", starts=True))
+        return bool(nodes(tree, "Send to")
+                    and nodes(tree, "Choose how"))
     titles = [node.get("text", "") for node in tree.iter("node")
               if node.get("resource-id", "").endswith(":id/alertTitle")]
     if titles:
         return name in titles
     return bool(nodes(tree, name)
-                and nodes(tree, "Cancel", attribute=("enabled", "true"))
-                and not nodes(tree, "Send when ready", starts=True))
+                and nodes(tree, "Close", attribute=("enabled", "true"))
+                and not nodes(tree, "Choose how"))
 
 
 def tap_card(name, *, hold=False):
@@ -860,7 +1043,7 @@ def swipe_dialog_list(tree, *, down):
             "350")
         return True
     cancels = [box for box in (node_bounds(node) for node in tree.iter("node")
-                               if node.get("text") == "Cancel"
+                               if node.get("text") == "Close"
                                and node.get("enabled") == "true"
                                and node.get("class", "").endswith("Button"))
                if box]
@@ -1002,11 +1185,32 @@ def collapse_shade_if_open(tree):
     # assertion timed out on a page that was actually fine underneath.
     # A downward scroll-to-top swipe at the very top can pull the
     # shade; collapse it and let the caller re-snapshot.
-    texts = {node.get("text", "") for node in tree.iter("node")}
-    if "Notification history" in texts or "Notification settings" in texts:
+    def shade_open(candidate):
+        texts = {node.get("text", "") for node in candidate.iter("node")}
+        # Notification shade and the expanded Quick Settings panel
+        # (run 52049668297: Display brightness / Wi-Fi / Bluetooth /
+        # Airplane mode, no BeatDrop labels) are the same obstacle.
+        return ("Notification history" in texts
+                or "Notification settings" in texts
+                or {"Display brightness", "Airplane mode"} <= texts
+                or {"Quick Share", "Auto-rotate screen"} <= texts)
+
+    if not shade_open(tree):
+        return False
+    # Collapse repeatedly, never Back: on a loaded emulator the
+    # shade can close between the verifying snapshot and a Back
+    # keyevent, and that Back then exits BeatDrop to the launcher
+    # (runs 52044361159 / 52046150912). Collapse is harmless when
+    # the shade is already closed.
+    for _ in range(3):
         adb("shell", "cmd", "statusbar", "collapse")
-        return True
-    return False
+        time.sleep(0.4)
+        try:
+            if not shade_open(snapshot()):
+                break
+        except (subprocess.SubprocessError, ET.ParseError):
+            break
+    return True
 
 
 def scroll_to_page_top():
@@ -1060,25 +1264,100 @@ def assert_share_enabled(expected):
 def tap_bottom_tab(label):
     # Tap the Material item itself, not the decorative label's rectangle.
     def target():
-        bars = [node for node in snapshot().iter("node")
-                if node.get("resource-id", "").endswith(":id/beatdrop_bottom_navigation")]
-        if len(bars) != 1:
+        tree = snapshot()
+        if collapse_shade_if_open(tree):
             return None
+        bars = [node for node in tree.iter("node")
+                if node.get("resource-id", "").endswith(":id/beatdrop_bottom_navigation")]
+        if not bars:
+            texts = {value for node in tree.iter("node")
+                     for value in (node.get("text", ""),
+                                   node.get("content-desc", ""))}
+            # The app can be backgrounded to the launcher by a stray
+            # gesture/back on a loaded emulator (run 52044361159:
+            # At a glance / BeatDrop Preview icon, no BeatDrop page).
+            # Relaunch it and let the caller retry, throttled so a
+            # genuinely broken launch still times out with a dump.
+            if "At a glance" in texts and "Google search" in texts:
+                now = time.monotonic()
+                if now - getattr(target, "relaunched_at", 0) > 10:
+                    target.relaunched_at = now
+                    package = os.environ.get("PACKAGE", "")
+                    print(f"device smoke: relaunching {package} from launcher",
+                          file=sys.stderr, flush=True)
+                    if package:
+                        output = adb("shell", "am", "start", "-W", "-n",
+                                     f"{package}/com.alroy.beatdrop.MainActivity")
+                        print(f"device smoke: relaunch output: {output.strip()!r}",
+                              file=sys.stderr, flush=True)
+                    time.sleep(1)
+                return None
+        # Prefer the navigation bar; fall back to any clickable node
+        # carrying the label so a hierarchy shape change cannot stall
+        # the whole smoke on one exact structure.
+        scopes = bars if len(bars) == 1 else [tree]
         hits = []
-        for node in bars[0].iter("node"):
-            if node is bars[0] or node.get("clickable") != "true" or node.get("enabled") != "true":
-                continue
-            if node.get("content-desc", "").casefold() != label.casefold() and not nodes(node, label):
-                continue
-            bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
-            if bounds:
-                left, top, right, bottom = map(int, bounds.groups())
-                if right > left and bottom > top:
-                    hits.append(((left + right) // 2, (top + bottom) // 2))
-        return hits[0] if len(hits) == 1 else None
+        for scope in scopes:
+            for node in scope.iter("node"):
+                if node is scope or node.get("clickable") != "true" or node.get("enabled") != "true":
+                    continue
+                exact = node.get("content-desc", "").casefold() == label.casefold()
+                if not exact and not nodes(node, label):
+                    continue
+                bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
+                if bounds:
+                    left, top, right, bottom = map(int, bounds.groups())
+                    if right > left and bottom > top:
+                        hits.append((exact, (right - left) * (bottom - top),
+                                     (left + right) // 2, (top + bottom) // 2))
+        if not hits:
+            return None
+        # The tab item itself carries the label as its content
+        # description; a container merely containing the label text
+        # (the whole bar) must never win, or its centre taps the
+        # middle tab. Among exact matches, largest is the item.
+        exact_hits = [hit for hit in hits if hit[0]]
+        _, _, x, y = max(exact_hits or hits)
+        return x, y
 
-    x, y = until(f"clickable bottom tab {label!r}", target)
-    adb("shell", "input", "tap", str(x), str(y))
+    # A tap can land while the page is still settling and be lost;
+    # verify the tab actually became selected, retrying the tap.
+    for _ in range(3):
+        if page_key(snapshot()) == label:
+            return
+        try:
+            x, y = until(f"clickable bottom tab {label!r}", target)
+        except AssertionError:
+            dump_visible(f"bottom tab {label!r}", snapshot())
+            raise
+        print(f"device smoke: tapping bottom tab {label!r} at {x},{y}",
+              file=sys.stderr, flush=True)
+        adb("shell", "input", "tap", str(x), str(y))
+        try:
+            until(f"bottom tab {label!r} selected",
+                  lambda: page_key(snapshot()) == label, seconds=8)
+            return
+        except AssertionError:
+            tree = snapshot()
+            print(f"device smoke: bottom tab {label!r} not selected; "
+                  f"page_key={page_key(tree)!r}", file=sys.stderr, flush=True)
+            dump_visible(f"bottom tab {label!r} after tap", tree)
+            texts = {node.get("text", "") for node in tree.iter("node")}
+            if any("keeps stopping" in text for text in texts):
+                try:
+                    log = adb("logcat", "-d", "-t", "6000")
+                    lines = [line for line in log.splitlines()
+                             if ("FATAL" in line
+                                 or "E AndroidRuntime" in line)
+                             and "uiautomator" not in line]
+                    print("device smoke: crash logcat:\n"
+                          + "\n".join(lines[-120:]),
+                          file=sys.stderr, flush=True)
+                except Exception as error:
+                    print(f"device smoke: logcat failed: {error}",
+                          file=sys.stderr, flush=True)
+            continue
+    raise AssertionError(f"bottom tab {label!r} never became selected")
 
 
 def find_settings_control(predicate, description, *, verify=False):
@@ -1099,15 +1378,14 @@ def assert_connected_apps():
                           "App language")
     find_settings_control(lambda node: node.get("text") == "Setup",
                           "Setup")
-    # One chips line: each capability is its own chip node.
-    for chip in ("Regular",):
-        find_settings_control(lambda node, chip=chip: node.get("text") == chip, chip)
-    # No document in the app: mode chip + actions + guide link only.
-    for label in ("Check root", "Guide"):
+    # The selector is the one place the mode is named.
+    find_settings_control(lambda node: node.get("text") == "Regular", "Regular")
+    # Check root belongs to Xposed mode only; Guide always shows.
+    for label in ("Guide",):
         find_settings_control(lambda node, label=label: node.get("text") == label, label)
     assert not nodes(snapshot(), "Show details"), "Settings must not carry a details document"
-    print("PASS: Settings shows the capability tier and connected apps "
-          "(Camera module, Drive link, WhatsApp draft, Instagram handoff).", flush=True)
+    print("PASS: Settings Setup lines are detected facts, printed once.",
+          flush=True)
 
 
 def assert_recording_readiness(expected_label):
@@ -1123,7 +1401,7 @@ def assert_recording_readiness(expected_label):
     # One summary line only, no status bullet wall.
     for label in ("Setup", expected_label):
         find_settings_control(lambda node: node.get("text") == label, label)
-    assert not nodes(until("Settings hierarchy after recording readiness", snapshot), "Cancel")
+    assert not nodes(until("Settings hierarchy after recording readiness", snapshot), "Close")
     # Leave Settings at its normal entry position for later navigation checks.
     scroll_to_page_top()
     find_settings_control(lambda node: node.get("text") == "App language", "App language")
@@ -1318,6 +1596,8 @@ def scan_page():
     # Always start from a fresh dump: collected state must be current,
     # never a reused tree from before an asynchronous refresh.
     tree = until("hierarchy while scanning page", snapshot)
+    if collapse_shade_if_open(tree):
+        tree = until("hierarchy while scanning page", snapshot)
     collect(tree)
     if dialog_open(tree):
         # A dialog over Home means the step before this scan did not
@@ -1354,6 +1634,17 @@ def scan_page():
             x = width // 2 if step % 2 == 0 else width // 3
             swipe_page(width, nav_top, direction * (nav_top // 2), x=x)
             tree = until("hierarchy while scanning page", snapshot)
+            if collapse_shade_if_open(tree):
+                # A downward verification swipe at the page top pulls
+                # the shade instead of proving the end by an unmoved
+                # hierarchy; the pull itself verifies the top, and
+                # the scan must not sweep the shade or record a hint
+                # from it (runs 52027418740, 52034187257).
+                tree = until("hierarchy while scanning page", snapshot)
+                collect(tree)
+                if direction == -1:
+                    break
+                continue
             collect(tree)
             if tree_signature(tree) == signature:
                 break
@@ -1532,10 +1823,10 @@ def exercise_backlog_deleted_clip(package):
               and "datetaken=" + str(epoch * 1000) in row)
         tap_bottom_tab("Queue")
         tap("Backlog", button=True)
-        assert_visible("Paste chat text")
+        assert_visible("Paste")
         assert nodes(snapshot(), "Delivery"), "Queue mode toggle stays above Backlog"
-        tap("Paste chat text", button=True)
-        tap("Paste text from your chat export")
+        tap("Paste", button=True)
+        tap_content_description("Paste text from your chat export")
         zone = adb("shell", "getprop", "persist.sys.timezone").strip() or "UTC"
         timestamp = datetime.fromtimestamp(epoch, ZoneInfo(zone)).strftime("%d/%m/%Y, %H:%M").replace(" ", "%s")
         adb("shell", "input", "text", timestamp + "%s-%sTest:%sSynthetic%s0500000001")
@@ -1564,7 +1855,7 @@ def exercise_backlog_deleted_clip(package):
               lambda: is_foreground(re.escape(package) + r"/(?:[^ ]*\.)?MainActivity\b"))
         # Backlog kept its scroll position at the results; Paste is at the top.
         scroll_to_page_top()
-        assert_visible("Paste chat text")
+        assert_visible("Paste")
         open_confirmation()
         remove()
         until("removed fixture no longer exists in MediaStore",
@@ -1663,10 +1954,9 @@ def exercise_status_import():
         for label in ("Sharing queue", "Delivery", "Backlog",
                       "No deliveries waiting.", "Nothing waiting", "Muse"):
             assert_visible(label)
-        # Manual export/import is an advanced fallback, collapsed until
-        # expanded (this helper runs twice; the second time it stays open).
-        if nodes(snapshot(), "Show details"):
-            tap("Show details")
+        # No Show details expand on the Muse card: Export/Import visible.
+        assert not nodes(snapshot(), "Show details"), \
+            "Muse card must not hide Export/Import behind Show details"
         for label in ("Export queue for Muse", "Import delivery status"):
             assert_visible(label)
 
@@ -1678,7 +1968,7 @@ def exercise_status_import():
             report_initial_queue_failure()
             raise
         tap("Backlog", button=True)
-        assert_visible("Paste chat text")
+        assert_visible("Paste")
         assert_visible("No chat imported")
         assert not nodes(snapshot(), "Import delivery status"), \
             "Backlog mode hides the delivery page"
@@ -1752,7 +2042,7 @@ def main():
     # Actions first: entry shows the Session card, no dialog.
     scroll_to_page_top()
     assert_visible("Ready when they are")
-    assert not nodes(snapshot(), "Cancel"), \
+    assert not nodes(snapshot(), "Close"), \
         "Event entry shows no confirmation or permission dialog"
     # The Event page is taller than the viewport (How, Session, Tier,
     # Permissions), and off-fold children are absent from the hierarchy,
@@ -1772,14 +2062,36 @@ def main():
     assert not nodes(snapshot(), "Setup"), "setup lives in Settings, not Home"
     tap_bottom_tab("Settings")
     assert_visible("Setup")
-    assert_visible("Tile / widget start")
+    capture_setup()
+    assert_visible("Allow notifications")
     tap("Xposed", button=True)
-    assert_visible("Enable module")
-    assert_visible("Scope Camera + Photos")
-    assert_visible("Restart camera")
+    assert_visible("BeatDrop module: not detected")
+    assert_visible("Root (optional): not checked")
+    assert_visible("Check root")
+    assert_visible("Allow notifications")
+    assert not nodes(snapshot(), "Scope Camera + Photos")
+    assert not nodes(snapshot(), "Restart camera")
     tap("Regular", button=True)
+    assert not nodes(snapshot(), "BeatDrop module: not detected")
+    assert not nodes(snapshot(), "Root (optional): not checked")
     assert_connected_apps()
-    assert_recording_readiness("Full video access needed")
+    # Updates card for before/after review (#215): automatic check
+    # switch state as first shown, before any toggle. The card only
+    # exists in the Preview package; the main candidate package has
+    # no updater by design, so asserting it there fails every main
+    # run while PR runs (Preview package) pass.
+    if os.environ.get("PACKAGE", "").endswith(".preview"):
+        assert_visible("Check updates")
+        assert_visible("Updates")
+        capture_screen("updates.png", "Updates card")
+        auto_switch = [node for node in snapshot().iter("node")
+                       if node.get("content-desc") == "Automatic update check"]
+        assert len(auto_switch) == 1 and auto_switch[0].get("checked") == "true", \
+            "automatic update check switch defaults ON"
+        print("PASS: automatic update check switch defaults ON.", flush=True)
+    else:
+        print("PASS: no updater card outside the Preview package.", flush=True)
+    assert_recording_readiness("Not ready yet")
     tap_bottom_tab("Home")
     assert_initial_home()
     exercise_status_import()
@@ -1793,7 +2105,7 @@ def main():
     assert_visible("One video", enabled=True)
     assert_visible("Camera", enabled=True)
     tap_bottom_tab("Settings")
-    assert_recording_readiness("BeatDrop notifications turned off")
+    assert_recording_readiness("Not ready yet")
     tap_bottom_tab("Home")
     assert_library(0, package, VIDEOS)
     # Notifications are surfaced, not a gate: starting works without them,
@@ -1808,7 +2120,7 @@ def main():
     assert_visible("One video", enabled=True)
     assert_visible("Event", enabled=True)
     assert not nodes(snapshot(), "Stop event"), "inactive Home shows no Stop"
-    assert not nodes(snapshot(), "Cancel"), "inactive Home shows no dialog"
+    assert not nodes(snapshot(), "Close"), "inactive Home shows no dialog"
     scroll_to_page_top()
     tap("Event", button=True)
     # Starting reads the baseline on a worker; wait in place for the
@@ -1819,7 +2131,7 @@ def main():
     assert_visible("Stop event", enabled=True)
     assert not nodes(snapshot(), "One video"), \
         "persistent event hides the one-video start"
-    assert not nodes(snapshot(), "Cancel"), "starting an event shows no dialog"
+    assert not nodes(snapshot(), "Close"), "starting an event shows no dialog"
     scroll_to_page_top()
     tap("Stop event", button=True)
     assert_visible("Ready when they are")
@@ -1830,10 +2142,12 @@ def main():
     until("one-video mode arms from Home",
           lambda: nodes(snapshot(), "The next finished video will ask for its recipients, then this mode turns off."))
     assert_visible("The next finished video will ask for its recipients, then this mode turns off.")
-    assert_visible("Stop event", enabled=True)
+    assert_visible("Cancel one video", enabled=True)
+    assert not nodes(snapshot(), "Stop event"), \
+        "one-video armed must not say Stop event"
     assert not nodes(snapshot(), "One video"), \
         "one-video mode hides its own start"
-    tap("Stop event", button=True)
+    tap("Cancel one video", button=True)
     assert_visible("One video", enabled=True)
     assert not nodes(snapshot(), "Stop event"), \
         "stopping one-video mode restores the start controls"
@@ -1860,6 +2174,19 @@ def main():
         assert any(text.endswith(suffix) for text in texts), \
             f"no Home card shows the indexed length {suffix!r} for {name!r}"
 
+    # Before/after review evidence (#215): rendered Home with the
+    # synthetic cards on screen, captured before any marking.
+    assert_visible(VIDEOS[0])
+    capture_home_cards()
+    # One-time Home notice: notifications permission was never
+    # granted in this proof, so it shows; Dismiss hides it for good.
+    scroll_to_page_top()
+    assert_visible("BeatDrop notifications turned off")
+    tap("Dismiss", button=True)
+    assert not nodes(snapshot(), "BeatDrop notifications turned off"), \
+        "dismissed notification notice stays gone"
+    print("PASS: one-time Home notification notice shown while "
+          "permission missing; Dismiss hides it.", flush=True)
     tap_mark(VIDEOS[0])
     assert_library(1, package, VIDEOS)
     assert_share_enabled(True)
@@ -1874,11 +2201,11 @@ def main():
     # set is still asserted right after, scrolling the dialog content
     # to collect the rows.
     def recipient_capture_parts(tree):
-        return (("title", bool(nodes(tree, "Who gets this video?"))),
+        return (("title", bool(nodes(tree, "Send to"))),
                 ("capture message",
-                 bool(nodes(tree, "Send when ready", starts=True))),
-                ("enabled Cancel",
-                 bool(nodes(tree, "Cancel", attribute=("enabled", "true")))))
+                 bool(nodes(tree, "Choose how"))),
+                ("enabled Close",
+                 bool(nodes(tree, "Close", attribute=("enabled", "true")))))
 
     last_capture_tree = None
 
@@ -1910,19 +2237,75 @@ def main():
           lambda: (tree := snapshot()) is not None
           and any(node.get("content-desc") == "email address"
                   for node in tree.iter("node"))
-          and nodes(tree, "Cancel", attribute=("enabled", "true")))
-    tap("Cancel", button=True)
+          and nodes(tree, "Close", attribute=("enabled", "true")))
+    tap("Close", button=True)
     assert_library(1, package, VIDEOS)
-    assert not nodes(snapshot(), "Who gets this video?"), \
+    assert not nodes(snapshot(), "Send to"), \
         "cancelling recipient capture queues nothing"
     print("PASS: card tap opens recipient capture with all four channels; "
-          "Cancel keeps the mark.", flush=True)
-    tap("Marked only")
+          "Close keeps the mark.", flush=True)
+    # Quick share icon on the unmarked video: same recipient choice,
+    # and the mark count must not move (still only VIDEOS[0] marked).
+    tap_quick_share(VIDEOS[1])
+    until("quick share opens recipient capture", recipient_capture_open)
+    tap("Close", button=True)
+    assert_library(1, package, VIDEOS)
+    assert not nodes(snapshot(), "Send to"), \
+        "cancelling quick share queues nothing"
+    print("PASS: quick share icon opens recipient capture for its own "
+          "video; Close leaves marks unchanged.", flush=True)
+    # Assigned recipients are per video (#222): no global side button,
+    # a count chip on the card, remove/edit in that video's list while
+    # the link is still pending, Close not Cancel.
+    assert not nodes(snapshot(), "Assigned recipients"), \
+        "global Assigned recipients button must be gone (#222)"
+    tap_card(VIDEOS[0])
+    until("recipient capture reopens for assignment", recipient_capture_open)
+    tap_dialog_item("Email")
+    until("email capture field", lambda: any(
+        node.get("content-desc") == "email address"
+        for node in snapshot().iter("node")))
+    tap("email address")
+    adb("shell", "input", "text", "synthetic@example.com")
+    tap("OK", button=True, resource_id="android:id/button1")
+    assert_visible("Assigned recipients (1)")
+    capture_screen("assigned-per-video.png", "Home per-video assigned chip")
+    tap("Assigned recipients (1)")
+    until("per-video assigned list", lambda: nodes(snapshot(), "synthetic@example.com", starts=True)
+          and nodes(snapshot(), "Edit", attribute=("enabled", "true"))
+          and nodes(snapshot(), "Remove", attribute=("enabled", "true"))
+          and nodes(snapshot(), "Close", attribute=("enabled", "true")))
+    # Close presence asserted above; pages behind the dialog
+    # legitimately carry their own labels.
+    capture_screen("assigned-dialog.png", "Per-video assigned recipients dialog")
+    tap("Edit", button=True)
+    until("edit channel choice", lambda: nodes(snapshot(), "WhatsApp"))
+    tap("Email")
+    until("edit identifier field", lambda: any(
+        node.get("content-desc") == "email address"
+        for node in snapshot().iter("node")))
+    _, fx, fy = find_visible(
+        lambda node: node.get("content-desc") == "email address",
+        "edit email field")
+    adb("shell", "input", "tap", str(fx), str(fy))
+    adb("shell", "input", "keycombination", "113", "29")
+    adb("shell", "input", "text", "changed@example.com")
+    tap("Save", button=True, resource_id="android:id/button1")
+    until("edited recipient shown", lambda: nodes(snapshot(), "changed@example.com", starts=True))
+    tap("Remove", button=True)
+    until("recipient removed while link pending",
+          lambda: nodes(snapshot(), "No recipients assigned yet."))
+    tap("Close", button=True)
+    assert not nodes(snapshot(), "Assigned recipients (1)"), \
+        "assigned chip leaves with its last recipient (#222)"
+    print("PASS: assigned recipients per video with edit and remove "
+          "while link pending; no global button.", flush=True)
+    tap("Show only marked")
     assert_visible("1 video · 1 marked")
     assert_visible(VIDEOS[0])
     assert_share_enabled(True)
     assert not nodes(snapshot(), "Show all local videos")
-    tap("Marked only")
+    tap("Show only marked")
     assert_visible("2 videos · 1 marked")
     assert_library(1, package, VIDEOS)
     print("PASS: marked-only filter narrows Recent videos and restores both "
@@ -1962,33 +2345,46 @@ def main():
     stable_geometry("Settings")
     tap_bottom_tab("Queue")
     assert_visible("Muse")
-    assert_visible("Show details")
+    assert_visible("Export queue for Muse")
     assert labels_present("Delivery", "Backlog"), \
         "Queue mode toggle stays above the delivery page"
     stable_geometry("Queue")
+    capture_screen("queue.png", "Queue delivery page")
     tap("Backlog", button=True)
-    assert_visible("Paste chat text")
+    assert_visible("Paste")
     stable_geometry("Backlog toggle")
     pasted = "Chat imported. Choose Find matching videos."
     paste_hint = "Paste text from your chat export"
     assert_visible("No chat imported")
-    tap("Paste chat text", button=True)
-    until("the paste dialog shows its text field", lambda: nodes(snapshot(), paste_hint))
-    tap("Cancel", button=True, resource_id="android:id/button2")
+    tap("Paste", button=True)
+    until("the paste dialog shows its text field",
+          lambda: [node for node in snapshot().iter("node")
+                   if node.get("content-desc") == paste_hint
+                   and node.get("class", "").endswith("EditText")])
+    capture_screen("paste-chat-dialog.png", "Paste chat text dialog")
+    # One hint only: the TextInputLayout floating label is the single
+    # text node carrying it. The EditText must not also carry the
+    # hint, or the two overlap inside the outline.
+    assert len(nodes(snapshot(), paste_hint)) == 1, \
+        "paste field hint renders once, as the floating label only"
+    tap("Close", button=True, resource_id="android:id/button2")
     assert_visible("No chat imported")
-    assert not nodes(snapshot(), paste_hint)
-    tap("Paste chat text", button=True)
-    tap(paste_hint)
+    assert not [node for node in snapshot().iter("node")
+                if node.get("content-desc") == paste_hint]
+    tap("Paste", button=True)
+    tap_content_description(paste_hint)
     adb("shell", "input", "text", "12/11/2026,%s12:00%s-%sTest:%sSynthetic%s0500000001")
     until("the synthetic line is in the dialog", lambda: any("Test: Synthetic" in node.get("text", "") for node in snapshot().iter("node")
                  if node.get("class", "").endswith("EditText")))
     tap("Use text", button=True, resource_id="android:id/button1")
     assert_visible(pasted)
-    assert not nodes(snapshot(), paste_hint)
+    assert not [node for node in snapshot().iter("node")
+                if node.get("content-desc") == paste_hint]
     tap("Find matching videos", button=True)
     # Match entries render below the status line, off the first viewport.
     assert_visible("2026-11-12T12:00 | ", starts=True)
-    tap("Dates are day/month/year")
+    tap("Date format (chat export): DD/MM/YYYY  \u203a", button=True)
+    tap("MM/DD/YYYY  (12/25/2026)", button=True)
     assert_visible("Matching options changed. Search again to review current matches.")
     assert not nodes(snapshot(), "2026-11-12T12:00 | ", starts=True), \
         "editing date order invalidates old matches"
@@ -2022,27 +2418,31 @@ def main():
     tap(LIBRARY_SHARE, button=True)
 
     def confirmed_filenames(confirmation, selected):
-        seconds = (sum(durations[name] for name in selected) + 999) // 1000
-        minutes, seconds = divmod(seconds, 60)
-        expected_total = f"Total playback: {minutes:02d}:{seconds:02d}"
-        for node in nodes(snapshot(), confirmation, starts=True):
-            lines = node.get("text", "").splitlines()
-            numbered = [line for line in lines if re.match(r"^\d+\. ", line)]
-            if expected_total in lines and numbered == [f"{i}. {name}" for i, name in enumerate(selected, start=1)]:
-                return True
-        return False
+        # Redesigned share review (#218): horizontal mini-player
+        # cards, no numbered list. Summary line + each card name +
+        # play marker + Include checkbox present.
+        tree = snapshot()
+        if not nodes(tree, confirmation, starts=True):
+            return False
+        for name in selected:
+            if not nodes(tree, name):
+                return False
+            if not [n for n in tree.iter("node")
+                    if n.get("content-desc") == f"Play: {name}"]:
+                return False
+            if not [n for n in tree.iter("node")
+                    if n.get("content-desc") == f"Include: {name}"
+                    and n.get("checked") == "true"]:
+                return False
+        return not [n for n in tree.iter("node")
+                    if re.match(r"^\d+\. ", n.get("text", ""))]
 
     until("one-clip confirmation names only the marked video",
           lambda: confirmed_filenames(CONFIRMATION, VIDEOS[:1]))
-    tap("Preview video", button=True)
-    until("the single reviewed clip prepares without autoplay",
-          lambda: labels_present("Preview ready", "Play preview"))
-    tap("Back to review", button=True)
-    until("single-clip preview preserves its mark and review",
-          lambda: confirmed_filenames(CONFIRMATION, VIDEOS[:1]))
-    tap("Cancel", button=True)
+    capture_screen("share-review.png", "Share review mini players")
+    tap("Close", button=True)
     assert_library(1, package, VIDEOS)
-    print("PASS: both synthetic videos were shown; exactly one was marked; Cancel retained it.", flush=True)
+    print("PASS: share review mini-player card, play marker, Include checkbox, no numbered list.", flush=True)
 
     tap(LIBRARY_SHARE, button=True)
     until("confirmation still says exactly one clip", lambda: nodes(snapshot(), CONFIRMATION, starts=True))
@@ -2080,17 +2480,17 @@ def main():
     # Confirm the actual carried selection by reopening its one-video dialog.
     tap(LIBRARY_SHARE, button=True)
     until("Back preserved the one-video confirmation", lambda: nodes(snapshot(), CONFIRMATION, starts=True))
-    tap("Cancel", button=True)
+    tap("Close", button=True)
     print("PASS: Android Back returned to BeatDrop and the one-video selection was retained.", flush=True)
 
     adb("shell", "am", "force-stop", package)
     start_library(package)
     assert_library(1, package, VIDEOS)
-    tap("Marked only")
+    tap("Show only marked")
     assert_visible("1 video · 1 marked")
     assert_visible(VIDEOS[0])
     assert_share_enabled(True)
-    tap("Marked only")
+    tap("Show only marked")
     assert_library(1, package, VIDEOS)
     assert not nodes(snapshot(), "Search video names"), \
         "Video-name search was removed in the redesign"
@@ -2103,7 +2503,7 @@ def main():
     tap_mark(VIDEOS[1])
     assert_library(0, package, VIDEOS)
     assert_share_enabled(False)
-    tap("Marked only")
+    tap("Show only marked")
     assert_visible("No marked videos in this view")
     assert_visible("Show all local videos", enabled=True)
     assert_share_enabled(False)
@@ -2119,56 +2519,38 @@ def main():
     assert_library(2, package, VIDEOS)
     assert_visible("Choose recipients (2)", enabled=True)
     tap("Choose recipients (2)", button=True)
-    assert_visible("Who gets this video?")
-    tap("Cancel", button=True)
+    assert_visible("Send to")
+    tap("Close", button=True)
     assert_library(2, package, VIDEOS)
     tap(LIBRARY_SHARE, button=True)
     until("two-clip confirmation names both marked videos", lambda: confirmed_filenames(
-        "Share 2 marked videos?", VIDEOS))
-    tap("Cancel", button=True)
+        "Share 2 videos?", VIDEOS))
+    capture_screen("share-review-two.png", "Share review two mini players")
+    # Play marker toggles to pause on the mini player.
+    _, x, y = find_visible(
+        lambda node: node.get("content-desc") == f"Play: {VIDEOS[1]}",
+        "play marker second video", verify=True)
+    adb("shell", "input", "tap", str(x), str(y))
+    until("play marker becomes pause",
+          lambda: [n for n in snapshot().iter("node")
+                   if n.get("content-desc") in (
+                       f"Pause: {VIDEOS[1]}",
+                       f"Replay: {VIDEOS[1]}")])
+    # Uncheck Include for the second video: summary drops to one.
+    _, x, y = find_visible(
+        lambda node: node.get("content-desc") == f"Include: {VIDEOS[1]}",
+        "include checkbox second video", verify=True)
+    adb("shell", "input", "tap", str(x), str(y))
+    until("unchecking Include drops summary to one",
+          lambda: nodes(snapshot(), CONFIRMATION, starts=True))
+    tap("Close", button=True)
     assert_library(2, package, VIDEOS)
-
-    tap(LIBRARY_SHARE, button=True)
-    tap("Edit selection", button=True)
-    assert_dialog_items(("1. " + VIDEOS[0], "2. " + VIDEOS[1]),
-                        "numbered unmark choices are displayed")
-    tap("Back to review", button=True)
-    until("back keeps both marked videos", lambda: confirmed_filenames("Share 2 marked videos?", VIDEOS))
-    tap("Edit selection", button=True)
-    tap("Preview video", button=True)
-    tap_dialog_item(VIDEOS[1])
-    until("the selected synthetic clip prepares for local playback",
-          lambda: labels_present("Preview ready", VIDEOS[1]))
-    tap("Play preview", button=True)
-    until("playback ends and can be replayed",
-          lambda: labels_present("Preview finished", "Replay preview"))
-    tap("Replay preview", button=True)
-    until("the same selected clip can play again", lambda: nodes(snapshot(), "Preview finished"))
-    tap("Back to review", button=True)
-    until("preview returns to the original review without changing marks",
-          lambda: confirmed_filenames("Share 2 marked videos?", VIDEOS))
-    tap("Edit selection", button=True)
-    tap("Reverse order", button=True)
-    until("reversing keeps both videos but swaps their order",
-          lambda: confirmed_filenames("Share 2 marked videos?", VIDEOS[::-1]))
-    tap("Edit selection", button=True)
-    tap("Reverse order", button=True)
-    until("reversing again restores original review order",
-          lambda: confirmed_filenames("Share 2 marked videos?", VIDEOS))
-    tap("Edit selection", button=True)
-    tap_dialog_item("2. " + VIDEOS[1])
-    until("unmark returns to a one-video confirmation", lambda: confirmed_filenames(CONFIRMATION, VIDEOS[:1]))
-    tap("Unmark this video", button=True)
-    assert_library(0, package, VIDEOS)
-    tap_mark(VIDEOS[0])
-    tap_mark(VIDEOS[1])
-    assert_library(2, package, VIDEOS)
-    print("PASS: review can unmark one clip without deleting it; Back leaves both marks intact.", flush=True)
+    print("PASS: share review play/pause marker and Include selection before final send.", flush=True)
 
     clear_message = "Videos are not deleted."
     tap("Clear marks", button=True)
     until("clear marks confirmation", lambda: nodes(snapshot(), clear_message))
-    tap("Cancel", button=True)
+    tap("Close", button=True)
     assert_library(2, package, VIDEOS)
     tap("Clear marks", button=True)
     until("clear marks reconfirmation", lambda: nodes(snapshot(), clear_message))
@@ -2201,43 +2583,26 @@ def main():
             assert_library(2, package, VIDEOS)
             tap(LIBRARY_SHARE, button=True)
             until("review follows the newly selected attachment order",
-                  lambda: confirmed_filenames("Share 2 marked videos?", VIDEOS[::-1]))
-            tap("Cancel", button=True)
+                  lambda: confirmed_filenames("Share 2 videos?", VIDEOS[::-1]))
+            tap("Close", button=True)
             adb("shell", "am", "force-stop", package)
             start_library(package)
             assert_library(2, package, VIDEOS)
             tap(LIBRARY_SHARE, button=True)
             until("reopened review retains the explicit video order",
-                  lambda: confirmed_filenames("Share 2 marked videos?", VIDEOS[::-1]))
-            tap("Cancel", button=True)
+                  lambda: confirmed_filenames("Share 2 videos?", VIDEOS[::-1]))
+            tap("Close", button=True)
             exercise_receiver(expected_digests[::-1])
 
             # This is a synthetic label, not a contact or an external destination.
             tap_card(VIDEOS[0], hold=True)
-            assert_dialog_items(
-                ("Play", "Assign recipients", "Who gets this video?",
-                 "Google Photos link", "Video QR"),
-                "long-press review menu offers play, recipients, link and QR")
-            tap_dialog_item("Assign recipients")
-            tap("Name or phone number, one per line")
-            adb("shell", "input", "text", "Synthetic%sgroup")
-            adb("shell", "input", "keyevent", "KEYCODE_BACK")
-            tap("OK", button=True, resource_id="android:id/button1")
-            assert_library(2, package, VIDEOS)
-            tap("Share by recipient", button=True)
-            tap_dialog_item("Synthetic group · 1 videos")
-            assert_visible("Share 1 videos for Synthetic group?", starts=True)
-            tap("Share video", button=True)
-            until("recipient subset opens Android Sharesheet without a target being selected",
-                  chooser_input_ready)
-            adb("shell", "input", "keyevent", "KEYCODE_BACK")
-            try:
-                until("recipient Sharesheet no longer owns Back input",
-                      lambda: not input_focus_matches(chooser_component), seconds=6)
-            except AssertionError:
-                if not chooser_input_ready():
-                    raise
-                adb("shell", "input", "keyevent", "KEYCODE_BACK")
+            for label in ("Play", "Send to", "Assigned recipients (0)",
+                          "Google Photos link", "Video QR", "Close"):
+                assert_visible(label)
+            tap("Send to")
+            assert_visible("QR")
+            capture_screen("send-to-grid.png", "Send to category grid")
+            tap("Close", button=True)
             assert_library(2, package, VIDEOS)
             exercise_backlog_deleted_clip(package)
         finally:
@@ -2257,7 +2622,7 @@ def main():
     # Delete only the known synthetic fixture while its current review is open.
     tap(LIBRARY_SHARE, button=True)
     until("review is open before removing a marked fixture", lambda: confirmed_filenames(
-        "Share 2 marked videos?", VIDEOS[::-1]))
+        "Share 2 videos?", VIDEOS[::-1]))
     fixture = "/storage/emulated/0/Movies/" + VIDEOS[1]
     adb("shell", "rm", "--", fixture)
     adb("shell", "content", "call", "--uri", "content://media/",
@@ -2275,13 +2640,13 @@ def main():
         "failed readability must not open a chooser"
     # The marked-only filter must not hide why Share is disabled or the
     # recovery action for the now-missing marked fixture.
-    tap("Marked only")
+    tap("Show only marked")
     assert_visible(unavailable_status)
     assert_visible(VIDEOS[0])
     assert not nodes(snapshot(), "No marked videos in this view")
     assert_visible(action)
     assert_share_enabled(False)
-    tap("Marked only")
+    tap("Show only marked")
     assert_visible(VIDEOS[0])
     assert_visible(action)
     # Revoking access must never convert unknown files into removable marks.
@@ -2304,7 +2669,7 @@ def main():
     start_library(package)
     assert_visible(action)
     tap(action, button=True)
-    tap("Cancel", button=True)
+    tap("Close", button=True)
     assert_visible(action)
     tap(action, button=True)
     tap(action, button=True, resource_id="android:id/button1")
@@ -2312,9 +2677,28 @@ def main():
     tap(LIBRARY_SHARE, button=True)
     until("only the still-available fixture is ready to share",
           lambda: confirmed_filenames(CONFIRMATION, VIDEOS[:1]))
-    tap("Cancel", button=True)
+    tap("Close", button=True)
     print("PASS: clearing unavailable marks preserves available selections.", flush=True)
     exercise_language_and_appearance(package)
+    # Both permissions granted: Setup readiness lines for review
+    # (#215), captured last so the grant/restart cannot disturb any
+    # earlier assertion. Video access is already granted again.
+    adb("shell", "pm", "grant", package,
+        "android.permission.POST_NOTIFICATIONS")
+    adb("shell", "am", "force-stop", package)
+    start_library(package)
+    tap_bottom_tab("Settings")
+    assert_visible("Ready to record")
+    assert_visible("Setup")
+    ready_lines = [node for node in snapshot().iter("node")
+                   if node.get("text") == "Ready to record"]
+    assert len(ready_lines) == 1, \
+        f"'Ready to record' shown {len(ready_lines)} times, want once"
+    capture_screen("setup-ready.png", "Setup card ready")
+    # Restore the missing-permission state the later proof phases
+    # in this emulator job were written against.
+    adb("shell", "pm", "revoke", package,
+        "android.permission.POST_NOTIFICATIONS")
 
     print("PASS: real MediaStore clips, one mark, confirmation, cancel, Android Sharesheet, "
           "Back, and mark persistence before receiver verification.")

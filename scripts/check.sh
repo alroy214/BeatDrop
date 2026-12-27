@@ -75,6 +75,7 @@ java -cp "$out" com.alroy.beatdrop.PhotosLinkSliceTest
 python3 tests/theme_contrast_test.py
 python3 tests/launcher_anr_test.py
 python3 tests/preview_drive_manifest_test.py
+python3 tests/store_preview_apks_test.py
 bash -n scripts/check.sh scripts/device-smoke.sh scripts/xposed-runtime.sh \
   scripts/photos-qa-signed-in.sh scripts/photos-qa-persistent-emulator.sh
 ! grep -q 'android.permission.INTERNET' app/src/main/AndroidManifest.xml
@@ -84,5 +85,16 @@ bash -n scripts/check.sh scripts/device-smoke.sh scripts/xposed-runtime.sh \
 ! grep -q 'startActivity' app/src/main/java/com/alroy/beatdrop/CameraEventButton.java
 grep -q 'android:authorities="${applicationId}.camera"' app/src/main/AndroidManifest.xml
 grep -q '.CameraEventBrokerService' app/src/main/AndroidManifest.xml
+# One-press updates: no silent/root install path may exist. Automatic
+# check only notifies; the Install press hands the verified APK to
+# the system installer, root or not.
+! grep -rq 'installApk\|rootInstallCommand\|pm install' app/src/main/java/
+# Store build (issue #220) stays clean by construction: Drive activity
+# only, no updater/install permission, no broker components, and the
+# store source set must never grow a privileged-command path.
+grep -q '.DriveDeliveryActivity' app/src/store/AndroidManifest.xml
+! grep -q 'REQUEST_INSTALL_PACKAGES' app/src/store/AndroidManifest.xml
+! grep -rqE 'ProcessBuilder|Runtime.getRuntime' app/src/store/java/
+grep -q "beatDropStore" app/build.gradle
 
 python3 scripts/check-app-locales.py

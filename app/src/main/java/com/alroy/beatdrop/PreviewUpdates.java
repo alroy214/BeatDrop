@@ -43,18 +43,42 @@ final class PreviewUpdates {
     private final PassiveOffer offer;
     private Operation current;
 
+    static boolean autoCheckEnabled(Activity activity) {
+        return activity.getSharedPreferences("foreground_update_offer", Activity.MODE_PRIVATE)
+                .getBoolean("enabled", false);
+    }
+
     private PreviewUpdates(Activity activity, LinearLayout card) {
         this.activity = activity;
         this.card = card;
         offer = passive(activity);
-        com.google.android.material.checkbox.MaterialCheckBox automatic =
-                new com.google.android.material.checkbox.MaterialCheckBox(activity);
-        automatic.setText(R.string.foreground_update_offer_enabled);
-        automatic.setChecked(offer.enabled());
-        automatic.setOnCheckedChangeListener((button, enabled) -> offer.setEnabled(enabled));
-        card.addView(automatic, MaterialUi.spaced(activity, 4));
+        // Passive checks are opt-in; explicit Check and Install remain separate.
+        LinearLayout autoRow = new LinearLayout(activity);
+        autoRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        TextView autoLabel = new TextView(activity);
+        autoLabel.setText(R.string.foreground_update_offer_enabled);
+        autoLabel.setTextAppearance(
+                R.style.TextAppearance_BeatDrop_RowTitle);
+        autoRow.addView(autoLabel, new LinearLayout.LayoutParams(0, -2, 1));
+        com.google.android.material.materialswitch.MaterialSwitch autoSwitch =
+                new com.google.android.material.materialswitch.MaterialSwitch(activity);
+        autoSwitch.setChecked(offer.enabled());
+        // Same switch standard as Setup: check in the thumb only
+        // while on, never on an off switch.
+        if (autoSwitch.isChecked())
+            autoSwitch.setThumbIconResource(R.drawable.ic_check);
+        else autoSwitch.setThumbIconDrawable(null);
+        autoSwitch.setContentDescription(
+                activity.getString(R.string.foreground_update_offer_enabled));
+        autoSwitch.setOnCheckedChangeListener((v, checked) -> {
+            if (checked) autoSwitch.setThumbIconResource(R.drawable.ic_check);
+            else autoSwitch.setThumbIconDrawable(null);
+            offer.setEnabled(checked);
+        });
+        autoRow.addView(autoSwitch);
+        card.addView(autoRow, MaterialUi.spaced(activity, 4));
         status = new TextView(activity);
-        status.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyMedium);
+        status.setTextAppearance(R.style.TextAppearance_BeatDrop_Body);
         status.setLineSpacing(0, 1.15f);
         card.addView(status, MaterialUi.spaced(activity, 4));
         progress = new LinearProgressIndicator(activity);
@@ -111,9 +135,6 @@ final class PreviewUpdates {
         renderIdle();
     }
 
-    static boolean rootGranted(Activity activity) {
-        return TierDetector.rootState(activity) == CapabilityTier.RootState.GRANTED;
-    }
     private static final java.util.Map<Activity, PassiveOffer> PASSIVE = new java.util.WeakHashMap<>();
     private static final java.util.concurrent.locks.ReentrantLock DISCOVERY =
             new java.util.concurrent.locks.ReentrantLock();
@@ -405,8 +426,7 @@ final class PreviewUpdates {
     private void install() {
         Candidate target = candidate;
         if (target == null || current != null) return;
-        if (!rootGranted(activity)
-                && !activity.getPackageManager().canRequestPackageInstalls()) {
+        if (!activity.getPackageManager().canRequestPackageInstalls()) {
             status.setText(R.string.preview_update_permission);
             try {
                 activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
@@ -429,25 +449,9 @@ final class PreviewUpdates {
                         if (active(operation)) finish(operation, R.string.preview_update_canceled, target);
                         return;
                     }
-                    if (rootGranted(activity)) {
-                        // Verified APK + granted root: install silently, no
-                        // installer confirmation press. Failure falls back
-                        // to the manual button below.
-                        status.setText(R.string.preview_update_installing);
-                        RootActions.installApk(verified, (ok, detail) -> {
-                            verified.delete();
-                            if (!active(operation)) return;
-                            current = null;
-                            if (ok) {
-                                candidate = null;
-                                status.setText(R.string.preview_update_installed);
-                            } else {
-                                status.setText(R.string.preview_update_failed);
-                            }
-                            renderIdle();
-                        });
-                        return;
-                    }
+                    // The Install press is the approval; the verified
+                    // APK always goes to the system installer. No
+                    // silent/root install, even with root granted.
                     try {
                         Uri uri = FileProvider.getUriForFile(activity,
                                 activity.getPackageName() + ".updates", verified);

@@ -16,8 +16,8 @@ final class OwnerWhatsApp {
     }
 
     /** Display form that never shows the full number in dialogs or lists. */
-    static String masked(String number) {
-        return DeliveryChannel.WHATSAPP_DRAFT.masked(number);
+    static String display(String number) {
+        return DeliveryChannel.WHATSAPP_DRAFT.display(number);
     }
 
     /** True when an identifier is the owner's own number, in any accepted form. */

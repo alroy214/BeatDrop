@@ -1,0 +1,12 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <!-- BeatDrop send mark v3: beat bars launching a paper plane.
+         No drop/teardrop silhouette; the plane reads as send at 24dp. -->
+    <path android:strokeColor="#FF000000" android:strokeWidth="2.2"
+        android:strokeLineCap="round"
+        android:pathData="M3.2,10 L3.2,14 M6.2,7.5 L6.2,16.5"/>
+    <path android:fillColor="#FF000000" android:fillType="evenOdd"
+        android:pathData="M8.8,12.2 L21.6,3.2 L15.4,20.8 L12.7,14.8 Z
+        M12.7,14.8 L21.6,3.2 L13.9,13.4 Z"/>
+</vector>

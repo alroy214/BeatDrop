@@ -57,27 +57,6 @@ final class RootActions {
         });
     }
 
-    /**
-     * Silent install of an already verified Preview APK (checksum, signer
-     * and version checked by the updater before this is called). Only when
-     * root was previously granted; the grant prompt is never triggered
-     * silently from here because callers gate on the recorded grant.
-     */
-    static void installApk(java.io.File apk, Callback callback) {
-        WORKER.execute(() -> {
-            boolean ok = false;
-            try {
-                String output = runSu(PreviewUpdateContract.rootInstallCommand(
-                        apk.getAbsolutePath()), 120);
-                ok = output != null && output.contains("Success");
-            } catch (RuntimeException invalid) {
-                ok = false;
-            }
-            boolean result = ok;
-            MAIN.post(() -> callback.onResult(result, result ? 1 : 0));
-        });
-    }
-
     private static boolean installed(Context context, String pkg) {
         try {
             context.getPackageManager().getPackageInfo(pkg, 0);

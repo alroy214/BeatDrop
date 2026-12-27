@@ -59,6 +59,13 @@ public final class BeatDropModule extends XposedModule {
                 catch (RuntimeException ignored) {}
                 return chain.proceed();
             });
+            hook(Activity.class.getDeclaredMethod("dispatchTouchEvent", MotionEvent.class)).intercept(chain -> {
+                try {
+                    if (CameraEventButton.consumeTouch((Activity)chain.getThisObject(),
+                            (MotionEvent)chain.getArg(0))) return true;
+                } catch (RuntimeException ignored) {}
+                return chain.proceed();
+            });
             hook(Activity.class.getDeclaredMethod("onActivityResult",
                     int.class, int.class, android.content.Intent.class)).intercept(chain -> {
                 try {

@@ -37,6 +37,7 @@ public final class EventMonitorService extends Service {
     private Integer pendingCapabilityStart;
     private EventMode pendingTarget = EventMode.PERSISTENT;
     private boolean closed;
+    private boolean foregroundStarted;
     private int lastCount = -1;
     private final Runnable refresh = this::scan;
     private final ContentObserver observer = new ContentObserver(handler) {
@@ -77,7 +78,12 @@ public final class EventMonitorService extends Service {
         return START_NOT_STICKY;
     }
     private void startMonitoring() {
-        startForeground(NOTIFICATION, notification(-1));
+        // Repeated startForeground/notification posts on a second tap are
+        // a window/status disturbance over the camera; post once only.
+        if (!foregroundStarted) {
+            startForeground(NOTIFICATION, notification(-1));
+            foregroundStarted = true;
+        }
         if (!observing) {
             getContentResolver().registerContentObserver(
                     MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true, observer);
@@ -111,7 +117,10 @@ public final class EventMonitorService extends Service {
         try {
             // Meet Android's foreground-service deadline while reading the same local
             // baseline as MainActivity, but do not persist an active event yet.
-            startForeground(NOTIFICATION, pendingStartNotification());
+            if (!foregroundStarted) {
+                startForeground(NOTIFICATION, pendingStartNotification());
+                foregroundStarted = true;
+            }
             worker.execute(() -> {
                 List<String> ids = new ArrayList<>();
                 try {
@@ -238,6 +247,8 @@ public final class EventMonitorService extends Service {
         if (!ids.isEmpty()) events.markCaptured(ids);
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED) return;
+        // Notifications switch off means no ready notification shown.
+        if (!new SetupState(this).notificationsEnabled()) return;
         java.util.Set<String> already = events.notified();
         List<String> fresh = new ArrayList<>();
         PhotosLinkStore links = new PhotosLinkStore(this);
@@ -289,6 +300,7 @@ public final class EventMonitorService extends Service {
         handler.removeCallbacksAndMessages(null);
         if (observing) getContentResolver().unregisterContentObserver(observer);
         worker.shutdownNow();
+        foregroundStarted = false;
         stopForeground(STOP_FOREGROUND_REMOVE);
         EventControl.refreshSurfaces(this);
         super.onDestroy();

@@ -22,24 +22,14 @@ enum DeliveryChannel {
         };
     }
 
-    /** Display form that never shows the full identifier in lists. */
-    String masked(String identifier) {
+    /** Full identifier, never masked (Eitan: no email masking anywhere). */
+    String display(String identifier) {
         String value = normalizeIdentifier(identifier);
         return switch (this) {
             case QR -> "QR";
-            case INSTAGRAM -> "@" + maskMiddle(value);
-            case WHATSAPP_DRAFT -> value.substring(0, 2) + "\u2022\u2022\u2022"
-                    + value.substring(value.length() - 4);
-            case EMAIL -> {
-                int at = value.indexOf('@');
-                yield maskMiddle(value.substring(0, at)) + value.substring(at);
-            }
+            case INSTAGRAM -> "@" + value;
+            case WHATSAPP_DRAFT, EMAIL -> value;
         };
-    }
-
-    private static String maskMiddle(String value) {
-        if (value.length() <= 2) return value.charAt(0) + "\u2022\u2022\u2022";
-        return value.charAt(0) + "\u2022\u2022\u2022" + value.charAt(value.length() - 1);
     }
 
     private static String qr(String raw) {

@@ -16,13 +16,18 @@ final class SetupState {
     }
     boolean done() { return preferences.getBoolean("done", false); }
     boolean hasChosenMode() { return preferences.contains("xposed"); }
-    boolean xposedChosen() { return preferences.getBoolean("xposed", false); }
-    /** No explicit choice yet: default to the detected active mode, so a
-     *  phone already running the module opens on Xposed, not Regular. */
+    boolean xposedChosen() {
+        return !BuildConfig.STORE && preferences.getBoolean("xposed", false);
+    }
+    /** The selector always opens on the detected active mode: one
+     *  clear active mode, never a stale earlier tap hiding that the
+     *  module is now running (or no longer is). Tapping switches the
+     *  checklist view for this visit. Store is Regular only. */
     boolean xposedChosen(boolean detectedActive) {
-        return preferences.getBoolean("xposed", detectedActive);
+        return !BuildConfig.STORE && detectedActive;
     }
     void choose(boolean xposed) {
+        if (BuildConfig.STORE) return;
         preferences.edit().putBoolean("xposed", xposed).apply();
     }
     boolean checked(String key) { return preferences.getBoolean("check_" + key, false); }
@@ -31,6 +36,18 @@ final class SetupState {
     }
     void finish() { preferences.edit().putBoolean("done", true).apply(); }
     void reset() { preferences.edit().putBoolean("done", false).apply(); }
+    boolean notificationsEnabled() {
+        return preferences.getBoolean("notifications_enabled", true);
+    }
+    void setNotificationsEnabled(boolean enabled) {
+        preferences.edit().putBoolean("notifications_enabled", enabled).apply();
+    }
+    boolean notificationNoticeDismissed() {
+        return preferences.getBoolean("notification_notice_dismissed", false);
+    }
+    void dismissNotificationNotice() {
+        preferences.edit().putBoolean("notification_notice_dismissed", true).apply();
+    }
     boolean museConnected() { return preferences.getBoolean("muse_connected", false); }
     void setMuseConnected(boolean connected) {
         preferences.edit().putBoolean("muse_connected", connected).apply();

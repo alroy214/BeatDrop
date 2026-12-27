@@ -6,9 +6,17 @@ plugins {
 def preview = providers.gradleProperty('beatDropPreview').orNull == 'true'
 def managedQr = providers.gradleProperty('beatDropManagedQr').orNull == 'true'
 def previewDrive = providers.gradleProperty('beatDropPreviewDrive').orNull == 'true'
+// Store (issue #220): the clean Regular/Drive build for any Google user.
+// Mutually exclusive with Preview, the managed-QR proof and Drive Preview:
+// one invocation produces exactly one of the two final versions.
+def store = providers.gradleProperty('beatDropStore').orNull == 'true'
 if (previewDrive && (!preview || managedQr)) {
     throw new GradleException('Drive delivery requires an opt-in Preview build, not the managed QR proof build')
 }
+if (store && (preview || managedQr || previewDrive)) {
+    throw new GradleException('Store build cannot combine with Preview, managed QR or Drive Preview')
+}
+def driveDelivery = store || previewDrive || managedQr
 def runNumber = providers.gradleProperty('beatDropRun').orElse('1').get().toInteger()
 def preferencesPin = rootProject.file('shared-preferences.rev').readLines()
 if (preferencesPin.size() != 2 || !(preferencesPin[0] ==~ /[0-9a-f]{40}/) || !(preferencesPin[1] ==~ /[0-9a-f]{64}/)) {
@@ -35,17 +43,56 @@ appearancePin.drop(1).each { entry ->
     }
 }
 android {
-    buildFeatures { compose true }
+    buildFeatures { compose true; buildConfig true }
     sourceSets.main.java.srcDir preferencesSource
     // Manifest selection (exactly one overlay per build type; the default
     // build gets none, so it has no Drive activity and no INTERNET):
+    //   store (issue #220): Drive delivery only (src/store: INTERNET +
+    //     Drive activity, broker components and root-manager queries
+    //     removed), no Preview updater, no Xposed module, no root code.
     //   previewDrive (opt-in, requires preview): Drive delivery + Preview
     //     updater (src/previewDrive) in debug and release.
     //   managedQr (proof build): Drive delivery only (src/managedQr) in
     //     debug; a preview release still gets the updater overlay below.
     //   preview: official Preview updater only (src/githubPreview:
     //     INTERNET + install permission + FileProvider), no Drive.
-    if (previewDrive) {
+    if (store) {
+        // Clean Regular build: drop the Xposed module, the camera-button
+        // broker, Photos hook helpers and every root code path from the
+        // main sources; src/store/java carries inert same-name stubs for
+        // the few APIs the shared UI still references, and BuildConfig
+        // .STORE lets R8 erase the gated UI branches. Verified on the
+        // built APK by scripts/verify-store-preview-apks.py.
+        sourceSets.main.java.exclude(
+                'com/alroy/beatdrop/xposed/**',
+                'com/alroy/beatdrop/RootActions.java',
+                'com/alroy/beatdrop/XposedStatus.java',
+                'com/alroy/beatdrop/XposedProviderActions.java',
+                'com/alroy/beatdrop/TierDetector.java',
+                'com/alroy/beatdrop/CapabilityTier.java',
+                'com/alroy/beatdrop/CameraBroker.java',
+                'com/alroy/beatdrop/CameraEventButton.java',
+                'com/alroy/beatdrop/CameraEventPolicy.java',
+                'com/alroy/beatdrop/CameraEventProvider.java',
+                'com/alroy/beatdrop/CameraEventBrokerService.java',
+                'com/alroy/beatdrop/CameraEventStartService.java',
+                'com/alroy/beatdrop/ExternalEventStartReceiver.java',
+                'com/alroy/beatdrop/PhotosEventButton.java',
+                'com/alroy/beatdrop/PhotosSettingsAnchor.java',
+                'com/alroy/beatdrop/ProviderActionPolicy.java',
+                'com/alroy/beatdrop/PhotosBackupEvent.java',
+                'com/alroy/beatdrop/PhotosBackupResolver.java',
+                'com/alroy/beatdrop/PhotosLinkCapture.java',
+                'com/alroy/beatdrop/PhotosLinkResolver.java',
+                'com/alroy/beatdrop/PhotosLinkAssociation.java')
+        sourceSets.main.resources.exclude 'META-INF/xposed/**'
+        sourceSets.debug.manifest.srcFile 'src/store/AndroidManifest.xml'
+        sourceSets.debug.java.srcDirs 'src/store/java', 'src/managedQr/java'
+        sourceSets.debug.res.srcDirs 'src/store/res', 'src/managedQr/res'
+        sourceSets.release.manifest.srcFile 'src/store/AndroidManifest.xml'
+        sourceSets.release.java.srcDirs 'src/store/java', 'src/managedQr/java'
+        sourceSets.release.res.srcDirs 'src/store/res', 'src/managedQr/res'
+    } else if (previewDrive) {
         sourceSets.debug.manifest.srcFile 'src/previewDrive/AndroidManifest.xml'
         sourceSets.debug.java.srcDir 'src/managedQr/java'
         sourceSets.debug.res.srcDir 'src/managedQr/res'
@@ -71,16 +118,21 @@ android {
         minSdk 26
         targetSdk 35
         if (managedQr) testInstrumentationRunner 'com.alroy.beatdrop.ManagedQrProof'
-        versionCode (preview ? 100000 + runNumber : 1)
+        versionCode (preview ? 100000 + runNumber : store ? runNumber : 1)
+        buildConfigField 'boolean', 'STORE', store.toString()
+        buildConfigField 'boolean', 'DRIVE_DELIVERY', driveDelivery.toString()
         versionName '0.1.0'
         manifestPlaceholders = [appLabel: preview ? 'BeatDrop Preview' : '@string/app_name',
-                                externalEventStart: preview.toString(), cameraEventBroker: 'true']
+                                externalEventStart: (preview && !store).toString(),
+                                cameraEventBroker: (!store).toString()]
     }
     buildTypes {
         release {
             minifyEnabled true
             shrinkResources true
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            // Store R8 rules carry no Xposed keep rules (nothing to keep).
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'),
+                    store ? 'proguard-store.pro' : 'proguard-rules.pro'
             if (providers.gradleProperty('beatDropCandidate').orNull == 'true') signingConfig signingConfigs.debug
         }
         if (preview) {
@@ -89,7 +141,7 @@ android {
         }
     }
     if (managedQr) buildTypes.debug.applicationIdSuffix = '.managedqr'
-    packaging { resources { merges += 'META-INF/xposed/*' } }
+    if (!store) packaging { resources { merges += 'META-INF/xposed/*' } }
     compileOptions {
         coreLibraryDesugaringEnabled true
         sourceCompatibility JavaVersion.VERSION_17
@@ -98,23 +150,43 @@ android {
 }
 kotlin {
     jvmToolchain(17)
-    sourceSets.named('main') { sourceSet -> sourceSet.kotlin.srcDir(appearanceSource) }
+    sourceSets.named('main') { sourceSet ->
+        sourceSet.kotlin.srcDir(appearanceSource)
+        // Same store exclusions for the Kotlin compiler's view of main.
+        if (store) sourceSet.kotlin.exclude(
+                'com/alroy/beatdrop/xposed/**',
+                'com/alroy/beatdrop/RootActions.java',
+                'com/alroy/beatdrop/XposedStatus.java',
+                'com/alroy/beatdrop/XposedProviderActions.java',
+                'com/alroy/beatdrop/TierDetector.java',
+                'com/alroy/beatdrop/CapabilityTier.java',
+                'com/alroy/beatdrop/CameraBroker.java',
+                'com/alroy/beatdrop/CameraEvent*.java',
+                'com/alroy/beatdrop/ExternalEventStartReceiver.java',
+                'com/alroy/beatdrop/PhotosEventButton.java',
+                'com/alroy/beatdrop/PhotosSettingsAnchor.java',
+                'com/alroy/beatdrop/ProviderActionPolicy.java',
+                'com/alroy/beatdrop/PhotosBackup*.java',
+                'com/alroy/beatdrop/PhotosLinkCapture.java',
+                'com/alroy/beatdrop/PhotosLinkResolver.java',
+                'com/alroy/beatdrop/PhotosLinkAssociation.java')
+    }
 }
 dependencies {
     implementation platform('androidx.compose:compose-bom:2025.05.01')
     implementation 'androidx.compose.ui:ui'
     implementation 'androidx.compose.material3:material3'
 
-    if (managedQr || previewDrive) {
+    if (driveDelivery) {
         debugImplementation 'com.google.android.gms:play-services-auth:22.0.0'
         debugImplementation 'androidx.lifecycle:lifecycle-livedata-core:2.8.7'
     }
-    if (previewDrive) {
+    if (previewDrive || store) {
         releaseImplementation 'com.google.android.gms:play-services-auth:22.0.0'
         releaseImplementation 'androidx.lifecycle:lifecycle-livedata-core:2.8.7'
     }
     implementation 'com.google.zxing:core:3.5.3'
-    compileOnly 'io.github.libxposed:api:102.0.0'
+    if (!store) compileOnly 'io.github.libxposed:api:102.0.0'
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
     implementation 'com.google.android.material:material:1.12.0'
     implementation 'androidx.appcompat:appcompat:1.7.0'

@@ -52,6 +52,24 @@ final class DeliveryStore {
         write(next);
     }
 
+    /** Edit channel/identifier in place: same id and video, no duplicate key. */
+    void replaceRecipient(DeliveryRequest.Item expected, DeliveryRequest.Item next) {
+        if (expected.state() == DeliveryRequest.State.REVIEW_REQUIRED
+                || expected.state() == DeliveryRequest.State.AWAITING_APPROVAL
+                || expected.state() == DeliveryRequest.State.SENT)
+            throw new IllegalStateException("Review first");
+        List<DeliveryRequest.Item> items = new ArrayList<>(read());
+        int index = items.indexOf(expected);
+        if (index < 0 || !expected.id().equals(next.id())
+                || !expected.video().equals(next.video()))
+            throw new IllegalStateException("Queue changed");
+        for (int i = 0; i < items.size(); i++)
+            if (i != index && items.get(i).key().equals(next.key()))
+                throw new IllegalStateException("Duplicate recipient");
+        items.set(index, next);
+        write(items);
+    }
+
     void remove(DeliveryRequest.Item item) {
         if (item.state() == DeliveryRequest.State.REVIEW_REQUIRED
                 || item.state() == DeliveryRequest.State.AWAITING_APPROVAL)

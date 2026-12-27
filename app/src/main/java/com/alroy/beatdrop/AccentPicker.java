@@ -23,7 +23,7 @@ final class AccentPicker {
     private int selected;
     private AccentPicker(Context context, LinearLayout root, int initial) {
         selected = initial;
-        sample = new TextView(context);
+        sample = new TextView(context); MaterialUi.rowTitle(sample);
         sample.setText(R.string.color_preview);
         sample.setGravity(android.view.Gravity.CENTER);
         sample.setMinHeight((int)(48 * context.getResources().getDisplayMetrics().density));
@@ -39,7 +39,7 @@ final class AccentPicker {
         root.addView(row);
         int[] titles = {R.string.color_hue, R.string.color_saturation, R.string.color_value};
         for (int i = 0; i < 3; i++) {
-            TextView label = new TextView(context); label.setText(titles[i]); root.addView(label);
+            TextView label = new TextView(context); MaterialUi.secondary(label); label.setText(titles[i]); root.addView(label);
             hsv[i] = new SeekBar(context); hsv[i].setMax(i == 0 ? 359 : 100);
             hsv[i].setContentDescription(context.getString(titles[i])); root.addView(hsv[i]);
             hsv[i].setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {

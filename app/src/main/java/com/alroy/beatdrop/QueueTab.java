@@ -111,12 +111,12 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
         LinearLayout agent = MaterialUi.section(deliveryPage, R.string.muse_connect_title);
         agent.addView(MaterialUi.body(c, new SetupState(c).museConnected()
                 ? R.string.muse_connected : R.string.muse_not_connected));
-        // Manual export/import is only an advanced fallback now.
-        LinearLayout advanced = MaterialUi.expandableDetails(agent);
+        // No Show details expand here (Eitan changed his mind):
+        // Export/Import stay visible on the card.
         MaterialButton export = outlined(R.string.handoff_export_queue, this::confirmExport);
-        advanced.addView(export, MaterialUi.spaced(c, 8));
+        agent.addView(export, MaterialUi.spaced(c, 8));
         MaterialButton importStatus = outlined(R.string.handoff_import_status, this::openStatusPicker);
-        advanced.addView(importStatus, MaterialUi.spaced(c, 8));
+        agent.addView(importStatus, MaterialUi.spaced(c, 8));
         if (!(requireActivity() instanceof MainActivity)) {
             MaterialButton done = outlined(R.string.settings_done, () -> TabHost.done(this));
             deliveryPage.addView(done, MaterialUi.spaced(c, 4));
@@ -201,26 +201,54 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
         int pad = MaterialUi.dp(c, 16);
         body.setPaddingRelative(pad, pad, pad, pad);
         card.addView(body);
+        LinearLayout titleRow = new LinearLayout(c);
+        titleRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        android.widget.ImageView logo = new android.widget.ImageView(c);
+        logo.setImageResource(channelIcon(item.channel()));
+        logo.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        int logoSize = MaterialUi.dp(c, 24);
+        LinearLayout.LayoutParams logoParams =
+                new LinearLayout.LayoutParams(logoSize, logoSize);
+        logoParams.setMarginEnd(MaterialUi.dp(c, 10));
+        titleRow.addView(logo, logoParams);
         TextView title = new TextView(c);
-        title.setText(getString(R.string.queue_row_title,
-                getString(item.channel() == DeliveryChannel.INSTAGRAM
-                        ? R.string.queue_instagram_muse_title
-                        : channelLabel(item.channel())),
-                item.channel().masked(item.identifier())));
-        title.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleMedium);
-        body.addView(title);
+        title.setText(item.channel() == DeliveryChannel.QR
+                ? getString(R.string.qr_title)
+                : item.channel().display(item.identifier()));
+        title.setSingleLine(true);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        title.setTextAppearance(R.style.TextAppearance_BeatDrop_RowTitle);
+        titleRow.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        body.addView(titleRow);
         ManagedQr.Entry entry = item.channel() == DeliveryChannel.QR ? managedQr.get(item.id()) : null;
         int stateLabel = entry == null ? label(item) : managedLabel(entry.state());
-        boolean ready = item.state() == DeliveryRequest.State.READY
-                || item.state() == DeliveryRequest.State.SENT;
-        LinearLayout chipRow = new LinearLayout(c);
-        chipRow.addView(MaterialUi.chip(c, getString(stateLabel), ready));
-        body.addView(chipRow, MaterialUi.spaced(c, 8));
-        card.setContentDescription(title.getText() + ". " + getString(stateLabel));
+        TextView subtitle = new TextView(c);
+        subtitle.setText(item.channel() == DeliveryChannel.QR
+                ? getString(stateLabel)
+                : getString(R.string.queue_row_title,
+                        getString(item.channel() == DeliveryChannel.INSTAGRAM
+                                ? R.string.queue_instagram_muse_title
+                                : channelLabel(item.channel())),
+                        getString(stateLabel)));
+        subtitle.setSingleLine(true);
+        subtitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        MaterialUi.secondary(subtitle);
+        LinearLayout.LayoutParams subtitleParams = MaterialUi.spaced(c, 4);
+        subtitleParams.setMarginStart(logoSize + MaterialUi.dp(c, 10));
+        body.addView(subtitle, subtitleParams);
+        card.setContentDescription(title.getText() + ". " + subtitle.getText());
         card.setOnClickListener(v -> review(item));
         return card;
     }
 
+    private int channelIcon(DeliveryChannel channel) {
+        return switch (channel) {
+            case QR -> R.drawable.ic_channel_qr;
+            case INSTAGRAM -> R.drawable.ic_channel_instagram;
+            case WHATSAPP_DRAFT -> R.drawable.ic_channel_whatsapp;
+            case EMAIL -> R.drawable.ic_channel_email;
+        };
+    }
     private int channelLabel(DeliveryChannel channel) {
         return switch (channel) {
             case QR -> R.string.delivery_channel_qr;
@@ -325,6 +353,17 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
                 == android.content.pm.PackageManager.PERMISSION_GRANTED;
     }
 
+    /**
+     * Drive delivery is a Regular-mode capability (issue #220): in the
+     * Store build (and the opt-in Drive Preview / managed-QR proof) any
+     * pending queue item may upload its video and capture the Drive
+     * link, not only QR items. Builds without the Drive activity keep
+     * the paste-a-link flow only.
+     */
+    private boolean canUseDrive() {
+        return BuildConfig.DRIVE_DELIVERY && canUseManagedQr();
+    }
+
     private void review(DeliveryRequest.Item item) {
         if (item.channel() == DeliveryChannel.QR
                 && (managedQr.get(item.id()) != null || canUseManagedQr())
@@ -338,7 +377,7 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
                 .setTitle(getString(item.channel() == DeliveryChannel.INSTAGRAM
                                 ? R.string.queue_instagram_muse_title
                                 : channelLabel(item.channel()))
-                        + " " + item.channel().masked(item.identifier()))
+                        + " " + item.channel().display(item.identifier()))
                 .setMessage((item.link() == null ? "" : item.link() + "\n\n") + getString(label(item))
                         + (item.channel() == DeliveryChannel.INSTAGRAM
                                 ? "\n\n" + getString(R.string.queue_instagram_note) : ""))
@@ -373,12 +412,29 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
                         (d, which) -> actions.get(which).run());
             }
             case PENDING_LINK -> {
-                dialog.setPositiveButton(R.string.queue_associate_link, (d,w) -> associateLink(item));
-                if (item.channel() == DeliveryChannel.QR)
-                    dialog.setNeutralButton(R.string.queue_qr_show, (d,w) -> showQr(item));
-                dialog.setNegativeButton(item.channel() == DeliveryChannel.QR
-                        ? R.string.queue_qr_revoke : R.string.queue_cancel_item,
-                        (d,w) -> confirmCancel(item));
+                if (canUseDrive()) {
+                    List<String> labels = new ArrayList<>();
+                    List<Runnable> actions = new ArrayList<>();
+                    labels.add(getString(R.string.qr_link_drive));
+                    actions.add(() -> launchDrive(item));
+                    if (item.channel() == DeliveryChannel.QR) {
+                        labels.add(getString(R.string.queue_qr_show));
+                        actions.add(() -> showQr(item));
+                    }
+                    labels.add(getString(item.channel() == DeliveryChannel.QR
+                            ? R.string.queue_qr_revoke : R.string.queue_cancel_item));
+                    actions.add(() -> confirmCancel(item));
+                    dialog.setItems(labels.toArray(new String[0]),
+                            (d, which) -> actions.get(which).run());
+                } else {
+                    // Manual link paste removed: automatic Drive/Photos
+                    // only. Pending items wait or cancel.
+                    if (item.channel() == DeliveryChannel.QR)
+                        dialog.setNeutralButton(R.string.queue_qr_show, (d,w) -> showQr(item));
+                    dialog.setNegativeButton(item.channel() == DeliveryChannel.QR
+                            ? R.string.queue_qr_revoke : R.string.queue_cancel_item,
+                            (d,w) -> confirmCancel(item));
+                }
             }
             case AWAITING_APPROVAL, REVIEW_REQUIRED -> dialog
                     .setPositiveButton(R.string.queue_confirm_sent, (d,w) -> reconcile(item, true))
@@ -412,11 +468,9 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
                 actions.add(getString(R.string.qr_managed_enable));
                 commands.add(() -> configureQr(item, null));
             }
-            actions.add(getString(R.string.qr_managed_show_local));
-            commands.add(() -> showQr(item));
-            if (item.link() == null) {
-                actions.add(getString(R.string.queue_associate_link));
-                commands.add(() -> associateLink(item));
+            if (item.link() == null && canUseDrive()) {
+                actions.add(getString(R.string.qr_link_drive));
+                commands.add(() -> launchDrive(item));
             }
             actions.add(getString(R.string.queue_cancel_item));
             commands.add(() -> confirmCancel(item));
@@ -438,12 +492,12 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
                         QrPreview.show(requireActivity(), current.recipientUrl(), current.state() == ManagedQr.State.READY);
                     } catch (IllegalStateException e) { status.setText(R.string.qr_error); }
                 });
-                if (entry.state() != ManagedQr.State.READY) dialog.setNeutralButton(item.link() == null
-                                ? R.string.queue_associate_link : R.string.qr_managed_publish,
-                        (d,w) -> {
-                            if (item.link() == null) chooseLinkSource(item);
-                            else confirmRemotePublish(item);
-                        });
+                if (entry.state() != ManagedQr.State.READY && item.link() != null)
+                    dialog.setNeutralButton(R.string.qr_managed_publish,
+                            (d,w) -> confirmRemotePublish(item));
+                else if (entry.state() != ManagedQr.State.READY && canUseDrive())
+                    dialog.setNeutralButton(R.string.qr_link_drive,
+                            (d,w) -> launchDrive(item));
                 dialog.setNegativeButton(R.string.queue_qr_revoke, (d,w) -> confirmRemoteRevoke(item));
                 checkRegistrations(item);
             }
@@ -454,30 +508,46 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
         dialog.show();
     }
 
-    private void chooseLinkSource(DeliveryRequest.Item item) {
-        if (!canUseManagedQr()) { associateLink(item); return; }
-        MaterialUi.dialog(requireActivity()).setTitle(R.string.queue_associate_link)
-                .setItems(new String[]{getString(R.string.qr_link_drive), getString(R.string.qr_link_paste)},
-                        (d,w) -> {
-                            if (w == 1) { associateLink(item); return; }
-                            try {
-                                driveHandoff.launch(new android.content.Intent()
-                                        .setClassName(requireActivity(), "com.alroy.beatdrop.DriveDeliveryActivity")
-                                        .putExtra("video", item.video()).putExtra("qrItem", item.id()));
-                            } catch (ActivityNotFoundException e) {
-                                status.setText(R.string.qr_drive_handoff_rejected);
-                            }
-                        }).show();
+    /**
+     * Opens the explicit Drive upload/link screen for one pending item.
+     * QR items keep their publish-on-return semantics via the qrItem
+     * extra; every other channel returns through queueItem and simply
+     * becomes ready with the confirmed Drive link.
+     */
+    private void launchDrive(DeliveryRequest.Item item) {
+        try {
+            android.content.Intent intent = new android.content.Intent()
+                    .setClassName(requireActivity(), "com.alroy.beatdrop.DriveDeliveryActivity")
+                    .putExtra("video", item.video()).putExtra("queueItem", item.id());
+            if (item.channel() == DeliveryChannel.QR) intent.putExtra("qrItem", item.id());
+            driveHandoff.launch(intent);
+        } catch (ActivityNotFoundException e) {
+            status.setText(R.string.qr_drive_handoff_rejected);
+        }
     }
 
     private void receiveDriveHandoff(android.content.Intent result) {
-        if (!canUseManagedQr()) return;
+        if (!canUseDrive()) return;
         try {
-            String id = result.getStringExtra("qrItem");
+            String qrId = result.getStringExtra("qrItem");
+            String id = qrId != null ? qrId : result.getStringExtra("queueItem");
             String video = result.getStringExtra("video");
             String link = result.getStringExtra("confirmedDriveLink");
             DeliveryRequest.Item item = store.read().stream()
                     .filter(row -> row.id().equals(id)).findFirst().orElseThrow();
+            if (qrId == null) {
+                // Regular queue item (WhatsApp/Instagram/email/QR without a
+                // managed reservation): the confirmed Drive link makes every
+                // pending item for this video ready; nothing is published.
+                String canonical = ManagedDriveHandoff.queueLink(item, video, link);
+                if (canonical != null) {
+                    store.replaceAll(DeliveryRequest.associatePendingForVideo(
+                            store.read(), item.video(), canonical));
+                }
+                render();
+                status.setText(R.string.delivery_link_associated);
+                return;
+            }
             ManagedQr.Entry entry = managedQr.get(id);
             if (entry == null) throw new IllegalStateException("Unreserved QR");
             ManagedDriveHandoff.Plan plan = ManagedDriveHandoff.forward(item, entry.state(), video, link);
@@ -497,6 +567,9 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
     private void configureQr(DeliveryRequest.Item item, ManagedQr.Entry entry) {
         LinearLayout fields = new LinearLayout(requireActivity());
         fields.setOrientation(LinearLayout.VERTICAL);
+        int fieldInset = MaterialUi.dp(requireContext(), 24);
+        fields.setPaddingRelative(fieldInset, MaterialUi.dp(requireContext(), 8),
+                fieldInset, 0);
         android.widget.EditText origin = new android.widget.EditText(requireActivity());
         origin.setHint(R.string.qr_managed_origin);
         origin.setSingleLine();
@@ -632,50 +705,6 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
             status.setText(R.string.qr_error);
         }
     }
-    private void associateLink(DeliveryRequest.Item item) {
-        android.widget.EditText field = new android.widget.EditText(requireActivity());
-        field.setSingleLine(true);
-        field.setInputType(android.text.InputType.TYPE_CLASS_TEXT
-                | android.text.InputType.TYPE_TEXT_VARIATION_URI);
-        field.setHint(R.string.delivery_link_hint);
-        field.setContentDescription(getString(R.string.queue_associate_link));
-        androidx.appcompat.app.AlertDialog dialog = MaterialUi.dialog(requireActivity())
-                .setTitle(R.string.queue_associate_link)
-                .setMessage(R.string.delivery_link_message)
-                .setView(field).setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(android.R.string.ok, null).create();
-        dialog.setOnShowListener(ignored -> dialog.getButton(
-                androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            try {
-                DeliveryLink.Validated link = DeliveryLink.validate(field.getText().toString());
-                dialog.dismiss();
-                confirmAssociate(item, link);
-            } catch (IllegalArgumentException e) {
-                field.setError(getString(R.string.delivery_link_invalid));
-            }
-        }));
-        dialog.show();
-    }
-    private void confirmAssociate(DeliveryRequest.Item item, DeliveryLink.Validated link) {
-        int kind = switch (link.kind()) {
-            case PHOTOS -> R.string.delivery_link_kind_photos;
-            case DRIVE -> R.string.delivery_link_kind_drive;
-            case RESOLVER -> R.string.delivery_link_kind_resolver;
-        };
-        MaterialUi.dialog(requireActivity()).setTitle(R.string.queue_associate_link)
-                .setMessage(getString(R.string.delivery_link_confirm, getString(kind),
-                        item.channel().masked(item.identifier()), link.url()))
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(android.R.string.ok, (d,w) -> {
-                    try {
-                        store.replaceAll(DeliveryRequest.associatePendingForVideo(
-                                store.read(), item.video(), link.url()));
-                        render();
-                        status.setText(R.string.delivery_link_associated);
-                    } catch (IllegalStateException e) { status.setText(R.string.queue_error); }
-                }).show();
-    }
-
     private void launchEmail(DeliveryRequest.Item item) {
         DeliveryRequest.Item pending = DeliveryRequest.beginApproval(item);
         try {
@@ -703,7 +732,7 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
         if (owner == null) { promptOwnerNumber(item); return; }
         String saved = owner;
         MaterialUi.dialog(requireActivity()).setTitle(R.string.queue_self_forward)
-                .setMessage(getString(R.string.self_forward_confirm, OwnerWhatsApp.masked(saved)))
+                .setMessage(getString(R.string.self_forward_confirm, OwnerWhatsApp.display(saved)))
                 .setNegativeButton(android.R.string.cancel, null)
                 .setNeutralButton(R.string.self_forward_change_number,
                         (d, w) -> promptOwnerNumber(item))
@@ -719,7 +748,7 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
         androidx.appcompat.app.AlertDialog dialog = MaterialUi.dialog(requireActivity())
                 .setTitle(R.string.queue_self_forward)
                 .setMessage(R.string.self_forward_explain)
-                .setView(field).setNegativeButton(android.R.string.cancel, null)
+                .setView(MaterialUi.field(requireActivity(), field, R.string.delivery_link_hint)).setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.self_forward_save_open, null).create();
         dialog.setOnShowListener(ignored -> dialog.getButton(
                 androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
@@ -762,7 +791,7 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
         }
     }
     private void chooseLaunch(DeliveryRequest.Item item, boolean business) {
-        if (!XposedStatus.isModuleLoaded()) { launch(item,business,false); return; }
+        if (BuildConfig.STORE || !XposedStatus.isModuleLoaded()) { launch(item,business,false); return; }
         MaterialUi.dialog(requireActivity()).setTitle(R.string.xposed_send)
                 .setMessage(getString(R.string.xposed_send_confirmation,item.identifier(),item.link()))
                 .setNegativeButton(android.R.string.cancel,null)

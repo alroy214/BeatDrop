@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Store build (issue #220): Regular-only wording. These override
+         the full build strings that name tiers this APK does not have;
+         format arguments are preserved where the original had them. -->
+    <string name="mode_summary">Integration mode: Regular</string>
+    <string name="mode_details">Regular</string>
+    <string name="xposed_loaded">Regular</string>
+    <string name="xposed_inactive">Regular</string>
+    <string name="xposed_description">Regular</string>
+    <string name="xposed_create_link">Regular</string>
+    <string name="xposed_photos_confirmation">Regular %1$s</string>
+    <string name="xposed_send">Regular</string>
+    <string name="xposed_send_confirmation">Regular %1$s %2$s</string>
+    <string name="xposed_manual_draft">Regular</string>
+    <string name="xposed_send_attempted">Regular</string>
+    <string name="xposed_action_unavailable">Regular</string>
+    <string name="integration_module_loaded">Regular</string>
+    <string name="integration_module_not_detected">Regular</string>
+    <string name="tier_current_normal">Regular</string>
+    <string name="tier_current_root">Regular</string>
+    <string name="tier_current_xposed">Regular</string>
+    <string name="tier_normal_title">Regular</string>
+    <string name="tier_root_title">Regular</string>
+    <string name="tier_root_body">Regular</string>
+    <string name="tier_root_not_checked">Regular</string>
+    <string name="tier_root_not_found">Regular</string>
+    <string name="tier_root_present">Regular</string>
+    <string name="tier_root_granted">Regular</string>
+    <string name="tier_root_denied">Regular</string>
+    <string name="tier_root_check">Regular</string>
+    <string name="tier_root_check_title">Regular</string>
+    <string name="tier_root_check_message">Regular</string>
+    <string name="tier_root_checking">Regular</string>
+    <string name="tier_restart_failed">Regular</string>
+    <string name="tier_xposed_title">Regular</string>
+    <string name="tier_xposed_body">Regular</string>
+    <string name="tier_scope_guidance">Regular</string>
+    <string name="active_root_badge">Regular</string>
+    <string name="setup_xposed">Regular</string>
+    <string name="setup_regular_steps">Start from the tile or widget, film, then pick recipients. Links come from Google Drive.</string>
+    <string name="setup_xposed_steps">Regular</string>
+    <string name="setup_check_module">Regular</string>
+    <string name="guide_step_modes">Regular: tile or widget start, Google Drive links.</string>
+</resources>

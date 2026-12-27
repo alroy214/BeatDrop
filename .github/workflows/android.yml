@@ -81,6 +81,22 @@ jobs:
           "$tools/aapt" dump xmltree candidate/BeatDrop-candidate.apk AndroidManifest.xml \
             | python3 scripts/check-preview-drive-manifest.py "$PREVIEW_DRIVE" "$PREVIEW"
           (cd candidate && sha256sum BeatDrop-candidate.apk > SHA256SUMS)
+      # Two final versions (issue #220): build the clean Store APK next
+      # to the full candidate above and assert both shapes from the
+      # artifacts themselves. No publishing: candidate artifact only.
+      - name: Build Store candidate and verify Store/full APK shapes
+        run: |
+          set -euo pipefail
+          gradle --no-daemon :app:lintRelease :app:assembleRelease \
+            -PbeatDropStore=true -PbeatDropRun="$GITHUB_RUN_NUMBER" -PbeatDropCandidate=true
+          cp app/build/outputs/apk/release/app-release.apk candidate/BeatDrop-store-candidate.apk
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/apksigner" verify candidate/BeatDrop-store-candidate.apk
+          "$tools/aapt" dump badging candidate/BeatDrop-store-candidate.apk \
+            | grep -F "package: name='com.alroy.beatdrop'"
+          python3 scripts/verify-store-preview-apks.py \
+            --store candidate/BeatDrop-store-candidate.apk \
+            --full candidate/BeatDrop-candidate.apk
       - uses: actions/upload-artifact@v7
         with:
           name: beatdrop-candidate
@@ -143,12 +159,23 @@ jobs:
           profile: pixel_9_pro
           arch: x86_64
           disable-animations: true
+          # Mid-recording proof needs a recordable camera: default
+          # -noaudio / no camera leaves Camera Go's record button
+          # enabled=false in video mode (run 52050398077).
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back emulated -camera-front emulated
           script: bash -e -c 'bash scripts/device-smoke.sh && bash scripts/device-managed-qr-proof.sh && bash scripts/xposed-runtime.sh'
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: xposed-runtime-evidence
           path: xposed-evidence/
+          if-no-files-found: ignore
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: home-screenshots
+          path: home-screenshots/
           if-no-files-found: ignore
           retention-days: 7
   required-validation:
