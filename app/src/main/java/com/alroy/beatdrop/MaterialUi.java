@@ -105,6 +105,12 @@ final class MaterialUi {
                 new com.google.android.material.textfield.TextInputLayout(c, null,
                         com.google.android.material.R.attr.textInputOutlinedStyle);
         layout.setHint(hint);
+        // One hint only: the layout's floating label. Callers also set
+        // the same hint on the EditText, and both rendering together
+        // overlapped inside the outline (Paste chat text dialog).
+        edit.setHint(null);
+        if (edit.getContentDescription() == null)
+            edit.setContentDescription(c.getString(hint));
         layout.setBoxCornerRadii(dp(c, 16), dp(c, 16), dp(c, 16), dp(c, 16));
         // Field padding standard, RTL/LTR alike: text starts at the
         // start edge with 16dp horizontal / 12dp vertical breathing

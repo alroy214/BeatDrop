@@ -611,6 +611,14 @@ def tap(label, *, starts=False, button=False, resource_id=None, hold=False):
         adb("shell", "input", "tap", str(x), str(y))
 
 
+def tap_content_description(label):
+    _, x, y = find_visible(
+        lambda node: node.get("content-desc") == label
+        and node.get("enabled") == "true",
+        f"field {label!r}")
+    adb("shell", "input", "tap", str(x), str(y))
+
+
 def capture_screen(filename, label):
     """Rendered screenshot for before/after UI review (#215).
 
@@ -1680,7 +1688,7 @@ def exercise_backlog_deleted_clip(package):
         assert_visible("Paste")
         assert nodes(snapshot(), "Delivery"), "Queue mode toggle stays above Backlog"
         tap("Paste", button=True)
-        tap("Paste text from your chat export")
+        tap_content_description("Paste text from your chat export")
         zone = adb("shell", "getprop", "persist.sys.timezone").strip() or "UTC"
         timestamp = datetime.fromtimestamp(epoch, ZoneInfo(zone)).strftime("%d/%m/%Y, %H:%M").replace(" ", "%s")
         adb("shell", "input", "text", timestamp + "%s-%sTest:%sSynthetic%s0500000001")
@@ -2206,18 +2214,29 @@ def main():
     paste_hint = "Paste text from your chat export"
     assert_visible("No chat imported")
     tap("Paste", button=True)
-    until("the paste dialog shows its text field", lambda: nodes(snapshot(), paste_hint))
+    until("the paste dialog shows its text field",
+          lambda: [node for node in snapshot().iter("node")
+                   if node.get("content-desc") == paste_hint
+                   and node.get("class", "").endswith("EditText")])
+    # One hint only: the TextInputLayout floating label. The EditText
+    # must not also carry the hint as text, or the two overlap inside
+    # the outline.
+    assert not nodes(snapshot(), paste_hint), \
+        "paste field hint renders once, as the floating label only"
+    capture_screen("paste-chat-dialog.png", "Paste chat text dialog")
     tap("Close", button=True, resource_id="android:id/button2")
     assert_visible("No chat imported")
-    assert not nodes(snapshot(), paste_hint)
+    assert not [node for node in snapshot().iter("node")
+                if node.get("content-desc") == paste_hint]
     tap("Paste", button=True)
-    tap(paste_hint)
+    tap_content_description(paste_hint)
     adb("shell", "input", "text", "12/11/2026,%s12:00%s-%sTest:%sSynthetic%s0500000001")
     until("the synthetic line is in the dialog", lambda: any("Test: Synthetic" in node.get("text", "") for node in snapshot().iter("node")
                  if node.get("class", "").endswith("EditText")))
     tap("Use text", button=True, resource_id="android:id/button1")
     assert_visible(pasted)
-    assert not nodes(snapshot(), paste_hint)
+    assert not [node for node in snapshot().iter("node")
+                if node.get("content-desc") == paste_hint]
     tap("Find matching videos", button=True)
     # Match entries render below the status line, off the first viewport.
     assert_visible("2026-11-12T12:00 | ", starts=True)
