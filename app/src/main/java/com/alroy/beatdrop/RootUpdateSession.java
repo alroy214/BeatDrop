@@ -108,6 +108,9 @@ final class RootUpdateSession {
         if (grant == null || grant.activity != activity || !grant.usable()) return Start.SYSTEM;
         if (!PreviewUpdateContract.rootInstallScalars(update.size, update.digest, update.version)
                 || !update.file.isFile() || update.file.length() != update.size) return Start.BLOCKED;
+        try {
+            if (PreviewUpdates.installedVersion(activity) >= update.version) return Start.BLOCKED;
+        } catch (Exception unavailable) { return Start.BLOCKED; }
         SharedPreferences p = prefs(activity);
         if (!p.edit().putLong("target", update.version).putString("digest", update.digest).commit()) {
             grant.close();
@@ -167,9 +170,9 @@ final class RootUpdateSession {
 
         boolean usable() {
             Process p = process;
-            return !closed.get() && !consumed && readyUntil > SystemClock.elapsedRealtime()
-                    && p != null && p.isAlive() && !activity.isDestroyed()
-                    && owner.getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.STARTED);
+            return PreviewUpdateContract.usableRootGrant(!closed.get() && p != null && p.isAlive(),
+                    !activity.isDestroyed() && owner.getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED),
+                    consumed, SystemClock.elapsedRealtime(), readyUntil);
         }
 
         private boolean send(PreviewUpdates.VerifiedUpdate update) {
