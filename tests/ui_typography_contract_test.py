@@ -38,7 +38,6 @@ def main():
         "Widget.BeatDrop.TextView": "@style/TextAppearance.BeatDrop.Body",
         "Widget.BeatDrop.Button": "@style/TextAppearance.BeatDrop.Button",
         "Widget.BeatDrop.Button.Outlined": "@style/TextAppearance.BeatDrop.Button",
-        "Widget.BeatDrop.CheckBox": "@style/TextAppearance.BeatDrop.Body",
     }
     for name, text_appearance in widget_roles.items():
         assert all_styles[name][1]["android:textAppearance"] == text_appearance
@@ -47,7 +46,6 @@ def main():
         "android:textViewStyle": "@style/Widget.BeatDrop.TextView",
         "materialButtonStyle": "@style/Widget.BeatDrop.Button",
         "materialButtonOutlinedStyle": "@style/Widget.BeatDrop.Button.Outlined",
-        "materialCheckBoxStyle": "@style/Widget.BeatDrop.CheckBox",
     }
     for path in (style_path, ROOT / "app/src/main/res/values-night/styles.xml"):
         theme_styles = styles(path)
@@ -56,11 +54,17 @@ def main():
             assert attrs.get(attr) == expected, (path, attr, attrs.get(attr))
 
     assert "TextAppearance.BeatDrop.CompactButton" not in all_styles
+    assert "Widget.BeatDrop.CheckBox" not in all_styles
     material_ui = (ROOT / "app/src/main/java/com/alroy/beatdrop/MaterialUi.java").read_text()
     queue_tab = (ROOT / "app/src/main/java/com/alroy/beatdrop/QueueTab.java").read_text()
     assert "R.style.TextAppearance_BeatDrop_StatusLabel" in material_ui
     assert "MaterialUi.statusLabel(subtitle)" in queue_tab
     assert "statusLabel(view);" in material_ui
+    main_activity = (ROOT / "app/src/main/java/com/alroy/beatdrop/MainActivity.java").read_text()
+    backlog = (ROOT / "app/src/main/java/com/alroy/beatdrop/BacklogTab.java").read_text()
+    for name in ("markedOnly", "eventOnlyCheck", "mark", "include"):
+        assert "MaterialUi.body(" + name + ");" in main_activity
+    assert "MaterialUi.body(dayFirst);" in backlog
     for source in (ROOT / "app/src/main/java").rglob("*.java"):
         content = source.read_text()
         assert "setLineSpacing(" not in content, source

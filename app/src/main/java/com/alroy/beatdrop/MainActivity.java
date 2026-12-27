@@ -376,10 +376,12 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout filters=new LinearLayout(this);
         libraryPage.addView(filters);
         markedOnly=new com.google.android.material.checkbox.MaterialCheckBox(this);
+        MaterialUi.body(markedOnly);
         markedOnly.setText(R.string.library_marked_only);
         markedOnly.setChecked(state!=null && state.getBoolean(MARKED_ONLY_STATE));
         filters.addView(markedOnly,new LinearLayout.LayoutParams(0,-2,1));
         eventOnlyCheck=new com.google.android.material.checkbox.MaterialCheckBox(this);
+        MaterialUi.body(eventOnlyCheck);
         eventOnlyCheck.setText(R.string.show_event);
         eventOnlyCheck.setChecked(eventOnly);
         filters.addView(eventOnlyCheck,new LinearLayout.LayoutParams(0,-2,1));
@@ -945,6 +947,7 @@ public class MainActivity extends AppCompatActivity {
         row.addView(quickShare, quickParams);
         com.google.android.material.checkbox.MaterialCheckBox mark =
                 new com.google.android.material.checkbox.MaterialCheckBox(this);
+        MaterialUi.body(mark);
         mark.setChecked(selection.contains(clip.id()));
         mark.setContentDescription(getString(R.string.mark_video) + ": " + name);
         markBoxes.computeIfAbsent(clip.id(), id -> new ArrayList<>()).add(mark);
@@ -1601,6 +1604,7 @@ public class MainActivity extends AppCompatActivity {
             card.addView(title, MaterialUi.spaced(this, 8));
             com.google.android.material.checkbox.MaterialCheckBox include =
                     new com.google.android.material.checkbox.MaterialCheckBox(this);
+            MaterialUi.body(include);
             include.setText(R.string.share_include);
             include.setChecked(true);
             include.setContentDescription(

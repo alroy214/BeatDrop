@@ -89,6 +89,7 @@ public final class BacklogTab extends androidx.fragment.app.Fragment {
         }
         // Scrolling list pickers, one aligned row each: label + value.
         dayFirst = new CheckBox(requireActivity());
+        MaterialUi.body(dayFirst);
         dayFirst.setChecked(true);
         dayFirst.setVisibility(android.view.View.GONE);
         zone = new EditText(requireActivity()); zone.setSingleLine(true);
