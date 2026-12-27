@@ -2084,11 +2084,46 @@ def main():
         assert_visible("Check updates")
         assert_visible("Updates")
         capture_screen("updates.png", "Updates card")
-        auto_switch = [node for node in snapshot().iter("node")
-                       if node.get("content-desc") == "Automatic update check"]
-        assert len(auto_switch) == 1 and auto_switch[0].get("checked") == "true", \
-            "automatic update check switch defaults ON"
-        print("PASS: automatic update check switch defaults ON.", flush=True)
+        switch_label = "Check for updates automatically"
+
+        def assert_update_switch(expected):
+            node, _, _ = find_visible(
+                lambda n: n.get("content-desc") == switch_label
+                and n.get("enabled") == "true", switch_label)
+            assert len([n for n in snapshot().iter("node")
+                        if n.get("content-desc") == switch_label]) == 1, \
+                "exactly one automatic update switch"
+            assert node.get("checked") == expected, \
+                f"automatic update check switch expected {expected}"
+
+        def assert_ungranted_update_idle():
+            permission = adb("shell", "dumpsys", "package", package)
+            assert re.search(r"android\.permission\.POST_NOTIFICATIONS: granted=false\b",
+                             permission), "notification permission must remain ungranted"
+            assert_visible("Installed:", starts=True)
+            assert_visible("Check updates", enabled=True)
+            assert not nodes(snapshot(), "Download & install"), \
+                "no automatic update offer while notification permission is missing"
+
+        assert_update_switch("false")
+        assert_ungranted_update_idle()
+        tap_content_description(switch_label)
+        assert_update_switch("true")
+        assert_ungranted_update_idle()
+        adb("shell", "am", "force-stop", package)
+        start_library(package)
+        tap_bottom_tab("Settings")
+        assert_update_switch("true")
+        assert_ungranted_update_idle()
+        tap_content_description(switch_label)
+        assert_update_switch("false")
+        adb("shell", "am", "force-stop", package)
+        start_library(package)
+        tap_bottom_tab("Settings")
+        assert_update_switch("false")
+        assert_ungranted_update_idle()
+        print("PASS: automatic update check defaults OFF, explicit on/off persists, "
+              "missing notification permission leaves updater idle.", flush=True)
     else:
         print("PASS: no updater card outside the Preview package.", flush=True)
     assert_recording_readiness("Not ready yet")
