@@ -239,7 +239,7 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         choices.addView(xposed, new LinearLayout.LayoutParams(
                 0, MaterialUi.dp(requireContext(), 52), 1));
         if (BuildConfig.STORE) choices.setVisibility(View.GONE);
-        selectorRow.addView(explainButton(R.string.setup_title,
+        selectorRow.addView(explanationChevron(R.string.setup_title,
                 R.string.setup_explain_mode));
         LinearLayout statusLines = MaterialUi.column(requireActivity());
         card.addView(statusLines, MaterialUi.spaced(requireContext(), 4));
@@ -351,31 +351,41 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         }
     }
 
-    /** Info button opening one Setup line's explanation, copyable. */
-    private MaterialButton explainButton(int title, int explanation) {
-        MaterialButton info = new MaterialButton(requireActivity(), null,
-                com.google.android.material.R.attr.materialButtonOutlinedStyle);
-        info.setIconResource(R.drawable.ic_info);
-        info.setIconSize(MaterialUi.dp(requireContext(), 20));
-        info.setIconPadding(0);
-        info.setIconGravity(
-                MaterialButton.ICON_GRAVITY_TEXT_START);
-        info.setGravity(Gravity.CENTER);
-        info.setCornerRadius(MaterialUi.dp(requireContext(), 999));
-        info.setPadding(0, 0, 0, 0);
-        info.setMinWidth(0);
-        info.setMinimumWidth(0);
-        info.setInsetTop(0);
-        info.setInsetBottom(0);
-        info.setContentDescription(getString(
-                R.string.setup_explain_action, getString(title)));
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                MaterialUi.dp(requireContext(), 40),
-                MaterialUi.dp(requireContext(), 40));
-        params.setMarginStart(MaterialUi.dp(requireContext(), 8));
-        info.setLayoutParams(params);
-        info.setOnClickListener(v -> showExplanation(title, explanation));
-        return info;
+    /** Compact, locale-aware explanation action; the visible arrow is small but the target is 48dp. */
+    private TextView explanationChevron(int title, int explanation) {
+        TextView arrow = new TextView(requireActivity());
+        boolean rtl = getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+        arrow.setText(rtl ? "\u2039" : "\u203a");
+        MaterialUi.secondary(arrow);
+        arrow.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 20);
+        arrow.setGravity(Gravity.CENTER);
+        int target = MaterialUi.dp(requireContext(), 48);
+        arrow.setLayoutParams(new LinearLayout.LayoutParams(target, target));
+        arrow.setContentDescription(getString(R.string.setup_explain_action, getString(title)));
+        arrow.setOnClickListener(v -> showExplanation(title, explanation));
+        arrow.setFocusable(true);
+        applySetupRipple(arrow);
+        return arrow;
+    }
+
+    private void applySetupRipple(View view) {
+        android.util.TypedValue ripple = new android.util.TypedValue();
+        if (requireActivity().getTheme().resolveAttribute(
+                android.R.attr.selectableItemBackground, ripple, true) && ripple.resourceId != 0)
+            view.setBackgroundResource(ripple.resourceId);
+    }
+
+    private LinearLayout setupRow() {
+        LinearLayout row = new LinearLayout(requireActivity());
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(MaterialUi.dp(requireContext(), 48));
+        int padding = MaterialUi.dp(requireContext(), 2);
+        row.setPaddingRelative(0, padding, 0, padding);
+        // Children provide the single accessibility action for each control;
+        // the larger row remains a convenient touch target without duplicate focus.
+        row.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        applySetupRipple(row);
+        return row;
     }
 
     private void showExplanation(int title, int explanation) {
@@ -399,29 +409,26 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
 
     private void addStatusLine(LinearLayout root, int label, boolean active,
             int explanation) {
-        LinearLayout row = new LinearLayout(requireActivity());
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPaddingRelative(0, MaterialUi.dp(requireContext(), 4), 0,
-                MaterialUi.dp(requireContext(), 4));
-        root.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout row = setupRow();
         TextView indicator = new TextView(requireActivity());
         indicator.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         indicator.setGravity(Gravity.CENTER);
         int size = MaterialUi.dp(requireContext(), 20);
-        LinearLayout.LayoutParams indicatorParams =
-                new LinearLayout.LayoutParams(size, size);
+        LinearLayout.LayoutParams indicatorParams = new LinearLayout.LayoutParams(size, size);
         indicatorParams.setMarginEnd(MaterialUi.dp(requireContext(), 8));
         row.addView(indicator, indicatorParams);
         setStatusIndicator(indicator, active);
         TextView view = new TextView(requireActivity());
         view.setText(label);
-        MaterialUi.secondary(view);
+        MaterialUi.rowTitle(view);
         row.addView(view, new LinearLayout.LayoutParams(0, -2, 1));
-        row.addView(explainButton(label, explanation));
+        row.addView(explanationChevron(label, explanation));
+        row.setOnClickListener(v -> showExplanation(label, explanation));
+        root.addView(row, new LinearLayout.LayoutParams(-1, -2));
     }
 
     private void setStatusIndicator(TextView indicator, boolean active) {
-        // Checkmark restored for Xposed/Root status (Eitan, 26 Dec).
+        // Same verified/not-verified state and theme colors.
         indicator.setText(active ? "\u2713" : "\u25cb");
         indicator.setTextColor(com.google.android.material.color.MaterialColors.getColor(
                 indicator, active
@@ -429,45 +436,25 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
                         : com.google.android.material.R.attr.colorOutline));
     }
 
-    /**
-     * Switch row, one standard everywhere: RowTitle label, switch at
-     * the end, check in the thumb only while on (an off switch with a
-     * check read as on), whole row toggles, info button explains.
-     */
+    /** A binary switch owns the checked state; its adjacent explanation never toggles it. */
     private void addCheck(LinearLayout parent, int label, boolean checked,
             int explanation, java.util.function.Consumer<Boolean> onToggle) {
-        LinearLayout row = new LinearLayout(requireActivity());
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        int pad = MaterialUi.dp(requireContext(), 6);
-        row.setPaddingRelative(0, pad, 0, pad);
+        LinearLayout row = setupRow();
         TextView text = new TextView(requireActivity());
         text.setText(label);
         MaterialUi.rowTitle(text);
         row.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
         com.google.android.material.materialswitch.MaterialSwitch toggle =
-                new com.google.android.material.materialswitch.MaterialSwitch(
-                        requireActivity());
+                new com.google.android.material.materialswitch.MaterialSwitch(requireActivity());
         toggle.setChecked(checked);
-        // setThumbIconResource(0) crashes (NotFoundException #0x0);
-        // clearing the drawable is the off state.
-        if (checked) toggle.setThumbIconResource(R.drawable.ic_check);
-        else toggle.setThumbIconDrawable(null);
+        BinarySwitchStyle.apply(toggle);
         toggle.setContentDescription(getString(label));
         row.addView(toggle);
-        row.addView(explainButton(label, explanation));
-        row.setClickable(true);
-        row.setFocusable(true);
-        row.setContentDescription(getString(label));
-        android.util.TypedValue ripple = new android.util.TypedValue();
-        requireActivity().getTheme().resolveAttribute(
-                android.R.attr.selectableItemBackground, ripple, true);
-        row.setBackgroundResource(ripple.resourceId);
+        row.addView(explanationChevron(label, explanation));
         toggle.setOnCheckedChangeListener((b, v) -> {
-            if (v) toggle.setThumbIconResource(R.drawable.ic_check);
-            else toggle.setThumbIconDrawable(null);
             if (onToggle != null) onToggle.accept(v);
         });
-        row.setOnClickListener(v -> toggle.toggle());
+        row.setOnClickListener(v -> { if (toggle.isEnabled()) toggle.toggle(); });
         parent.addView(row, new LinearLayout.LayoutParams(-1, -2));
     }
 
