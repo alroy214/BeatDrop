@@ -726,6 +726,20 @@ def capture_setup():
     tap("Copy explanation", button=True, resource_id="android:id/button1")
     assert not nodes(snapshot(), "BeatDrop needs full video access",
                      starts=True), "explanation dialog closes after copy"
+    # The compact status row itself opens the same explanation, not permissions.
+    tap("Full video access needed")
+    until("compact status row explanation",
+          lambda: nodes(snapshot(), "BeatDrop needs full video access", starts=True))
+    tap("Close", button=True)
+    assert not nodes(snapshot(), "BeatDrop needs full video access", starts=True), \
+        "status row explanation closes without changing permissions"
+    assert_visible("Allow notifications")
+    toggles = [node for node in snapshot().iter("node")
+               if node.get("content-desc") == "Allow notifications"
+               and node.get("class", "").endswith("Switch")]
+    assert len(toggles) == 1 and toggles[0].get("checked") == "false", \
+        "explanation leaves the notification switch off"
+
 
 def tap_mark(name):
     # Tapping a Home card opens recipient capture; marking is the card's
@@ -2066,14 +2080,14 @@ def main():
     assert_visible("Allow notifications")
     tap("Xposed", button=True)
     assert_visible("BeatDrop module: not detected")
-    assert_visible("Root (optional): not checked")
+    assert_visible("Root: not checked")
     assert_visible("Check root")
     assert_visible("Allow notifications")
     assert not nodes(snapshot(), "Scope Camera + Photos")
     assert not nodes(snapshot(), "Restart camera")
     tap("Regular", button=True)
     assert not nodes(snapshot(), "BeatDrop module: not detected")
-    assert not nodes(snapshot(), "Root (optional): not checked")
+    assert not nodes(snapshot(), "Root: not checked")
     assert_connected_apps()
     # Updates card for before/after review (#215): automatic check
     # switch state as first shown, before any toggle. The card only
