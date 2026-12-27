@@ -454,7 +454,7 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         toggle.setOnCheckedChangeListener((b, v) -> {
             if (onToggle != null) onToggle.accept(v);
         });
-        row.setOnClickListener(v -> toggle.toggle());
+        row.setOnClickListener(v -> { if (toggle.isEnabled()) toggle.toggle(); });
         parent.addView(row, new LinearLayout.LayoutParams(-1, -2));
     }
 
