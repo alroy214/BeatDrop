@@ -739,6 +739,17 @@ def capture_setup():
                and node.get("class", "").endswith("Switch")]
     assert len(toggles) == 1 and toggles[0].get("checked") == "false", \
         "explanation leaves the notification switch off"
+    tap_content_description("Explain: Allow notifications")
+    until("notification explanation opens without toggling",
+          lambda: nodes(snapshot(), "Notifications let each finished video ask for its recipients.",
+                        starts=True))
+    tap("Close", button=True)
+    assert_visible("Allow notifications")
+    toggles = [node for node in snapshot().iter("node")
+               if node.get("content-desc") == "Allow notifications"
+               and node.get("class", "").endswith("Switch")]
+    assert len(toggles) == 1 and toggles[0].get("checked") == "false", \
+        "notification's own explanation leaves the switch off"
 
 
 def tap_mark(name):
