@@ -1285,12 +1285,18 @@ def tap_bottom_tab(label):
         except AssertionError:
             dump_visible(f"bottom tab {label!r}", snapshot())
             raise
+        print(f"device smoke: tapping bottom tab {label!r} at {x},{y}",
+              file=sys.stderr, flush=True)
         adb("shell", "input", "tap", str(x), str(y))
         try:
             until(f"bottom tab {label!r} selected",
                   lambda: page_key(snapshot()) == label, seconds=8)
             return
         except AssertionError:
+            tree = snapshot()
+            print(f"device smoke: bottom tab {label!r} not selected; "
+                  f"page_key={page_key(tree)!r}", file=sys.stderr, flush=True)
+            dump_visible(f"bottom tab {label!r} after tap", tree)
             continue
     raise AssertionError(f"bottom tab {label!r} never became selected")
 
