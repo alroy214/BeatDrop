@@ -2383,14 +2383,65 @@ def main():
     tap("Find matching videos", button=True)
     # Match entries render below the status line, off the first viewport.
     assert_visible("2026-11-12T12:00 | ", starts=True)
-    tap("Date format (chat export): DD/MM/YYYY  \u203a", button=True)
-    tap("MM/DD/YYYY  (12/25/2026)", button=True)
+    tap_content_description("Date format (chat export): DD/MM/YYYY")
+    tap_dialog_item("MM/DD/YYYY  (12/25/2026)")
     assert_visible("Matching options changed. Search again to review current matches.")
     assert not nodes(snapshot(), "2026-11-12T12:00 | ", starts=True), \
         "editing date order invalidates old matches"
     tap("Find matching videos", button=True)
     assert_visible("2026-12-11T12:00 | ", starts=True)
     print("PASS: Backlog keeps the imported text and only presents matches for the current date order.", flush=True)
+
+    # The actual native selector now has separate values and checked radio rows.
+    # Exercise a filtered non-first original index, reopen and cancel with the IME,
+    # then restore the initial timezone before any later matching/share proofs.
+    zone_prefix = "Time zone (chat timestamps): "
+    def zone_row():
+        seen = [node.get("content-desc", "") for node in snapshot().iter("node")
+                if node.get("content-desc", "").startswith(zone_prefix)
+                and node.get("enabled") == "true" and node.get("clickable") == "true"]
+        return seen[0] if len(seen) == 1 else None
+    def search_zone(query):
+        def search_field():
+            fields = [n for n in snapshot().iter("node")
+                      if n.get("class", "").endswith("EditText")
+                      and n.get("enabled") == "true"
+                      and "Search time zones" in (n.get("text"), n.get("content-desc"), n.get("hint"))]
+            boxes = [node_bounds(n) for n in fields]
+            return boxes[0] if len(boxes) == 1 and boxes[0] and boxes[0][2] > boxes[0][0] and boxes[0][3] > boxes[0][1] else None
+        left, top, right, bottom = until("visible timezone filter field", search_field)
+        adb("shell", "input", "tap", str((left + right)//2), str((top + bottom)//2))
+        adb("shell", "input", "text", query)
+    def checked_zone(name):
+        matches = [n for n in dialog_items(snapshot()) if n.get("text") == name]
+        return len(matches) == 1 and matches[0].get("checked") == "true"
+    scroll_to_page_top()
+    original_zone = until("one current timezone row", zone_row)[len(zone_prefix):]
+    assert re.fullmatch(r"[A-Za-z0-9_+./-]+", original_zone), "original timezone must be a ZoneId"
+    selected_zone, search = ("Europe/Paris", "Paris") if original_zone == "Asia/Tokyo" else ("Asia/Tokyo", "Tokyo")
+    capture_screen("backlog-selectors.png", "Backlog independent selector rows")
+    tap_content_description(zone_prefix + original_zone)
+    search_zone(search)
+    until("filtered exact timezone row", lambda: len([n for n in dialog_items(snapshot())
+          if n.get("text") == selected_zone and n.get("enabled") == "true" and node_bounds(n)]) == 1)
+    capture_screen("backlog-zone-keyboard.png", "Backlog timezone search")
+    tap_dialog_item(selected_zone)
+    until("selected filtered timezone persisted to row", lambda: zone_row() == zone_prefix + selected_zone)
+    tap_content_description(zone_prefix + selected_zone)
+    until("reopened timezone is actually checked", lambda: checked_zone(selected_zone))
+    search_zone("NoSuchBeatDropZone123")
+    until("no-results state while searching", lambda: nodes(snapshot(), "No matching time zones"))
+    tap("Close", button=True, resource_id="android:id/button2")
+    until("cancel retained selected timezone", lambda: zone_row() == zone_prefix + selected_zone)
+    tap_content_description(zone_prefix + selected_zone)
+    search_zone(original_zone)
+    until("original timezone is offered", lambda: len([n for n in dialog_items(snapshot())
+          if n.get("text") == original_zone and n.get("enabled") == "true"]) == 1)
+    tap_dialog_item(original_zone)
+    until("initial timezone restored", lambda: zone_row() == zone_prefix + original_zone)
+    tap("Find matching videos", button=True)
+    assert_visible("2026-12-11T12:00 | ", starts=True)
+    print("PASS: Backlog searched the original timezone index, reopened checked, cancelled without changes and restored matching semantics.", flush=True)
     tap("Delivery", button=True)
     # Status line at the top of the delivery page, Import in the agent
     # card at its bottom: not one snapshot at any scroll position.
