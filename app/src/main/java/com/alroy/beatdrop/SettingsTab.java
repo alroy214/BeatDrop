@@ -447,12 +447,11 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         com.google.android.material.materialswitch.MaterialSwitch toggle =
                 new com.google.android.material.materialswitch.MaterialSwitch(requireActivity());
         toggle.setChecked(checked);
-        BinarySwitchStyle.apply(toggle, checked);
+        BinarySwitchStyle.apply(toggle);
         toggle.setContentDescription(getString(label));
         row.addView(toggle);
         row.addView(explanationChevron(label, explanation));
         toggle.setOnCheckedChangeListener((b, v) -> {
-            BinarySwitchStyle.apply(toggle, v);
             if (onToggle != null) onToggle.accept(v);
         });
         row.setOnClickListener(v -> toggle.toggle());
