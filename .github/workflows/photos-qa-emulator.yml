@@ -1,0 +1,62 @@
+name: Google Photos emulator readiness
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/photos-qa-emulator.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: photos-qa-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  accountless-android-35:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Boot an isolated Android 35 emulator and check official packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:?Android SDK missing}"
+          sdkmanager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+          avdmanager="$sdk/cmdline-tools/latest/bin/avdmanager"
+          adb="$sdk/platform-tools/adb"
+          emulator="$sdk/emulator/emulator"
+          image='system-images;android-35;google_apis;x86_64'
+          test -c /dev/kvm
+          if [[ ! -w /dev/kvm ]]; then
+            sudo chgrp "$(id -gn)" /dev/kvm
+            sudo chmod g+rw /dev/kvm
+          fi
+          "$sdkmanager" --install 'platform-tools' 'emulator' "$image"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/beatdrop-photos-qa-avd"
+          mkdir -m 700 -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | "$avdmanager" create avd --name BeatDrop_Photos_QA_35 --package "$image"
+          "$emulator" -avd BeatDrop_Photos_QA_35 -port 5556 -cores 2 -memory 2048 \
+            -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -gpu swiftshader_indirect \
+            > "$RUNNER_TEMP/photos-emulator.log" 2>&1 &
+          pid=$!
+          serial='emulator-5556'
+          trap '"$adb" -s "$serial" emu kill >/dev/null 2>&1 || kill "$pid" 2>/dev/null || true' EXIT
+          timeout 180 "$adb" -s "$serial" wait-for-device
+          ready=false
+          for _ in $(seq 1 90); do
+            state=$("$adb" -s "$serial" shell getprop sys.boot_completed | tr -d '\r')
+            if [[ "$state" == '1' ]]; then ready=true; break; fi
+            kill -0 "$pid"
+            sleep 2
+          done
+          if [[ "$ready" != true ]]; then echo 'Emulator did not complete boot.'; exit 1; fi
+          actual=$("$adb" -s "$serial" shell getprop ro.build.version.sdk | tr -d '\r')
+          [[ "$actual" == 35 ]]
+          echo "Android API: $actual"
+          for package in com.google.android.gms com.google.android.apps.photos; do
+            location=$("$adb" -s "$serial" shell pm path "$package" | tr -d '\r')
+            if [[ "$location" != package:* ]]; then
+              echo "Missing package in the official test image: $package"; exit 1
+            fi
+            version=$("$adb" -s "$serial" shell dumpsys package "$package" | awk '/versionName=/{print; exit}')
+            echo "$package $version"
+          done
+          echo 'Accountless readiness only: no sign-in, no Xposed hook, no cloud upload.'
