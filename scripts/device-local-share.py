@@ -387,6 +387,16 @@ def search_page(description, extract, failure, done=None, verify=True):
                 tree = until(f"hierarchy while finding {description!r}", snapshot)
                 tree_is_reused = False
             last_tree = tree
+            if collapse_shade_if_open(tree):
+                # A downward sweep at the page top can pull the
+                # notification shade over the app; without this the
+                # search sweeps the shade for its whole deadline and
+                # fails on a page that is fine underneath (run
+                # 52027418740, both attempts).
+                tree = None
+                tree_is_reused = False
+                pre_swipe_signature = swipe_kind = swipe_direction = None
+                continue
             if done is not None and done(tree):
                 if not tree_is_reused:
                     return None
@@ -2115,6 +2125,7 @@ def main():
     assert labels_present("Delivery", "Backlog"), \
         "Queue mode toggle stays above the delivery page"
     stable_geometry("Queue")
+    capture_screen("queue.png", "Queue delivery page")
     tap("Backlog", button=True)
     assert_visible("Paste")
     stable_geometry("Backlog toggle")
