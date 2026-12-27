@@ -19,7 +19,7 @@ import android.view.ViewTreeObserver;
 import android.view.WindowInsets;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
-import android.widget.Toast;
+import android.view.MotionEvent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.WeakHashMap;
@@ -72,6 +72,17 @@ public final class CameraEventButton {
         Binding binding = ACTIVE.get(a);
         if (binding != null && data != null)
             binding.onBrokerResult(data.getStringExtra("com.alroy.beatdrop.CAMERA_MODE"));
+    }
+    /**
+     * Consume touches on the button before the camera Activity sees them.
+     * Activity.dispatchTouchEvent runs before child views, so a consumed
+     * ImageButton click still let Pixel Camera observe the touch and exit
+     * video on the physical device. Returning true here means the camera
+     * never receives DOWN/MOVE/UP for our button at all.
+     */
+    public static boolean consumeTouch(Activity a, MotionEvent event) {
+        Binding binding = ACTIVE.get(a);
+        return binding != null && binding.consumeTouch(event);
     }
     public static void detach(Activity a) {
         Binding binding = ACTIVE.remove(a);
@@ -228,7 +239,10 @@ public final class CameraEventButton {
                     button.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
                     button.setPadding(dp(8), dp(8), dp(8), dp(8));
                     button.setClickable(true);
-                    button.setFocusable(true);
+                    button.setFocusable(false);
+                    button.setFocusableInTouchMode(false);
+                    button.setSoundEffectsEnabled(false);
+                    button.setHapticFeedbackEnabled(false);
                     button.setElevation(dp(8));
                     button.setOnClickListener(v -> open(EventMode.Gesture.TAP));
                     button.setOnLongClickListener(v -> {
@@ -297,6 +311,75 @@ public final class CameraEventButton {
                         r.right-bounds.left, r.bottom-bounds.top));
             if (v instanceof ViewGroup g)
                 for (int i=0;i<g.getChildCount();i++) collect(g.getChildAt(i), host, bounds, out);
+        }
+        // Own gesture detection, not View click/long-click dispatch:
+        // dispatching copied events straight to the button fired taps
+        // but never the long press (run 52019129463: TOUCH_CONSUMED on
+        // the long-press DOWN, no LONG_PRESS), because the copied
+        // stream bypasses the ViewGroup pressed/long-press machinery.
+        // Tap on UP before the timeout, long press at the timeout
+        // while still down; every event of a gesture that starts on
+        // the button is consumed here, so the camera activity never
+        // sees it and filming is never disturbed. The click/long-click
+        // listeners stay for accessibility performClick only.
+        private final android.os.Handler touchHandler =
+                new android.os.Handler(android.os.Looper.getMainLooper());
+        private boolean touchDown;
+        private boolean longFired;
+        private final Runnable longPressRunnable = () -> {
+            if (!touchDown || closed) return;
+            longFired = true;
+            open(EventMode.Gesture.LONG_PRESS);
+        };
+        private void endTouch() {
+            touchHandler.removeCallbacks(longPressRunnable);
+            touchDown = false;
+            if (button != null) button.setPressed(false);
+        }
+        boolean consumeTouch(MotionEvent event) {
+            if (closed || button == null) return false;
+            int[] location = new int[2];
+            button.getLocationOnScreen(location);
+            float x = event.getRawX(), y = event.getRawY();
+            boolean inside = x >= location[0]
+                    && x < location[0] + button.getWidth()
+                    && y >= location[1]
+                    && y < location[1] + button.getHeight();
+            int action = event.getActionMasked();
+            if (!touchDown && !inside) return false;
+            // A press inside the button that is not consumed must say why
+            // in the log; silently falling through to the camera is the
+            // exact failure this path exists to prevent.
+            if (!touchDown && (button.getVisibility() != View.VISIBLE
+                    || !allowed(activity))) {
+                if (action == MotionEvent.ACTION_DOWN)
+                    Log.i(TAG, "TOUCH_IGNORED visible="
+                            + (button.getVisibility() == View.VISIBLE)
+                            + " reason=" + notAllowedReason(activity));
+                return false;
+            }
+            switch (action) {
+                case MotionEvent.ACTION_DOWN -> {
+                    touchDown = true;
+                    longFired = false;
+                    button.setPressed(true);
+                    touchHandler.removeCallbacks(longPressRunnable);
+                    touchHandler.postDelayed(longPressRunnable,
+                            android.view.ViewConfiguration.getLongPressTimeout());
+                    Log.i(TAG, "TOUCH_CONSUMED camera_never_saw_touch=true");
+                }
+                case MotionEvent.ACTION_MOVE -> {
+                    if (!inside) endTouch();
+                }
+                case MotionEvent.ACTION_UP -> {
+                    boolean tap = touchDown && !longFired && inside;
+                    endTouch();
+                    if (tap) open(EventMode.Gesture.TAP);
+                }
+                case MotionEvent.ACTION_CANCEL -> endTouch();
+                default -> { }
+            }
+            return true;
         }
         boolean starting;
         // No activity launch, ever: starting BeatDrop's no-display broker
@@ -512,7 +595,9 @@ public final class CameraEventButton {
             });
         }
         private void unavailable() {
-            Toast.makeText(activity, "BeatDrop not ready", Toast.LENGTH_SHORT).show();
+            // No Toast/window over the camera: a new window can pause
+            // filming. The button visual already reverts on failure.
+            Log.i(TAG, "UNAVAILABLE no_window=true");
         }
     }
 }

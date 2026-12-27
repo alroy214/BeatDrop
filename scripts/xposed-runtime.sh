@@ -280,6 +280,9 @@ camera_go_proof() {
   # button/service/foreground/broker assertion below stays as strict.
   a shell svc power stayon true >/dev/null 2>&1 || true
   a shell settings put system screen_off_timeout 1800000 >/dev/null 2>&1 || true
+  a shell settings put secure lock_screen_lock_after_timeout 1800000 >/dev/null 2>&1 || true
+  a shell locksettings set-disabled true >/dev/null 2>&1 || true
+  echo "screen_off_timeout=$(a shell settings get system screen_off_timeout 2>/dev/null | tr -d '\r')"
   a shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
   a shell wm dismiss-keyguard >/dev/null 2>&1 || true
   # Clean BeatDrop state, re-grant, launch once so it is not stopped.
@@ -290,6 +293,12 @@ camera_go_proof() {
   a shell am start -W -n "$PACKAGE/com.alroy.beatdrop.MainActivity" >/dev/null || true
   sleep 3
   a shell settings put global hide_error_dialogs 1 || true
+  # Record button stays disabled without mic/camera/media grants
+  # (run 52045543385: "Take a video" enabled=false after three taps).
+  for perm in android.permission.CAMERA android.permission.RECORD_AUDIO \
+      android.permission.READ_MEDIA_VIDEO android.permission.READ_MEDIA_IMAGES; do
+    a shell pm grant com.google.android.apps.cameralite "$perm" >/dev/null 2>&1 || true
+  done
   a shell monkey -p com.google.android.apps.cameralite -c android.intent.category.LAUNCHER 1 >/dev/null
   # One clean pass: wait for the button (dismissing only the initial
   # system dialogs), tap once, then poll for the service. No retaps,
@@ -379,8 +388,18 @@ PYEOF
   service_running() {
     a shell dumpsys activity services "$PACKAGE" 2>/dev/null | grep -Fq EventMonitorService
   }
-  wait_state() {  # $1 = expected button state text, $2 = service yes/no
-    for attempt in $(seq 1 15); do
+  # Proof precondition only (run 52013700943: taps consumed, then the
+  # keyguard locked before the long press and the button gate hid it).
+  # Wake/unlock immediately before each BeatDrop gesture; no assertion
+  # below changes. While awake and unlocked both commands are no-ops,
+  # including mid-recording.
+  wake_unlock() {
+    a shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
+    a shell wm dismiss-keyguard >/dev/null 2>&1 || true
+    sleep 1
+  }
+  wait_state() {  # $1 = expected, $2 = service yes/no, $3 = attempts
+    for attempt in $(seq 1 "${3:-15}"); do
       local found
       found="$(button_state || true)"
       echo "CAMERA_GO_STATE_POLL want=$1/$2 found=${found:-none}" >&2
@@ -390,6 +409,8 @@ PYEOF
       fi
       sleep 2
     done
+    # Short waits are gesture retries, not proof failures yet.
+    [[ "${3:-15}" -lt 15 ]] && return 1
     echo "CAMERA_GO_PROOF_FAIL=state-$1-service-$2" >&2
     # Failure evidence in the log itself: found=none alone cannot tell a
     # locked keyguard / sleeping display from a missing button, and a
@@ -401,20 +422,113 @@ PYEOF
     a logcat -d -s BeatDropCamera >&2 || true
     return 1
   }
+  # Emulator keyguard/display flicker can swallow a synthetic gesture
+  # whole (run 52024355389: tap-stop never reached the button, no
+  # TOUCH_CONSUMED/TOUCH_IGNORED). Retry the gesture only while the
+  # button still shows the pre-gesture state, so a retry can never
+  # toggle a gesture that actually landed. Final assertions unchanged.
+  gesture_until() {  # $1 tap|long, $2 pre-state, $3 expected, $4 service
+    local attempt state coords
+    for attempt in 1 2 3; do
+      wake_unlock
+      state="$(button_state || true)"
+      if [[ "$state" == "$3 "* ]]; then wait_state "$3" "$4"; return; fi
+      if [[ "$state" == "$2 "* ]]; then
+        coords="${state#$2 }"
+        if [[ "$1" == long ]]; then
+          # shellcheck disable=SC2086
+          a shell input swipe $coords $coords 1200
+        else
+          # shellcheck disable=SC2086
+          a shell input tap $coords
+        fi
+      fi
+      if state="$(wait_state "$3" "$4" 4)"; then echo "$state"; return; fi
+    done
+    wait_state "$3" "$4"
+  }
   state="$(wait_state "one video" yes)"
   echo "CAMERA_GO_ONE_VIDEO=true camera_foreground=true"
-  # shellcheck disable=SC2086
-  a shell input tap ${state#one video }
-  state="$(wait_state "off" no)"
+  state="$(gesture_until tap "one video" "off" no)"
   echo "CAMERA_GO_TAP_STOPPED=true camera_foreground=true"
-  # shellcheck disable=SC2086
-  a shell input swipe ${state#off } ${state#off } 900
-  state="$(wait_state "persistent" yes)"
+  state="$(gesture_until long "off" "persistent" yes)"
   echo "CAMERA_GO_LONG_PRESS_PERSISTENT=true camera_foreground=true"
-  # shellcheck disable=SC2086
-  a shell input tap ${state#persistent }
-  wait_state "off" no >/dev/null
+  gesture_until tap "persistent" "off" no >/dev/null
   echo "CAMERA_GO_GESTURES_OK=true"
+
+  # Mid-recording proof: the physical defect was tapping again while
+  # filming. Record in Camera Go, tap and long-press BeatDrop during the
+  # recording, and require recording + camera foreground throughout.
+  find_control() {  # $1 = regex for text/content-desc
+    a shell uiautomator dump /data/local/tmp/beatdrop-camera-go.xml >/dev/null 2>&1 || return 1
+    a pull /data/local/tmp/beatdrop-camera-go.xml xposed-evidence/camera-go.xml >/dev/null 2>&1 || return 1
+    python3 - "$1" xposed-evidence/camera-go.xml <<'PYEOF'
+import re, sys
+pattern, path = sys.argv[1], sys.argv[2]
+text = open(path, encoding="utf-8", errors="replace").read()
+for node in re.finditer(r'<node[^>]*>', text):
+    tag = node.group(0)
+    # text="" precedes content-desc in the dump; check both, or a
+    # control labelled only by content-desc ("Take a video") is missed.
+    labels = re.findall(r'(?:text|content-desc)="([^"]*)"', tag)
+    bounds = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', tag)
+    if bounds and any(re.search(pattern, label, re.I) for label in labels):
+        x1, y1, x2, y2 = map(int, bounds.groups())
+        if x2 > x1 and y2 > y1:
+            print((x1 + x2) // 2, (y1 + y2) // 2)
+            break
+PYEOF
+  }
+  tap_control() {  # $1 = regex, $2 = label
+    local coords=""
+    for attempt in $(seq 1 15); do
+      coords="$(find_control "$1" || true)"
+      [[ -n "$coords" ]] && break
+      sleep 2
+    done
+    if [[ -z "$coords" ]]; then
+      echo "CAMERA_GO_PROOF_FAIL=recording-control-$2" >&2
+      cat xposed-evidence/camera-go.xml >&2 || true
+      return 1
+    fi
+    # shellcheck disable=SC2086
+    a shell input tap $coords
+    sleep 2
+  }
+  recording_active() {
+    a shell uiautomator dump /data/local/tmp/beatdrop-camera-go.xml >/dev/null 2>&1 || return 1
+    a pull /data/local/tmp/beatdrop-camera-go.xml xposed-evidence/camera-go.xml >/dev/null 2>&1 || return 1
+    grep -Eqi 'stop recording|stop video|content-desc="[^"]*recording' xposed-evidence/camera-go.xml \
+      || grep -Eq 'text="[0-9]+:[0-9]{2}"' xposed-evidence/camera-go.xml
+  }
+  tap_control '^Video$|switch to video|video mode' video-mode
+  # Retry only while the record control is still offered, so a retry
+  # can never stop a recording that actually started. On failure,
+  # dump the labels so the recording UI state is in the log.
+  recording_started=""
+  for attempt in 1 2 3; do
+    if recording_active; then recording_started=true; break; fi
+    tap_control '^Take a video$|^Record$|start recording|record video' record
+    sleep 3
+    if recording_active; then recording_started=true; break; fi
+  done
+  if [[ -z "$recording_started" ]]; then
+    echo "CAMERA_GO_PROOF_FAIL=recording-not-active" >&2
+    grep -oE '(text|content-desc)="[^"]*"' xposed-evidence/camera-go.xml | sort -u >&2 || true
+    exit 1
+  fi
+  echo "CAMERA_GO_RECORDING_STARTED=true"
+  state="$(gesture_until tap "off" "one video" yes)"
+  recording_active && camera_foreground
+  echo "CAMERA_GO_TAP_MID_RECORDING=true recording=true camera_foreground=true"
+  state="$(gesture_until long "one video" "persistent" yes)"
+  recording_active && camera_foreground
+  echo "CAMERA_GO_LONG_PRESS_MID_RECORDING=true recording=true camera_foreground=true"
+  gesture_until tap "persistent" "off" no >/dev/null
+  recording_active && camera_foreground
+  echo "CAMERA_GO_TAP_AGAIN_MID_RECORDING=true recording=true camera_foreground=true"
+  tap_control 'stop recording|stop video|stop taking|^Stop$' stop-recording
+  echo "CAMERA_GO_MID_RECORDING_GESTURES_OK=true"
   a exec-out screencap -p > xposed-evidence/camera-go.png || true
   a logcat -d -s BeatDropCamera > xposed-evidence/camera-go-log.txt || true
   cat xposed-evidence/camera-go-log.txt || true
@@ -434,6 +548,8 @@ PYEOF
   done
   grep -Eq "MODE=(ONE|PERSISTENT|OFF) transport=(provider|bind)" \
     xposed-evidence/camera-go-log.txt
+  grep -Fq "TOUCH_CONSUMED camera_never_saw_touch=true" xposed-evidence/camera-go-log.txt
+  echo "CAMERA_GO_TOUCH_CONSUMED=true"
   if grep -Fq "BROKER_ACTIVITY" xposed-evidence/camera-go-log.txt; then
     echo "CAMERA_GO_PROOF_FAIL=broker-activity-launched" >&2
     return 1
