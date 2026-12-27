@@ -39,42 +39,35 @@ final class PreviewUpdates {
     private final MaterialButton check, install, cancel;
     private final LinearProgressIndicator progress;
     private Candidate candidate;
+    private boolean passiveCandidate;
+    private final PassiveOffer offer;
     private Operation current;
+    private boolean rootReadbackBusy;
 
     static boolean autoCheckEnabled(Activity activity) {
-        return activity.getSharedPreferences("preview_updates", Activity.MODE_PRIVATE)
-                .getBoolean("auto_check", true);
+        return activity.getSharedPreferences("foreground_update_offer", Activity.MODE_PRIVATE)
+                .getBoolean("enabled", false);
     }
 
     private PreviewUpdates(Activity activity, LinearLayout card) {
         this.activity = activity;
         this.card = card;
-        // Automatic check switch, default ON, persisted. Off stops
-        // automatic checks only; manual Check updates still works
-        // and Install always needs its press.
+        offer = passive(activity);
+        // Passive checks are opt-in; explicit Check and Install remain separate.
         LinearLayout autoRow = new LinearLayout(activity);
         autoRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
         TextView autoLabel = new TextView(activity);
-        autoLabel.setText(R.string.preview_update_auto_check);
+        autoLabel.setText(R.string.foreground_update_offer_enabled);
         MaterialUi.rowTitle(autoLabel);
         autoRow.addView(autoLabel, new LinearLayout.LayoutParams(0, -2, 1));
         com.google.android.material.materialswitch.MaterialSwitch autoSwitch =
                 new com.google.android.material.materialswitch.MaterialSwitch(activity);
-        autoSwitch.setChecked(autoCheckEnabled(activity));
-        // Same switch standard as Setup: check in the thumb only
-        // while on, never on an off switch.
-        if (autoSwitch.isChecked())
-            autoSwitch.setThumbIconResource(R.drawable.ic_check);
-        else autoSwitch.setThumbIconDrawable(null);
+        autoSwitch.setChecked(offer.enabled());
+        BinarySwitchStyle.apply(autoSwitch);
         autoSwitch.setContentDescription(
-                activity.getString(R.string.preview_update_auto_check));
+                activity.getString(R.string.foreground_update_offer_enabled));
         autoSwitch.setOnCheckedChangeListener((v, checked) -> {
-            if (checked) autoSwitch.setThumbIconResource(R.drawable.ic_check);
-            else autoSwitch.setThumbIconDrawable(null);
-            activity.getSharedPreferences("preview_updates", Activity.MODE_PRIVATE)
-                    .edit().putBoolean("auto_check", checked).apply();
-            if (checked) check();
-            else if (current != null) current.cancel();
+            offer.setEnabled(checked);
         });
         autoRow.addView(autoSwitch);
         card.addView(autoRow, MaterialUi.spaced(activity, 4));
@@ -86,7 +79,7 @@ final class PreviewUpdates {
         progress.setVisibility(View.GONE);
         card.addView(progress, MaterialUi.spaced(activity, 12));
         check = button(R.string.preview_update_check);
-        install = button(R.string.preview_update_install);
+        install = button(R.string.preview_update_download_install);
         cancel = button(android.R.string.cancel);
         check.setOnClickListener(v -> check());
         install.setOnClickListener(v -> install());
@@ -104,13 +97,12 @@ final class PreviewUpdates {
             status.setText(R.string.preview_updates);
         }
         renderIdle();
-        // One press total: check runs on open when the automatic
-        // check switch is on, Install is the single approval press
-        // (not zero, not two). Never auto-install on entry/open.
-        if (autoCheckEnabled(activity)) card.post(this::check);
+        if (RootUpdateSession.pending(activity)) checkInstalledVersion();
+        // Opening Settings is passive; offer metadata may arrive only through the opt-in watcher.
         card.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
-            public void onViewAttachedToWindow(View view) {}
+            public void onViewAttachedToWindow(View view) { offer.bind(PreviewUpdates.this); }
             public void onViewDetachedFromWindow(View view) {
+                offer.unbind(PreviewUpdates.this);
                 if (current != null) {
                     current.cancel();
                     status.setText(R.string.preview_update_canceled);
@@ -119,39 +111,250 @@ final class PreviewUpdates {
                 renderIdle();
             }
         });
+        if (card.isAttachedToWindow()) offer.bind(this);
     }
 
-    private static final java.util.concurrent.atomic.AtomicBoolean AUTO_RUNNING =
-            new java.util.concurrent.atomic.AtomicBoolean();
-    /**
-     * Foreground check only (5-minute throttle): notify that an
-     * update exists, never download or install. Installing always
-     * needs the Install press in Settings, root or not; there is no
-     * silent or root install path.
-     */
-    static void maybeAutoUpdate(Activity activity) {
-        if (!available(activity) || !autoCheckEnabled(activity)) return;
-        android.content.SharedPreferences prefs =
-                activity.getSharedPreferences("preview_updates", Activity.MODE_PRIVATE);
-        long now = System.currentTimeMillis();
-        if (now - prefs.getLong("last_auto_check", 0) < 5L * 60 * 1000) return;
-        if (!AUTO_RUNNING.compareAndSet(false, true)) return;
-        prefs.edit().putLong("last_auto_check", now).apply();
-        new Thread(() -> {
-            try {
-                Candidate latest = discover(new Operation(), installedVersion(activity));
-                if (latest != null) toast(activity,
-                        activity.getString(R.string.preview_update_found, latest.run));
-            } catch (Exception ignored) {
-            } finally { AUTO_RUNNING.set(false); }
-        }, "preview-auto-update").start();
-    }
-    private static void toast(Activity activity, String text) {
-        activity.runOnUiThread(() -> {
-            if (!activity.isDestroyed())
-                android.widget.Toast.makeText(activity, text,
-                        android.widget.Toast.LENGTH_LONG).show();
+    /** Same Check button, local read-only recovery while an installation is uncertain. */
+    private void checkInstalledVersion() {
+        if (rootReadbackBusy || !RootUpdateSession.pending(activity)) return;
+        rootReadbackBusy = true;
+        renderIdle();
+        RootUpdateSession.reconcile(activity, RootUpdateSession.Terminal.UNKNOWN, result -> {
+            rootReadbackBusy = false;
+            showRootDisposition(result);
+            if (!activity.isDestroyed()) renderIdle();
         });
+    }
+
+    private void showRootDisposition(RootUpdateSession.Disposition result) {
+        if (activity.isDestroyed() || !card.isAttachedToWindow() || current != null) return;
+        switch (result) {
+            case VERIFIED, SUPERSEDED -> { candidate = null; status.setText(R.string.preview_update_current); }
+            case FAILED -> status.setText(R.string.preview_update_failed);
+            case PENDING -> status.setText(R.string.preview_root_install_pending);
+            default -> { return; }
+        }
+        renderIdle();
+    }
+
+    private void showPassive(Candidate found) {
+        if (current != null || !card.isAttachedToWindow()) return;
+        candidate = found;
+        passiveCandidate = true;
+        status.setText(activity.getString(R.string.preview_update_found, found.run));
+        renderIdle();
+    }
+    private void clearPassive() {
+        if (current != null || !passiveCandidate) return;
+        passiveCandidate = false;
+        candidate = null;
+        status.setText(R.string.preview_updates);
+        renderIdle();
+    }
+
+    private static final java.util.Map<Activity, PassiveOffer> PASSIVE = new java.util.WeakHashMap<>();
+    private static final java.util.concurrent.locks.ReentrantLock DISCOVERY =
+            new java.util.concurrent.locks.ReentrantLock();
+
+    static void maybeAutoUpdate(Activity activity) {
+        if (available(activity)) passive(activity);
+    }
+    private static PassiveOffer passive(Activity activity) {
+        PassiveOffer existing = PASSIVE.get(activity);
+        if (existing != null) return existing;
+        PassiveOffer created = new PassiveOffer(activity);
+        PASSIVE.put(activity, created);
+        if (activity instanceof androidx.lifecycle.LifecycleOwner) {
+            androidx.lifecycle.LifecycleOwner owner = (androidx.lifecycle.LifecycleOwner) activity;
+            owner.getLifecycle().addObserver(created);
+        }
+        return created;
+    }
+
+    /** One opt-in foreground watcher; never handles APK download or installation. */
+    private static final class PassiveOffer implements androidx.lifecycle.DefaultLifecycleObserver {
+        private static final String CHANNEL = "system_updates";
+        private static final int NOTIFICATION = 271150;
+        private final Activity activity;
+        private final android.content.SharedPreferences prefs;
+        private final android.net.ConnectivityManager network;
+        private final android.app.NotificationManager notifications;
+        private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+        private final Runnable observe = this::observe;
+        private volatile boolean foreground;
+        private volatile int generation;
+        private boolean registered, ready, pending;
+        private Operation active;
+        private Candidate offered;
+        private java.lang.ref.WeakReference<PreviewUpdates> card = new java.lang.ref.WeakReference<>(null);
+        private final android.net.ConnectivityManager.NetworkCallback callback =
+                new android.net.ConnectivityManager.NetworkCallback() {
+                    @Override public void onLost(android.net.Network ignored) { schedule(); }
+                    @Override public void onCapabilitiesChanged(android.net.Network ignored,
+                            android.net.NetworkCapabilities caps) { schedule(); }
+                };
+        PassiveOffer(Activity activity) {
+            this.activity = activity;
+            prefs = activity.getSharedPreferences("foreground_update_offer", Activity.MODE_PRIVATE);
+            network = activity.getSystemService(android.net.ConnectivityManager.class);
+            notifications = activity.getSystemService(android.app.NotificationManager.class);
+            if (notifications != null && Build.VERSION.SDK_INT >= 26) {
+                notifications.createNotificationChannel(new android.app.NotificationChannel(CHANNEL,
+                        activity.getString(R.string.foreground_update_offer_channel),
+                        android.app.NotificationManager.IMPORTANCE_DEFAULT));
+            }
+        }
+        boolean enabled() { return prefs.getBoolean("enabled", false); }
+        void bind(PreviewUpdates current) {
+            card = new java.lang.ref.WeakReference<>(current);
+            if (offered != null && eligible(generation)) current.showPassive(offered);
+        }
+        void unbind(PreviewUpdates current) {
+            if (card.get() == current) card.clear();
+        }
+        void setEnabled(boolean enabled) {
+            prefs.edit().putBoolean("enabled", enabled).apply();
+            invalidate();
+            if (!enabled) {
+                offered = null;
+                PreviewUpdates shown = card.get();
+                if (shown != null) shown.clearPassive();
+                if (notifications != null) notifications.cancel(NOTIFICATION);
+                unregister();
+            } else register();
+            observe();
+        }
+        @Override public void onResume(androidx.lifecycle.LifecycleOwner owner) {
+            foreground = true;
+            register();
+            observe();
+        }
+        @Override public void onPause(androidx.lifecycle.LifecycleOwner owner) {
+            foreground = false;
+            invalidate();
+            unregister();
+            main.removeCallbacks(observe);
+        }
+        @Override public void onDestroy(androidx.lifecycle.LifecycleOwner owner) {
+            onPause(owner);
+            owner.getLifecycle().removeObserver(this);
+            PASSIVE.remove(activity);
+            card.clear();
+        }
+        private void register() {
+            if (!foreground || !enabled() || registered || network == null) return;
+            try { network.registerDefaultNetworkCallback(callback); registered = true; }
+            catch (RuntimeException unavailable) { registered = false; }
+        }
+        private void unregister() {
+            if (!registered) return;
+            registered = false;
+            try { network.unregisterNetworkCallback(callback); }
+            catch (RuntimeException unavailable) { /* Already disconnected; fail closed. */ }
+        }
+        private void invalidate() {
+            generation++;
+            ready = false;
+            pending = false;
+            if (active != null) active.cancel();
+        }
+        private void schedule() {
+            main.removeCallbacks(observe);
+            main.postDelayed(observe, 350);
+        }
+        private boolean validatedNetwork() {
+            try {
+                android.net.Network value = network == null ? null : network.getActiveNetwork();
+                android.net.NetworkCapabilities caps = value == null ? null : network.getNetworkCapabilities(value);
+                return caps != null && caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                        && caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+            } catch (SecurityException denied) { return false; }
+        }
+        private boolean notificationPermission() {
+            return notifications != null && notifications.areNotificationsEnabled()
+                    && (Build.VERSION.SDK_INT < 33 || activity.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                    == PackageManager.PERMISSION_GRANTED);
+        }
+        private boolean channelEnabled() {
+            if (notifications == null) return false;
+            if (Build.VERSION.SDK_INT < 26) return true;
+            android.app.NotificationChannel channel = notifications.getNotificationChannel(CHANNEL);
+            return channel != null && channel.getImportance() != android.app.NotificationManager.IMPORTANCE_NONE;
+        }
+        private boolean eligible(int snapshot) {
+            return snapshot == generation && PreviewUpdateContract.shouldCheckAutomatically(
+                    foreground, enabled(), notificationPermission(), channelEnabled(), validatedNetwork());
+        }
+        private void observe() {
+            boolean allowed = registered && eligible(generation);
+            if (allowed == ready) return;
+            boolean opened = PreviewUpdateContract.opensAutomaticWindow(ready, allowed);
+            invalidate();
+            ready = allowed;
+            pending = opened;
+            if (allowed && offered != null) {
+                PreviewUpdates shown = card.get();
+                if (shown != null) shown.showPassive(offered);
+            }
+            startPending();
+        }
+        void manualCheck() {
+            generation++;
+            pending = false;
+            if (active != null) active.cancel();
+        }
+        private void startPending() {
+            if (active != null || !pending || !eligible(generation)) return;
+            pending = false;
+            int snapshot = generation;
+            Operation op = new Operation(() -> eligible(snapshot));
+            active = op;
+            new Thread(() -> {
+                Candidate latest = null;
+                if (DISCOVERY.tryLock()) {
+                    try {
+                        op.ensureActive();
+                        latest = discover(op, installedVersion(activity));
+                        op.ensureActive();
+                    } catch (Exception rejected) { latest = null; }
+                    finally { DISCOVERY.unlock(); }
+                }
+                Candidate result = latest;
+                main.post(() -> finish(op, snapshot, result));
+            }, "preview-foreground-offer").start();
+        }
+        private void finish(Operation op, int snapshot, Candidate result) {
+            if (active != op) return;
+            active = null;
+            if (result != null && eligible(snapshot)) {
+                offered = result;
+                PreviewUpdates shown = card.get();
+                if (shown != null) shown.showPassive(result);
+                if (result.run > prefs.getInt("offered_preview_run", 0)) postNotification(result.run);
+            }
+            startPending();
+        }
+        private void postNotification(int run) {
+            if (!eligible(generation)) return;
+            Intent destination = new Intent(activity, MainActivity.class)
+                    .setAction(BeatDropNavigation.DESTINATION)
+                    .putExtra(BeatDropNavigation.DESTINATION, BeatDropNavigation.SETTINGS)
+                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            android.app.PendingIntent open = android.app.PendingIntent.getActivity(activity, NOTIFICATION,
+                    destination, android.app.PendingIntent.FLAG_UPDATE_CURRENT | android.app.PendingIntent.FLAG_IMMUTABLE);
+            try {
+                android.app.Notification.Builder notice = Build.VERSION.SDK_INT >= 26
+                        ? new android.app.Notification.Builder(activity, CHANNEL)
+                        : new android.app.Notification.Builder(activity);
+                notice.setSmallIcon(android.R.drawable.stat_sys_download_done)
+                        .setContentTitle(activity.getString(R.string.foreground_update_offer_title))
+                        .setContentText(activity.getString(R.string.foreground_update_offer_action))
+                        .setContentIntent(open).setAutoCancel(true).setOnlyAlertOnce(true)
+                        .setCategory(android.app.Notification.CATEGORY_SYSTEM);
+                notifications.notify(NOTIFICATION, notice.build());
+                prefs.edit().putInt("offered_preview_run", run).apply();
+            } catch (SecurityException revoked) { /* No permission prompt or retry. */ }
+        }
     }
     static boolean available(Activity activity) {
         return PreviewUpdateContract.PACKAGE.equals(activity.getPackageName());
@@ -169,9 +372,12 @@ final class PreviewUpdates {
     }
     private void renderIdle() {
         progress.setVisibility(View.GONE);
-        check.setEnabled(true);
+        boolean pending = RootUpdateSession.pending(activity);
+        check.setText(pending ? R.string.preview_root_check_installed : R.string.preview_update_check);
+        check.setEnabled(!rootReadbackBusy);
         install.setVisibility(candidate == null ? View.GONE : View.VISIBLE);
-        install.setEnabled(candidate != null);
+        install.setEnabled(candidate != null && !pending);
+        if (pending) status.setText(R.string.preview_root_install_pending);
         cancel.setVisibility(View.GONE);
     }
     private Operation begin(int message, boolean download) {
@@ -206,13 +412,24 @@ final class PreviewUpdates {
         });
     }
     private void check() {
-        if (current != null) return;
+        if (current != null || rootReadbackBusy) return;
+        if (RootUpdateSession.pending(activity)) {
+            checkInstalledVersion();
+            return; // No download, network discovery, installer, or Root command.
+        }
+        offer.manualCheck();
+        passiveCandidate = false;
         candidate = null;
         Operation operation = begin(R.string.preview_update_checking, false);
         new Thread(() -> {
             try {
                 long installed = installedVersion(activity);
-                Candidate latest = discover(operation, installed);
+                Candidate latest;
+                DISCOVERY.lockInterruptibly();
+                try {
+                    operation.ensureActive();
+                    latest = discover(operation, installed);
+                } finally { DISCOVERY.unlock(); }
                 operation.ensureActive();
                 activity.runOnUiThread(() -> {
                     if (!active(operation)) return;
@@ -232,8 +449,9 @@ final class PreviewUpdates {
     }
     private void install() {
         Candidate target = candidate;
-        if (target == null || current != null) return;
-        if (!activity.getPackageManager().canRequestPackageInstalls()) {
+        if (target == null || current != null || RootUpdateSession.pending(activity)) return;
+        boolean rootEligible = RootUpdateSession.available(activity);
+        if (!rootEligible && !activity.getPackageManager().canRequestPackageInstalls()) {
             status.setText(R.string.preview_update_permission);
             try {
                 activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
@@ -250,15 +468,38 @@ final class PreviewUpdates {
                 file = downloadVerified(activity, target, operation,
                         n -> report(operation, () -> progress.setProgressCompat(n, true)));
                 File verified = file;
+                VerifiedUpdate exact = makeRootToken(activity, verified, target, rootEligible);
                 activity.runOnUiThread(() -> {
                     if (!active(operation) || operation.canceled()) {
                         verified.delete();
                         if (active(operation)) finish(operation, R.string.preview_update_canceled, target);
                         return;
                     }
-                    // The Install press is the approval; the verified
-                    // APK always goes to the system installer. No
-                    // silent/root install, even with root granted.
+                    // This explicit Download & Install press is the sole in-app
+                    // approval. A previously recorded Root result is never authority.
+                    RootUpdateSession.Start root = exact == null ? RootUpdateSession.Start.SYSTEM
+                            : RootUpdateSession.start(activity, exact, this::showRootDisposition);
+                    if (root != RootUpdateSession.Start.SYSTEM) {
+                        if (root == RootUpdateSession.Start.BLOCKED) verified.delete();
+                        status.setText(RootUpdateSession.pending(activity)
+                                ? R.string.preview_root_install_pending : R.string.preview_update_failed);
+                        current = null;
+                        renderIdle();
+                        return; // Never silently fall back after a root claim/uncertainty.
+                    }
+                    // A session may expire during download. Only the ordinary path
+                    // needs the Android unknown-app installer permission.
+                    if (!activity.getPackageManager().canRequestPackageInstalls()) {
+                        verified.delete();
+                        current = null;
+                        status.setText(R.string.preview_update_permission);
+                        renderIdle();
+                        try {
+                            activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                    Uri.parse("package:" + activity.getPackageName())));
+                        } catch (RuntimeException failure) { status.setText(R.string.preview_update_failed); }
+                        return;
+                    }
                     try {
                         Uri uri = FileProvider.getUriForFile(activity,
                                 activity.getPackageName() + ".updates", verified);
@@ -305,6 +546,28 @@ final class PreviewUpdates {
         } catch (Exception failure) {
             file.delete();
             throw failure;
+        }
+    }
+    private static VerifiedUpdate makeRootToken(Activity activity, File file, Candidate target, boolean eligible) {
+        if (!eligible) return null;
+        try { return new VerifiedUpdate(file, target, installedIdentity(activity, true)); }
+        catch (Exception unavailable) { return null; } // Ordinary installer before any Root attempt.
+    }
+
+    /** In-process proof token, constructed only after downloadVerified succeeded. */
+    static final class VerifiedUpdate {
+        final File file;
+        final long size, version;
+        final String digest, versionName;
+        final InstalledIdentity before;
+        private VerifiedUpdate(File file, Candidate target, InstalledIdentity before) throws IOException {
+            this.file = file;
+            this.size = target.size;
+            this.version = PreviewUpdateContract.version(target.run);
+            this.versionName = PreviewUpdateContract.versionName(target.run);
+            this.digest = target.digest;
+            this.before = before;
+            if (before.version >= version) throw new IOException("Update is no longer newer");
         }
     }
     private static final class Candidate {
@@ -445,7 +708,55 @@ final class PreviewUpdates {
     private static final class UntrustedInstalled extends IOException {
         UntrustedInstalled() { super("Installed Preview is not official-signed"); }
     }
-    private static long installedVersion(Activity activity) throws Exception {
+    static final class InstalledIdentity {
+        final long version, firstInstallTime;
+        final int uid;
+        final String versionName, sourceDir, sha256;
+        InstalledIdentity(PackageInfo info, String digest) throws IOException {
+            if (info.applicationInfo == null || info.applicationInfo.sourceDir == null
+                    || info.versionName == null || info.firstInstallTime <= 0
+                    || (info.applicationInfo.splitSourceDirs != null && info.applicationInfo.splitSourceDirs.length != 0))
+                throw new IOException("Incomplete installed Preview identity");
+            version = version(info);
+            versionName = info.versionName;
+            uid = info.applicationInfo.uid;
+            firstInstallTime = info.firstInstallTime;
+            sourceDir = info.applicationInfo.sourceDir;
+            sha256 = digest;
+        }
+        boolean sameMetadata(InstalledIdentity other) {
+            return other != null && version == other.version && uid == other.uid
+                    && firstInstallTime == other.firstInstallTime && versionName.equals(other.versionName)
+                    && sourceDir.equals(other.sourceDir);
+        }
+    }
+
+    /** Verify actual own installed package and bytes; no acceptance from version code alone. */
+    static InstalledIdentity installedIdentity(Activity activity, boolean hash) throws Exception {
+        PackageManager manager = activity.getPackageManager();
+        PackageInfo first = manager.getPackageInfo(PreviewUpdateContract.PACKAGE, flags());
+        verifySigner(first);
+        InstalledIdentity before = new InstalledIdentity(first, null);
+        if (!hash) return before;
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        byte[] bytes = new byte[65536];
+        long count = 0;
+        try (InputStream input = new java.io.FileInputStream(before.sourceDir)) {
+            for (int n; (n = input.read(bytes)) != -1;) {
+                count += n;
+                if (count > PreviewUpdateContract.MAX_APK) throw new IOException("Oversize installed Preview");
+                digest.update(bytes, 0, n);
+            }
+        }
+        if (count <= 0) throw new IOException("Empty installed Preview");
+        PackageInfo after = manager.getPackageInfo(PreviewUpdateContract.PACKAGE, flags());
+        verifySigner(after);
+        InstalledIdentity observed = new InstalledIdentity(after, hex(digest.digest()));
+        if (!before.sameMetadata(observed)) throw new IOException("Installed Preview changed during verification");
+        return observed;
+    }
+
+    static long installedVersion(Activity activity) throws Exception {
         PackageInfo installed = activity.getPackageManager().getPackageInfo(
                 PreviewUpdateContract.PACKAGE, flags());
         try {
@@ -477,6 +788,9 @@ final class PreviewUpdates {
     }
     private static final class Operation {
         private final AtomicBoolean stopped = new AtomicBoolean();
+        private final java.util.function.BooleanSupplier eligible;
+        Operation() { this(() -> true); }
+        Operation(java.util.function.BooleanSupplier eligible) { this.eligible = eligible; }
         volatile HttpURLConnection connection;
         boolean canceled() { return stopped.get(); }
         void cancel() {
@@ -485,7 +799,7 @@ final class PreviewUpdates {
             if (conn != null) new Thread(conn::disconnect, "preview-update-cancel").start();
         }
         void ensureActive() throws IOException {
-            if (canceled()) throw new IOException("Canceled");
+            if (canceled() || !eligible.getAsBoolean()) throw new IOException("Canceled");
         }
     }
 }
