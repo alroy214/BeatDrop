@@ -490,11 +490,11 @@ PYEOF
   recording_active() {
     a shell uiautomator dump /data/local/tmp/beatdrop-camera-go.xml >/dev/null 2>&1 || return 1
     a pull /data/local/tmp/beatdrop-camera-go.xml xposed-evidence/camera-go.xml >/dev/null 2>&1 || return 1
-    grep -Eqi 'stop recording|content-desc="[^"]*recording' xposed-evidence/camera-go.xml \
+    grep -Eqi 'stop recording|stop video|content-desc="[^"]*recording' xposed-evidence/camera-go.xml \
       || grep -Eq 'text="[0-9]+:[0-9]{2}"' xposed-evidence/camera-go.xml
   }
   tap_control '^Video$|switch to video|video mode' video-mode
-  tap_control '^Record$|start recording|record video' record
+  tap_control '^Take a video$|^Record$|start recording|record video' record
   recording_active
   echo "CAMERA_GO_RECORDING_STARTED=true"
   state="$(gesture_until tap "off" "one video" yes)"
@@ -506,7 +506,7 @@ PYEOF
   gesture_until tap "persistent" "off" no >/dev/null
   recording_active && camera_foreground
   echo "CAMERA_GO_TAP_AGAIN_MID_RECORDING=true recording=true camera_foreground=true"
-  tap_control 'stop recording|^Stop$' stop-recording
+  tap_control 'stop recording|stop video|^Stop$' stop-recording
   echo "CAMERA_GO_MID_RECORDING_GESTURES_OK=true"
   a exec-out screencap -p > xposed-evidence/camera-go.png || true
   a logcat -d -s BeatDropCamera > xposed-evidence/camera-go-log.txt || true
