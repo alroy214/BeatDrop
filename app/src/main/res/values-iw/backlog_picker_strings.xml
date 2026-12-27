@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="backlog_zone_search">חיפוש אזורי זמן</string>
+    <string name="backlog_zone_no_results">לא נמצאו אזורי זמן מתאימים</string>
+</resources>
