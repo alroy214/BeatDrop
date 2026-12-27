@@ -42,6 +42,7 @@ final class PreviewUpdates {
     private boolean passiveCandidate;
     private final PassiveOffer offer;
     private Operation current;
+    private boolean rootReadbackBusy;
 
     static boolean autoCheckEnabled(Activity activity) {
         return activity.getSharedPreferences("foreground_update_offer", Activity.MODE_PRIVATE)
@@ -104,7 +105,7 @@ final class PreviewUpdates {
             status.setText(R.string.preview_updates);
         }
         renderIdle();
-        RootUpdateSession.reconcile(activity, RootUpdateSession.Terminal.UNKNOWN, this::showRootDisposition);
+        if (RootUpdateSession.pending(activity)) checkInstalledVersion();
         // Opening Settings is passive; offer metadata may arrive only through the opt-in watcher.
         card.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             public void onViewAttachedToWindow(View view) { offer.bind(PreviewUpdates.this); }
@@ -119,6 +120,18 @@ final class PreviewUpdates {
             }
         });
         if (card.isAttachedToWindow()) offer.bind(this);
+    }
+
+    /** Same Check button, local read-only recovery while an installation is uncertain. */
+    private void checkInstalledVersion() {
+        if (rootReadbackBusy || !RootUpdateSession.pending(activity)) return;
+        rootReadbackBusy = true;
+        renderIdle();
+        RootUpdateSession.reconcile(activity, RootUpdateSession.Terminal.UNKNOWN, result -> {
+            rootReadbackBusy = false;
+            showRootDisposition(result);
+            if (!activity.isDestroyed()) renderIdle();
+        });
     }
 
     private void showRootDisposition(RootUpdateSession.Disposition result) {
@@ -367,8 +380,9 @@ final class PreviewUpdates {
     }
     private void renderIdle() {
         progress.setVisibility(View.GONE);
-        check.setEnabled(true);
         boolean pending = RootUpdateSession.pending(activity);
+        check.setText(pending ? R.string.preview_root_check_installed : R.string.preview_update_check);
+        check.setEnabled(!rootReadbackBusy);
         install.setVisibility(candidate == null ? View.GONE : View.VISIBLE);
         install.setEnabled(candidate != null && !pending);
         if (pending) status.setText(R.string.preview_root_install_pending);
@@ -406,7 +420,11 @@ final class PreviewUpdates {
         });
     }
     private void check() {
-        if (current != null) return;
+        if (current != null || rootReadbackBusy) return;
+        if (RootUpdateSession.pending(activity)) {
+            checkInstalledVersion();
+            return; // No download, network discovery, installer, or Root command.
+        }
         offer.manualCheck();
         passiveCandidate = false;
         candidate = null;
