@@ -496,8 +496,21 @@ PYEOF
       || grep -Eq 'text="[0-9]+:[0-9]{2}"' xposed-evidence/camera-go.xml
   }
   tap_control '^Video$|switch to video|video mode' video-mode
-  tap_control '^Take a video$|^Record$|start recording|record video' record
-  recording_active
+  # Retry only while the record control is still offered, so a retry
+  # can never stop a recording that actually started. On failure,
+  # dump the labels so the recording UI state is in the log.
+  recording_started=""
+  for attempt in 1 2 3; do
+    if recording_active; then recording_started=true; break; fi
+    tap_control '^Take a video$|^Record$|start recording|record video' record
+    sleep 3
+    if recording_active; then recording_started=true; break; fi
+  done
+  if [[ -z "$recording_started" ]]; then
+    echo "CAMERA_GO_PROOF_FAIL=recording-not-active" >&2
+    grep -oE '(text|content-desc)="[^"]*"' xposed-evidence/camera-go.xml | sort -u >&2 || true
+    exit 1
+  fi
   echo "CAMERA_GO_RECORDING_STARTED=true"
   state="$(gesture_until tap "off" "one video" yes)"
   recording_active && camera_foreground
