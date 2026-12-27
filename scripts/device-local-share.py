@@ -686,6 +686,13 @@ def capture_setup():
             until("Setup card after returning to Settings",
                   lambda: nodes(snapshot(), "Setup"))
         tap_content_description("Explain: Full video access needed")
+        time.sleep(1)
+        try:
+            capture_screen(f"setup-explain-after-tap-{attempt + 1}.png",
+                           "Setup explanation after tap")
+        except AssertionError as error:
+            print(f"device smoke: after-tap capture failed: {error}",
+                  file=sys.stderr, flush=True)
         try:
             until("Setup explanation dialog",
                   lambda: nodes(snapshot(),
