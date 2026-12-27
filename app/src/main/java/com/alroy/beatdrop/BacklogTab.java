@@ -37,7 +37,7 @@ public final class BacklogTab extends androidx.fragment.app.Fragment {
     private Button batchReview;
     private final Map<String, String> batch = new LinkedHashMap<>();
     private CheckBox dayFirst;
-    private MaterialButton formatButton, zoneButton, windowButton;
+    private PickerRow formatPicker, zonePicker, windowPicker;
     private EditText minutes, zone;
     private String imported;
     private final Backlog.LatestOperation operation = new Backlog.LatestOperation();
@@ -99,11 +99,11 @@ public final class BacklogTab extends androidx.fragment.app.Fragment {
         minutes.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         minutes.setText("15");
         minutes.setVisibility(android.view.View.GONE);
-        formatButton = pickerRow(input, R.string.backlog_date_format,
+        formatPicker = pickerRow(input, R.string.backlog_date_format,
                 () -> showFormatPicker());
-        zoneButton = pickerRow(input, R.string.timezone_hint,
+        zonePicker = pickerRow(input, R.string.timezone_hint,
                 () -> showZonePicker());
-        windowButton = pickerRow(input, R.string.window_hint,
+        windowPicker = pickerRow(input, R.string.window_hint,
                 () -> showWindowPicker());
         refreshPickerLabels();
         Button scan = new MaterialButton(requireActivity()); scan.setText(R.string.find_matches); input.addView(scan); scan.setOnClickListener(v -> scan());
@@ -127,66 +127,173 @@ public final class BacklogTab extends androidx.fragment.app.Fragment {
         return scroll;
     }
 
-    private MaterialButton pickerRow(LinearLayout parent, int label, Runnable action) {
-        MaterialButton row = new MaterialButton(requireActivity(), null,
-                com.google.android.material.R.attr.materialButtonOutlinedStyle);
-        row.setAllCaps(false);
-        row.setGravity(android.view.Gravity.CENTER_VERTICAL
-                | android.view.Gravity.START);
-        row.setCornerRadius(MaterialUi.dp(requireContext(), 16));
-        row.setOnClickListener(v -> action.run());
-        parent.addView(row, new LinearLayout.LayoutParams(
-                -1, MaterialUi.dp(requireContext(), 56)));
-        LinearLayout.LayoutParams params =
-                (LinearLayout.LayoutParams) row.getLayoutParams();
-        params.topMargin = MaterialUi.dp(requireContext(), 8);
-        row.setTag(label);
-        return row;
+    /** One accessible disclosure row, with independently laid out label and current value. */
+    private final class PickerRow {
+        final com.google.android.material.card.MaterialCardView card;
+        final TextView label, value;
+
+        PickerRow(LinearLayout parent, int labelRes, Runnable action) {
+            Context context = parent.getContext();
+            card = MaterialUi.card(context);
+            card.setRadius(MaterialUi.dp(context, 16));
+            card.setClickable(true);
+            card.setFocusable(true);
+            card.setOnClickListener(v -> action.run());
+            card.setAccessibilityDelegate(new android.view.View.AccessibilityDelegate() {
+                @Override public void onInitializeAccessibilityNodeInfo(android.view.View host,
+                        android.view.accessibility.AccessibilityNodeInfo info) {
+                    super.onInitializeAccessibilityNodeInfo(host, info);
+                    info.setClassName(Button.class.getName());
+                }
+            });
+            LinearLayout row = new LinearLayout(context);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            row.setMinimumHeight(MaterialUi.dp(context, 56));
+            row.setPaddingRelative(MaterialUi.dp(context, 16), MaterialUi.dp(context, 8),
+                    MaterialUi.dp(context, 12), MaterialUi.dp(context, 8));
+            LinearLayout labels = MaterialUi.column(context);
+            labels.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            label = MaterialUi.body(context, labelRes);
+            MaterialUi.caption(label);
+            value = new TextView(context);
+            MaterialUi.rowTitle(value);
+            value.setTextDirection(android.view.View.TEXT_DIRECTION_LTR);
+            value.setGravity(android.view.Gravity.START);
+            labels.addView(label);
+            labels.addView(value);
+            row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
+            android.view.View disclosure = new android.view.View(context) {
+                final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+                @Override protected void onDraw(android.graphics.Canvas canvas) {
+                    super.onDraw(canvas);
+                    paint.setColor(label.getCurrentTextColor());
+                    paint.setStrokeWidth(MaterialUi.dp(getContext(), 2));
+                    paint.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+                    paint.setStyle(android.graphics.Paint.Style.STROKE);
+                    float x = getWidth() / 2f, y = getHeight() / 2f;
+                    float dx = MaterialUi.dp(getContext(), 3);
+                    float dy = MaterialUi.dp(getContext(), 5);
+                    if (getLayoutDirection() == android.view.View.LAYOUT_DIRECTION_RTL) dx = -dx;
+                    android.graphics.Path path = new android.graphics.Path();
+                    path.moveTo(x - dx, y - dy); path.lineTo(x + dx, y); path.lineTo(x - dx, y + dy);
+                    canvas.drawPath(path, paint);
+                }
+                @Override public void onRtlPropertiesChanged(int direction) {
+                    super.onRtlPropertiesChanged(direction);
+                    invalidate();
+                }
+            };
+            disclosure.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            row.addView(disclosure, new LinearLayout.LayoutParams(MaterialUi.dp(context, 24),
+                    MaterialUi.dp(context, 24)));
+            card.addView(row);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+            params.topMargin = MaterialUi.dp(context, 8);
+            parent.addView(card, params);
+        }
+
+        void setValue(String selected) {
+            value.setText(selected);
+            card.setContentDescription(label.getText() + ": " + selected);
+        }
+    }
+
+    private PickerRow pickerRow(LinearLayout parent, int label, Runnable action) {
+        return new PickerRow(parent, label, action);
     }
 
     private void refreshPickerLabels() {
-        if (formatButton != null) formatButton.setText(
-                getString(R.string.backlog_date_format) + ": "
-                        + getString(dayFirst.isChecked()
-                                ? R.string.backlog_format_dmy
-                                : R.string.backlog_format_mdy) + "  \u203a");
-        if (zoneButton != null) zoneButton.setText(
-                getString(R.string.timezone_hint) + ": "
-                        + zone.getText().toString() + "  \u203a");
-        if (windowButton != null) windowButton.setText(
-                getString(R.string.window_hint) + ": "
-                        + minutes.getText().toString() + "  \u203a");
+        if (formatPicker != null) formatPicker.setValue(getString(dayFirst.isChecked()
+                ? R.string.backlog_format_dmy : R.string.backlog_format_mdy));
+        if (zonePicker != null) zonePicker.setValue(zone.getText().toString());
+        if (windowPicker != null) windowPicker.setValue(minutes.getText().toString());
     }
 
-    /** Scrolling single-choice list picker, alignment standard. */
+    static boolean zoneMatches(String zoneId, String query) {
+        String zoneText = zoneId.toLowerCase(Locale.ROOT).replace('_', ' ');
+        String searchText = query.toLowerCase(Locale.ROOT).replace('_', ' ').trim();
+        for (String term : searchText.split("\\s+")) {
+            if (!zoneText.contains(term)) return false;
+        }
+        return true;
+    }
+
+    /** Consistent native radio selection; filtering keeps the original option index. */
     private void listPicker(int title, List<String> options, int checked,
             java.util.function.IntConsumer onPick) {
-        LinearLayout content = MaterialUi.column(requireActivity());
-        int inset = MaterialUi.dp(requireContext(), 24);
-        content.setPaddingRelative(inset, MaterialUi.dp(requireContext(), 8), inset, 0);
-        ScrollView scroll = new ScrollView(requireActivity());
-        scroll.addView(content);
-        AlertDialog dialog = MaterialUi.dialog(requireActivity())
-                .setTitle(title).setView(scroll)
-                .setNegativeButton(R.string.close, null).create();
-        for (int i = 0; i < options.size(); i++) {
-            int index = i;
-            MaterialButton row = new MaterialButton(requireActivity(), null,
-                    i == checked
-                            ? com.google.android.material.R.attr.materialButtonStyle
-                            : com.google.android.material.R.attr.materialButtonOutlinedStyle);
-            row.setText(options.get(i));
-            row.setAllCaps(false);
-            row.setGravity(android.view.Gravity.CENTER_VERTICAL
-                    | android.view.Gravity.START);
-            row.setCornerRadius(MaterialUi.dp(requireContext(), 16));
-            row.setOnClickListener(v -> { dialog.dismiss(); onPick.accept(index); });
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                    -1, MaterialUi.dp(requireContext(), 52));
-            params.bottomMargin = MaterialUi.dp(requireContext(), 8);
-            content.addView(row, params);
+        listPicker(title, options, checked, false, onPick);
+    }
+
+    private void listPicker(int title, List<String> options, int checked, boolean searchable,
+            java.util.function.IntConsumer onPick) {
+        Context context = requireActivity();
+        LinearLayout content = MaterialUi.column(context);
+        int inset = MaterialUi.dp(context, 24);
+        content.setPaddingRelative(inset, MaterialUi.dp(context, 8), inset, 0);
+        content.setFocusableInTouchMode(true);
+        EditText search = new EditText(context);
+        if (searchable) {
+            search.setHint(R.string.backlog_zone_search);
+            search.setSingleLine(true);
+            search.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                    | android.text.InputType.TYPE_TEXT_VARIATION_FILTER);
+            search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+            content.addView(search, new LinearLayout.LayoutParams(-1, -2));
         }
+        ListView list = new ListView(context);
+        list.setChoiceMode(ListView.CHOICE_MODE_SINGLE);
+        List<Integer> visible = new ArrayList<>();
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(context,
+                android.R.layout.simple_list_item_single_choice, new ArrayList<>());
+        list.setAdapter(adapter);
+        int available = Math.max(MaterialUi.dp(context, 96),
+                getResources().getDisplayMetrics().heightPixels / 2);
+        int listHeight = Math.min(available, MaterialUi.dp(context,
+                searchable ? 320 : 56 * options.size()));
+        content.addView(list, new LinearLayout.LayoutParams(-1, listHeight));
+        TextView empty = MaterialUi.body(context, R.string.backlog_zone_no_results);
+        empty.setGravity(android.view.Gravity.CENTER);
+        empty.setVisibility(android.view.View.GONE);
+        if (searchable) content.addView(empty, new LinearLayout.LayoutParams(-1, -2));
+        AlertDialog dialog = MaterialUi.dialog(context).setTitle(title).setView(content)
+                .setNegativeButton(R.string.close, null).create();
+        java.util.function.Consumer<String> filter = query -> {
+            visible.clear();
+            adapter.setNotifyOnChange(false);
+            adapter.clear();
+            for (int i = 0; i < options.size(); i++) {
+                if (!searchable || zoneMatches(options.get(i), query)) {
+                    visible.add(i);
+                    adapter.add(options.get(i));
+                }
+            }
+            adapter.notifyDataSetChanged();
+            list.clearChoices();
+            int selectedPosition = visible.indexOf(checked);
+            if (selectedPosition >= 0) list.setItemChecked(selectedPosition, true);
+            list.setVisibility(visible.isEmpty() ? android.view.View.GONE : android.view.View.VISIBLE);
+            empty.setVisibility(visible.isEmpty() ? android.view.View.VISIBLE : android.view.View.GONE);
+            if (!visible.isEmpty()) list.setSelection(selectedPosition >= 0 ? selectedPosition : 0);
+        };
+        list.setOnItemClickListener((parent, view, position, id) -> {
+            if (position < 0 || position >= visible.size()) return;
+            int index = visible.get(position);
+            dialog.dismiss();
+            onPick.accept(index);
+        });
+        if (searchable) search.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence text, int start, int before, int count) {
+                filter.accept(text.toString());
+            }
+            @Override public void afterTextChanged(android.text.Editable text) {}
+        });
+        filter.accept("");
+        content.requestFocus();
         dialog.show();
+        if (searchable && dialog.getWindow() != null)
+            dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                    | android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
     }
 
     private void showFormatPicker() {
@@ -204,7 +311,7 @@ public final class BacklogTab extends androidx.fragment.app.Fragment {
         List<String> zones = new ArrayList<>(ZoneId.getAvailableZoneIds());
         Collections.sort(zones);
         listPicker(R.string.timezone_hint, zones,
-                Math.max(zones.indexOf(zone.getText().toString()), 0),
+                zones.indexOf(zone.getText().toString()), true,
                 index -> {
                     zone.setText(zones.get(index));
                     refreshPickerLabels();
