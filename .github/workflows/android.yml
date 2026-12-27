@@ -159,6 +159,10 @@ jobs:
           profile: pixel_9_pro
           arch: x86_64
           disable-animations: true
+          # Mid-recording proof needs a recordable camera: default
+          # -noaudio / no camera leaves Camera Go's record button
+          # enabled=false in video mode (run 52050398077).
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back emulated -camera-front emulated
           script: bash -e -c 'bash scripts/device-smoke.sh && bash scripts/device-managed-qr-proof.sh && bash scripts/xposed-runtime.sh'
       - uses: actions/upload-artifact@v7
         if: always()
