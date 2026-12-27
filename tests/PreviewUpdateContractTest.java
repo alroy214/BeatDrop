@@ -40,6 +40,26 @@ final class PreviewUpdateContractTest {
             previous = eligible;
         }
         expect(checks == 2);
-        System.out.println("PASS: exact Preview verification, manual install and passive eligibility transition contract");
+        // The persisted Root result is deliberately not an input. No live,
+        // resumed, unused, unexpired session means ordinary installer.
+        for (int flags = 0; flags < 8; flags++) {
+            boolean live = (flags & 1) != 0, foreground = (flags & 2) != 0, spent = (flags & 4) != 0;
+            expect(PreviewUpdateContract.usableRootGrant(live, foreground, spent, 10, 11) == (flags == 3));
+            expect(!PreviewUpdateContract.usableRootGrant(live, foreground, spent, 11, 11));
+            expect(!PreviewUpdateContract.usableRootGrant(live, foreground, spent, 12, 11));
+        }
+        expect(PreviewUpdateContract.ownerUserUid(10000));
+        expect(PreviewUpdateContract.ownerUserUid(19999));
+        for (int uid : new int[]{0, 9999, 20000, 110000, 1019999}) expect(!PreviewUpdateContract.ownerUserUid(uid));
+        String digest = "a".repeat(64);
+        expect(PreviewUpdateContract.rootInstallScalars(1, digest, 100397));
+        expect(PreviewUpdateContract.rootInstallScalars(PreviewUpdateContract.MAX_APK, digest, 100397));
+        for (long size : new long[]{0, -1, PreviewUpdateContract.MAX_APK + 1})
+            expect(!PreviewUpdateContract.rootInstallScalars(size, digest, 100397));
+        for (String invalid : new String[]{null, "", digest + "x", "A".repeat(64), "a".repeat(63)+"\n", "../../"})
+            expect(!PreviewUpdateContract.rootInstallScalars(1, invalid, 100397));
+        for (long version : new long[]{0, 100000, 2100000001L})
+            expect(!PreviewUpdateContract.rootInstallScalars(1, digest, version));
+        System.out.println("PASS: exact Preview verification, manual install, passive eligibility, and live Root claim input fences");
     }
 }
