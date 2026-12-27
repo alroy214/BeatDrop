@@ -112,6 +112,10 @@ final class RootUpdateSession {
 
     /** Run only on opening the updater, explicit local check, or terminal supervisor return. */
     static void reconcile(Activity activity, Terminal terminal, Consumer<Disposition> callback) {
+        if (Looper.myLooper() != MAIN.getLooper()) {
+            MAIN.post(() -> callback.accept(Disposition.PENDING));
+            return;
+        }
         SharedPreferences p = prefs(activity);
         long target = p.getLong("target", 0);
         if (target == 0) { callback.accept(lastDisposition(p)); return; }
@@ -122,8 +126,10 @@ final class RootUpdateSession {
         String expected = text(snapshot, "digest", "");
         new Thread(() -> {
             PreviewUpdateContract.RootReadback proof = PreviewUpdateContract.RootReadback.PENDING;
+            PreviewUpdates.InstalledIdentity attested = null;
             try {
                 PreviewUpdates.InstalledIdentity current = PreviewUpdates.installedIdentity(activity, true);
+                attested = current;
                 boolean official = PreviewUpdateContract.PACKAGE.equals(text(snapshot, "package", ""))
                         && PreviewUpdateContract.CERT.equals(text(snapshot, "cert", ""))
                         && PreviewUpdateContract.rootInstallScalars(1, expected, target);
@@ -141,18 +147,25 @@ final class RootUpdateSession {
                         current.version, target, exactTarget, exactOld, failed);
             } catch (Exception unavailable) { /* preserve uncertain attempt */ }
             PreviewUpdateContract.RootReadback observed = proof;
+            PreviewUpdates.InstalledIdentity identity = attested;
             MAIN.post(() -> {
                 Disposition result = Disposition.PENDING;
                 // This compare and commit share Main with start() and every
                 // pending mutation. Old readback cannot clear any newer nonce.
                 if (observed != PreviewUpdateContract.RootReadback.PENDING
                         && PreviewUpdateContract.sameRootAttempt(snapshot, p.getAll())
+                        && stillInstalled(activity, identity)
                         && p.edit().clear().putString("lastDisposition", observed.name()).commit())
                     result = Disposition.valueOf(observed.name());
                 if (result == Disposition.PENDING && p.getLong("target", 0) == 0) result = lastDisposition(p);
                 callback.accept(result);
             });
         }, "preview-root-installed-readback").start();
+    }
+
+    private static boolean stillInstalled(Activity activity, PreviewUpdates.InstalledIdentity identity) {
+        try { return identity != null && identity.sameMetadata(PreviewUpdates.installedIdentity(activity, false)); }
+        catch (Exception unavailable) { return false; }
     }
 
     static boolean available(Activity activity) {
@@ -162,6 +175,7 @@ final class RootUpdateSession {
 
     /** Call only from the single explicit install action after the private verified token is made. */
     static Start start(Activity activity, PreviewUpdates.VerifiedUpdate update, Consumer<Disposition> callback) {
+        if (Looper.myLooper() != MAIN.getLooper()) return Start.BLOCKED;
         if (pending(activity)) return Start.BLOCKED;
         Grant grant = live;
         if (grant == null || grant.activity != activity || !grant.usable()) return Start.SYSTEM;
