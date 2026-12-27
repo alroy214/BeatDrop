@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Guard shared semantic typography roles and Queue token usage."""
 import pathlib
+import subprocess
+import tempfile
 import xml.etree.ElementTree as ET
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -16,6 +18,49 @@ def styles(path):
         )
     return result
 
+
+
+def check_backlog_selectors(backlog):
+    # Separate visible labels and values; single actionable, keyboard-accessible row.
+    assert "labels.addView(label);" in backlog and "labels.addView(value);" in backlog
+    assert "card.setContentDescription(label.getText()" in backlog
+    assert "card.setFocusable(true)" in backlog and "info.setClassName(Button.class.getName())" in backlog
+    assert "LAYOUT_DIRECTION_RTL) dx = -dx" in backlog
+    assert "\\u203a" not in backlog
+    assert "ListView.CHOICE_MODE_SINGLE" in backlog
+    assert "visible.indexOf(checked)" in backlog and "list.clearChoices()" in backlog
+    assert "int index = visible.get(position);" in backlog and "onPick.accept(index);" in backlog
+    assert "zones.indexOf(zone.getText().toString()), true" in backlog
+    assert 'List.of("5", "10", "15", "30", "60", "120")' in backlog
+    assert "25/12/2026" in backlog and "12/25/2026" in backlog
+    assert "scan.setOnClickListener(v -> scan())" in backlog
+    assert "invalidateMatchOptions()" in backlog and "R.string.backlog_share_file_confirmation" in backlog
+    names = {"backlog_zone_search", "backlog_zone_no_results"}
+    for qualifier in ("values", "values-iw", "values-es"):
+        root = ET.parse(ROOT / "app/src/main/res" / qualifier / "backlog_picker_strings.xml").getroot()
+        assert {node.get("name") for node in root} == names
+        assert all(node.text and node.text.strip() for node in root)
+    # Compile and exercise the exact pure matcher extracted from the app source.
+    start = backlog.index("    static boolean zoneMatches(")
+    end = backlog.index("\n    /** Consistent native radio selection", start)
+    method = backlog[start:end]
+    java = "import java.util.*; class BacklogZoneFixture {\n" + method + r"""
+        public static void main(String[] args) {
+            if (!zoneMatches("Asia/Jerusalem", "JERUSALEM")) throw new AssertionError();
+            if (!zoneMatches("Asia/Jerusalem", "asia jerusalem")) throw new AssertionError();
+            if (!zoneMatches("America/New_York", "new york")) throw new AssertionError();
+            if (!zoneMatches("America/New_York", "New_York")) throw new AssertionError();
+            if (!zoneMatches("Europe/Madrid", "  ")) throw new AssertionError();
+            if (zoneMatches("Asia/Jerusalem", "asia madrid")) throw new AssertionError();
+            if (zoneMatches("America/New_York", "not found")) throw new AssertionError();
+        }
+    }
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        path = pathlib.Path(directory) / "BacklogZoneFixture.java"
+        path.write_text(java)
+        subprocess.run(["javac", "--release", "17", "-d", directory, str(path)], check=True)
+        subprocess.run(["java", "-cp", directory, "BacklogZoneFixture"], check=True)
 
 def main():
     style_path = ROOT / "app/src/main/res/values/styles.xml"
@@ -65,6 +110,7 @@ def main():
     for name in ("markedOnly", "eventOnlyCheck", "mark", "include"):
         assert "MaterialUi.body(" + name + ");" in main_activity
     assert "MaterialUi.body(dayFirst);" in backlog
+    check_backlog_selectors(backlog)
     for source in (ROOT / "app/src/main/java").rglob("*.java"):
         content = source.read_text()
         assert "setLineSpacing(" not in content, source
