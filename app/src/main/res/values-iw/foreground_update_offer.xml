@@ -6,4 +6,5 @@
     <string name="foreground_update_offer_action">הצגת העדכון</string>
     <string name="preview_update_download_install">הורדה והתקנה</string>
     <string name="preview_root_install_pending">בודקת את תוצאת התקנת ה-Root. אין להתחיל עדכון נוסף עד לאימות הגרסה המותקנת.</string>
+    <string name="preview_root_check_installed">בדיקת הגרסה המותקנת</string>
 </resources>
