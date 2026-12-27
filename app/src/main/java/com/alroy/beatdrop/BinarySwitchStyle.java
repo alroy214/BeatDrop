@@ -6,13 +6,12 @@ import com.google.android.material.materialswitch.MaterialSwitch;
 final class BinarySwitchStyle {
     private BinarySwitchStyle() {}
 
-    static void apply(MaterialSwitch toggle, boolean checked) {
+    static void apply(MaterialSwitch toggle) {
         int target = MaterialUi.dp(toggle.getContext(), 48);
         toggle.setMinimumHeight(target);
         toggle.setMinimumWidth(target);
-        // Preserve Material3 theme track/thumb and disabled state colors.
-        // Only checked switches show a check; clearing avoids resource ID 0.
-        if (checked) toggle.setThumbIconResource(R.drawable.ic_check);
-        else toggle.setThumbIconDrawable(null);
+        // Pointify uses the standard Material3 thumb without custom glyphs.
+        // Track, thumb, disabled and selected colors remain theme-driven.
+        toggle.setThumbIconDrawable(null);
     }
 }
