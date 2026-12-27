@@ -1231,9 +1231,14 @@ def tap_bottom_tab(label):
                 if now - getattr(target, "relaunched_at", 0) > 10:
                     target.relaunched_at = now
                     package = os.environ.get("PACKAGE", "")
+                    print(f"device smoke: relaunching {package} from launcher",
+                          file=sys.stderr, flush=True)
                     if package:
-                        adb("shell", "am", "start", "-W", "-n",
-                            f"{package}/com.alroy.beatdrop.MainActivity")
+                        output = adb("shell", "am", "start", "-W", "-n",
+                                     f"{package}/com.alroy.beatdrop.MainActivity")
+                        print(f"device smoke: relaunch output: {output.strip()!r}",
+                              file=sys.stderr, flush=True)
+                    time.sleep(1)
                 return None
         # Prefer the navigation bar; fall back to any clickable node
         # carrying the label so a hierarchy shape change cannot stall
