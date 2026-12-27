@@ -462,9 +462,11 @@ pattern, path = sys.argv[1], sys.argv[2]
 text = open(path, encoding="utf-8", errors="replace").read()
 for node in re.finditer(r'<node[^>]*>', text):
     tag = node.group(0)
-    label = re.search(r'(?:text|content-desc)="([^"]*)"', tag)
+    # text="" precedes content-desc in the dump; check both, or a
+    # control labelled only by content-desc ("Take a video") is missed.
+    labels = re.findall(r'(?:text|content-desc)="([^"]*)"', tag)
     bounds = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', tag)
-    if label and bounds and re.search(pattern, label.group(1), re.I):
+    if bounds and any(re.search(pattern, label, re.I) for label in labels):
         x1, y1, x2, y2 = map(int, bounds.groups())
         if x2 > x1 and y2 > y1:
             print((x1 + x2) // 2, (y1 + y2) // 2)
