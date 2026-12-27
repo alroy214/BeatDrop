@@ -11,6 +11,16 @@ final class PreviewUpdateContract {
     static final long MAX_APK = 128L * 1024 * 1024;
     private static final Pattern TAG = Pattern.compile("preview-([1-9][0-9]{0,8})");
     private PreviewUpdateContract() {}
+    // Only ordinary application UIDs in the primary Android user; profile/secondary
+    // users use the normal installer, and the fixed supervisor rechecks user 0.
+    static boolean ownerUserUid(int uid) { return uid >= 10000 && uid <= 19999; }
+    static boolean usableRootGrant(boolean live, boolean foreground, boolean consumed, long now, long expiry) {
+        return live && foreground && !consumed && now < expiry;
+    }
+    static boolean rootInstallScalars(long size, String digest, long targetVersion) {
+        return size > 0 && size <= MAX_APK && digest != null && digest.matches("[0-9a-f]{64}")
+                && targetVersion > 100000 && targetVersion <= 2100000000L;
+    }
     static boolean shouldCheckAutomatically(boolean foreground, boolean optedIn,
             boolean notificationsAllowed, boolean channelEnabled, boolean validatedNetwork) {
         return foreground && optedIn && notificationsAllowed && channelEnabled && validatedNetwork;
