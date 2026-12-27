@@ -22,7 +22,8 @@ final class RootUpdateSession {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final long CHECK_MS = 20_000, IDLE_MS = 120_000, INSTALL_MS = 90_000;
     private static final String PREFS = "root_preview_install_pending";
-    private static final String READY = "BEATDROP_PREVIEW_READY", REJECTED = "BEATDROP_PREVIEW_PREWRITE_REJECTED";
+    private static final String READY = "BEATDROP_PREVIEW_READY", REJECTED = "BEATDROP_PREVIEW_PREWRITE_REJECTED",
+            INSTALL_FAILED = "BEATDROP_PREVIEW_INSTALL_FAILED";
     // Fixed supervisor, not an interactive shell. Input is three strict scalars and
     // exactly the APK bytes. No path, executable, argument, or package from the caller.
     private static final String SUPERVISOR = """
@@ -56,11 +57,16 @@ final class RootUpdateSession {
             case "$old" in ''|*[!0-9]*) reject;; esac
             [ "${#old}" -le 10 ] && [ "$old" -lt "$version" ] || reject
             # Atomic package-manager verification; no downgrade, no arbitrary package.
-            /system/bin/pm install -r --user 0 --pkg com.alroy.beatdrop.preview -S "$size" - < "$apk" >/dev/null 2>&1
-            exit $?
+            if /system/bin/pm install -r --user 0 --pkg com.alroy.beatdrop.preview -S "$size" - < "$apk" >/dev/null 2>&1; then
+                exit 0
+            fi
+            echo BEATDROP_PREVIEW_INSTALL_FAILED
+            exit 43
             """;
 
     enum Start { SYSTEM, STARTED, BLOCKED }
+    enum Terminal { UNKNOWN, PREWRITE_REJECTED, INSTALL_FAILED }
+    enum Disposition { NONE, PENDING, VERIFIED, SUPERSEDED, FAILED }
     private static Grant live;
 
     private RootUpdateSession() {}
@@ -84,16 +90,46 @@ final class RootUpdateSession {
         return activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
-    /** A stored install attempt is not authorization. Clear only by official version readback. */
-    static boolean pending(Activity activity) {
+    /** Durable prior attempt, never a grant. No expensive hashing in UI render. */
+    static boolean pending(Activity activity) { return prefs(activity).getLong("target", 0) > 0; }
+
+    /** Run only on opening the updater or terminal supervisor return; never poll or dispatch. */
+    static void reconcile(Activity activity, Terminal terminal, Consumer<Disposition> callback) {
         SharedPreferences p = prefs(activity);
         long target = p.getLong("target", 0);
-        if (target == 0) return false;
-        try {
-            if (PreviewUpdates.installedVersion(activity) >= target)
-                return !p.edit().clear().commit();
-        } catch (Exception unavailable) { /* uncertain, never clear */ }
-        return true;
+        if (target == 0) return;
+        String expected = p.getString("digest", "");
+        if (terminal != Terminal.UNKNOWN) p.edit().putString("terminal", terminal.name()).commit();
+        new Thread(() -> {
+            Disposition result = Disposition.PENDING;
+            try {
+                PreviewUpdates.InstalledIdentity current = PreviewUpdates.installedIdentity(activity, true);
+                boolean official = PreviewUpdateContract.PACKAGE.equals(p.getString("package", ""))
+                        && PreviewUpdateContract.CERT.equals(p.getString("cert", ""))
+                        && PreviewUpdateContract.rootInstallScalars(1, expected, target);
+                boolean retained = current.uid == p.getInt("oldUid", -1)
+                        && current.firstInstallTime == p.getLong("oldTime", -1);
+                boolean exactTarget = current.version == target && current.versionName.equals(p.getString("targetName", ""))
+                        && current.sha256.equals(expected);
+                boolean exactOld = current.version == p.getLong("oldVersion", -1)
+                        && current.versionName.equals(p.getString("oldName", ""))
+                        && current.sha256.equals(p.getString("oldDigest", ""));
+                String observedTerminal = p.getString("terminal", Terminal.UNKNOWN.name());
+                boolean failed = terminal != Terminal.UNKNOWN || Terminal.PREWRITE_REJECTED.name().equals(observedTerminal)
+                        || Terminal.INSTALL_FAILED.name().equals(observedTerminal);
+                PreviewUpdateContract.RootReadback proof = PreviewUpdateContract.rootReadback(official, retained,
+                        current.version, target, exactTarget, exactOld, failed);
+                if (proof != PreviewUpdateContract.RootReadback.PENDING
+                        && p.getLong("target", 0) == target && expected.equals(p.getString("digest", ""))) {
+                    // Exact success, observed external supersession, or proven terminal
+                    // failure with unchanged old identity. No automatic fallback or retry.
+                    if (p.edit().clear().putString("lastDisposition", proof.name()).commit())
+                        result = Disposition.valueOf(proof.name());
+                }
+            } catch (Exception unavailable) { /* preserve uncertain attempt */ }
+            Disposition observed = result;
+            MAIN.post(() -> callback.accept(observed));
+        }, "preview-root-installed-readback").start();
     }
 
     static boolean available(Activity activity) {
@@ -102,17 +138,22 @@ final class RootUpdateSession {
     }
 
     /** Call only from the single explicit install action after the private verified token is made. */
-    static Start start(Activity activity, PreviewUpdates.VerifiedUpdate update, Consumer<Boolean> prewriteRejected) {
+    static Start start(Activity activity, PreviewUpdates.VerifiedUpdate update, Consumer<Disposition> callback) {
         if (pending(activity)) return Start.BLOCKED;
         Grant grant = live;
         if (grant == null || grant.activity != activity || !grant.usable()) return Start.SYSTEM;
         if (!PreviewUpdateContract.rootInstallScalars(update.size, update.digest, update.version)
                 || !update.file.isFile() || update.file.length() != update.size) return Start.BLOCKED;
         try {
-            if (PreviewUpdates.installedVersion(activity) >= update.version) return Start.BLOCKED;
+            PreviewUpdates.InstalledIdentity current = PreviewUpdates.installedIdentity(activity, false);
+            if (!update.before.sameMetadata(current) || current.version >= update.version) return Start.BLOCKED;
         } catch (Exception unavailable) { return Start.BLOCKED; }
         SharedPreferences p = prefs(activity);
-        if (!p.edit().putLong("target", update.version).putString("digest", update.digest).commit()) {
+        if (!p.edit().clear().putLong("target", update.version).putString("targetName", update.versionName)
+                .putString("digest", update.digest).putString("package", PreviewUpdateContract.PACKAGE)
+                .putString("cert", PreviewUpdateContract.CERT).putLong("oldVersion", update.before.version)
+                .putString("oldName", update.before.versionName).putString("oldDigest", update.before.sha256)
+                .putInt("oldUid", update.before.uid).putLong("oldTime", update.before.firstInstallTime).commit()) {
             grant.close();
             return Start.BLOCKED;
         }
@@ -121,15 +162,12 @@ final class RootUpdateSession {
         MAIN.removeCallbacks(grant.expire);
         MAIN.postDelayed(grant.expire, INSTALL_MS);
         new Thread(() -> {
-            boolean rejected = grant.send(update);
+            Terminal terminal = grant.send(update);
             update.file.delete();
             grant.close();
             MAIN.post(() -> {
-                // The only terminal non-install result is an exact supervisor
-                // marker with exit 42, before the PM command was ever invoked.
-                boolean cleared = rejected && p.getLong("target", 0) == update.version
-                        && update.digest.equals(p.getString("digest", "")) && p.edit().clear().commit();
-                prewriteRejected.accept(cleared);
+                if (p.getLong("target", 0) == update.version && update.digest.equals(p.getString("digest", "")))
+                    reconcile(activity, terminal, callback);
             });
         }, "preview-root-one-install").start();
         return Start.STARTED;
@@ -175,25 +213,28 @@ final class RootUpdateSession {
                     consumed, SystemClock.elapsedRealtime(), readyUntil);
         }
 
-        private boolean send(PreviewUpdates.VerifiedUpdate update) {
+        private Terminal send(PreviewUpdates.VerifiedUpdate update) {
             Process p = process;
-            if (closed.get() || p == null || !p.isAlive() || !consumed) return false;
+            if (closed.get() || p == null || !p.isAlive() || !consumed) return Terminal.UNKNOWN;
             try (FileInputStream input = new FileInputStream(update.file)) {
                 OutputStream pipe = p.getOutputStream();
                 pipe.write((update.size + "\n" + update.digest + "\n" + update.version + "\n").getBytes(StandardCharsets.US_ASCII));
                 byte[] bytes = new byte[65536];
                 long remaining = update.size;
                 while (remaining > 0) {
-                    if (closed.get()) return false;
+                    if (closed.get()) return Terminal.UNKNOWN;
                     int count = input.read(bytes, 0, (int)Math.min(bytes.length, remaining));
-                    if (count <= 0) return false;
+                    if (count <= 0) return Terminal.UNKNOWN;
                     pipe.write(bytes, 0, count);
                     remaining -= count;
                 }
                 pipe.close();
                 String result = line(reader);
-                return REJECTED.equals(result) && p.waitFor(5, java.util.concurrent.TimeUnit.SECONDS) && p.exitValue() == 42;
-            } catch (Exception unavailable) { return false; }
+                if (!p.waitFor(5, java.util.concurrent.TimeUnit.SECONDS)) return Terminal.UNKNOWN;
+                if (REJECTED.equals(result) && p.exitValue() == 42) return Terminal.PREWRITE_REJECTED;
+                if (INSTALL_FAILED.equals(result) && p.exitValue() == 43) return Terminal.INSTALL_FAILED;
+                return Terminal.UNKNOWN;
+            } catch (Exception unavailable) { return Terminal.UNKNOWN; }
         }
 
         @Override public void onStop(LifecycleOwner ignored) { close(); }
