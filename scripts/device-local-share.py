@@ -1231,8 +1231,20 @@ def tap_bottom_tab(label):
                     hits.append(((left + right) // 2, (top + bottom) // 2))
         return hits[0] if len(hits) == 1 else None
 
-    x, y = until(f"clickable bottom tab {label!r}", target)
-    adb("shell", "input", "tap", str(x), str(y))
+    # A tap can land while the page is still settling and be lost;
+    # verify the tab actually became selected, retrying the tap.
+    for _ in range(3):
+        if page_key(snapshot()) == label:
+            return
+        x, y = until(f"clickable bottom tab {label!r}", target)
+        adb("shell", "input", "tap", str(x), str(y))
+        try:
+            until(f"bottom tab {label!r} selected",
+                  lambda: page_key(snapshot()) == label, seconds=8)
+            return
+        except AssertionError:
+            continue
+    raise AssertionError(f"bottom tab {label!r} never became selected")
 
 
 def find_settings_control(predicate, description, *, verify=False):
