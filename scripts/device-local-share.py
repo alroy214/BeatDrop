@@ -676,7 +676,11 @@ def capture_setup():
         "notifications switch reads off while permission is missing"
     capture_screen("setup.png", "Setup card audited")
     tap_content_description("Explain: Full video access needed")
-    assert_visible("BeatDrop needs full video access", starts=True)
+    # Wait in place: a searching sweep would swipe behind the dialog
+    # and dismiss it / change tabs before asserting.
+    until("Setup explanation dialog",
+          lambda: nodes(snapshot(), "BeatDrop needs full video access",
+                        starts=True))
     capture_screen("setup-explain.png", "Setup line explanation")
     tap("Copy explanation", button=True, resource_id="android:id/button1")
     assert not nodes(snapshot(), "BeatDrop needs full video access",
