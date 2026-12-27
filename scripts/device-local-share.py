@@ -1214,29 +1214,43 @@ def assert_share_enabled(expected):
 def tap_bottom_tab(label):
     # Tap the Material item itself, not the decorative label's rectangle.
     def target():
-        bars = [node for node in snapshot().iter("node")
+        tree = snapshot()
+        bars = [node for node in tree.iter("node")
                 if node.get("resource-id", "").endswith(":id/beatdrop_bottom_navigation")]
-        if len(bars) != 1:
-            return None
+        # Prefer the navigation bar; fall back to any clickable node
+        # carrying the label so a hierarchy shape change cannot stall
+        # the whole smoke on one exact structure.
+        scopes = bars if len(bars) == 1 else [tree]
         hits = []
-        for node in bars[0].iter("node"):
-            if node is bars[0] or node.get("clickable") != "true" or node.get("enabled") != "true":
-                continue
-            if node.get("content-desc", "").casefold() != label.casefold() and not nodes(node, label):
-                continue
-            bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
-            if bounds:
-                left, top, right, bottom = map(int, bounds.groups())
-                if right > left and bottom > top:
-                    hits.append(((left + right) // 2, (top + bottom) // 2))
-        return hits[0] if len(hits) == 1 else None
+        for scope in scopes:
+            for node in scope.iter("node"):
+                if node is scope or node.get("clickable") != "true" or node.get("enabled") != "true":
+                    continue
+                if node.get("content-desc", "").casefold() != label.casefold() and not nodes(node, label):
+                    continue
+                bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
+                if bounds:
+                    left, top, right, bottom = map(int, bounds.groups())
+                    if right > left and bottom > top:
+                        hits.append(((right - left) * (bottom - top),
+                                     (left + right) // 2, (top + bottom) // 2))
+        if not hits:
+            return None
+        # Largest matching clickable is the tab item itself, not a
+        # nested label/icon inside it.
+        _, x, y = max(hits)
+        return x, y
 
     # A tap can land while the page is still settling and be lost;
     # verify the tab actually became selected, retrying the tap.
     for _ in range(3):
         if page_key(snapshot()) == label:
             return
-        x, y = until(f"clickable bottom tab {label!r}", target)
+        try:
+            x, y = until(f"clickable bottom tab {label!r}", target)
+        except AssertionError:
+            dump_visible(snapshot(), f"bottom tab {label!r}")
+            raise
         adb("shell", "input", "tap", str(x), str(y))
         try:
             until(f"bottom tab {label!r} selected",
