@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   upgrade:
-    if: ${{ github.repository == 'alroy214/BeatDrop' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == 'alroy214/BeatDrop' && github.head_ref == 'review/verify-preview-708-to-712' && github.base_ref == 'main' && github.event.pull_request.base.sha == 'fbc53af282ee5a1037c228d0b074a6b5592dca77' && github.event.before == 'b2c3d55e046fc44d18d4b223d773d02c29251d86' && github.run_attempt == 1 }}
+    if: ${{ github.repository == 'alroy214/BeatDrop' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == 'alroy214/BeatDrop' && github.head_ref == 'review/verify-preview-708-to-712' && github.base_ref == 'main' && github.event.pull_request.base.sha == 'fbc53af282ee5a1037c228d0b074a6b5592dca77' && github.event.before == '7cb0a89cfb27c192ba2b9ad0b4209f7b13af903d' && github.run_attempt == 1 }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -276,7 +276,24 @@ jobs:
                   print('Settings navigation diagnostic: ' + repr(known), flush=True)
                   raise
               tap_node(node)
-              wait('Appearance card visible', lambda: focus_packages() == {PKG} and matches(tree(), 'Appearance'))
+              page = {'own': False, 'language': False, 'theme': False}
+              def current_settings():
+                  page['own'] = focus_packages() == {PKG}
+                  if not page['own']:
+                      return False
+                  root = tree()
+                  language = [n for n in matches(root, 'App language')
+                              if n.get('content-desc') == 'App language'
+                              and n.get('clickable') == 'true' and valid_bounds(n)]
+                  theme = [n for n in matches(root, 'Theme')
+                           if n.get('text') == 'Theme' and valid_bounds(n)]
+                  page['language'], page['theme'] = len(language) == 1, len(theme) == 1
+                  return page['language'] and page['theme']
+              try:
+                  wait('Current native Settings language row and Theme visible', current_settings)
+              except AssertionError:
+                  print('Settings page diagnostic: ' + repr(page), flush=True)
+                  raise
 
           def identity(code, digest):
               info = adb('shell', 'dumpsys', 'package', PKG)
