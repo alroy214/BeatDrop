@@ -86,7 +86,7 @@ final class PreviewUpdates {
         progress.setVisibility(View.GONE);
         card.addView(progress, MaterialUi.spaced(activity, 12));
         check = button(R.string.preview_update_check);
-        install = button(R.string.preview_update_install);
+        install = button(R.string.preview_update_download_install);
         cancel = button(android.R.string.cancel);
         check.setOnClickListener(v -> check());
         install.setOnClickListener(v -> install());
@@ -356,8 +356,10 @@ final class PreviewUpdates {
     private void renderIdle() {
         progress.setVisibility(View.GONE);
         check.setEnabled(true);
+        boolean pending = RootUpdateSession.pending(activity);
         install.setVisibility(candidate == null ? View.GONE : View.VISIBLE);
-        install.setEnabled(candidate != null);
+        install.setEnabled(candidate != null && !pending);
+        if (pending) status.setText(R.string.preview_root_install_pending);
         cancel.setVisibility(View.GONE);
     }
     private Operation begin(int message, boolean download) {
@@ -425,8 +427,8 @@ final class PreviewUpdates {
     }
     private void install() {
         Candidate target = candidate;
-        if (target == null || current != null) return;
-        if (!activity.getPackageManager().canRequestPackageInstalls()) {
+        if (target == null || current != null || RootUpdateSession.pending(activity)) return;
+        if (!RootUpdateSession.available(activity) && !activity.getPackageManager().canRequestPackageInstalls()) {
             status.setText(R.string.preview_update_permission);
             try {
                 activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
@@ -443,15 +445,42 @@ final class PreviewUpdates {
                 file = downloadVerified(activity, target, operation,
                         n -> report(operation, () -> progress.setProgressCompat(n, true)));
                 File verified = file;
+                VerifiedUpdate exact = new VerifiedUpdate(verified, target);
                 activity.runOnUiThread(() -> {
                     if (!active(operation) || operation.canceled()) {
                         verified.delete();
                         if (active(operation)) finish(operation, R.string.preview_update_canceled, target);
                         return;
                     }
-                    // The Install press is the approval; the verified
-                    // APK always goes to the system installer. No
-                    // silent/root install, even with root granted.
+                    // This explicit Download & Install press is the sole in-app
+                    // approval. A previously recorded Root result is never authority.
+                    RootUpdateSession.Start root = RootUpdateSession.start(activity, exact, rejected -> {
+                        if (!activity.isDestroyed() && card.isAttachedToWindow()) {
+                            status.setText(rejected ? R.string.preview_update_failed : R.string.preview_root_install_pending);
+                            renderIdle();
+                        }
+                    });
+                    if (root != RootUpdateSession.Start.SYSTEM) {
+                        if (root == RootUpdateSession.Start.BLOCKED) verified.delete();
+                        status.setText(RootUpdateSession.pending(activity)
+                                ? R.string.preview_root_install_pending : R.string.preview_update_failed);
+                        current = null;
+                        renderIdle();
+                        return; // Never silently fall back after a root claim/uncertainty.
+                    }
+                    // A session may expire during download. Only the ordinary path
+                    // needs the Android unknown-app installer permission.
+                    if (!activity.getPackageManager().canRequestPackageInstalls()) {
+                        verified.delete();
+                        current = null;
+                        status.setText(R.string.preview_update_permission);
+                        renderIdle();
+                        try {
+                            activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                    Uri.parse("package:" + activity.getPackageName())));
+                        } catch (RuntimeException failure) { status.setText(R.string.preview_update_failed); }
+                        return;
+                    }
                     try {
                         Uri uri = FileProvider.getUriForFile(activity,
                                 activity.getPackageName() + ".updates", verified);
@@ -498,6 +527,18 @@ final class PreviewUpdates {
         } catch (Exception failure) {
             file.delete();
             throw failure;
+        }
+    }
+    /** In-process proof token, constructed only after downloadVerified succeeded. */
+    static final class VerifiedUpdate {
+        final File file;
+        final long size, version;
+        final String digest;
+        private VerifiedUpdate(File file, Candidate target) {
+            this.file = file;
+            this.size = target.size;
+            this.version = PreviewUpdateContract.version(target.run);
+            this.digest = target.digest;
         }
     }
     private static final class Candidate {
@@ -638,7 +679,7 @@ final class PreviewUpdates {
     private static final class UntrustedInstalled extends IOException {
         UntrustedInstalled() { super("Installed Preview is not official-signed"); }
     }
-    private static long installedVersion(Activity activity) throws Exception {
+    static long installedVersion(Activity activity) throws Exception {
         PackageInfo installed = activity.getPackageManager().getPackageInfo(
                 PreviewUpdateContract.PACKAGE, flags());
         try {
