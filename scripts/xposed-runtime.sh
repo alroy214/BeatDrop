@@ -280,6 +280,9 @@ camera_go_proof() {
   # button/service/foreground/broker assertion below stays as strict.
   a shell svc power stayon true >/dev/null 2>&1 || true
   a shell settings put system screen_off_timeout 1800000 >/dev/null 2>&1 || true
+  a shell settings put secure lock_screen_lock_after_timeout 1800000 >/dev/null 2>&1 || true
+  a shell locksettings set-disabled true >/dev/null 2>&1 || true
+  echo "screen_off_timeout=$(a shell settings get system screen_off_timeout 2>/dev/null | tr -d '\r')"
   a shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
   a shell wm dismiss-keyguard >/dev/null 2>&1 || true
   # Clean BeatDrop state, re-grant, launch once so it is not stopped.
@@ -389,8 +392,8 @@ PYEOF
     a shell wm dismiss-keyguard >/dev/null 2>&1 || true
     sleep 1
   }
-  wait_state() {  # $1 = expected button state text, $2 = service yes/no
-    for attempt in $(seq 1 15); do
+  wait_state() {  # $1 = expected, $2 = service yes/no, $3 = attempts
+    for attempt in $(seq 1 "${3:-15}"); do
       local found
       found="$(button_state || true)"
       echo "CAMERA_GO_STATE_POLL want=$1/$2 found=${found:-none}" >&2
@@ -400,6 +403,8 @@ PYEOF
       fi
       sleep 2
     done
+    # Short waits are gesture retries, not proof failures yet.
+    [[ "${3:-15}" -lt 15 ]] && return 1
     echo "CAMERA_GO_PROOF_FAIL=state-$1-service-$2" >&2
     # Failure evidence in the log itself: found=none alone cannot tell a
     # locked keyguard / sleeping display from a missing button, and a
@@ -411,23 +416,38 @@ PYEOF
     a logcat -d -s BeatDropCamera >&2 || true
     return 1
   }
+  # Emulator keyguard/display flicker can swallow a synthetic gesture
+  # whole (run 52024355389: tap-stop never reached the button, no
+  # TOUCH_CONSUMED/TOUCH_IGNORED). Retry the gesture only while the
+  # button still shows the pre-gesture state, so a retry can never
+  # toggle a gesture that actually landed. Final assertions unchanged.
+  gesture_until() {  # $1 tap|long, $2 pre-state, $3 expected, $4 service
+    local attempt state coords
+    for attempt in 1 2 3; do
+      wake_unlock
+      state="$(button_state || true)"
+      if [[ "$state" == "$3 "* ]]; then wait_state "$3" "$4"; return; fi
+      if [[ "$state" == "$2 "* ]]; then
+        coords="${state#$2 }"
+        if [[ "$1" == long ]]; then
+          # shellcheck disable=SC2086
+          a shell input swipe $coords $coords 1200
+        else
+          # shellcheck disable=SC2086
+          a shell input tap $coords
+        fi
+      fi
+      if state="$(wait_state "$3" "$4" 4)"; then echo "$state"; return; fi
+    done
+    wait_state "$3" "$4"
+  }
   state="$(wait_state "one video" yes)"
   echo "CAMERA_GO_ONE_VIDEO=true camera_foreground=true"
-  wake_unlock
-  # shellcheck disable=SC2086
-  a shell input tap ${state#one video }
-  state="$(wait_state "off" no)"
+  state="$(gesture_until tap "one video" "off" no)"
   echo "CAMERA_GO_TAP_STOPPED=true camera_foreground=true"
-  wake_unlock
-  state="$(button_state)"
-  # shellcheck disable=SC2086
-  a shell input swipe ${state#off } ${state#off } 1200
-  state="$(wait_state "persistent" yes)"
+  state="$(gesture_until long "off" "persistent" yes)"
   echo "CAMERA_GO_LONG_PRESS_PERSISTENT=true camera_foreground=true"
-  wake_unlock
-  # shellcheck disable=SC2086
-  a shell input tap ${state#persistent }
-  wait_state "off" no >/dev/null
+  gesture_until tap "persistent" "off" no >/dev/null
   echo "CAMERA_GO_GESTURES_OK=true"
 
   # Mid-recording proof: the physical defect was tapping again while
@@ -477,24 +497,13 @@ PYEOF
   tap_control '^Record$|start recording|record video' record
   recording_active
   echo "CAMERA_GO_RECORDING_STARTED=true"
-  wake_unlock
-  state="$(button_state)"
-  # shellcheck disable=SC2086
-  a shell input tap ${state#off }
-  state="$(wait_state "one video" yes)"
+  state="$(gesture_until tap "off" "one video" yes)"
   recording_active && camera_foreground
   echo "CAMERA_GO_TAP_MID_RECORDING=true recording=true camera_foreground=true"
-  wake_unlock
-  state="$(button_state)"
-  # shellcheck disable=SC2086
-  a shell input swipe ${state#one video } ${state#one video } 1200
-  state="$(wait_state "persistent" yes)"
+  state="$(gesture_until long "one video" "persistent" yes)"
   recording_active && camera_foreground
   echo "CAMERA_GO_LONG_PRESS_MID_RECORDING=true recording=true camera_foreground=true"
-  wake_unlock
-  # shellcheck disable=SC2086
-  a shell input tap ${state#persistent }
-  wait_state "off" no >/dev/null
+  gesture_until tap "persistent" "off" no >/dev/null
   recording_active && camera_foreground
   echo "CAMERA_GO_TAP_AGAIN_MID_RECORDING=true recording=true camera_foreground=true"
   tap_control 'stop recording|^Stop$' stop-recording
