@@ -50,6 +50,12 @@ jobs:
           }
           verify_apk baseline.apk 708
           verify_apk target-reference.apk 712
+          # Pin the actual app identity shown by the Android Settings and installer UI.
+          mapfile -t before_labels < <("$tools/aapt" dump badging baseline.apk | sed -n "s/^application-label:'\([^']*\)'$/\1/p")
+          mapfile -t after_labels < <("$tools/aapt" dump badging target-reference.apk | sed -n "s/^application-label:'\([^']*\)'$/\1/p")
+          [[ ${#before_labels[@]} -eq 1 && ${#after_labels[@]} -eq 1 ]]
+          [[ "${before_labels[0]}" == "${after_labels[0]}" && "${before_labels[0]}" =~ ^[A-Za-z0-9][A-Za-z0-9\ ]{0,49}$ ]]
+          printf '%s\n' "${before_labels[0]}" > "$RUNNER_TEMP/verified-app-label.txt"
           # Reference bytes are never installed or made available to the app.
           rm target-reference.apk
       - name: Prepare UI-only synthetic upgrade witness
@@ -59,6 +65,9 @@ jobs:
           import os, re, subprocess, time, xml.etree.ElementTree as ET
 
           PKG = 'com.alroy.beatdrop.preview'
+          with open(os.path.join(os.environ['RUNNER_TEMP'], 'verified-app-label.txt'), encoding='ascii') as label_file:
+              APP_LABEL = label_file.read().strip()
+          assert re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9 ]{0,49}', APP_LABEL), 'Invalid verified app label'
           ACTIVITY = PKG + '/com.alroy.beatdrop.MainActivity'
           BEFORE = 'f7282833c0986c9aaa2aec43ddd913e7c395168677351b7f8e3a07a4fef73670'
           AFTER = 'f81cd264ab332b905450af97a83c1b3c7d5a149b6a0abf2cb2682a93cdcf2649'
@@ -66,6 +75,10 @@ jobs:
 
           def adb(*args):
               return subprocess.check_output(['adb', *args], text=True, timeout=35).strip()
+
+          def installer_permission_allowed():
+              mode = adb('shell', 'appops', 'get', PKG, 'REQUEST_INSTALL_PACKAGES')
+              return re.search(r'^REQUEST_INSTALL_PACKAGES:\s*allow(?:[;\s]|$)', mode, re.M) is not None
 
           def wait(label, predicate, seconds=45):
               deadline = time.monotonic() + seconds
@@ -88,6 +101,13 @@ jobs:
           def matches(root, label, packages={PKG}):
               return [n for n in root.iter('node') if label in (n.get('text'), n.get('content-desc'))
                       and n.get('package') in packages and n.get('enabled') == 'true']
+
+          def has_visible_identity(root, package):
+              for node in matches(root, APP_LABEL, {package}):
+                  bounds = [int(v) for v in re.findall(r'\d+', node.get('bounds', ''))]
+                  if len(bounds) == 4 and bounds[2] > bounds[0] and bounds[3] > bounds[1]:
+                      return True
+              return False
 
           def tap_node(node):
               bounds = [int(v) for v in re.findall(r'\d+', node.get('bounds', ''))]
@@ -188,12 +208,18 @@ jobs:
           wait('Live exact Preview 712 discovered', lambda: matches(tree(), 'Preview 712 available'), 65)
           expose('Download & install')
           # No appop or root grant. Exercise the system's real per-app consent surface.
+          assert not installer_permission_allowed(), 'Fresh app unexpectedly already allowed to install packages'
           tap('Download & install')
-          wait('Android unknown-source permission visible',
-               lambda: matches(tree(), 'Allow from this source', {'com.android.settings'}))
-          tap('Allow from this source', {'com.android.settings'})
-          wait('Only tested package installer permission allowed',
-               lambda: 'REQUEST_INSTALL_PACKAGES: allow' in adb('shell', 'appops', 'get', PKG, 'REQUEST_INSTALL_PACKAGES'))
+          def unknown_source_control():
+              root = tree()
+              settings = {'com.android.settings'}
+              if not has_visible_identity(root, 'com.android.settings'):
+                  return None
+              targets = clickable_targets(root, 'Allow from this source', settings)
+              return targets[0] if len(targets) == 1 else None
+          permission = wait('Exact app Android unknown-source permission visible', unknown_source_control)
+          tap_node(permission)
+          wait('Only tested package installer permission allowed', installer_permission_allowed)
           adb('shell', 'input', 'keyevent', '4')
           expose('Check updates')
           tap('Check updates')
@@ -202,13 +228,17 @@ jobs:
           tap('Download & install')
           def installer_confirmation():
               root = tree()
-              system_nodes = [n for n in root.iter('node') if n.get('package') in INSTALLER]
-              if not any('update' in n.get('text', '').lower() for n in system_nodes):
-                  return None
               buttons = matches(root, 'Update', INSTALLER) + matches(root, 'Install', INSTALLER)
               if len(buttons) != 1:
                   return None
-              return buttons[0]
+              button = buttons[0]
+              package = button.get('package')
+              if not has_visible_identity(root, package):
+                  return None
+              if not any('update' in n.get('text', '').lower() for n in root.iter('node')
+                         if n.get('package') == package):
+                  return None
+              return button
           button = wait('Android update confirmation after app download', installer_confirmation, 90)
           tap_node(button)
           wait('Android installed exact 712', lambda: 'versionCode=100712 ' in adb('shell', 'dumpsys', 'package', PKG), 90)
