@@ -27,6 +27,7 @@ PAIRS = [
     ("colorOnSurfaceVariant", "colorSurfaceVariant"),
     ("colorOnSurfaceVariant", "colorSurface"),
     ("colorOnSurfaceVariant", "colorSurfaceContainerHighest"),  # chips
+    ("colorOnSurfaceVariant", "colorSecondaryContainer"),  # ready status chips
     ("colorOnBackground", "android:colorBackground"),
     ("colorOnError", "colorError"),
     ("colorOnErrorContainer", "colorErrorContainer"),

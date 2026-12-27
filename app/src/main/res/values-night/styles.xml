@@ -31,6 +31,10 @@
         <item name="colorOutline">#938F99</item>
         <item name="colorOutlineVariant">#49454F</item>
         <item name="android:windowBackground">#141218</item>
+        <item name="android:textViewStyle">@style/Widget.BeatDrop.TextView</item>
+        <item name="materialButtonStyle">@style/Widget.BeatDrop.Button</item>
+        <item name="materialButtonOutlinedStyle">@style/Widget.BeatDrop.Button.Outlined</item>
+        <item name="materialCheckBoxStyle">@style/Widget.BeatDrop.CheckBox</item>
     </style>
     <style name="Theme.BeatDrop.Blue" parent="Theme.BeatDrop">
         <item name="colorPrimary">#A8C7FA</item>

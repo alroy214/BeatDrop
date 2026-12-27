@@ -76,6 +76,8 @@ java -cp "$out" com.alroy.beatdrop.PhotosLinkSliceTest
 java -cp "$out" com.alroy.beatdrop.DriveQueueTransferTest
 python3 tests/muse_queue_check_test.py
 python3 tests/theme_contrast_test.py
+python3 tests/ui_typography_contract_test.py
+python3 tests/link_status_wording_test.py
 python3 tests/launcher_anr_test.py
 python3 tests/preview_drive_manifest_test.py
 python3 tests/store_preview_apks_test.py

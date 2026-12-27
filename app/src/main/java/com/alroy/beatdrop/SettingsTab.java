@@ -60,8 +60,7 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         // button next to a floating value read as broken (Preview 557).
         TextView language = new TextView(requireActivity());
         language.setText(R.string.choose_language);
-        language.setTextAppearance(
-                R.style.TextAppearance_BeatDrop_RowTitle);
+        MaterialUi.rowTitle(language);
         row.addView(language, new LinearLayout.LayoutParams(0, -2, 1));
         TextView selected = new TextView(requireActivity());
         MaterialUi.secondary(selected);
@@ -443,8 +442,7 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         row.setPaddingRelative(0, pad, 0, pad);
         TextView text = new TextView(requireActivity());
         text.setText(label);
-        text.setTextAppearance(
-                R.style.TextAppearance_BeatDrop_RowTitle);
+        MaterialUi.rowTitle(text);
         row.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
         com.google.android.material.materialswitch.MaterialSwitch toggle =
                 new com.google.android.material.materialswitch.MaterialSwitch(
@@ -486,8 +484,7 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         for (int step : steps) {
             TextView row = new TextView(requireActivity());
             row.setText(step);
-            row.setTextAppearance(
-                    R.style.TextAppearance_BeatDrop_Body);
+            MaterialUi.body(row);
             body.addView(row, MaterialUi.spaced(requireContext(), 8));
         }
         MaterialUi.dialog(requireActivity())

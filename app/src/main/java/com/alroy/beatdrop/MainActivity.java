@@ -186,13 +186,11 @@ public class MainActivity extends AppCompatActivity {
         byRecipient=outlinedAction(R.string.share_by_recipient,this::chooseRecipient);
         int actionHeight=MaterialUi.dp(this,48);
         markedAction.setSingleLine(true);
-        MaterialUi.compactButton(markedAction);
         markedAction.setMinWidth(0);
         markedAction.setPaddingRelative(MaterialUi.dp(this,8),0,MaterialUi.dp(this,8),0);
         markedActions.addView(markedAction,new LinearLayout.LayoutParams(0,actionHeight,2));
         for (Button extra:new Button[]{share,byRecipient,clear}) {
             extra.setSingleLine(true);
-            MaterialUi.compactButton(extra);
             extra.setMinWidth(0);
             extra.setPaddingRelative(MaterialUi.dp(this,4),0,MaterialUi.dp(this,4),0);
             LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,actionHeight,1);
@@ -857,7 +855,7 @@ public class MainActivity extends AppCompatActivity {
                 ? getString(R.string.unnamed_video) : clip.name();
         TextView title = new TextView(this);
         title.setText(name);
-        title.setTextAppearance(R.style.TextAppearance_BeatDrop_RowTitle);
+        MaterialUi.rowTitle(title);
         title.setMaxLines(1);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         texts.addView(title);

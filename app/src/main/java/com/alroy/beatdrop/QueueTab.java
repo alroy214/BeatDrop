@@ -265,7 +265,7 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
                 : item.channel().display(item.identifier()));
         title.setSingleLine(true);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        title.setTextAppearance(R.style.TextAppearance_BeatDrop_RowTitle);
+        MaterialUi.rowTitle(title);
         titleRow.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         body.addView(titleRow);
         ManagedQr.Entry entry = item.channel() == DeliveryChannel.QR ? managedQr.get(item.id()) : null;
@@ -280,7 +280,7 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
                         getString(stateLabel)));
         subtitle.setSingleLine(true);
         subtitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        MaterialUi.secondary(subtitle);
+        MaterialUi.statusLabel(subtitle);
         LinearLayout.LayoutParams subtitleParams = MaterialUi.spaced(c, 4);
         subtitleParams.setMarginStart(logoSize + MaterialUi.dp(c, 10));
         body.addView(subtitle, subtitleParams);
@@ -313,7 +313,7 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
     private int label(DeliveryRequest.Item item) {
         if (item.channel() == DeliveryChannel.INSTAGRAM) {
             return switch (item.state()) {
-                case PENDING_LINK -> R.string.queue_instagram_pending;
+                case PENDING_LINK -> R.string.link_pending_label;
                 case READY -> R.string.queue_instagram_ready;
                 case AWAITING_APPROVAL -> R.string.queue_instagram_approved;
                 case REVIEW_REQUIRED -> R.string.queue_review;

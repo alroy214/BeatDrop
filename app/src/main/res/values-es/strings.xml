@@ -150,6 +150,7 @@
     <string name="queue_empty">No hay entregas en espera.</string>
     <string name="queue_hint">Toca una entrega para revisarla. Los enlaces quedan pendientes hasta que se capturen.</string>
     <string name="queue_pending_link">Enlace pendiente · Google Photos</string>
+    <string name="link_pending_label">Enlace pendiente</string>
     <string name="queue_ready">Enlace listo</string>
     <string name="queue_awaiting_approval">Esperando aprobación</string>
     <string name="queue_failed">Falló</string>
@@ -438,7 +439,6 @@
     <string name="delivery_link_pending_drive">Enlace pendiente · Google Drive</string>
     <string name="video_ready_pending_drive">Enlace pendiente hasta que se capture el enlace de Google Drive.</string>
     <string name="queue_instagram_muse_title">Instagram · Muse</string>
-    <string name="queue_instagram_pending">Esperando enlace</string>
     <string name="queue_instagram_ready">Enlace listo · esperando aprobación</string>
     <string name="queue_instagram_approved">Aprobado · esperando resultado</string>
     <string name="delivery_instagram_confirm">¿Poner en cola para %1$s?</string>
