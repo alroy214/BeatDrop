@@ -75,6 +75,20 @@ final class PreviewUpdateContractTest {
                 == PreviewUpdateContract.RootReadback.PENDING); // Unknown result cannot be retried.
         expect(PreviewUpdateContract.rootReadback(true, true, 100398, 100398, false, true, true)
                 == PreviewUpdateContract.RootReadback.PENDING); // Matching version alone is not proof.
-        System.out.println("PASS: exact Preview verification, manual install, passive eligibility, live Root claim and exact reconciliation fences");
+        java.util.Map<String,Object> oldAttempt = java.util.Map.of("attempt", "12345678-1234-4123-8123-123456789abc",
+                "target", 100398L, "digest", digest, "oldUid", 10001, "oldTime", 42L);
+        expect(PreviewUpdateContract.sameRootAttempt(oldAttempt, new java.util.HashMap<>(oldAttempt)));
+        java.util.Map<String,Object> successor = new java.util.HashMap<>(oldAttempt);
+        successor.put("attempt", "12345678-1234-4123-8123-123456789abd");
+        expect(!PreviewUpdateContract.sameRootAttempt(oldAttempt, successor)); // Same target, different local attempt.
+        successor = new java.util.HashMap<>(oldAttempt);
+        successor.put("terminal", "INSTALL_FAILED");
+        expect(!PreviewUpdateContract.sameRootAttempt(oldAttempt, successor)); // Recompute with fresh terminal.
+        successor = new java.util.HashMap<>(oldAttempt);
+        successor.put("oldUid", 10002);
+        expect(!PreviewUpdateContract.sameRootAttempt(oldAttempt, successor));
+        expect(!PreviewUpdateContract.sameRootAttempt(oldAttempt, java.util.Map.of("lastDisposition", "VERIFIED")));
+        expect(!PreviewUpdateContract.sameRootAttempt(java.util.Map.of("attempt", "not-a-nonce"), java.util.Map.of("attempt", "not-a-nonce")));
+        System.out.println("PASS: exact Preview verification, manual install, passive eligibility, live Root claim, exact reconciliation and stale attempt fences");
     }
 }
