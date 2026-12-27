@@ -60,6 +60,21 @@ final class PreviewUpdateContractTest {
             expect(!PreviewUpdateContract.rootInstallScalars(1, invalid, 100397));
         for (long version : new long[]{0, 100000, 2100000001L})
             expect(!PreviewUpdateContract.rootInstallScalars(1, digest, version));
-        System.out.println("PASS: exact Preview verification, manual install, passive eligibility, and live Root claim input fences");
+        // Exact target bytes, public package/certificate and retained UID/first
+        // install time are required. A newer external installation is distinct.
+        for (int flags = 0; flags < 8; flags++) {
+            boolean official = (flags & 1) != 0, retained = (flags & 2) != 0, match = (flags & 4) != 0;
+            expect(PreviewUpdateContract.rootReadback(official, retained, 100398, 100398, match, false, false)
+                    == (flags == 7 ? PreviewUpdateContract.RootReadback.VERIFIED : PreviewUpdateContract.RootReadback.PENDING));
+            expect(PreviewUpdateContract.rootReadback(official, retained, 100399, 100398, false, false, false)
+                    == ((flags & 3) == 3 ? PreviewUpdateContract.RootReadback.SUPERSEDED : PreviewUpdateContract.RootReadback.PENDING));
+            expect(PreviewUpdateContract.rootReadback(official, retained, 100397, 100398, false, match, true)
+                    == (flags == 7 ? PreviewUpdateContract.RootReadback.FAILED : PreviewUpdateContract.RootReadback.PENDING));
+        }
+        expect(PreviewUpdateContract.rootReadback(true, true, 100397, 100398, false, true, false)
+                == PreviewUpdateContract.RootReadback.PENDING); // Unknown result cannot be retried.
+        expect(PreviewUpdateContract.rootReadback(true, true, 100398, 100398, false, true, true)
+                == PreviewUpdateContract.RootReadback.PENDING); // Matching version alone is not proof.
+        System.out.println("PASS: exact Preview verification, manual install, passive eligibility, live Root claim and exact reconciliation fences");
     }
 }
