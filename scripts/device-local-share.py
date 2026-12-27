@@ -234,6 +234,14 @@ def dump_visible(description, tree):
                 texts.append(value[:120])
     print(f"device smoke: {description} not found; "
           f"visible texts: {texts[:80]!r}", file=sys.stderr, flush=True)
+    clickables = []
+    for node in tree.iter("node"):
+        if node.get("clickable") == "true":
+            label = node.get("text") or node.get("content-desc", "")
+            if label:
+                clickables.append((label[:80], node_bounds(node)))
+    print(f"device smoke: clickable bounds: {clickables[:40]!r}",
+          file=sys.stderr, flush=True)
 
 
 def page_key(tree):
@@ -387,6 +395,28 @@ def search_page(description, extract, failure, done=None, verify=True):
                 tree = until(f"hierarchy while finding {description!r}", snapshot)
                 tree_is_reused = False
             last_tree = tree
+            if collapse_shade_if_open(tree):
+                # A downward sweep at the page top can pull the
+                # notification shade over the app; without this the
+                # search sweeps the shade for its whole deadline and
+                # fails on a page that is fine underneath (run
+                # 52027418740, both attempts).
+                tree = None
+                tree_is_reused = False
+                if swipe_direction == -1:
+                    # The shade only pulls on a downward finger swipe
+                    # when the page cannot scroll further up, so the
+                    # top is a verified end; sweeping that way again
+                    # would just reopen the shade until the swipe cap.
+                    # A shade found after any other swipe was already
+                    # open over the page and verifies no end at all.
+                    ends.add(swipe_direction)
+                    at_region = "top"
+                    direction = -swipe_direction
+                pre_swipe_signature = swipe_kind = swipe_direction = None
+                if len(ends) == 2:
+                    break
+                continue
             if done is not None and done(tree):
                 if not tree_is_reused:
                     return None
@@ -498,7 +528,12 @@ def search_page(description, extract, failure, done=None, verify=True):
                     break
                 direction = -direction
                 continue
-            swipe_page(width, nav_top, direction * (nav_top // 2), x=x)
+            # Third-viewport steps, not half: the marked bar shrinks
+            # the effective viewport below nav_top, and a half step
+            # plus fling overshoot can jump a card title from behind
+            # that bar to above the top edge between two snapshots
+            # (runs 52027418740, 52031758013, 52034187257).
+            swipe_page(width, nav_top, direction * (nav_top // 3), x=x)
             swipes[direction] += 1
             last_direction = direction
             pre_swipe_signature, swipe_kind = signature, "sweep"
@@ -576,6 +611,16 @@ def tap(label, *, starts=False, button=False, resource_id=None, hold=False):
         adb("shell", "input", "tap", str(x), str(y))
 
 
+def tap_content_description(label):
+    _, x, y = find_visible(
+        lambda node: node.get("content-desc") == label
+        and node.get("enabled") == "true",
+        f"field {label!r}")
+    print(f"device smoke: tapping {label!r} at {x},{y}",
+          file=sys.stderr, flush=True)
+    adb("shell", "input", "tap", str(x), str(y))
+
+
 def capture_screen(filename, label):
     """Rendered screenshot for before/after UI review (#215).
 
@@ -602,28 +647,85 @@ def capture_home_cards():
 
 
 def capture_setup():
-    """Redesigned Setup (#218): fully visible, nothing collapsed.
+    """Setup audit: fully visible, every line a detected fact once.
 
-    One mode selector, checklist rows are the status, footer carries
-    link source + root. Assert no collapse toggle exists, both modes
-    and the matched checklist are on screen, and no fact is printed
-    twice (mode chip / status bullets are gone).
+    No mode chip or Normal bullet repeating the selector, no dead
+    scope/restart flags, no link-source line checked before a link
+    exists, no notification status duplicating the switch. Every
+    line explains itself in a copyable dialog.
     """
     assert_visible("Setup")
     assert_visible("Regular")
     assert_visible("Xposed")
-    assert_visible("Allow notifications")
     assert_visible("Full video access", starts=True)
+    assert_visible("Not ready yet")
     assert_visible("Allow notifications")
     tree = snapshot()
     assert not [node for node in tree.iter("node")
                 if node.get("resource-id", "").endswith(
                     ":id/setup_expand_toggle")], \
         "Setup must not collapse behind a toggle (#218)"
-    # Prior what's-running bullet lines restored (#222).
-    assert_visible("Normal \u2014 no root needed")
-    assert_visible("Setup")
-    capture_screen("setup.png", "Setup card redesigned")
+    for gone in ("Normal \u2014 no root needed", "Scope Camera + Photos",
+                 "Restart camera", "BeatDrop notifications turned off"):
+        assert not nodes(tree, gone), f"duplicated/dead Setup line: {gone}"
+    assert not [node for node in tree.iter("node")
+                if node.get("text", "").startswith("Link source:")], \
+        "link source must not read ready before a link exists"
+    switches = [node for node in tree.iter("node")
+                if node.get("content-desc") == "Allow notifications"
+                and node.get("class", "").endswith("Switch")]
+    assert len(switches) == 1 and switches[0].get("checked") == "false", \
+        "notifications switch reads off while permission is missing"
+    capture_screen("setup.png", "Setup card audited")
+    # Wait in place: a searching sweep would swipe behind the dialog
+    # and dismiss it / change tabs before asserting. A tap can be
+    # lost while the page settles, so retry it while still on Setup.
+    for attempt in range(3):
+        if page_key(snapshot()) != "Settings":
+            tap_bottom_tab("Settings")
+            until("Setup card after returning to Settings",
+                  lambda: nodes(snapshot(), "Setup"))
+        tap_content_description("Explain: Full video access needed")
+        time.sleep(1)
+        try:
+            capture_screen(f"setup-explain-after-tap-{attempt + 1}.png",
+                           "Setup explanation after tap")
+        except AssertionError as error:
+            print(f"device smoke: after-tap capture failed: {error}",
+                  file=sys.stderr, flush=True)
+        try:
+            until("Setup explanation dialog",
+                  lambda: nodes(snapshot(),
+                                "BeatDrop needs full video access",
+                                starts=True),
+                  seconds=12)
+            break
+        except AssertionError:
+            tree = snapshot()
+            print(f"device smoke: explanation tap {attempt + 1} did not "
+                  f"open dialog; page_key={page_key(tree)!r}",
+                  file=sys.stderr, flush=True)
+            dump_visible("Setup explanation dialog", tree)
+            texts = {node.get("text", "") for node in tree.iter("node")}
+            if any("keeps stopping" in text for text in texts):
+                try:
+                    log = adb("logcat", "-d", "-t", "6000")
+                    lines = [line for line in log.splitlines()
+                             if ("FATAL" in line
+                                 or "E AndroidRuntime" in line)
+                             and "uiautomator" not in line]
+                    print("device smoke: crash logcat:\n"
+                          + "\n".join(lines[-120:]),
+                          file=sys.stderr, flush=True)
+                except Exception as error:
+                    print(f"device smoke: logcat failed: {error}",
+                          file=sys.stderr, flush=True)
+            if attempt == 2:
+                raise
+    capture_screen("setup-explain.png", "Setup line explanation")
+    tap("Copy explanation", button=True, resource_id="android:id/button1")
+    assert not nodes(snapshot(), "BeatDrop needs full video access",
+                     starts=True), "explanation dialog closes after copy"
 
 def tap_mark(name):
     # Tapping a Home card opens recipient capture; marking is the card's
@@ -685,24 +787,43 @@ def card_title_point(tree, name, width, nav_top):
         if not bounds:
             continue
         left, top, right, bottom = bounds
-        if right <= left or bottom <= top or top < 8 or bottom > nav_top - 8:
+        if right <= left or bottom <= top or top < 8 or top > nav_top - 16:
             continue
-        y = (top + bottom) // 2
-        for x in ((left + right) // 2, left + (right - left) // 4):
-            if not 0 <= x < width:
+        # Try several points on the title, not only its centre: the
+        # sticky marked bar sits between the scroll viewport and the
+        # bottom navigation, so a title whose centre is behind that
+        # bar can still have a clean, tappable upper part, and a
+        # quick-share circle can cover one side of the row.
+        found = None
+        for y in ((top + bottom) // 2, top + (bottom - top) // 4,
+                  top + 3 * (bottom - top) // 4):
+            if not 8 <= y < nav_top - 8:
                 continue
-            if any(box and box[0] - 8 <= x < box[2] + 8
-                   and box[1] - 8 <= y < box[3] + 8 for box in checkboxes):
-                continue
-            if cards and not any(card and card[0] <= x < card[2]
-                                 and card[1] <= y < card[3] for card in cards):
-                continue
-            if any(box and box[0] <= x < box[2] and box[1] <= y < box[3]
-                   and not other.get("content-desc", "").startswith(name + ". ")
-                   for other, box in clickables):
-                continue
-            points.append((top, x, y, bounds))
-            break
+            for x in ((left + right) // 2, left + (right - left) // 4,
+                      left + 3 * (right - left) // 4,
+                      left + (right - left) // 8):
+                if not 0 <= x < width:
+                    continue
+                if any(box and box[0] - 8 <= x < box[2] + 8
+                       and box[1] - 8 <= y < box[3] + 8
+                       for box in checkboxes):
+                    continue
+                if cards and not any(card and card[0] <= x < card[2]
+                                     and card[1] <= y < card[3]
+                                     for card in cards):
+                    continue
+                if any(box and box[0] <= x < box[2]
+                       and box[1] <= y < box[3]
+                       and not other.get("content-desc", "").startswith(
+                           name + ". ")
+                       for other, box in clickables):
+                    continue
+                found = (top, x, y, bounds)
+                break
+            if found:
+                break
+        if found:
+            points.append(found)
     return min(points) if points else None
 
 
@@ -1064,11 +1185,32 @@ def collapse_shade_if_open(tree):
     # assertion timed out on a page that was actually fine underneath.
     # A downward scroll-to-top swipe at the very top can pull the
     # shade; collapse it and let the caller re-snapshot.
-    texts = {node.get("text", "") for node in tree.iter("node")}
-    if "Notification history" in texts or "Notification settings" in texts:
+    def shade_open(candidate):
+        texts = {node.get("text", "") for node in candidate.iter("node")}
+        # Notification shade and the expanded Quick Settings panel
+        # (run 52049668297: Display brightness / Wi-Fi / Bluetooth /
+        # Airplane mode, no BeatDrop labels) are the same obstacle.
+        return ("Notification history" in texts
+                or "Notification settings" in texts
+                or {"Display brightness", "Airplane mode"} <= texts
+                or {"Quick Share", "Auto-rotate screen"} <= texts)
+
+    if not shade_open(tree):
+        return False
+    # Collapse repeatedly, never Back: on a loaded emulator the
+    # shade can close between the verifying snapshot and a Back
+    # keyevent, and that Back then exits BeatDrop to the launcher
+    # (runs 52044361159 / 52046150912). Collapse is harmless when
+    # the shade is already closed.
+    for _ in range(3):
         adb("shell", "cmd", "statusbar", "collapse")
-        return True
-    return False
+        time.sleep(0.4)
+        try:
+            if not shade_open(snapshot()):
+                break
+        except (subprocess.SubprocessError, ET.ParseError):
+            break
+    return True
 
 
 def scroll_to_page_top():
@@ -1122,25 +1264,100 @@ def assert_share_enabled(expected):
 def tap_bottom_tab(label):
     # Tap the Material item itself, not the decorative label's rectangle.
     def target():
-        bars = [node for node in snapshot().iter("node")
-                if node.get("resource-id", "").endswith(":id/beatdrop_bottom_navigation")]
-        if len(bars) != 1:
+        tree = snapshot()
+        if collapse_shade_if_open(tree):
             return None
+        bars = [node for node in tree.iter("node")
+                if node.get("resource-id", "").endswith(":id/beatdrop_bottom_navigation")]
+        if not bars:
+            texts = {value for node in tree.iter("node")
+                     for value in (node.get("text", ""),
+                                   node.get("content-desc", ""))}
+            # The app can be backgrounded to the launcher by a stray
+            # gesture/back on a loaded emulator (run 52044361159:
+            # At a glance / BeatDrop Preview icon, no BeatDrop page).
+            # Relaunch it and let the caller retry, throttled so a
+            # genuinely broken launch still times out with a dump.
+            if "At a glance" in texts and "Google search" in texts:
+                now = time.monotonic()
+                if now - getattr(target, "relaunched_at", 0) > 10:
+                    target.relaunched_at = now
+                    package = os.environ.get("PACKAGE", "")
+                    print(f"device smoke: relaunching {package} from launcher",
+                          file=sys.stderr, flush=True)
+                    if package:
+                        output = adb("shell", "am", "start", "-W", "-n",
+                                     f"{package}/com.alroy.beatdrop.MainActivity")
+                        print(f"device smoke: relaunch output: {output.strip()!r}",
+                              file=sys.stderr, flush=True)
+                    time.sleep(1)
+                return None
+        # Prefer the navigation bar; fall back to any clickable node
+        # carrying the label so a hierarchy shape change cannot stall
+        # the whole smoke on one exact structure.
+        scopes = bars if len(bars) == 1 else [tree]
         hits = []
-        for node in bars[0].iter("node"):
-            if node is bars[0] or node.get("clickable") != "true" or node.get("enabled") != "true":
-                continue
-            if node.get("content-desc", "").casefold() != label.casefold() and not nodes(node, label):
-                continue
-            bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
-            if bounds:
-                left, top, right, bottom = map(int, bounds.groups())
-                if right > left and bottom > top:
-                    hits.append(((left + right) // 2, (top + bottom) // 2))
-        return hits[0] if len(hits) == 1 else None
+        for scope in scopes:
+            for node in scope.iter("node"):
+                if node is scope or node.get("clickable") != "true" or node.get("enabled") != "true":
+                    continue
+                exact = node.get("content-desc", "").casefold() == label.casefold()
+                if not exact and not nodes(node, label):
+                    continue
+                bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
+                if bounds:
+                    left, top, right, bottom = map(int, bounds.groups())
+                    if right > left and bottom > top:
+                        hits.append((exact, (right - left) * (bottom - top),
+                                     (left + right) // 2, (top + bottom) // 2))
+        if not hits:
+            return None
+        # The tab item itself carries the label as its content
+        # description; a container merely containing the label text
+        # (the whole bar) must never win, or its centre taps the
+        # middle tab. Among exact matches, largest is the item.
+        exact_hits = [hit for hit in hits if hit[0]]
+        _, _, x, y = max(exact_hits or hits)
+        return x, y
 
-    x, y = until(f"clickable bottom tab {label!r}", target)
-    adb("shell", "input", "tap", str(x), str(y))
+    # A tap can land while the page is still settling and be lost;
+    # verify the tab actually became selected, retrying the tap.
+    for _ in range(3):
+        if page_key(snapshot()) == label:
+            return
+        try:
+            x, y = until(f"clickable bottom tab {label!r}", target)
+        except AssertionError:
+            dump_visible(f"bottom tab {label!r}", snapshot())
+            raise
+        print(f"device smoke: tapping bottom tab {label!r} at {x},{y}",
+              file=sys.stderr, flush=True)
+        adb("shell", "input", "tap", str(x), str(y))
+        try:
+            until(f"bottom tab {label!r} selected",
+                  lambda: page_key(snapshot()) == label, seconds=8)
+            return
+        except AssertionError:
+            tree = snapshot()
+            print(f"device smoke: bottom tab {label!r} not selected; "
+                  f"page_key={page_key(tree)!r}", file=sys.stderr, flush=True)
+            dump_visible(f"bottom tab {label!r} after tap", tree)
+            texts = {node.get("text", "") for node in tree.iter("node")}
+            if any("keeps stopping" in text for text in texts):
+                try:
+                    log = adb("logcat", "-d", "-t", "6000")
+                    lines = [line for line in log.splitlines()
+                             if ("FATAL" in line
+                                 or "E AndroidRuntime" in line)
+                             and "uiautomator" not in line]
+                    print("device smoke: crash logcat:\n"
+                          + "\n".join(lines[-120:]),
+                          file=sys.stderr, flush=True)
+                except Exception as error:
+                    print(f"device smoke: logcat failed: {error}",
+                          file=sys.stderr, flush=True)
+            continue
+    raise AssertionError(f"bottom tab {label!r} never became selected")
 
 
 def find_settings_control(predicate, description, *, verify=False):
@@ -1161,15 +1378,14 @@ def assert_connected_apps():
                           "App language")
     find_settings_control(lambda node: node.get("text") == "Setup",
                           "Setup")
-    # One chips line: each capability is its own chip node.
-    for chip in ("Regular",):
-        find_settings_control(lambda node, chip=chip: node.get("text") == chip, chip)
-    # No document in the app: mode chip + actions + guide link only.
-    for label in ("Check root", "Guide"):
+    # The selector is the one place the mode is named.
+    find_settings_control(lambda node: node.get("text") == "Regular", "Regular")
+    # Check root belongs to Xposed mode only; Guide always shows.
+    for label in ("Guide",):
         find_settings_control(lambda node, label=label: node.get("text") == label, label)
     assert not nodes(snapshot(), "Show details"), "Settings must not carry a details document"
-    print("PASS: Settings shows the capability tier and connected apps "
-          "(Camera module, Drive link, WhatsApp draft, Instagram handoff).", flush=True)
+    print("PASS: Settings Setup lines are detected facts, printed once.",
+          flush=True)
 
 
 def assert_recording_readiness(expected_label):
@@ -1380,6 +1596,8 @@ def scan_page():
     # Always start from a fresh dump: collected state must be current,
     # never a reused tree from before an asynchronous refresh.
     tree = until("hierarchy while scanning page", snapshot)
+    if collapse_shade_if_open(tree):
+        tree = until("hierarchy while scanning page", snapshot)
     collect(tree)
     if dialog_open(tree):
         # A dialog over Home means the step before this scan did not
@@ -1416,6 +1634,17 @@ def scan_page():
             x = width // 2 if step % 2 == 0 else width // 3
             swipe_page(width, nav_top, direction * (nav_top // 2), x=x)
             tree = until("hierarchy while scanning page", snapshot)
+            if collapse_shade_if_open(tree):
+                # A downward verification swipe at the page top pulls
+                # the shade instead of proving the end by an unmoved
+                # hierarchy; the pull itself verifies the top, and
+                # the scan must not sweep the shade or record a hint
+                # from it (runs 52027418740, 52034187257).
+                tree = until("hierarchy while scanning page", snapshot)
+                collect(tree)
+                if direction == -1:
+                    break
+                continue
             collect(tree)
             if tree_signature(tree) == signature:
                 break
@@ -1597,7 +1826,7 @@ def exercise_backlog_deleted_clip(package):
         assert_visible("Paste")
         assert nodes(snapshot(), "Delivery"), "Queue mode toggle stays above Backlog"
         tap("Paste", button=True)
-        tap("Paste text from your chat export")
+        tap_content_description("Paste text from your chat export")
         zone = adb("shell", "getprop", "persist.sys.timezone").strip() or "UTC"
         timestamp = datetime.fromtimestamp(epoch, ZoneInfo(zone)).strftime("%d/%m/%Y, %H:%M").replace(" ", "%s")
         adb("shell", "input", "text", timestamp + "%s-%sTest:%sSynthetic%s0500000001")
@@ -1836,10 +2065,15 @@ def main():
     capture_setup()
     assert_visible("Allow notifications")
     tap("Xposed", button=True)
+    assert_visible("BeatDrop module: not detected")
+    assert_visible("Root (optional): not checked")
+    assert_visible("Check root")
     assert_visible("Allow notifications")
-    assert_visible("Scope Camera + Photos")
-    assert_visible("Restart camera")
+    assert not nodes(snapshot(), "Scope Camera + Photos")
+    assert not nodes(snapshot(), "Restart camera")
     tap("Regular", button=True)
+    assert not nodes(snapshot(), "BeatDrop module: not detected")
+    assert not nodes(snapshot(), "Root (optional): not checked")
     assert_connected_apps()
     # Updates card for before/after review (#215): automatic check
     # switch state as first shown, before any toggle. The card only
@@ -2115,6 +2349,7 @@ def main():
     assert labels_present("Delivery", "Backlog"), \
         "Queue mode toggle stays above the delivery page"
     stable_geometry("Queue")
+    capture_screen("queue.png", "Queue delivery page")
     tap("Backlog", button=True)
     assert_visible("Paste")
     stable_geometry("Backlog toggle")
@@ -2122,18 +2357,29 @@ def main():
     paste_hint = "Paste text from your chat export"
     assert_visible("No chat imported")
     tap("Paste", button=True)
-    until("the paste dialog shows its text field", lambda: nodes(snapshot(), paste_hint))
+    until("the paste dialog shows its text field",
+          lambda: [node for node in snapshot().iter("node")
+                   if node.get("content-desc") == paste_hint
+                   and node.get("class", "").endswith("EditText")])
+    capture_screen("paste-chat-dialog.png", "Paste chat text dialog")
+    # One hint only: the TextInputLayout floating label is the single
+    # text node carrying it. The EditText must not also carry the
+    # hint, or the two overlap inside the outline.
+    assert len(nodes(snapshot(), paste_hint)) == 1, \
+        "paste field hint renders once, as the floating label only"
     tap("Close", button=True, resource_id="android:id/button2")
     assert_visible("No chat imported")
-    assert not nodes(snapshot(), paste_hint)
+    assert not [node for node in snapshot().iter("node")
+                if node.get("content-desc") == paste_hint]
     tap("Paste", button=True)
-    tap(paste_hint)
+    tap_content_description(paste_hint)
     adb("shell", "input", "text", "12/11/2026,%s12:00%s-%sTest:%sSynthetic%s0500000001")
     until("the synthetic line is in the dialog", lambda: any("Test: Synthetic" in node.get("text", "") for node in snapshot().iter("node")
                  if node.get("class", "").endswith("EditText")))
     tap("Use text", button=True, resource_id="android:id/button1")
     assert_visible(pasted)
-    assert not nodes(snapshot(), paste_hint)
+    assert not [node for node in snapshot().iter("node")
+                if node.get("content-desc") == paste_hint]
     tap("Find matching videos", button=True)
     # Match entries render below the status line, off the first viewport.
     assert_visible("2026-11-12T12:00 | ", starts=True)

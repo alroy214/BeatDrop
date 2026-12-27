@@ -105,6 +105,12 @@ final class MaterialUi {
                 new com.google.android.material.textfield.TextInputLayout(c, null,
                         com.google.android.material.R.attr.textInputOutlinedStyle);
         layout.setHint(hint);
+        // One hint only: the layout's floating label. Callers also set
+        // the same hint on the EditText, and both rendering together
+        // overlapped inside the outline (Paste chat text dialog).
+        edit.setHint(null);
+        if (edit.getContentDescription() == null)
+            edit.setContentDescription(c.getString(hint));
         layout.setBoxCornerRadii(dp(c, 16), dp(c, 16), dp(c, 16), dp(c, 16));
         // Field padding standard, RTL/LTR alike: text starts at the
         // start edge with 16dp horizontal / 12dp vertical breathing
@@ -139,7 +145,7 @@ final class MaterialUi {
         parent.addView(card,p); LinearLayout body=column(c);
         int pad=dp(c,16); body.setPadding(pad,pad,pad,pad); card.addView(body);
         if(title!=0) { TextView text=new TextView(c); text.setText(title);
-            text.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleMedium);
+            sectionTitle(text);
             LinearLayout.LayoutParams titleParams=new LinearLayout.LayoutParams(-1,-2);
             titleParams.bottomMargin=dp(c,8);body.addView(text,titleParams); }
         return body;
@@ -149,9 +155,20 @@ final class MaterialUi {
         p.topMargin=dp(c,top);return p;
     }
     static void header(TextView view) {
-        // Pointify pattern: one title style everywhere, titleLarge semibold.
-        view.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleLarge);
-        view.setTypeface(view.getTypeface(), android.graphics.Typeface.BOLD);
+        view.setTextAppearance(R.style.TextAppearance_BeatDrop_PageTitle);
+    }
+    static void sectionTitle(TextView view) {
+        view.setTextAppearance(R.style.TextAppearance_BeatDrop_SectionTitle);
+    }
+    static void rowTitle(TextView view) {
+        view.setTextAppearance(R.style.TextAppearance_BeatDrop_RowTitle);
+    }
+    static void caption(TextView view) {
+        view.setTextAppearance(R.style.TextAppearance_BeatDrop_Caption);
+        view.setTextColor(MaterialColors.getColor(view,com.google.android.material.R.attr.colorOnSurfaceVariant));
+    }
+    static void compactButton(android.widget.Button view) {
+        view.setTextAppearance(R.style.TextAppearance_BeatDrop_CompactButton);
     }
     /**
      * Floating centered header on every page: one pill card centered
@@ -195,7 +212,7 @@ final class MaterialUi {
         return pageTitle;
     }
     static void secondary(TextView view) {
-        view.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyMedium);
+        view.setTextAppearance(R.style.TextAppearance_BeatDrop_Body);
         view.setTextColor(MaterialColors.getColor(view,com.google.android.material.R.attr.colorOnSurfaceVariant));
     }
     /** Expressive hero surface: primary container, same 20dp shape as cards. */
@@ -219,12 +236,12 @@ final class MaterialUi {
     }
     static TextView title(Context c,int text) {
         TextView view=new TextView(c); view.setText(text);
-        view.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleLarge);
+        header(view);
         return view;
     }
     static TextView sectionTitle(Context c,int text) {
         TextView view=new TextView(c); view.setText(text);
-        view.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleMedium);
+        sectionTitle(view);
         androidx.core.view.ViewCompat.setAccessibilityHeading(view,true);
         return view;
     }
@@ -282,12 +299,11 @@ final class MaterialUi {
         header.setBackgroundResource(ripple.resourceId);
         int pad=dp(c,8); header.setPaddingRelative(0,pad,0,pad);
         TextView label=new TextView(c); label.setText(title);
-        label.setTextAppearance(
-                com.google.android.material.R.style.TextAppearance_Material3_TitleSmall);
+        sectionTitle(label);
         header.addView(label,new LinearLayout.LayoutParams(0,-2,1));
         TextView chevron=new TextView(c); chevron.setText("\u203a");
-        chevron.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP,20);
         secondary(chevron);
+        chevron.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP,20);
         chevron.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
         chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         header.addView(chevron);

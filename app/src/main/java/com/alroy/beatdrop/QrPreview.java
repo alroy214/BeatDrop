@@ -29,7 +29,7 @@ final class QrPreview {
         LinearLayout root = new LinearLayout(context); root.setOrientation(LinearLayout.VERTICAL);
         int pad = (int)(20 * context.getResources().getDisplayMetrics().density);
         root.setPadding(pad, pad, pad, pad);
-        TextView note = new TextView(context);
+        TextView note = new TextView(context); MaterialUi.secondary(note);
         note.setText(direct ? R.string.qr_direct_note : R.string.qr_local_note); root.addView(note);
         ImageView image = new ImageView(context); image.setImageBitmap(bitmap);
         image.setScaleType(ImageView.ScaleType.FIT_CENTER); image.setAdjustViewBounds(true);

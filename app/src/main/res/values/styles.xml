@@ -31,6 +31,51 @@
         <item name="colorOutline">#79747E</item>
         <item name="colorOutlineVariant">#CAC4D0</item>
         <item name="android:windowBackground">#FFFBFE</item>
+        <!-- One typography standard app-wide (docs/DESIGN.md). -->
+    </style>
+    <style name="TextAppearance.BeatDrop.PageTitle" parent="TextAppearance.Material3.TitleLarge">
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="TextAppearance.BeatDrop.SectionTitle" parent="TextAppearance.Material3.TitleMedium" />
+    <style name="TextAppearance.BeatDrop.RowTitle" parent="TextAppearance.Material3.TitleMedium" />
+    <style name="TextAppearance.BeatDrop.Body" parent="TextAppearance.Material3.BodyMedium" />
+    <style name="TextAppearance.BeatDrop.Caption" parent="TextAppearance.Material3.BodySmall" />
+    <style name="TextAppearance.BeatDrop.Button" parent="TextAppearance.Material3.LabelLarge" />
+    <style name="TextAppearance.BeatDrop.CompactButton" parent="TextAppearance.Material3.LabelLarge">
+        <item name="android:textSize">13sp</item>
+    </style>
+    <style name="Widget.BeatDrop.TextView" parent="@android:style/Widget.Material.TextView">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textAppearance">@style/TextAppearance.BeatDrop.Body</item>
+    </style>
+    <style name="Widget.BeatDrop.Button" parent="Widget.Material3.Button">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textAppearance">@style/TextAppearance.BeatDrop.Button</item>
+    </style>
+    <style name="Widget.BeatDrop.DialogButton" parent="Widget.Material3.Button.TextButton">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textAppearance">@style/TextAppearance.BeatDrop.Button</item>
+    </style>
+    <style name="Widget.BeatDrop.Button.Outlined" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textAppearance">@style/TextAppearance.BeatDrop.Button</item>
+    </style>
+    <style name="Widget.BeatDrop.TextInput" parent="Widget.Material3.TextInputLayout.OutlinedBox">
+        <item name="hintTextAppearance">@style/TextAppearance.BeatDrop.Body</item>
+    </style>
+    <style name="Widget.BeatDrop.CheckBox" parent="Widget.Material3.CompoundButton.CheckBox">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textAppearance">@style/TextAppearance.BeatDrop.Body</item>
+    </style>
+    <style name="ThemeOverlay.BeatDrop.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="android:windowTitleStyle">@style/TextAppearance.BeatDrop.PageTitle</item>
+        <item name="materialAlertDialogTitleTextStyle">@style/TextAppearance.BeatDrop.PageTitle</item>
+        <item name="materialAlertDialogBodyTextStyle">@style/TextAppearance.BeatDrop.Body</item>
     </style>
     <style name="Theme.BeatDrop.Blue" parent="Theme.BeatDrop">
         <item name="colorPrimary">#285CA8</item>

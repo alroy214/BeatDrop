@@ -331,7 +331,7 @@
     <string name="shared_theme_light">Light</string>
     <string name="shared_theme_dark">Dark</string>
     <string name="integration_module_loaded">BeatDrop module: loaded</string>
-    <string name="integration_module_not_detected">BeatDrop module: not detected — the camera button and Photos link need it</string>
+    <string name="integration_module_not_detected">BeatDrop module: not detected</string>
 
     <string name="backlog_clock_change">No video suggested: this time is repeated or skipped by a clock change in the selected time zone.</string>
     <string name="backlog_share_file_confirmation">Share this video file? Choose where it goes on the next screen. BeatDrop does not send it automatically.</string>
@@ -411,11 +411,11 @@
     <string name="tier_normal_body">The Quick Settings tile and home-screen widget prepare one video or an event without opening BeatDrop. All four recipient options work; the link is a Google Drive link, pending until it is captured.</string>
     <string name="tier_root_title">Root — optional</string>
     <string name="tier_root_body">Adds one thing: restarting the camera to apply Xposed scope changes. Everything else, including the Google Drive link, works as in Normal.</string>
-    <string name="tier_root_not_checked">Root: not checked yet. BeatDrop never asks for root on its own.</string>
-    <string name="tier_root_not_found">Root: not found on this device.</string>
-    <string name="tier_root_present">Root: signs found (su or a root manager app), not verified yet.</string>
-    <string name="tier_root_granted">Root: verified — BeatDrop has a root grant.</string>
-    <string name="tier_root_denied">Root: present, but BeatDrop was not granted root.</string>
+    <string name="tier_root_not_checked">Root (optional): not checked</string>
+    <string name="tier_root_not_found">Root (optional): not found</string>
+    <string name="tier_root_present">Root (optional): signs found, not verified</string>
+    <string name="tier_root_granted">Root (optional): verified</string>
+    <string name="tier_root_denied">Root (optional): not granted</string>
     <string name="tier_root_check">Check root</string>
     <string name="tier_root_check_title">Check root?</string>
     <string name="tier_root_check_message">One root command (id). Your root manager may ask.</string>
@@ -496,6 +496,11 @@
     <string name="setup_check_tile">Tile / widget start</string>
     <string name="setup_check_videos">Video access</string>
     <string name="setup_not_ready">Not ready yet</string>
+    <string name="setup_explain_action">Explain: %1$s</string>
+    <string name="setup_explain_mode">Regular needs no root and no module: start from Home, the tile or the widget, film, then pick recipients. The link comes from Google Drive after upload. Xposed adds the button inside Google Camera and a Google Photos link after backup finishes. A link is only ready once it is actually captured; Setup never marks it ready in advance.</string>
+    <string name="setup_explain_videos">BeatDrop needs full video access to list finished videos and attach recipients to the right clip. Selected-only access can hide new clips, so it does not count as ready.</string>
+    <string name="setup_explain_notifications">Notifications let each finished video ask for its recipients. The switch is on only when Android allows BeatDrop notifications and this switch is on. Turning it off hides BeatDrop notifications; turning it on asks Android for permission if it is missing.</string>
+    <string name="setup_explain_ready">Ready means full video access is granted, notifications are on, and in Xposed mode the module is loaded. Root is optional and never gates readiness. The Drive or Photos link is created later, after upload or backup.</string>
     <string name="setup_links_drive">Links: Google Drive</string>
     <string name="setup_links_photos">Links: Google Photos</string>
     <string name="setup_root_not_checked">Root: not checked</string>

@@ -217,7 +217,7 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
                 : item.channel().display(item.identifier()));
         title.setSingleLine(true);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        title.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleMedium);
+        title.setTextAppearance(R.style.TextAppearance_BeatDrop_RowTitle);
         titleRow.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         body.addView(titleRow);
         ManagedQr.Entry entry = item.channel() == DeliveryChannel.QR ? managedQr.get(item.id()) : null;
