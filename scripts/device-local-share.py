@@ -2361,12 +2361,12 @@ def main():
           lambda: [node for node in snapshot().iter("node")
                    if node.get("content-desc") == paste_hint
                    and node.get("class", "").endswith("EditText")])
-    # One hint only: the TextInputLayout floating label. The EditText
-    # must not also carry the hint as text, or the two overlap inside
-    # the outline.
-    assert not nodes(snapshot(), paste_hint), \
-        "paste field hint renders once, as the floating label only"
     capture_screen("paste-chat-dialog.png", "Paste chat text dialog")
+    # One hint only: the TextInputLayout floating label is the single
+    # text node carrying it. The EditText must not also carry the
+    # hint, or the two overlap inside the outline.
+    assert len(nodes(snapshot(), paste_hint)) == 1, \
+        "paste field hint renders once, as the floating label only"
     tap("Close", button=True, resource_id="android:id/button2")
     assert_visible("No chat imported")
     assert not [node for node in snapshot().iter("node")
