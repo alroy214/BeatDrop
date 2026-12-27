@@ -48,6 +48,10 @@ final class PreviewUpdateContractTest {
             expect(!PreviewUpdateContract.usableRootGrant(live, foreground, spent, 11, 11));
             expect(!PreviewUpdateContract.usableRootGrant(live, foreground, spent, 12, 11));
         }
+        expect(PreviewUpdateContract.isRootId("uid=0(root) gid=0(root)"));
+        expect(PreviewUpdateContract.isRootId("  uid=0(root) gid=0(root)\n"));
+        for (String id : new String[]{null, "", "uid=10000(app)", "uid=01(root)", "denied uid=0(root)", "uid=0"})
+            expect(!PreviewUpdateContract.isRootId(id));
         expect(PreviewUpdateContract.ownerUserUid(10000));
         expect(PreviewUpdateContract.ownerUserUid(19999));
         for (int uid : new int[]{0, 9999, 20000, 110000, 1019999}) expect(!PreviewUpdateContract.ownerUserUid(uid));
