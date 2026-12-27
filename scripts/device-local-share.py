@@ -1300,9 +1300,13 @@ def tap_bottom_tab(label):
             texts = {node.get("text", "") for node in tree.iter("node")}
             if any("keeps stopping" in text for text in texts):
                 try:
-                    log = adb("shell", "logcat", "-d", "-t", "400",
-                              "AndroidRuntime:E", "*:S")
-                    print(f"device smoke: crash logcat:\n{log[-6000:]}",
+                    log = adb("logcat", "-d", "-t", "1500")
+                    lines = [line for line in log.splitlines()
+                             if "AndroidRuntime" in line
+                             or "FATAL" in line
+                             or "com.alroy.beatdrop" in line]
+                    print("device smoke: crash logcat:\n"
+                          + "\n".join(lines[-120:]),
                           file=sys.stderr, flush=True)
                 except Exception as error:
                     print(f"device smoke: logcat failed: {error}",
