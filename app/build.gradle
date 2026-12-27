@@ -5,13 +5,17 @@ plugins {
 }
 def preview = providers.gradleProperty('beatDropPreview').orNull == 'true'
 def managedQr = providers.gradleProperty('beatDropManagedQr').orNull == 'true'
-def previewDrive = providers.gradleProperty('beatDropPreviewDrive').orNull == 'true'
+// Official Preview is the Root/Xposed version and also carries Regular
+// Drive delivery (#220): Drive is on for Preview unless explicitly
+// opted out with -PbeatDropPreviewDrive=false.
+def previewDrive = preview && !managedQr &&
+        providers.gradleProperty('beatDropPreviewDrive').orNull != 'false'
 // Store (issue #220): the clean Regular/Drive build for any Google user.
 // Mutually exclusive with Preview, the managed-QR proof and Drive Preview:
 // one invocation produces exactly one of the two final versions.
 def store = providers.gradleProperty('beatDropStore').orNull == 'true'
 if (previewDrive && (!preview || managedQr)) {
-    throw new GradleException('Drive delivery requires an opt-in Preview build, not the managed QR proof build')
+    throw new GradleException('Drive delivery requires a Preview build, not the managed QR proof build')
 }
 if (store && (preview || managedQr || previewDrive)) {
     throw new GradleException('Store build cannot combine with Preview, managed QR or Drive Preview')

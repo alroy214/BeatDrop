@@ -6,11 +6,10 @@ Usage: aapt dump xmltree <apk> AndroidManifest.xml |
 Three intended shapes (see the manifest selection in app/build.gradle):
   default (preview=false, preview_drive=false):
       no Drive activity, no INTERNET, no updater install permission/provider.
-  Preview (preview=true, preview_drive=false):
-      official Preview updater only: INTERNET, REQUEST_INSTALL_PACKAGES and
-      the .updates FileProvider; still no Drive activity.
-  Drive Preview (preview=true, preview_drive=true, opt-in only):
-      Drive activity (non-exported) plus the Preview updater pieces above.
+  Preview (preview=true): official Preview updater (INTERNET,
+      REQUEST_INSTALL_PACKAGES, .updates FileProvider) plus Regular
+      Drive delivery (non-exported Drive activity) by default (#220);
+      preview_drive=false is the explicit opt-out shape without Drive.
 """
 import re
 import sys
@@ -70,13 +69,13 @@ def main():
         if attr_is(attrs, "name", r"androidx\.core\.content\.FileProvider")
         and attr_is(attrs, "authorities", r"[^\\\"]*\.updates")
     ]
-    if drive:
-        if len(activity) != 1 or not has_internet:
-            raise SystemExit("Drive Preview must include its activity and INTERNET")
+    if drive and len(activity) != 1:
+        raise SystemExit("Drive Preview must include its activity")
+    if activity:
+        if not (drive or preview) or len(activity) != 1 or not has_internet:
+            raise SystemExit("Drive activity only in Drive/Preview builds with INTERNET")
         if not any(re.match(r"A: android:exported\([^)]*\)=\(type 0x12\)0x0(?:\s|$)", attr) for attr in activity[0]):
             raise SystemExit("Drive activity must be explicitly non-exported")
-    elif activity:
-        raise SystemExit("Non-Drive build unexpectedly includes Drive")
     if preview:
         if not (has_internet and has_install and len(updater_provider) == 1):
             raise SystemExit(
