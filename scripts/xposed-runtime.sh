@@ -527,7 +527,7 @@ PYEOF
   gesture_until tap "persistent" "off" no >/dev/null
   recording_active && camera_foreground
   echo "CAMERA_GO_TAP_AGAIN_MID_RECORDING=true recording=true camera_foreground=true"
-  tap_control 'stop recording|stop video|^Stop$' stop-recording
+  tap_control 'stop recording|stop video|stop taking|^Stop$' stop-recording
   echo "CAMERA_GO_MID_RECORDING_GESTURES_OK=true"
   a exec-out screencap -p > xposed-evidence/camera-go.png || true
   a logcat -d -s BeatDropCamera > xposed-evidence/camera-go-log.txt || true
