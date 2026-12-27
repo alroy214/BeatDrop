@@ -17,6 +17,13 @@ final class PreviewUpdateContract {
     static boolean usableRootGrant(boolean live, boolean foreground, boolean consumed, long now, long expiry) {
         return live && foreground && !consumed && now < expiry;
     }
+    // Compare the entire durable attempt, not only target version/digest; an
+    // explicit later attempt of the same APK has its own distinct local nonce.
+    static boolean sameRootAttempt(java.util.Map<String,?> before, java.util.Map<String,?> current) {
+        return before != null && current != null && before.get("attempt") instanceof String nonce
+                && nonce.matches("[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}")
+                && before.equals(current);
+    }
     enum RootReadback { PENDING, VERIFIED, SUPERSEDED, FAILED }
     static RootReadback rootReadback(boolean official, boolean retainedIdentity, long observedVersion,
             long targetVersion, boolean exactTarget, boolean exactOld, boolean terminalFailure) {
