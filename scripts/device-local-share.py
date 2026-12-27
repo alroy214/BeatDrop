@@ -1142,8 +1142,13 @@ def collapse_shade_if_open(tree):
     # shade; collapse it and let the caller re-snapshot.
     def shade_open(candidate):
         texts = {node.get("text", "") for node in candidate.iter("node")}
+        # Notification shade and the expanded Quick Settings panel
+        # (run 52049668297: Display brightness / Wi-Fi / Bluetooth /
+        # Airplane mode, no BeatDrop labels) are the same obstacle.
         return ("Notification history" in texts
-                or "Notification settings" in texts)
+                or "Notification settings" in texts
+                or {"Display brightness", "Airplane mode"} <= texts
+                or {"Quick Share", "Auto-rotate screen"} <= texts)
 
     if not shade_open(tree):
         return False
