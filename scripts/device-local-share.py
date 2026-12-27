@@ -616,6 +616,8 @@ def tap_content_description(label):
         lambda node: node.get("content-desc") == label
         and node.get("enabled") == "true",
         f"field {label!r}")
+    print(f"device smoke: tapping {label!r} at {x},{y}",
+          file=sys.stderr, flush=True)
     adb("shell", "input", "tap", str(x), str(y))
 
 
@@ -675,12 +677,26 @@ def capture_setup():
     assert len(switches) == 1 and switches[0].get("checked") == "false", \
         "notifications switch reads off while permission is missing"
     capture_screen("setup.png", "Setup card audited")
-    tap_content_description("Explain: Full video access needed")
     # Wait in place: a searching sweep would swipe behind the dialog
-    # and dismiss it / change tabs before asserting.
-    until("Setup explanation dialog",
-          lambda: nodes(snapshot(), "BeatDrop needs full video access",
-                        starts=True))
+    # and dismiss it / change tabs before asserting. A tap can be
+    # lost while the page settles, so retry it while still on Setup.
+    for attempt in range(3):
+        tap_content_description("Explain: Full video access needed")
+        try:
+            until("Setup explanation dialog",
+                  lambda: nodes(snapshot(),
+                                "BeatDrop needs full video access",
+                                starts=True),
+                  seconds=12)
+            break
+        except AssertionError:
+            tree = snapshot()
+            print(f"device smoke: explanation tap {attempt + 1} did not "
+                  f"open dialog; page_key={page_key(tree)!r}",
+                  file=sys.stderr, flush=True)
+            dump_visible("Setup explanation dialog", tree)
+            if attempt == 2:
+                raise
     capture_screen("setup-explain.png", "Setup line explanation")
     tap("Copy explanation", button=True, resource_id="android:id/button1")
     assert not nodes(snapshot(), "BeatDrop needs full video access",
