@@ -233,7 +233,7 @@ final class RootUpdateSession {
                 if (closed.get()) { p.destroyForcibly(); return null; }
                 reader = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8));
                 String id = line(reader);
-                if (!CapabilityTier.isRootId(id)) { close(); return null; }
+                if (!PreviewUpdateContract.isRootId(id)) { close(); return null; }
                 if (!READY.equals(line(reader)) || closed.get() || !p.isAlive()) { close(); return id; }
                 readyUntil = SystemClock.elapsedRealtime() + IDLE_MS;
                 MAIN.post(() -> {
