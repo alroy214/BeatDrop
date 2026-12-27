@@ -60,6 +60,20 @@ def main():
     assert "R.style.TextAppearance_BeatDrop_StatusLabel" in material_ui
     assert "MaterialUi.statusLabel(subtitle)" in queue_tab
     assert "statusLabel(view);" in material_ui
+    queue_row = queue_tab[
+        queue_tab.index("private View queueRow"):
+        queue_tab.index("private int channelIcon")
+    ]
+    assert "card.setMinimumHeight(MaterialUi.dp(c, ROW_MIN_HEIGHT_DP));" in queue_row
+    assert "ROW_ICON_SIZE_DP = 24" in queue_tab
+    assert "body.setPaddingRelative(pad, pad, pad, pad);" in queue_row
+    assert "subtitle.setText(getString(R.string.queue_row_title," in queue_row
+    assert queue_row.index("text.addView(title)") < queue_row.index("text.addView(subtitle")
+    assert "subtitle.setMaxLines(2);" in queue_row
+    assert "subtitle.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);" in queue_row
+    assert "subtitleParams.setMarginStart" not in queue_row
+    assert "startInset = rtl ? bars.right : bars.left;" in queue_tab
+    assert "endInset = rtl ? bars.left : bars.right;" in queue_tab
     main_activity = (ROOT / "app/src/main/java/com/alroy/beatdrop/MainActivity.java").read_text()
     backlog = (ROOT / "app/src/main/java/com/alroy/beatdrop/BacklogTab.java").read_text()
     for name in ("markedOnly", "eventOnlyCheck", "mark", "include"):
