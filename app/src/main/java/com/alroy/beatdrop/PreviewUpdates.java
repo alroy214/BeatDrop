@@ -42,6 +42,7 @@ final class PreviewUpdates {
     private boolean passiveCandidate;
     private final PassiveOffer offer;
     private Operation current;
+    private boolean rootReadbackBusy;
 
     static boolean autoCheckEnabled(Activity activity) {
         return activity.getSharedPreferences("foreground_update_offer", Activity.MODE_PRIVATE)
@@ -86,7 +87,7 @@ final class PreviewUpdates {
         progress.setVisibility(View.GONE);
         card.addView(progress, MaterialUi.spaced(activity, 12));
         check = button(R.string.preview_update_check);
-        install = button(R.string.preview_update_install);
+        install = button(R.string.preview_update_download_install);
         cancel = button(android.R.string.cancel);
         check.setOnClickListener(v -> check());
         install.setOnClickListener(v -> install());
@@ -104,6 +105,7 @@ final class PreviewUpdates {
             status.setText(R.string.preview_updates);
         }
         renderIdle();
+        if (RootUpdateSession.pending(activity)) checkInstalledVersion();
         // Opening Settings is passive; offer metadata may arrive only through the opt-in watcher.
         card.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             public void onViewAttachedToWindow(View view) { offer.bind(PreviewUpdates.this); }
@@ -118,6 +120,29 @@ final class PreviewUpdates {
             }
         });
         if (card.isAttachedToWindow()) offer.bind(this);
+    }
+
+    /** Same Check button, local read-only recovery while an installation is uncertain. */
+    private void checkInstalledVersion() {
+        if (rootReadbackBusy || !RootUpdateSession.pending(activity)) return;
+        rootReadbackBusy = true;
+        renderIdle();
+        RootUpdateSession.reconcile(activity, RootUpdateSession.Terminal.UNKNOWN, result -> {
+            rootReadbackBusy = false;
+            showRootDisposition(result);
+            if (!activity.isDestroyed()) renderIdle();
+        });
+    }
+
+    private void showRootDisposition(RootUpdateSession.Disposition result) {
+        if (activity.isDestroyed() || !card.isAttachedToWindow() || current != null) return;
+        switch (result) {
+            case VERIFIED, SUPERSEDED -> { candidate = null; status.setText(R.string.preview_update_current); }
+            case FAILED -> status.setText(R.string.preview_update_failed);
+            case PENDING -> status.setText(R.string.preview_root_install_pending);
+            default -> { return; }
+        }
+        renderIdle();
     }
 
     private void showPassive(Candidate found) {
@@ -355,9 +380,12 @@ final class PreviewUpdates {
     }
     private void renderIdle() {
         progress.setVisibility(View.GONE);
-        check.setEnabled(true);
+        boolean pending = RootUpdateSession.pending(activity);
+        check.setText(pending ? R.string.preview_root_check_installed : R.string.preview_update_check);
+        check.setEnabled(!rootReadbackBusy);
         install.setVisibility(candidate == null ? View.GONE : View.VISIBLE);
-        install.setEnabled(candidate != null);
+        install.setEnabled(candidate != null && !pending);
+        if (pending) status.setText(R.string.preview_root_install_pending);
         cancel.setVisibility(View.GONE);
     }
     private Operation begin(int message, boolean download) {
@@ -392,7 +420,11 @@ final class PreviewUpdates {
         });
     }
     private void check() {
-        if (current != null) return;
+        if (current != null || rootReadbackBusy) return;
+        if (RootUpdateSession.pending(activity)) {
+            checkInstalledVersion();
+            return; // No download, network discovery, installer, or Root command.
+        }
         offer.manualCheck();
         passiveCandidate = false;
         candidate = null;
@@ -425,8 +457,9 @@ final class PreviewUpdates {
     }
     private void install() {
         Candidate target = candidate;
-        if (target == null || current != null) return;
-        if (!activity.getPackageManager().canRequestPackageInstalls()) {
+        if (target == null || current != null || RootUpdateSession.pending(activity)) return;
+        boolean rootEligible = RootUpdateSession.available(activity);
+        if (!rootEligible && !activity.getPackageManager().canRequestPackageInstalls()) {
             status.setText(R.string.preview_update_permission);
             try {
                 activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
@@ -443,15 +476,38 @@ final class PreviewUpdates {
                 file = downloadVerified(activity, target, operation,
                         n -> report(operation, () -> progress.setProgressCompat(n, true)));
                 File verified = file;
+                VerifiedUpdate exact = makeRootToken(activity, verified, target, rootEligible);
                 activity.runOnUiThread(() -> {
                     if (!active(operation) || operation.canceled()) {
                         verified.delete();
                         if (active(operation)) finish(operation, R.string.preview_update_canceled, target);
                         return;
                     }
-                    // The Install press is the approval; the verified
-                    // APK always goes to the system installer. No
-                    // silent/root install, even with root granted.
+                    // This explicit Download & Install press is the sole in-app
+                    // approval. A previously recorded Root result is never authority.
+                    RootUpdateSession.Start root = exact == null ? RootUpdateSession.Start.SYSTEM
+                            : RootUpdateSession.start(activity, exact, this::showRootDisposition);
+                    if (root != RootUpdateSession.Start.SYSTEM) {
+                        if (root == RootUpdateSession.Start.BLOCKED) verified.delete();
+                        status.setText(RootUpdateSession.pending(activity)
+                                ? R.string.preview_root_install_pending : R.string.preview_update_failed);
+                        current = null;
+                        renderIdle();
+                        return; // Never silently fall back after a root claim/uncertainty.
+                    }
+                    // A session may expire during download. Only the ordinary path
+                    // needs the Android unknown-app installer permission.
+                    if (!activity.getPackageManager().canRequestPackageInstalls()) {
+                        verified.delete();
+                        current = null;
+                        status.setText(R.string.preview_update_permission);
+                        renderIdle();
+                        try {
+                            activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                    Uri.parse("package:" + activity.getPackageName())));
+                        } catch (RuntimeException failure) { status.setText(R.string.preview_update_failed); }
+                        return;
+                    }
                     try {
                         Uri uri = FileProvider.getUriForFile(activity,
                                 activity.getPackageName() + ".updates", verified);
@@ -498,6 +554,28 @@ final class PreviewUpdates {
         } catch (Exception failure) {
             file.delete();
             throw failure;
+        }
+    }
+    private static VerifiedUpdate makeRootToken(Activity activity, File file, Candidate target, boolean eligible) {
+        if (!eligible) return null;
+        try { return new VerifiedUpdate(file, target, installedIdentity(activity, true)); }
+        catch (Exception unavailable) { return null; } // Ordinary installer before any Root attempt.
+    }
+
+    /** In-process proof token, constructed only after downloadVerified succeeded. */
+    static final class VerifiedUpdate {
+        final File file;
+        final long size, version;
+        final String digest, versionName;
+        final InstalledIdentity before;
+        private VerifiedUpdate(File file, Candidate target, InstalledIdentity before) throws IOException {
+            this.file = file;
+            this.size = target.size;
+            this.version = PreviewUpdateContract.version(target.run);
+            this.versionName = PreviewUpdateContract.versionName(target.run);
+            this.digest = target.digest;
+            this.before = before;
+            if (before.version >= version) throw new IOException("Update is no longer newer");
         }
     }
     private static final class Candidate {
@@ -638,7 +716,55 @@ final class PreviewUpdates {
     private static final class UntrustedInstalled extends IOException {
         UntrustedInstalled() { super("Installed Preview is not official-signed"); }
     }
-    private static long installedVersion(Activity activity) throws Exception {
+    static final class InstalledIdentity {
+        final long version, firstInstallTime;
+        final int uid;
+        final String versionName, sourceDir, sha256;
+        InstalledIdentity(PackageInfo info, String digest) throws IOException {
+            if (info.applicationInfo == null || info.applicationInfo.sourceDir == null
+                    || info.versionName == null || info.firstInstallTime <= 0
+                    || (info.applicationInfo.splitSourceDirs != null && info.applicationInfo.splitSourceDirs.length != 0))
+                throw new IOException("Incomplete installed Preview identity");
+            version = version(info);
+            versionName = info.versionName;
+            uid = info.applicationInfo.uid;
+            firstInstallTime = info.firstInstallTime;
+            sourceDir = info.applicationInfo.sourceDir;
+            sha256 = digest;
+        }
+        boolean sameMetadata(InstalledIdentity other) {
+            return other != null && version == other.version && uid == other.uid
+                    && firstInstallTime == other.firstInstallTime && versionName.equals(other.versionName)
+                    && sourceDir.equals(other.sourceDir);
+        }
+    }
+
+    /** Verify actual own installed package and bytes; no acceptance from version code alone. */
+    static InstalledIdentity installedIdentity(Activity activity, boolean hash) throws Exception {
+        PackageManager manager = activity.getPackageManager();
+        PackageInfo first = manager.getPackageInfo(PreviewUpdateContract.PACKAGE, flags());
+        verifySigner(first);
+        InstalledIdentity before = new InstalledIdentity(first, null);
+        if (!hash) return before;
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        byte[] bytes = new byte[65536];
+        long count = 0;
+        try (InputStream input = new java.io.FileInputStream(before.sourceDir)) {
+            for (int n; (n = input.read(bytes)) != -1;) {
+                count += n;
+                if (count > PreviewUpdateContract.MAX_APK) throw new IOException("Oversize installed Preview");
+                digest.update(bytes, 0, n);
+            }
+        }
+        if (count <= 0) throw new IOException("Empty installed Preview");
+        PackageInfo after = manager.getPackageInfo(PreviewUpdateContract.PACKAGE, flags());
+        verifySigner(after);
+        InstalledIdentity observed = new InstalledIdentity(after, hex(digest.digest()));
+        if (!before.sameMetadata(observed)) throw new IOException("Installed Preview changed during verification");
+        return observed;
+    }
+
+    static long installedVersion(Activity activity) throws Exception {
         PackageInfo installed = activity.getPackageManager().getPackageInfo(
                 PreviewUpdateContract.PACKAGE, flags());
         try {

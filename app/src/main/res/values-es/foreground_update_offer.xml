@@ -4,4 +4,7 @@
     <string name="foreground_update_offer_channel">Actualizaciones del sistema</string>
     <string name="foreground_update_offer_title">Actualización de BeatDrop disponible</string>
     <string name="foreground_update_offer_action">Ver actualización</string>
+    <string name="preview_update_download_install">Descargar e instalar</string>
+    <string name="preview_root_install_pending">Comprobando la instalación con Root. No inicies otra actualización hasta confirmar la versión instalada.</string>
+    <string name="preview_root_check_installed">Comprobar la versión instalada</string>
 </resources>

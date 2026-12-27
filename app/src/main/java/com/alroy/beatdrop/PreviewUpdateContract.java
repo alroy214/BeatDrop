@@ -11,6 +11,37 @@ final class PreviewUpdateContract {
     static final long MAX_APK = 128L * 1024 * 1024;
     private static final Pattern TAG = Pattern.compile("preview-([1-9][0-9]{0,8})");
     private PreviewUpdateContract() {}
+    // Only ordinary application UIDs in the primary Android user; profile/secondary
+    // users use the normal installer, and the fixed supervisor rechecks user 0.
+    // Release variants may omit the setup-only CapabilityTier helper.
+    static boolean isRootId(String output) {
+        return output != null && output.trim().startsWith("uid=0(");
+    }
+    static boolean ownerUserUid(int uid) { return uid >= 10000 && uid <= 19999; }
+    static boolean usableRootGrant(boolean live, boolean foreground, boolean consumed, long now, long expiry) {
+        return live && foreground && !consumed && now < expiry;
+    }
+    // Compare the entire durable attempt, not only target version/digest; an
+    // explicit later attempt of the same APK has its own distinct local nonce.
+    static boolean sameRootAttempt(java.util.Map<String,?> before, java.util.Map<String,?> current) {
+        return before != null && current != null && before.get("attempt") instanceof String nonce
+                && nonce.matches("[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}")
+                && before.equals(current);
+    }
+    enum RootReadback { PENDING, VERIFIED, SUPERSEDED, FAILED }
+    static RootReadback rootReadback(boolean official, boolean retainedIdentity, long observedVersion,
+            long targetVersion, boolean exactTarget, boolean exactOld, boolean terminalFailure) {
+        if (!official || !retainedIdentity || targetVersion <= 100000 || observedVersion <= 0)
+            return RootReadback.PENDING;
+        if (observedVersion == targetVersion && exactTarget) return RootReadback.VERIFIED;
+        if (observedVersion > targetVersion) return RootReadback.SUPERSEDED;
+        if (observedVersion < targetVersion && exactOld && terminalFailure) return RootReadback.FAILED;
+        return RootReadback.PENDING;
+    }
+    static boolean rootInstallScalars(long size, String digest, long targetVersion) {
+        return size > 0 && size <= MAX_APK && digest != null && digest.matches("[0-9a-f]{64}")
+                && targetVersion > 100000 && targetVersion <= 2100000000L;
+    }
     static boolean shouldCheckAutomatically(boolean foreground, boolean optedIn,
             boolean notificationsAllowed, boolean channelEnabled, boolean validatedNetwork) {
         return foreground && optedIn && notificationsAllowed && channelEnabled && validatedNetwork;

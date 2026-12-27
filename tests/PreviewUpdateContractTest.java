@@ -40,6 +40,59 @@ final class PreviewUpdateContractTest {
             previous = eligible;
         }
         expect(checks == 2);
-        System.out.println("PASS: exact Preview verification, manual install and passive eligibility transition contract");
+        // The persisted Root result is deliberately not an input. No live,
+        // resumed, unused, unexpired session means ordinary installer.
+        for (int flags = 0; flags < 8; flags++) {
+            boolean live = (flags & 1) != 0, foreground = (flags & 2) != 0, spent = (flags & 4) != 0;
+            expect(PreviewUpdateContract.usableRootGrant(live, foreground, spent, 10, 11) == (flags == 3));
+            expect(!PreviewUpdateContract.usableRootGrant(live, foreground, spent, 11, 11));
+            expect(!PreviewUpdateContract.usableRootGrant(live, foreground, spent, 12, 11));
+        }
+        expect(PreviewUpdateContract.isRootId("uid=0(root) gid=0(root)"));
+        expect(PreviewUpdateContract.isRootId("  uid=0(root) gid=0(root)\n"));
+        for (String id : new String[]{null, "", "uid=10000(app)", "uid=01(root)", "denied uid=0(root)", "uid=0"})
+            expect(!PreviewUpdateContract.isRootId(id));
+        expect(PreviewUpdateContract.ownerUserUid(10000));
+        expect(PreviewUpdateContract.ownerUserUid(19999));
+        for (int uid : new int[]{0, 9999, 20000, 110000, 1019999}) expect(!PreviewUpdateContract.ownerUserUid(uid));
+        String digest = "a".repeat(64);
+        expect(PreviewUpdateContract.rootInstallScalars(1, digest, 100397));
+        expect(PreviewUpdateContract.rootInstallScalars(PreviewUpdateContract.MAX_APK, digest, 100397));
+        for (long size : new long[]{0, -1, PreviewUpdateContract.MAX_APK + 1})
+            expect(!PreviewUpdateContract.rootInstallScalars(size, digest, 100397));
+        for (String invalid : new String[]{null, "", digest + "x", "A".repeat(64), "a".repeat(63)+"\n", "../../"})
+            expect(!PreviewUpdateContract.rootInstallScalars(1, invalid, 100397));
+        for (long version : new long[]{0, 100000, 2100000001L})
+            expect(!PreviewUpdateContract.rootInstallScalars(1, digest, version));
+        // Exact target bytes, public package/certificate and retained UID/first
+        // install time are required. A newer external installation is distinct.
+        for (int flags = 0; flags < 8; flags++) {
+            boolean official = (flags & 1) != 0, retained = (flags & 2) != 0, match = (flags & 4) != 0;
+            expect(PreviewUpdateContract.rootReadback(official, retained, 100398, 100398, match, false, false)
+                    == (flags == 7 ? PreviewUpdateContract.RootReadback.VERIFIED : PreviewUpdateContract.RootReadback.PENDING));
+            expect(PreviewUpdateContract.rootReadback(official, retained, 100399, 100398, false, false, false)
+                    == ((flags & 3) == 3 ? PreviewUpdateContract.RootReadback.SUPERSEDED : PreviewUpdateContract.RootReadback.PENDING));
+            expect(PreviewUpdateContract.rootReadback(official, retained, 100397, 100398, false, match, true)
+                    == (flags == 7 ? PreviewUpdateContract.RootReadback.FAILED : PreviewUpdateContract.RootReadback.PENDING));
+        }
+        expect(PreviewUpdateContract.rootReadback(true, true, 100397, 100398, false, true, false)
+                == PreviewUpdateContract.RootReadback.PENDING); // Unknown result cannot be retried.
+        expect(PreviewUpdateContract.rootReadback(true, true, 100398, 100398, false, true, true)
+                == PreviewUpdateContract.RootReadback.PENDING); // Matching version alone is not proof.
+        java.util.Map<String,Object> oldAttempt = java.util.Map.of("attempt", "12345678-1234-4123-8123-123456789abc",
+                "target", 100398L, "digest", digest, "oldUid", 10001, "oldTime", 42L);
+        expect(PreviewUpdateContract.sameRootAttempt(oldAttempt, new java.util.HashMap<>(oldAttempt)));
+        java.util.Map<String,Object> successor = new java.util.HashMap<>(oldAttempt);
+        successor.put("attempt", "12345678-1234-4123-8123-123456789abd");
+        expect(!PreviewUpdateContract.sameRootAttempt(oldAttempt, successor)); // Same target, different local attempt.
+        successor = new java.util.HashMap<>(oldAttempt);
+        successor.put("terminal", "INSTALL_FAILED");
+        expect(!PreviewUpdateContract.sameRootAttempt(oldAttempt, successor)); // Recompute with fresh terminal.
+        successor = new java.util.HashMap<>(oldAttempt);
+        successor.put("oldUid", 10002);
+        expect(!PreviewUpdateContract.sameRootAttempt(oldAttempt, successor));
+        expect(!PreviewUpdateContract.sameRootAttempt(oldAttempt, java.util.Map.of("lastDisposition", "VERIFIED")));
+        expect(!PreviewUpdateContract.sameRootAttempt(java.util.Map.of("attempt", "not-a-nonce"), java.util.Map.of("attempt", "not-a-nonce")));
+        System.out.println("PASS: exact Preview verification, manual install, passive eligibility, live Root claim, exact reconciliation and stale attempt fences");
     }
 }
