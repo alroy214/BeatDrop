@@ -1215,6 +1215,8 @@ def tap_bottom_tab(label):
     # Tap the Material item itself, not the decorative label's rectangle.
     def target():
         tree = snapshot()
+        if collapse_shade_if_open(tree):
+            return None
         bars = [node for node in tree.iter("node")
                 if node.get("resource-id", "").endswith(":id/beatdrop_bottom_navigation")]
         # Prefer the navigation bar; fall back to any clickable node
@@ -1249,7 +1251,7 @@ def tap_bottom_tab(label):
         try:
             x, y = until(f"clickable bottom tab {label!r}", target)
         except AssertionError:
-            dump_visible(snapshot(), f"bottom tab {label!r}")
+            dump_visible(f"bottom tab {label!r}", snapshot())
             raise
         adb("shell", "input", "tap", str(x), str(y))
         try:
