@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   upgrade:
-    if: ${{ github.repository == 'alroy214/BeatDrop' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == 'alroy214/BeatDrop' && github.head_ref == 'review/verify-preview-708-to-712' && github.base_ref == 'main' && github.event.pull_request.base.sha == 'fbc53af282ee5a1037c228d0b074a6b5592dca77' && github.event.before == 'ad3f1046447cc8401d0ec8b0f2961077889ef322' && github.run_attempt == 1 }}
+    if: ${{ github.repository == 'alroy214/BeatDrop' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == 'alroy214/BeatDrop' && github.head_ref == 'review/verify-preview-708-to-712' && github.base_ref == 'main' && github.event.pull_request.base.sha == 'fbc53af282ee5a1037c228d0b074a6b5592dca77' && github.event.before == 'b2c3d55e046fc44d18d4b223d773d02c29251d86' && github.run_attempt == 1 }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -94,9 +94,35 @@ jobs:
                   time.sleep(1)
               raise AssertionError(label + ': timed out')
 
+          XML = '/sdcard/beatdrop-upgrade-qa.xml'
+          DUMP_TTY = None
+
+          def hierarchy(text):
+              root = ET.fromstring(text)
+              if root.tag != 'hierarchy' or not root.findall('node'):
+                  raise ET.ParseError('UI hierarchy unavailable')
+              return root
+
           def tree():
-              adb('shell', 'uiautomator', 'dump', '/sdcard/beatdrop-upgrade-qa.xml')
-              return ET.fromstring(adb('shell', 'cat', '/sdcard/beatdrop-upgrade-qa.xml'))
+              global DUMP_TTY
+              if DUMP_TTY is not False:
+                  try:
+                      output = adb('exec-out', 'uiautomator', 'dump', '/dev/tty')
+                      start, end = output.find('<?xml'), output.rfind('</hierarchy>')
+                      if 0 <= start < end:
+                          root = hierarchy(output[start:end + len('</hierarchy>')])
+                          DUMP_TTY = True
+                          return root
+                  except (subprocess.SubprocessError, ET.ParseError):
+                      pass
+                  if DUMP_TTY is True:
+                      raise ET.ParseError('UI hierarchy unavailable')
+                  DUMP_TTY = False
+              adb('shell', 'rm', '-f', XML)
+              output = adb('shell', 'uiautomator', 'dump', XML)
+              if XML not in output or re.search(r'\berror\b', output, re.I):
+                  raise ET.ParseError('UI hierarchy unavailable')
+              return hierarchy(adb('exec-out', 'cat', XML))
 
           def matches(root, label, packages={PKG}):
               return [n for n in root.iter('node') if label in (n.get('text'), n.get('content-desc'))
@@ -171,10 +197,86 @@ jobs:
                       node = parent.get(node)
               return False
 
+          def focus_packages():
+              output = adb('shell', 'dumpsys', 'window', 'displays')
+              found = set()
+              for line in output.splitlines():
+                  if re.search(r'\bmCurrentFocus\s*=', line):
+                      found.update(re.findall(r'\b([\w.]+)/[\w.$]+', line))
+              return found
+
+          def valid_bounds(node):
+              bounds = re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]', node.get('bounds', ''))
+              if not bounds:
+                  return None
+              left, top, right, bottom = map(int, bounds.groups())
+              return (left, top, right, bottom) if left < right and top < bottom else None
+
+          def navigation_target(root, label, foreground, screen_height):
+              if foreground != {PKG}:
+                  return None
+              bars = [n for n in root.iter('node')
+                      if n.get('resource-id', '').endswith(':id/beatdrop_bottom_navigation')]
+              if bars:
+                  hits = clickable_targets(root, label, within_navigation=True)
+                  return hits[0] if len(bars) == len(hits) == 1 and valid_bounds(hits[0]) else None
+              # Accessibility may omit non-actionable containers. Require the actual
+              # three enabled app-owned tab items in one horizontal row, never an
+              # arbitrary screen Settings label. Content descriptions are exact.
+              tabs, boxes = {}, []
+              for name in ('Home', 'Queue', 'Settings'):
+                  hits = [n for n in root.iter('node') if n.get('package') == PKG
+                          and n.get('content-desc') == name and n.get('enabled') == 'true'
+                          and n.get('clickable') == 'true' and valid_bounds(n)]
+                  if len(hits) != 1:
+                      return None
+                  tabs[name] = hits[0]
+                  boxes.append(valid_bounds(hits[0]))
+              if any(b[1] < screen_height * 2 // 3 or b[3] > screen_height for b in boxes):
+                  return None
+              ordered = sorted(boxes)
+              if any(a[2] > b[0] for a, b in zip(ordered, ordered[1:])):
+                  return None
+              middle = [(b[1] + b[3]) / 2 for b in boxes]
+              if max(middle) - min(middle) > min(b[3] - b[1] for b in boxes) / 5:
+                  return None
+              return tabs.get(label)
+
+          def start_main():
+              output = adb('shell', 'am', 'start', '-W', '-n', ACTIVITY)
+              if not re.search(r'^Status: ok\s*$', output, re.M):
+                  raise AssertionError('Explicit BeatDrop launch not acknowledged')
+
           def launch_settings():
-              adb('shell', 'am', 'start', '-W', '-n', ACTIVITY)
-              tap('Settings', within_navigation=True)
-              wait('Appearance card visible', lambda: matches(tree(), 'Appearance'))
+              start_main()
+              launch_recovered = False
+              known = {'fresh': False, 'own': False, 'launcher': False, 'bar': False, 'three': False}
+              def target():
+                  nonlocal launch_recovered
+                  root = tree()
+                  focused = focus_packages()
+                  known['fresh'] = True
+                  known['own'] = focused == {PKG}
+                  launcher = 'com.google.android.apps.nexuslauncher'
+                  known['launcher'] = focused == {launcher}
+                  known['bar'] = any(n.get('resource-id', '').endswith(':id/beatdrop_bottom_navigation')
+                                     for n in root.iter('node'))
+                  known['three'] = all(matches(root, name) for name in ('Home', 'Queue', 'Settings'))
+                  if known['launcher'] and not launch_recovered and all(matches(root, name, {launcher})
+                          for name in ('At a glance', 'Google search', APP_LABEL)):
+                      launch_recovered = True
+                      start_main()
+                      return None
+                  size = adb('shell', 'wm', 'size').splitlines()[-1]
+                  height = re.search(r'\d+x(\d+)', size)
+                  return navigation_target(root, 'Settings', focused, int(height.group(1))) if height else None
+              try:
+                  node = wait('Unique native BeatDrop Settings tab', target)
+              except AssertionError:
+                  print('Settings navigation diagnostic: ' + repr(known), flush=True)
+                  raise
+              tap_node(node)
+              wait('Appearance card visible', lambda: focus_packages() == {PKG} and matches(tree(), 'Appearance'))
 
           def identity(code, digest):
               info = adb('shell', 'dumpsys', 'package', PKG)
@@ -188,6 +290,37 @@ jobs:
               installed_digest = adb('shell', 'sha256sum', paths[0].removeprefix('package:')).split()[0]
               assert installed_digest == digest, 'Wrong installed APK bytes'
               return uid.group(1), first.group(1).strip()
+
+          def self_test_navigation():
+              def fixture(names, package=PKG, shifted=False, duplicate=False):
+                  root = ET.Element('hierarchy')
+                  for i, name in enumerate(names):
+                      top = 100 if shifted else 900
+                      ET.SubElement(root, 'node', {'content-desc': name, 'package': package,
+                          'enabled': 'true', 'clickable': 'true', 'bounds': f'[{i*100},{top}][{(i+1)*100},{top+80}]'})
+                  if duplicate:
+                      ET.SubElement(root, 'node', dict(root[-1].attrib))
+                  return root
+              exact = fixture(('Home', 'Queue', 'Settings'))
+              assert navigation_target(exact, 'Settings', {PKG}, 1000) is exact[-1]
+              assert navigation_target(exact, 'Settings', {'other.app'}, 1000) is None
+              assert navigation_target(fixture(('Home', 'Queue', 'Settings'), package='other.app'), 'Settings', {PKG}, 1000) is None
+              assert navigation_target(fixture(('Home', 'Settings')), 'Settings', {PKG}, 1000) is None
+              assert navigation_target(fixture(('Home', 'Queue', 'Settings'), shifted=True), 'Settings', {PKG}, 1000) is None
+              assert navigation_target(fixture(('Home', 'Queue', 'Settings'), duplicate=True), 'Settings', {PKG}, 1000) is None
+              bar = ET.Element('hierarchy')
+              container = ET.SubElement(bar, 'node', {'resource-id': PKG+':id/beatdrop_bottom_navigation'})
+              container.extend(list(exact))
+              assert navigation_target(bar, 'Settings', {PKG}, 1000) is exact[-1]
+              try:
+                  hierarchy('<hierarchy/>')
+              except ET.ParseError:
+                  pass
+              else:
+                  raise AssertionError('Empty hierarchy must reject')
+              print('PASS: strict native Settings locator fixtures (8 cases)', flush=True)
+
+          self_test_navigation()
 
           listed = subprocess.run(['adb', 'shell', 'pm', 'list', 'packages', PKG], check=True, capture_output=True, text=True, timeout=35).stdout
           assert 'package:' + PKG not in listed.splitlines(), 'Fresh emulator required'
