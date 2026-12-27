@@ -4,4 +4,6 @@
     <string name="foreground_update_offer_channel">System updates</string>
     <string name="foreground_update_offer_title">BeatDrop update available</string>
     <string name="foreground_update_offer_action">View update</string>
+    <string name="preview_update_download_install">Download &amp; install</string>
+    <string name="preview_root_install_pending">Root installation is being checked. Do not start another update until the installed version is confirmed.</string>
 </resources>
