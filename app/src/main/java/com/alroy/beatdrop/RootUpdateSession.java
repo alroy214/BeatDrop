@@ -14,6 +14,9 @@ import java.io.FileInputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
@@ -98,43 +101,57 @@ final class RootUpdateSession {
         catch (IllegalArgumentException unknown) { return Disposition.NONE; }
     }
 
+    private static String text(Map<String,?> data, String key, String fallback) {
+        Object value = data.get(key);
+        return value instanceof String s ? s : fallback;
+    }
+    private static long number(Map<String,?> data, String key, long fallback) {
+        Object value = data.get(key);
+        return value instanceof Number n ? n.longValue() : fallback;
+    }
+
     /** Run only on opening the updater, explicit local check, or terminal supervisor return. */
     static void reconcile(Activity activity, Terminal terminal, Consumer<Disposition> callback) {
         SharedPreferences p = prefs(activity);
         long target = p.getLong("target", 0);
         if (target == 0) { callback.accept(lastDisposition(p)); return; }
-        String expected = p.getString("digest", "");
         if (terminal != Terminal.UNKNOWN) p.edit().putString("terminal", terminal.name()).commit();
+        // Freeze the exact attempt on Main, including its distinct local nonce.
+        // The worker reads the APK only; all pending mutations serialize on Main.
+        Map<String,?> snapshot = new HashMap<>(p.getAll());
+        String expected = text(snapshot, "digest", "");
         new Thread(() -> {
-            Disposition result = Disposition.PENDING;
+            PreviewUpdateContract.RootReadback proof = PreviewUpdateContract.RootReadback.PENDING;
             try {
                 PreviewUpdates.InstalledIdentity current = PreviewUpdates.installedIdentity(activity, true);
-                boolean official = PreviewUpdateContract.PACKAGE.equals(p.getString("package", ""))
-                        && PreviewUpdateContract.CERT.equals(p.getString("cert", ""))
+                boolean official = PreviewUpdateContract.PACKAGE.equals(text(snapshot, "package", ""))
+                        && PreviewUpdateContract.CERT.equals(text(snapshot, "cert", ""))
                         && PreviewUpdateContract.rootInstallScalars(1, expected, target);
-                boolean retained = current.uid == p.getInt("oldUid", -1)
-                        && current.firstInstallTime == p.getLong("oldTime", -1);
-                boolean exactTarget = current.version == target && current.versionName.equals(p.getString("targetName", ""))
+                boolean retained = current.uid == number(snapshot, "oldUid", -1)
+                        && current.firstInstallTime == number(snapshot, "oldTime", -1);
+                boolean exactTarget = current.version == target && current.versionName.equals(text(snapshot, "targetName", ""))
                         && current.sha256.equals(expected);
-                boolean exactOld = current.version == p.getLong("oldVersion", -1)
-                        && current.versionName.equals(p.getString("oldName", ""))
-                        && current.sha256.equals(p.getString("oldDigest", ""));
-                String observedTerminal = p.getString("terminal", Terminal.UNKNOWN.name());
+                boolean exactOld = current.version == number(snapshot, "oldVersion", -1)
+                        && current.versionName.equals(text(snapshot, "oldName", ""))
+                        && current.sha256.equals(text(snapshot, "oldDigest", ""));
+                String observedTerminal = text(snapshot, "terminal", Terminal.UNKNOWN.name());
                 boolean failed = terminal != Terminal.UNKNOWN || Terminal.PREWRITE_REJECTED.name().equals(observedTerminal)
                         || Terminal.INSTALL_FAILED.name().equals(observedTerminal);
-                PreviewUpdateContract.RootReadback proof = PreviewUpdateContract.rootReadback(official, retained,
+                proof = PreviewUpdateContract.rootReadback(official, retained,
                         current.version, target, exactTarget, exactOld, failed);
-                if (proof != PreviewUpdateContract.RootReadback.PENDING
-                        && p.getLong("target", 0) == target && expected.equals(p.getString("digest", ""))) {
-                    // Exact success, observed external supersession, or proven terminal
-                    // failure with unchanged old identity. No automatic fallback or retry.
-                    if (p.edit().clear().putString("lastDisposition", proof.name()).commit())
-                        result = Disposition.valueOf(proof.name());
-                }
             } catch (Exception unavailable) { /* preserve uncertain attempt */ }
-            if (result == Disposition.PENDING && p.getLong("target", 0) == 0) result = lastDisposition(p);
-            Disposition observed = result;
-            MAIN.post(() -> callback.accept(observed));
+            PreviewUpdateContract.RootReadback observed = proof;
+            MAIN.post(() -> {
+                Disposition result = Disposition.PENDING;
+                // This compare and commit share Main with start() and every
+                // pending mutation. Old readback cannot clear any newer nonce.
+                if (observed != PreviewUpdateContract.RootReadback.PENDING
+                        && PreviewUpdateContract.sameRootAttempt(snapshot, p.getAll())
+                        && p.edit().clear().putString("lastDisposition", observed.name()).commit())
+                    result = Disposition.valueOf(observed.name());
+                if (result == Disposition.PENDING && p.getLong("target", 0) == 0) result = lastDisposition(p);
+                callback.accept(result);
+            });
         }, "preview-root-installed-readback").start();
     }
 
@@ -155,7 +172,8 @@ final class RootUpdateSession {
             if (!update.before.sameMetadata(current) || current.version >= update.version) return Start.BLOCKED;
         } catch (Exception unavailable) { return Start.BLOCKED; }
         SharedPreferences p = prefs(activity);
-        if (!p.edit().clear().putLong("target", update.version).putString("targetName", update.versionName)
+        String attempt = UUID.randomUUID().toString();
+        if (!p.edit().clear().putString("attempt", attempt).putLong("target", update.version).putString("targetName", update.versionName)
                 .putString("digest", update.digest).putString("package", PreviewUpdateContract.PACKAGE)
                 .putString("cert", PreviewUpdateContract.CERT).putLong("oldVersion", update.before.version)
                 .putString("oldName", update.before.versionName).putString("oldDigest", update.before.sha256)
@@ -172,7 +190,8 @@ final class RootUpdateSession {
             update.file.delete();
             grant.close();
             MAIN.post(() -> {
-                if (p.getLong("target", 0) == update.version && update.digest.equals(p.getString("digest", "")))
+                if (attempt.equals(p.getString("attempt", "")) && p.getLong("target", 0) == update.version
+                        && update.digest.equals(p.getString("digest", "")))
                     reconcile(activity, terminal, callback);
             });
         }, "preview-root-one-install").start();
