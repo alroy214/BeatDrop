@@ -1297,6 +1297,16 @@ def tap_bottom_tab(label):
             print(f"device smoke: bottom tab {label!r} not selected; "
                   f"page_key={page_key(tree)!r}", file=sys.stderr, flush=True)
             dump_visible(f"bottom tab {label!r} after tap", tree)
+            texts = {node.get("text", "") for node in tree.iter("node")}
+            if any("keeps stopping" in text for text in texts):
+                try:
+                    log = adb("shell", "logcat", "-d", "-t", "400",
+                              "AndroidRuntime:E", "*:S")
+                    print(f"device smoke: crash logcat:\n{log[-6000:]}",
+                          file=sys.stderr, flush=True)
+                except Exception as error:
+                    print(f"device smoke: logcat failed: {error}",
+                          file=sys.stderr, flush=True)
             continue
     raise AssertionError(f"bottom tab {label!r} never became selected")
 
