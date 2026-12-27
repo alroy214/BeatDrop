@@ -93,11 +93,16 @@ final class RootUpdateSession {
     /** Durable prior attempt, never a grant. No expensive hashing in UI render. */
     static boolean pending(Activity activity) { return prefs(activity).getLong("target", 0) > 0; }
 
-    /** Run only on opening the updater or terminal supervisor return; never poll or dispatch. */
+    private static Disposition lastDisposition(SharedPreferences p) {
+        try { return Disposition.valueOf(p.getString("lastDisposition", Disposition.NONE.name())); }
+        catch (IllegalArgumentException unknown) { return Disposition.NONE; }
+    }
+
+    /** Run only on opening the updater, explicit local check, or terminal supervisor return. */
     static void reconcile(Activity activity, Terminal terminal, Consumer<Disposition> callback) {
         SharedPreferences p = prefs(activity);
         long target = p.getLong("target", 0);
-        if (target == 0) return;
+        if (target == 0) { callback.accept(lastDisposition(p)); return; }
         String expected = p.getString("digest", "");
         if (terminal != Terminal.UNKNOWN) p.edit().putString("terminal", terminal.name()).commit();
         new Thread(() -> {
@@ -127,6 +132,7 @@ final class RootUpdateSession {
                         result = Disposition.valueOf(proof.name());
                 }
             } catch (Exception unavailable) { /* preserve uncertain attempt */ }
+            if (result == Disposition.PENDING && p.getLong("target", 0) == 0) result = lastDisposition(p);
             Disposition observed = result;
             MAIN.post(() -> callback.accept(observed));
         }, "preview-root-installed-readback").start();
