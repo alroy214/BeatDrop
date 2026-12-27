@@ -64,12 +64,14 @@ final class PreviewUpdates {
         autoSwitch.setChecked(autoCheckEnabled(activity));
         // Same switch standard as Setup: check in the thumb only
         // while on, never on an off switch.
-        autoSwitch.setThumbIconResource(
-                autoSwitch.isChecked() ? R.drawable.ic_check : 0);
+        if (autoSwitch.isChecked())
+            autoSwitch.setThumbIconResource(R.drawable.ic_check);
+        else autoSwitch.setThumbIconDrawable(null);
         autoSwitch.setContentDescription(
                 activity.getString(R.string.preview_update_auto_check));
         autoSwitch.setOnCheckedChangeListener((v, checked) -> {
-            autoSwitch.setThumbIconResource(checked ? R.drawable.ic_check : 0);
+            if (checked) autoSwitch.setThumbIconResource(R.drawable.ic_check);
+            else autoSwitch.setThumbIconDrawable(null);
             activity.getSharedPreferences("preview_updates", Activity.MODE_PRIVATE)
                     .edit().putBoolean("auto_check", checked).apply();
             if (checked) check();

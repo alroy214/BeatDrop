@@ -450,7 +450,10 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
                 new com.google.android.material.materialswitch.MaterialSwitch(
                         requireActivity());
         toggle.setChecked(checked);
-        toggle.setThumbIconResource(checked ? R.drawable.ic_check : 0);
+        // setThumbIconResource(0) crashes (NotFoundException #0x0);
+        // clearing the drawable is the off state.
+        if (checked) toggle.setThumbIconResource(R.drawable.ic_check);
+        else toggle.setThumbIconDrawable(null);
         toggle.setContentDescription(getString(label));
         row.addView(toggle);
         row.addView(explainButton(label, explanation));
@@ -462,7 +465,8 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
                 android.R.attr.selectableItemBackground, ripple, true);
         row.setBackgroundResource(ripple.resourceId);
         toggle.setOnCheckedChangeListener((b, v) -> {
-            toggle.setThumbIconResource(v ? R.drawable.ic_check : 0);
+            if (v) toggle.setThumbIconResource(R.drawable.ic_check);
+            else toggle.setThumbIconDrawable(null);
             if (onToggle != null) onToggle.accept(v);
         });
         row.setOnClickListener(v -> toggle.toggle());
