@@ -128,18 +128,22 @@ ui_status() {
     return 1
   fi
   # Fresh activity, so the page starts at the top. Each swipe moves 40%
-  # of the height as a slow drag (no fling), so consecutive viewports
-  # overlap and no line can be jumped over between dumps. The swipe
-  # stays clear of the bottom navigation bar.
-  local stage=heading seen_page=false previous= unchanged=0 signature attempt recoveries=0 expanded=false
+  # of the actual verified outer viewport, overlapping consecutive dumps.
+  # Never scroll an unverified window or start on a color control.
+  local stage=heading seen_page=false previous= unchanged=0 signature attempt recoveries=0
+  local viewport_key=- color_recoveries=0 color_pending=false last_blocked=
   for attempt in $(seq 1 40); do
-    if at 30 "dump-$phase" shell uiautomator dump /data/local/tmp/beatdrop-xposed.xml >/dev/null 2>&1 &&
+    # Remove only this disposable fixture's exact scratch file, so an adb
+    # success with a stale remote hierarchy cannot authorize input.
+    rm -f "xposed-evidence/$phase.xml"
+    if at 15 "clear-dump-$phase" shell rm -f /data/local/tmp/beatdrop-xposed.xml >/dev/null 2>&1 &&
+       at 30 "dump-$phase" shell uiautomator dump /data/local/tmp/beatdrop-xposed.xml >/dev/null 2>&1 &&
        at 30 "pull-$phase" pull /data/local/tmp/beatdrop-xposed.xml "xposed-evidence/$phase.xml" >/dev/null 2>&1; then
       # Exact-dialog recovery, bounded per phase (#51): launcher-anr.py
       # only matches the Pixel Launcher ANR dialog, and the focus check
       # confirms it is the foreground window before any tap.
       local close_x close_y point
-      if [[ "${GITHUB_ACTIONS:-}" == true && "$recoveries" -lt 3 ]] &&
+      if [[ "${GITHUB_ACTIONS:-}" == true && "$recoveries" -lt 3 && "$color_pending" == false ]] &&
          point="$(launcher_anr_close_point "xposed-evidence/$phase.xml")" &&
          read -r close_x close_y <<< "$point" &&
          launcher_anr_focused; then
@@ -150,9 +154,66 @@ ui_status() {
         sleep 2
         start_settings "$phase" "-recovery-$recoveries" ||
           echo "XPOSED_START_NOT_OK phase=$phase recovery=$recoveries (search continues)"
-        stage=heading; seen_page=false; previous=; unchanged=0
+        stage=heading; seen_page=false; previous=; unchanged=0; viewport_key=-
         continue
       fi
+      # Capture current focus and classify this same fresh hierarchy before
+      # any swipe, opposite-mode failure or success. Only the exact observed
+      # Text color modal can receive a single noncommitting Cancel action.
+      local decision action viewport sx sy ey
+      if ! at 30 "focus-$phase" shell dumpsys window displays > "xposed-evidence/$phase-focus.txt" 2>&1; then
+        sleep 1
+        continue
+      fi
+      decision="$(python3 scripts/xposed-settings-ui.py "$PACKAGE" "$width" "$height" "$viewport_key" \
+        "xposed-evidence/$phase.xml" "xposed-evidence/$phase-focus.txt")"
+      read -r action viewport sx sy ey <<< "$decision"
+      case "$action" in
+        cancel)
+          if [[ "$color_recoveries" == 0 && "$color_pending" == false && "$viewport" =~ ^[0-9]+$ && "$sx" =~ ^[0-9]+$ ]]; then
+            color_recoveries=1
+            color_pending=true
+            cp "xposed-evidence/$phase.xml" "xposed-evidence/$phase-text-color-modal.xml"
+            echo "XPOSED_EMULATOR_RECOVERY=$phase: verified Text color Cancel once (no apply)"
+            if ! at 15 "color-cancel-$phase" shell input tap "$viewport" "$sx"; then
+              capture_failure_evidence "$phase"
+              phase_end
+              return 1
+            fi
+          fi
+          # No repeat tap, even if cancellation is unconfirmed.
+          sleep 1
+          continue
+          ;;
+        settings)
+          if [[ "$color_pending" == true ]]; then
+            # The Cancel must first yield an actual fresh Settings viewport.
+            # Restart only this disposable app's Settings to resume from
+            # the top with all original phase assertions still required.
+            echo "XPOSED_TEXT_COLOR_DISMISSED=$phase"
+            color_pending=false
+            if ! at 30 "force-stop-$phase-color-recovery" shell am force-stop "$PACKAGE" ||
+               ! start_settings "$phase" "-color-recovery"; then
+              capture_failure_evidence "$phase"
+              phase_end
+              return 1
+            fi
+            stage=heading; seen_page=false; previous=; unchanged=0; viewport_key=-
+            sleep 1
+            continue
+          fi
+          viewport_key="$viewport"
+          last_blocked=
+          ;;
+        *)
+          if [[ "$decision" != "$last_blocked" ]]; then
+            echo "XPOSED_SETTINGS_INPUT_BLOCKED=$phase $decision"
+            last_blocked="$decision"
+          fi
+          sleep 1
+          continue
+          ;;
+      esac
       if grep -Fq "text=\"$forbidden\"" "xposed-evidence/$phase.xml" ||
          grep -Eq "$forbidden_tier" "xposed-evidence/$phase.xml"; then
         echo "XPOSED_PHASE_FAIL=$phase opposite-module-state"
@@ -195,9 +256,17 @@ ui_status() {
         phase_end
         return 1
       fi
+      # Coordinates are derived only from the verified viewport and a blank
+      # edge. A missing safe edge or failed dump never authorizes a swipe.
+      if [[ "$sx" =~ ^[0-9]+$ && "$sy" =~ ^[0-9]+$ && "$ey" =~ ^[0-9]+$ ]]; then
+        at 15 "swipe-$phase" shell input swipe "$sx" "$sy" "$sx" "$ey" 400 >/dev/null 2>&1 || true
+      else
+        echo "XPOSED_PHASE_FAIL=$phase stage=$stage no-safe-scroll-edge"
+        capture_failure_evidence "$phase"
+        phase_end
+        return 1
+      fi
     fi
-    at 15 "swipe-$phase" shell input swipe $((width / 2)) $((height * 72 / 100)) \
-      $((width / 2)) $((height * 32 / 100)) 400 >/dev/null 2>&1 || true
     sleep 1
   done
   echo "XPOSED_PHASE_FAIL=$phase stage=$stage search-exhausted recoveries=$recoveries"
@@ -557,6 +626,8 @@ PYEOF
   echo "CAMERA_GO_NO_ACTIVITY_TRANSPORT=true"
 }
 
+# Pure synthetic UI-decision regressions run before the native phase assertions.
+python3 scripts/xposed-settings-ui.py --self-test
 ui_status standard not_detected
 # Pinned Pointify laboratory versions; no production key or physical boot image.
 download https://github.com/topjohnwu/Magisk/releases/download/v31.1/Magisk-v31.1.apk "$tmp/magisk.apk" 89cefac0a318afa39fb3880c45c87b036c05bc1ebf02a7a715b7f8d7c26ac6e7
