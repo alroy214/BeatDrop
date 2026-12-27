@@ -1,0 +1,38 @@
+name: Photos QA - protected sign-in readiness
+
+# Issue #60. The accountless CI emulator remains separate (PR #65).
+# Do not add PR, push, workflow_call, or pull_request_target triggers.
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: beatdrop-photos-qa-sign-in
+  cancel-in-progress: false
+
+jobs:
+  sign-in-readiness:
+    if: github.repository == 'alroy214/BeatDrop' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    environment: PHOTOS_QA_EMAIL
+    steps:
+      - name: Stop before accessing credentials
+        shell: bash
+        run: |
+          printf '%s\n' '::error::Signed-in Photos QA is not configured. No emulator was started and no credentials were accessed.'
+          exit 1
+
+# Review before adding a real sign-in step:
+# - Keep the environment restricted to the exact main branch. Review the
+#   workflow and dependencies before granting access to the isolated test account.
+# - A legitimate sign-in path must avoid storing credentials in command lines,
+#   traces, cache, snapshots, screen recordings, logs, or artifacts. Do not
+#   export an authenticated device image or reuse a personal account.
+# - Stop without retry on challenge, verification, unexpected UI, or uncertain
+#   identity; never bypass Google checks. Record only a generic outcome, not
+#   an account identifier or any account content.
+# - No checkout or third-party action in the protected job as drafted. This
+#   workflow deliberately cannot succeed or access any secrets until a
+#   working credential-entry design has been independently reviewed.
