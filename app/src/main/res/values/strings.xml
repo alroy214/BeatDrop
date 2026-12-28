@@ -464,6 +464,9 @@
     <string name="preview_update_current">Up to date</string>
     <string name="preview_update_downloading">Downloading…</string>
     <string name="preview_update_failed">Update failed. Retry</string>
+    <string name="preview_update_check_connection">Cannot check for updates. Check your connection.</string>
+    <string name="preview_update_check_unavailable">Update information unavailable. Try again later.</string>
+    <string name="preview_update_previous_install_failed">Previous installation failed.</string>
     <string name="preview_update_reinstall">This Preview is not official-signed. Uninstall it, then install the latest Preview.</string>
     <string name="preview_update_found">Preview %1$d available</string>
     <string name="preview_update_install">Download &amp; install</string>
