@@ -1,0 +1,416 @@
+name: Verify signed BeatDrop server upgrade 708 to 712
+on:
+  pull_request:
+    types: [synchronize]
+    branches: [main]
+    paths:
+      - .github/workflows/verify-preview-708-to-712.yml
+permissions: {}
+concurrency:
+  group: beatdrop-preview-708-to-712-proof
+  cancel-in-progress: false
+jobs:
+  upgrade:
+    if: ${{ github.repository == 'alroy214/BeatDrop' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == 'alroy214/BeatDrop' && github.head_ref == 'review/verify-preview-708-to-712' && github.base_ref == 'main' && github.event.pull_request.base.sha == 'fbc53af282ee5a1037c228d0b074a6b5592dca77' && github.event.before == '7cb0a89cfb27c192ba2b9ad0b4209f7b13af903d' && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - name: Verify exact public baseline and target checksum contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=https://github.com/alroy214/BeatDrop/releases/download
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --max-time 60 "$base/preview-708/BeatDrop.Preview.708.apk" -o baseline.apk
+          printf '%s  baseline.apk\n' f7282833c0986c9aaa2aec43ddd913e7c395168677351b7f8e3a07a4fef73670 | sha256sum -c -
+          curl --fail --silent --show-error --location --max-time 60 "$base/preview-712/SHA256SUMS" -o target.sha256
+          printf '%s  target.sha256\n' ddb91c12cb06a9aed4e2f7436a004b715b43cd10a31f9d73d68bab87fb8ac8d0 | sha256sum -c -
+          printf '%s  BeatDrop.Preview.712.apk\n' f81cd264ab332b905450af97a83c1b3c7d5a149b6a0abf2cb2682a93cdcf2649 | cmp - target.sha256
+          curl --fail --silent --show-error --location --max-time 60 "$base/preview-708/SHA256SUMS" -o baseline.sha256
+          printf '%s  baseline.sha256\n' 4ebce3a0798abd1d6a3543d6fffe1d5ade1ef9780eae851fdcccacc621f8927b | sha256sum -c -
+          printf '%s  BeatDrop.Preview.708.apk\n' f7282833c0986c9aaa2aec43ddd913e7c395168677351b7f8e3a07a4fef73670 | cmp - baseline.sha256
+          curl --fail --silent --show-error --location --max-time 60 "$base/preview-712/BeatDrop.Preview.712.apk" -o target-reference.apk
+          printf '%s  target-reference.apk\n' f81cd264ab332b905450af97a83c1b3c7d5a149b6a0abf2cb2682a93cdcf2649 | sha256sum -c -
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          verify_apk() {
+            local path="$1" run="$2" verification package_line
+            verification=$("$tools/apksigner" verify --verbose --print-certs "$path")
+            mapfile -t certs < <(sed -n 's/^Signer #[0-9]\+ certificate SHA-256 digest: //p' <<< "$verification")
+            [[ ${#certs[@]} -eq 1 && "${certs[0]}" == 5720fbe8b8c52345f1cdcf1f05425849c270e0dad5c98d23184b91329607fc7c ]]
+            grep -Fqx 'Verified using v2 scheme (APK Signature Scheme v2): true' <<< "$verification"
+            package_line=$("$tools/aapt" dump badging "$path" | sed -n '1p')
+            [[ "$package_line" == "package: name='com.alroy.beatdrop.preview' versionCode='$((100000+run))' versionName='0.1.0-preview-$run'"* ]]
+          }
+          verify_apk baseline.apk 708
+          verify_apk target-reference.apk 712
+          # Pin the actual app identity shown by the Android Settings and installer UI.
+          mapfile -t before_labels < <("$tools/aapt" dump badging baseline.apk | sed -n "s/^application-label:'\([^']*\)'$/\1/p")
+          mapfile -t after_labels < <("$tools/aapt" dump badging target-reference.apk | sed -n "s/^application-label:'\([^']*\)'$/\1/p")
+          [[ ${#before_labels[@]} -eq 1 && ${#after_labels[@]} -eq 1 ]]
+          [[ "${before_labels[0]}" == "${after_labels[0]}" && "${before_labels[0]}" =~ ^[A-Za-z0-9][A-Za-z0-9\ ]{0,49}$ ]]
+          printf '%s\n' "${before_labels[0]}" > "$RUNNER_TEMP/verified-app-label.txt"
+          # Reference bytes are never installed or made available to the app.
+          rm target-reference.apk
+      - name: Prepare UI-only synthetic upgrade witness
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/beatdrop-upgrade.py" <<'PY'
+          import os, re, subprocess, time, xml.etree.ElementTree as ET
+
+          PKG = 'com.alroy.beatdrop.preview'
+          with open(os.path.join(os.environ['RUNNER_TEMP'], 'verified-app-label.txt'), encoding='ascii') as label_file:
+              APP_LABEL = label_file.read().strip()
+          assert re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9 ]{0,49}', APP_LABEL), 'Invalid verified app label'
+          ACTIVITY = PKG + '/com.alroy.beatdrop.MainActivity'
+          BEFORE = 'f7282833c0986c9aaa2aec43ddd913e7c395168677351b7f8e3a07a4fef73670'
+          AFTER = 'f81cd264ab332b905450af97a83c1b3c7d5a149b6a0abf2cb2682a93cdcf2649'
+          INSTALLER = {'com.android.packageinstaller', 'com.google.android.packageinstaller', 'com.android.permissioncontroller', 'com.google.android.permissioncontroller'}
+
+          def adb(*args):
+              return subprocess.check_output(['adb', *args], text=True, timeout=35).strip()
+
+          def installer_permission_allowed():
+              mode = adb('shell', 'appops', 'get', PKG, 'REQUEST_INSTALL_PACKAGES')
+              return re.search(r'^REQUEST_INSTALL_PACKAGES:\s*allow(?:[;\s]|$)', mode, re.M) is not None
+
+          def wait(label, predicate, seconds=45):
+              deadline = time.monotonic() + seconds
+              while time.monotonic() < deadline:
+                  try:
+                      value = predicate()
+                      # A matching XML leaf node has no children but is a valid UI target.
+                      if isinstance(value, ET.Element) or value:
+                          print(label + ': PASS', flush=True)
+                          return value
+                  except (subprocess.SubprocessError, ET.ParseError):
+                      pass
+                  time.sleep(1)
+              raise AssertionError(label + ': timed out')
+
+          XML = '/sdcard/beatdrop-upgrade-qa.xml'
+          DUMP_TTY = None
+
+          def hierarchy(text):
+              root = ET.fromstring(text)
+              if root.tag != 'hierarchy' or not root.findall('node'):
+                  raise ET.ParseError('UI hierarchy unavailable')
+              return root
+
+          def tree():
+              global DUMP_TTY
+              if DUMP_TTY is not False:
+                  try:
+                      output = adb('exec-out', 'uiautomator', 'dump', '/dev/tty')
+                      start, end = output.find('<?xml'), output.rfind('</hierarchy>')
+                      if 0 <= start < end:
+                          root = hierarchy(output[start:end + len('</hierarchy>')])
+                          DUMP_TTY = True
+                          return root
+                  except (subprocess.SubprocessError, ET.ParseError):
+                      pass
+                  if DUMP_TTY is True:
+                      raise ET.ParseError('UI hierarchy unavailable')
+                  DUMP_TTY = False
+              adb('shell', 'rm', '-f', XML)
+              output = adb('shell', 'uiautomator', 'dump', XML)
+              if XML not in output or re.search(r'\berror\b', output, re.I):
+                  raise ET.ParseError('UI hierarchy unavailable')
+              return hierarchy(adb('exec-out', 'cat', XML))
+
+          def matches(root, label, packages={PKG}):
+              return [n for n in root.iter('node') if label in (n.get('text'), n.get('content-desc'))
+                      and n.get('package') in packages and n.get('enabled') == 'true']
+
+          def has_visible_identity(root, package):
+              for node in matches(root, APP_LABEL, {package}):
+                  bounds = [int(v) for v in re.findall(r'\d+', node.get('bounds', ''))]
+                  if len(bounds) == 4 and bounds[2] > bounds[0] and bounds[3] > bounds[1]:
+                      return True
+              return False
+
+          def tap_node(node):
+              bounds = [int(v) for v in re.findall(r'\d+', node.get('bounds', ''))]
+              if len(bounds) != 4 or bounds[2] <= bounds[0] or bounds[3] <= bounds[1]:
+                  raise AssertionError('Invalid target bounds')
+              adb('shell', 'input', 'tap', str((bounds[0] + bounds[2]) // 2), str((bounds[1] + bounds[3]) // 2))
+
+          def clickable_targets(root, label, packages={PKG}, within_navigation=False):
+              parent = {child: node for node in root.iter() for child in node}
+              targets = {}
+              for label_node in matches(root, label, packages):
+                  lineage = []
+                  node = label_node
+                  while node is not None:
+                      lineage.append(node)
+                      node = parent.get(node)
+                  if within_navigation and not any(n.get('resource-id', '').endswith(':id/beatdrop_bottom_navigation')
+                                                   for n in lineage):
+                      continue
+                  # NavigationBarItemView may expose both text and content description.
+                  # Resolve to one physical enabled clickable view, never pick an arbitrary duplicate.
+                  for node in lineage:
+                      if node.get('package') != label_node.get('package'):
+                          continue
+                      if node.get('enabled') != 'true' or node.get('clickable') != 'true':
+                          continue
+                      if node.get('bounds'):
+                          targets[id(node)] = node
+                          break
+              return list(targets.values())
+
+          def tap(label, packages={PKG}, within_navigation=False):
+              nodes = wait('Clickable ' + label, lambda: clickable_targets(tree(), label, packages, within_navigation))
+              if len(nodes) != 1:
+                  raise AssertionError('Distinct clickable targets for ' + label + ': ' + str(len(nodes)))
+              tap_node(nodes[0])
+
+          def swipe_up():
+              size = adb('shell', 'wm', 'size').splitlines()[-1]
+              width, height = (int(v) for v in re.search(r'(\d+)x(\d+)', size).groups())
+              adb('shell', 'input', 'swipe', str(width // 2), str(height * 4 // 5), str(width // 2), str(height // 3), '350')
+
+          def expose(label):
+              for _ in range(10):
+                  if matches(tree(), label):
+                      return
+                  swipe_up()
+                  time.sleep(.4)
+              raise AssertionError('Settings control not found: ' + label)
+
+          def theme_selected(label):
+              root = tree()
+              parent = {child: node for node in root.iter() for child in node}
+              for node in matches(root, label):
+                  while node is not None and node.tag == 'node':
+                      if node.get('selected') == 'true' or node.get('checked') == 'true':
+                          return True
+                      # Stop at the individual clickable control, not the entire theme group.
+                      if node.get('clickable') == 'true':
+                          break
+                      node = parent.get(node)
+              return False
+
+          def focus_packages():
+              output = adb('shell', 'dumpsys', 'window', 'displays')
+              found = set()
+              for line in output.splitlines():
+                  if re.search(r'\bmCurrentFocus\s*=', line):
+                      found.update(re.findall(r'\b([\w.]+)/[\w.$]+', line))
+              return found
+
+          def valid_bounds(node):
+              bounds = re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]', node.get('bounds', ''))
+              if not bounds:
+                  return None
+              left, top, right, bottom = map(int, bounds.groups())
+              return (left, top, right, bottom) if left < right and top < bottom else None
+
+          def navigation_target(root, label, foreground, screen_height):
+              if foreground != {PKG}:
+                  return None
+              bars = [n for n in root.iter('node')
+                      if n.get('resource-id', '').endswith(':id/beatdrop_bottom_navigation')]
+              if bars:
+                  hits = clickable_targets(root, label, within_navigation=True)
+                  return hits[0] if len(bars) == len(hits) == 1 and valid_bounds(hits[0]) else None
+              # Accessibility may omit non-actionable containers. Require the actual
+              # three enabled app-owned tab items in one horizontal row, never an
+              # arbitrary screen Settings label. Content descriptions are exact.
+              tabs, boxes = {}, []
+              for name in ('Home', 'Queue', 'Settings'):
+                  hits = [n for n in root.iter('node') if n.get('package') == PKG
+                          and n.get('content-desc') == name and n.get('enabled') == 'true'
+                          and n.get('clickable') == 'true' and valid_bounds(n)]
+                  if len(hits) != 1:
+                      return None
+                  tabs[name] = hits[0]
+                  boxes.append(valid_bounds(hits[0]))
+              if any(b[1] < screen_height * 2 // 3 or b[3] > screen_height for b in boxes):
+                  return None
+              ordered = sorted(boxes)
+              if any(a[2] > b[0] for a, b in zip(ordered, ordered[1:])):
+                  return None
+              middle = [(b[1] + b[3]) / 2 for b in boxes]
+              if max(middle) - min(middle) > min(b[3] - b[1] for b in boxes) / 5:
+                  return None
+              return tabs.get(label)
+
+          def start_main():
+              output = adb('shell', 'am', 'start', '-W', '-n', ACTIVITY)
+              if not re.search(r'^Status: ok\s*$', output, re.M):
+                  raise AssertionError('Explicit BeatDrop launch not acknowledged')
+
+          def launch_settings():
+              start_main()
+              launch_recovered = False
+              known = {'fresh': False, 'own': False, 'launcher': False, 'bar': False, 'three': False}
+              def target():
+                  nonlocal launch_recovered
+                  root = tree()
+                  focused = focus_packages()
+                  known['fresh'] = True
+                  known['own'] = focused == {PKG}
+                  launcher = 'com.google.android.apps.nexuslauncher'
+                  known['launcher'] = focused == {launcher}
+                  known['bar'] = any(n.get('resource-id', '').endswith(':id/beatdrop_bottom_navigation')
+                                     for n in root.iter('node'))
+                  known['three'] = all(matches(root, name) for name in ('Home', 'Queue', 'Settings'))
+                  if known['launcher'] and not launch_recovered and all(matches(root, name, {launcher})
+                          for name in ('At a glance', 'Google search', APP_LABEL)):
+                      launch_recovered = True
+                      start_main()
+                      return None
+                  size = adb('shell', 'wm', 'size').splitlines()[-1]
+                  height = re.search(r'\d+x(\d+)', size)
+                  return navigation_target(root, 'Settings', focused, int(height.group(1))) if height else None
+              try:
+                  node = wait('Unique native BeatDrop Settings tab', target)
+              except AssertionError:
+                  print('Settings navigation diagnostic: ' + repr(known), flush=True)
+                  raise
+              tap_node(node)
+              page = {'own': False, 'language': False, 'theme': False}
+              def current_settings():
+                  page['own'] = focus_packages() == {PKG}
+                  if not page['own']:
+                      return False
+                  root = tree()
+                  language = [n for n in matches(root, 'App language')
+                              if n.get('content-desc') == 'App language'
+                              and n.get('clickable') == 'true' and valid_bounds(n)]
+                  theme = [n for n in matches(root, 'Theme')
+                           if n.get('text') == 'Theme' and valid_bounds(n)]
+                  page['language'], page['theme'] = len(language) == 1, len(theme) == 1
+                  return page['language'] and page['theme']
+              try:
+                  wait('Current native Settings language row and Theme visible', current_settings)
+              except AssertionError:
+                  print('Settings page diagnostic: ' + repr(page), flush=True)
+                  raise
+
+          def identity(code, digest):
+              info = adb('shell', 'dumpsys', 'package', PKG)
+              assert re.search(r'\bversionCode=' + str(code) + r'\b', info), 'Wrong installed version'
+              assert 'versionName=0.1.0-preview-' + str(code - 100000) in info
+              uid = re.search(r'\b(?:appId|userId)=(\d+)', info)
+              first = re.search(r'firstInstallTime=([^\r\n]+)', info)
+              assert uid and first, 'Missing package installation identity'
+              paths = adb('shell', 'pm', 'path', PKG).splitlines()
+              assert len(paths) == 1 and paths[0].startswith('package:'), 'Expected monolithic APK'
+              installed_digest = adb('shell', 'sha256sum', paths[0].removeprefix('package:')).split()[0]
+              assert installed_digest == digest, 'Wrong installed APK bytes'
+              return uid.group(1), first.group(1).strip()
+
+          def self_test_navigation():
+              def fixture(names, package=PKG, shifted=False, duplicate=False):
+                  root = ET.Element('hierarchy')
+                  for i, name in enumerate(names):
+                      top = 100 if shifted else 900
+                      ET.SubElement(root, 'node', {'content-desc': name, 'package': package,
+                          'enabled': 'true', 'clickable': 'true', 'bounds': f'[{i*100},{top}][{(i+1)*100},{top+80}]'})
+                  if duplicate:
+                      ET.SubElement(root, 'node', dict(root[-1].attrib))
+                  return root
+              exact = fixture(('Home', 'Queue', 'Settings'))
+              assert navigation_target(exact, 'Settings', {PKG}, 1000) is exact[-1]
+              assert navigation_target(exact, 'Settings', {'other.app'}, 1000) is None
+              assert navigation_target(fixture(('Home', 'Queue', 'Settings'), package='other.app'), 'Settings', {PKG}, 1000) is None
+              assert navigation_target(fixture(('Home', 'Settings')), 'Settings', {PKG}, 1000) is None
+              assert navigation_target(fixture(('Home', 'Queue', 'Settings'), shifted=True), 'Settings', {PKG}, 1000) is None
+              assert navigation_target(fixture(('Home', 'Queue', 'Settings'), duplicate=True), 'Settings', {PKG}, 1000) is None
+              bar = ET.Element('hierarchy')
+              container = ET.SubElement(bar, 'node', {'resource-id': PKG+':id/beatdrop_bottom_navigation'})
+              container.extend(list(exact))
+              assert navigation_target(bar, 'Settings', {PKG}, 1000) is exact[-1]
+              try:
+                  hierarchy('<hierarchy/>')
+              except ET.ParseError:
+                  pass
+              else:
+                  raise AssertionError('Empty hierarchy must reject')
+              print('PASS: strict native Settings locator fixtures (8 cases)', flush=True)
+
+          self_test_navigation()
+
+          listed = subprocess.run(['adb', 'shell', 'pm', 'list', 'packages', PKG], check=True, capture_output=True, text=True, timeout=35).stdout
+          assert 'package:' + PKG not in listed.splitlines(), 'Fresh emulator required'
+          # Baseline is the ONLY adb install; target must use app + Android installer.
+          assert 'Success' in adb('install', os.path.join(os.environ['RUNNER_TEMP'], 'baseline.apk'))
+          initial = identity(100708, BEFORE)
+          launch_settings()
+          expose('Dark')
+          assert not theme_selected('Dark'), 'Baseline must start at a different theme'
+          tap('Dark')
+          wait('Dark selection acknowledged', lambda: theme_selected('Dark'))
+          adb('shell', 'am', 'force-stop', PKG)
+          launch_settings()
+          expose('Dark')
+          wait('Synthetic Dark setting survives process restart', lambda: theme_selected('Dark'))
+          expose('Check updates')
+          tap('Check updates')
+          wait('Live exact Preview 712 discovered', lambda: matches(tree(), 'Preview 712 available'), 65)
+          expose('Download & install')
+          # No appop or root grant. Exercise the system's real per-app consent surface.
+          assert not installer_permission_allowed(), 'Fresh app unexpectedly already allowed to install packages'
+          tap('Download & install')
+          def unknown_source_control():
+              root = tree()
+              settings = {'com.android.settings'}
+              if not has_visible_identity(root, 'com.android.settings'):
+                  return None
+              targets = clickable_targets(root, 'Allow from this source', settings)
+              return targets[0] if len(targets) == 1 else None
+          permission = wait('Exact app Android unknown-source permission visible', unknown_source_control)
+          tap_node(permission)
+          wait('Only tested package installer permission allowed', installer_permission_allowed)
+          adb('shell', 'input', 'keyevent', '4')
+          expose('Check updates')
+          tap('Check updates')
+          wait('Live exact Preview 712 still available after permission', lambda: matches(tree(), 'Preview 712 available'), 65)
+          expose('Download & install')
+          tap('Download & install')
+          def installer_confirmation():
+              root = tree()
+              buttons = matches(root, 'Update', INSTALLER) + matches(root, 'Install', INSTALLER)
+              if len(buttons) != 1:
+                  return None
+              button = buttons[0]
+              package = button.get('package')
+              if not has_visible_identity(root, package):
+                  return None
+              if not any('update' in n.get('text', '').lower() for n in root.iter('node')
+                         if n.get('package') == package):
+                  return None
+              return button
+          button = wait('Android update confirmation after app download', installer_confirmation, 90)
+          tap_node(button)
+          wait('Android installed exact 712', lambda: 'versionCode=100712 ' in adb('shell', 'dumpsys', 'package', PKG), 90)
+          assert identity(100712, AFTER) == initial, 'Package identity or first install timestamp changed'
+          launch_settings()
+          expose('Dark')
+          wait('Synthetic Dark setting retained after signed upgrade', lambda: theme_selected('Dark'))
+          expose('Check updates')
+          wait('Settings displays 0.1.0-preview-712', lambda: matches(tree(), 'Installed: 0.1.0-preview-712'))
+          print('PASS: exact signed 708 -> 712 via live in-app updater; unchanged UID, first install time, synthetic theme and installed APK digest.', flush=True)
+          PY
+          python3 -m py_compile "$RUNNER_TEMP/beatdrop-upgrade.py"
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: '37.0'
+          target: google_apis_ps16k
+          profile: pixel_9_pro
+          arch: x86_64
+          disable-animations: true
+          script: python3 "$RUNNER_TEMP/beatdrop-upgrade.py"
