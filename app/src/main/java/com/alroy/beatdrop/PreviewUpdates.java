@@ -115,7 +115,9 @@ final class PreviewUpdates {
     }
 
     /** Same Check button, local read-only recovery while an installation is uncertain. */
-    private void checkInstalledVersion() {
+    private void checkInstalledVersion() { checkInstalledVersion(false); }
+
+    private void checkInstalledVersion(boolean explicitCheck) {
         if (rootReadbackBusy || !RootUpdateSession.pending(activity)) return;
         rootReadbackBusy = true;
         renderIdle();
@@ -123,6 +125,9 @@ final class PreviewUpdates {
             rootReadbackBusy = false;
             showRootDisposition(result);
             if (!activity.isDestroyed()) renderIdle();
+            if (PreviewUpdateContract.continueAfterFailedRootReadback(explicitCheck,
+                    result == RootUpdateSession.Disposition.FAILED, RootUpdateSession.pending(activity))
+                    && card.isAttachedToWindow() && !activity.isDestroyed()) check();
         });
     }
 
@@ -130,7 +135,7 @@ final class PreviewUpdates {
         if (activity.isDestroyed() || !card.isAttachedToWindow() || current != null) return;
         switch (result) {
             case VERIFIED, SUPERSEDED -> { candidate = null; status.setText(R.string.preview_update_current); }
-            case FAILED -> status.setText(R.string.preview_update_failed);
+            case FAILED -> status.setText(R.string.preview_update_previous_install_failed);
             case PENDING -> status.setText(R.string.preview_root_install_pending);
             default -> { return; }
         }
@@ -414,8 +419,8 @@ final class PreviewUpdates {
     private void check() {
         if (current != null || rootReadbackBusy) return;
         if (RootUpdateSession.pending(activity)) {
-            checkInstalledVersion();
-            return; // No download, network discovery, installer, or Root command.
+            checkInstalledVersion(true);
+            return; // Only a definitive failed prior attempt may resume this explicit Check.
         }
         offer.manualCheck();
         passiveCandidate = false;
@@ -443,7 +448,15 @@ final class PreviewUpdates {
             } catch (UntrustedInstalled failure) {
                 finish(operation, R.string.preview_update_reinstall, null);
             } catch (Exception failure) {
-                finish(operation, R.string.preview_update_failed, null);
+                if (operation.canceled()) {
+                    finish(operation, R.string.preview_update_canceled, null);
+                    return;
+                }
+                DiscoveryFailure diagnosed = failure instanceof DiscoveryFailure d ? d
+                        : new DiscoveryFailure("installed_identity", failure);
+                android.util.Log.w("BeatDropUpdates", "CHECK stage=" + diagnosed.stage + " reason=" + diagnosed.reason);
+                finish(operation, PreviewUpdateContract.isCheckConnectionFailure(diagnosed.reason)
+                        ? R.string.preview_update_check_connection : R.string.preview_update_check_unavailable, null);
             }
         }, "preview-update-check").start();
     }
@@ -579,27 +592,35 @@ final class PreviewUpdates {
         }
     }
     private static Candidate discover(Operation op, long installed) throws Exception {
-        JSONArray list = new JSONArray(read(FEED, true, 4 * 1024 * 1024, op));
-        JSONObject latest = null;
-        int run = -1;
-        for (int i = 0; i < list.length(); i++) {
-            JSONObject release = list.getJSONObject(i);
-            int n = PreviewUpdateContract.run(release.optString("tag_name"));
-            if (n > run && !release.optBoolean("draft", true) && release.optBoolean("prerelease", false)) {
-                latest = release;
-                run = n;
+        String stage = "feed_http";
+        try {
+            String feed = read(FEED, true, 4 * 1024 * 1024, op);
+            stage = "feed_parse";
+            JSONArray list = new JSONArray(feed);
+            JSONObject latest = null;
+            int run = -1;
+            for (int i = 0; i < list.length(); i++) {
+                JSONObject release = list.getJSONObject(i);
+                int n = PreviewUpdateContract.run(release.optString("tag_name"));
+                if (n > run && !release.optBoolean("draft", true) && release.optBoolean("prerelease", false)) {
+                    latest = release;
+                    run = n;
+                }
             }
-        }
-        if (latest == null) throw new IOException("No public Preview release");
-        if (PreviewUpdateContract.version(run) <= installed) return null;
-        JSONObject apk = asset(latest, run, PreviewUpdateContract.apkName(run));
-        JSONObject checksum = asset(latest, run, "SHA256SUMS");
-        long size = apk.getLong("size");
-        if (size <= 0 || size > PreviewUpdateContract.MAX_APK || checksum.getLong("size") > 1024)
-            throw new IOException("Unexpected asset size");
-        String digest = PreviewUpdateContract.checksum(
-                read(PreviewUpdateContract.url(run, "SHA256SUMS"), false, 1024, op), run);
-        return new Candidate(run, size, digest);
+            if (latest == null) throw new IOException("No public Preview release");
+            if (!PreviewUpdateContract.needsPreviewOffer(run, installed)) return null;
+            stage = "asset_metadata";
+            JSONObject apk = asset(latest, run, PreviewUpdateContract.apkName(run));
+            JSONObject checksum = asset(latest, run, "SHA256SUMS");
+            long size = apk.getLong("size");
+            if (size <= 0 || size > PreviewUpdateContract.MAX_APK || checksum.getLong("size") > 1024)
+                throw new IOException("Unexpected asset size");
+            stage = "checksum_http";
+            String checksumText = read(PreviewUpdateContract.url(run, "SHA256SUMS"), false, 1024, op);
+            stage = "checksum_parse";
+            String digest = PreviewUpdateContract.checksum(checksumText, run);
+            return new Candidate(run, size, digest);
+        } catch (Exception failure) { throw new DiscoveryFailure(stage, failure); }
     }
     private static JSONObject asset(JSONObject release, int run, String name) throws Exception {
         JSONArray assets = release.getJSONArray("assets");
@@ -649,7 +670,7 @@ final class PreviewUpdates {
                     url = new URL(url, location);
                     continue;
                 }
-                if (code != 200) throw new IOException("Release request failed");
+                if (code != 200) throw new ReleaseHttpFailure(code);
                 long advertised = conn.getContentLengthLong();
                 if (advertised > max || (expectedSize > 0 && advertised > 0 && advertised != expectedSize))
                     throw new IOException("Unexpected download size");
@@ -705,6 +726,27 @@ final class PreviewUpdates {
             throw new IOException("Untrusted APK certificate");
     }
     /** Installed build is not official-signed; only a clean reinstall fixes it. */
+    private static final class ReleaseHttpFailure extends IOException {
+        final int code;
+        ReleaseHttpFailure(int code) { super("Release request failed"); this.code = code; }
+    }
+    /** Allowlisted failure categories only. Never log request headers, URLs, body, or exception text. */
+    private static final class DiscoveryFailure extends IOException {
+        final String stage, reason;
+        DiscoveryFailure(String stage, Exception failure) {
+            super("Update check failed");
+            this.stage = stage;
+            if (failure instanceof ReleaseHttpFailure http) reason = "HTTP_" + http.code;
+            else if (failure instanceof java.net.UnknownHostException) reason = "DNS";
+            else if (failure instanceof java.net.SocketTimeoutException) reason = "TIMEOUT";
+            else if (failure instanceof java.net.ConnectException || failure instanceof java.net.NoRouteToHostException) reason = "CONNECTION";
+            else if (failure instanceof javax.net.ssl.SSLException) reason = "TLS";
+            else if (failure instanceof org.json.JSONException || failure instanceof IllegalArgumentException) reason = "INVALID_DATA";
+            else if (failure instanceof SecurityException || failure instanceof PackageManager.NameNotFoundException) reason = "INSTALLED_IDENTITY";
+            else if (failure instanceof IOException) reason = "IO";
+            else reason = "UNAVAILABLE";
+        }
+    }
     private static final class UntrustedInstalled extends IOException {
         UntrustedInstalled() { super("Installed Preview is not official-signed"); }
     }

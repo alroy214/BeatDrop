@@ -10,6 +10,22 @@ final class PreviewUpdateContractTest {
         throw new AssertionError("Invalid Preview contract accepted");
     }
     public static void main(String[] args) {
+        // A signed current install returns no offer; an older install may see the valid release.
+        expect(PreviewUpdateContract.needsPreviewOffer(734, 100712));
+        expect(!PreviewUpdateContract.needsPreviewOffer(734, 100734));
+        expect(!PreviewUpdateContract.needsPreviewOffer(734, 100735));
+        expect(!PreviewUpdateContract.needsPreviewOffer(PreviewUpdateContract.run("invalid-feed-tag"), 100712));
+        // Only an explicit check can continue after the definitive prior failure cleared its session.
+        for (int bits = 0; bits < 8; bits++) {
+            boolean explicit = (bits & 1) != 0, failed = (bits & 2) != 0, pending = (bits & 4) != 0;
+            expect(PreviewUpdateContract.continueAfterFailedRootReadback(explicit, failed, pending)
+                    == (explicit && failed && !pending));
+        }
+        for (String reason : new String[]{"DNS", "TIMEOUT", "CONNECTION"})
+            expect(PreviewUpdateContract.isCheckConnectionFailure(reason));
+        for (String reason : new String[]{"HTTP_403", "HTTP_429", "HTTP_500", "TLS", "INVALID_DATA",
+                "IO", "INSTALLED_IDENTITY", "UNAVAILABLE", null})
+            expect(!PreviewUpdateContract.isCheckConnectionFailure(reason));
         int run = PreviewUpdateContract.run("preview-397");
         expect(run == 397);
         expect(PreviewUpdateContract.version(run) == 100397);
