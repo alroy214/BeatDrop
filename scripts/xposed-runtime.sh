@@ -375,6 +375,7 @@ camera_go_proof() {
   camera_initial_context() {
     local power activities window
     camera_awake=false; camera_unlocked=false; camera_resumed=false; camera_focused=false
+    camera_focus_identity=""
     power="$(at 15 camera-initial-power shell dumpsys power 2>/dev/null | tr -d '\r')" || return 1
     activities="$(at 15 camera-initial-activity shell dumpsys activity activities 2>/dev/null | tr -d '\r')" || return 1
     window="$(at 15 camera-initial-window shell dumpsys window displays 2>/dev/null | tr -d '\r')" || return 1
@@ -383,7 +384,23 @@ camera_go_proof() {
        ! grep -Eq '(^|[[:space:]])m(Keyguard|Aod)Showing=true([[:space:]]|$)' <<< "$activities"; then camera_unlocked=true; fi
     if grep -E 'topResumedActivity|mResumedActivity' <<< "$activities" | grep -Fq 'com.google.android.apps.cameralite/'; then camera_resumed=true; fi
     if grep -E 'mCurrentFocus[[:space:]]*=' <<< "$window" | grep -Fq 'com.google.android.apps.cameralite/'; then camera_focused=true; fi
+    camera_focus_identity="$(sed -nE 's/^[[:space:]]*mCurrentFocus[[:space:]]*=[[:space:]]*(Window\{[[:xdigit:]]+ u0 [^}]+\})[[:space:]]*$/\1/p' <<< "$window")"
     [[ "$camera_awake/$camera_unlocked/$camera_resumed/$camera_focused" == true/true/true/true ]]
+  }
+  camera_compat_context() {
+    # Only the Android system window with the actual current focus can
+    # authorize this fixture-only dismissal; an arbitrary app's OK cannot.
+    camera_initial_context || true
+    [[ "$camera_awake/$camera_unlocked/$camera_resumed/$camera_focused" == true/true/true/false ]] || return 1
+    [[ -n "$camera_focus_identity" && "$camera_focus_identity" != *$'\n'* ]] || return 1
+    local target="$camera_focus_identity" windows
+    windows="$(at 15 camera-compat-window-owner shell dumpsys window windows 2>/dev/null | tr -d '\r')" || return 1
+    awk -v target="$target" '
+      /^[[:space:]]*Window #[0-9]+ Window\{/ { selected=(index($0, " " target ":") != 0); if (selected) count++ }
+      selected && /mOwnerUid=1000([[:space:]]|$)/ && /package=android([[:space:]]|$)/ { owner++ }
+      END { exit !(count == 1 && owner == 1) }
+    ' <<< "$windows" || return 1
+    printf '%s\n' "$target"
   }
   camera_initial_sample() {
     local remote=/data/local/tmp/beatdrop-camera-go.xml
@@ -391,7 +408,7 @@ camera_go_proof() {
     at 10 camera-initial-remove shell rm -f "$remote" >/dev/null 2>&1 || return 1
     at 25 camera-initial-dump shell uiautomator dump "$remote" >/dev/null 2>&1 || return 1
     at 10 camera-initial-pull pull "$remote" xposed-evidence/camera-go.xml >/dev/null 2>&1 || return 1
-    python3 - xposed-evidence/camera-go.xml <<'PYEOF'
+    python3 - xposed-evidence/camera-go.xml "${1:-camera}" <<'PYEOF'
 import re, sys, xml.etree.ElementTree as ET
 try:
     root = ET.parse(sys.argv[1]).getroot()
@@ -400,14 +417,33 @@ except (OSError, ET.ParseError):
 if root.tag != "hierarchy":
     sys.exit(1)
 nodes = list(root.iter("node"))
-buttons = [n for n in nodes if n.get("content-desc", "").startswith("BeatDrop event mode:")]
-if len(buttons) != 1:
-    sys.exit(1)
-n = buttons[0]
-if any(n.get(k) != v for k, v in {
-    "package": "com.google.android.apps.cameralite", "class": "android.widget.ImageButton",
-    "content-desc": "BeatDrop event mode: off", "enabled": "true", "clickable": "true",
-}.items()):
+if sys.argv[2] == "compat":
+    system = [n for n in nodes if n.get("package") == "android"]
+    if sum(n.get("text") == "Android App Compatibility" for n in system) != 1:
+        sys.exit(1)
+    messages = [" ".join(n.get("text", "").split()) for n in system]
+    if not any(re.search(r"16 KB[- ]compatible", text) and
+               "APK and ELF alignment checks failed" in text for text in messages):
+        sys.exit(1)
+    buttons = [n for n in nodes if n.get("text") == "OK"]
+    if len(buttons) != 1:
+        sys.exit(1)
+    n = buttons[0]
+    if n.get("package") != "android" or not re.fullmatch(r"android:id/button[123]", n.get("resource-id", "")):
+        sys.exit(1)
+    if any(n.get(k) != v for k, v in {"class": "android.widget.Button", "enabled": "true", "clickable": "true"}.items()):
+        sys.exit(1)
+elif sys.argv[2] == "camera":
+    buttons = [n for n in nodes if n.get("content-desc", "").startswith("BeatDrop event mode:")]
+    if len(buttons) != 1:
+        sys.exit(1)
+    n = buttons[0]
+    if any(n.get(k) != v for k, v in {
+        "package": "com.google.android.apps.cameralite", "class": "android.widget.ImageButton",
+        "content-desc": "BeatDrop event mode: off", "enabled": "true", "clickable": "true",
+    }.items()):
+        sys.exit(1)
+else:
     sys.exit(1)
 bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", n.get("bounds", ""))
 if not bounds:
@@ -419,11 +455,12 @@ print((x1 + x2) // 2, (y1 + y2) // 2, x1, y1, x2, y2)
 PYEOF
   }
   camera_initial_failure() {
-    echo "CAMERA_GO_PROOF_FAIL=$1 awake=$camera_awake unlocked=$camera_unlocked resumed=$camera_resumed focused=$camera_focused" >&2
+    echo "CAMERA_GO_PROOF_FAIL=$1 awake=$camera_awake unlocked=$camera_unlocked resumed=$camera_resumed focused=$camera_focused compat_ok_sent=$compat_dismissed" >&2
     at 15 camera-initial-failure-screenshot exec-out screencap -p > xposed-evidence/camera-go-initial-failure.png || true
   }
   local tapped=false previous="" sample="" deadline=$((SECONDS + 120))
   local camera_awake=false camera_unlocked=false camera_resumed=false camera_focused=false
+  local camera_focus_identity="" compat_dismissed=false compat_before="" compat_after=""
   while (( SECONDS < deadline )); do
     # Same already-established CI wake/unlock precondition; never change
     # application lock behavior or pretend a completed unlock.
@@ -444,6 +481,21 @@ PYEOF
         break
       fi
       previous="$sample"
+    elif [[ "$compat_dismissed" == false ]] && compat_before="$(camera_compat_context)" &&
+         sample="$(camera_initial_sample compat)" && compat_after="$(camera_compat_context)" &&
+         [[ "$compat_before" == "$compat_after" ]]; then
+      previous=""
+      if (( SECONDS >= deadline )); then break; fi
+      local dialog_x dialog_y dx1 dy1 dx2 dy2
+      read -r dialog_x dialog_y dx1 dy1 dx2 dy2 <<< "$sample"
+      # The pinned Camera Go APK may display the actual Android 16 KB
+      # compatibility warning. Dismiss only OK, never Don't Show Again.
+      compat_dismissed=true
+      if ! at 15 camera-compat-ok shell input tap "$dialog_x" "$dialog_y"; then
+        camera_initial_failure compat-ok-unconfirmed
+        return 1
+      fi
+      echo "CAMERA_GO_COMPAT_OK_TAPPED=true"
     else
       previous=""
     fi
