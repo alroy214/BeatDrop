@@ -2103,7 +2103,9 @@ public class MainActivity extends AppCompatActivity {
                 -2, -2, android.view.Gravity.CENTER));
         LinearLayout controls = new LinearLayout(this);
         controls.setGravity(android.view.Gravity.CENTER);
-        content.addView(miniSeekBar(player, clip.name()), new LinearLayout.LayoutParams(-1, MaterialUi.dp(this, 40))); content.addView(controls, MaterialUi.spaced(this, 4));
+                content.addView(miniSeekBar(player, clip.name()),
+                new LinearLayout.LayoutParams(-1, MaterialUi.dp(this, 40)));
+        content.addView(controls, MaterialUi.spaced(this, 4));
         MaterialButton toggle = new MaterialButton(this, null,
                 com.google.android.material.R.attr.materialButtonOutlinedStyle);
         toggle.setIconResource(R.drawable.ic_pause);
