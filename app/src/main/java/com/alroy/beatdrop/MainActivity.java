@@ -1552,7 +1552,7 @@ public class MainActivity extends AppCompatActivity {
             android.widget.VideoView player = new android.widget.VideoView(this);
             player.setVisibility(View.GONE);
             stage.addView(player, new android.widget.FrameLayout.LayoutParams(-1, -1));
-            players.add(player);
+            players.add(player); card.addView(miniSeekBar(player, name), new LinearLayout.LayoutParams(-1, MaterialUi.dp(this, 36)));
             MaterialButton marker = new MaterialButton(this, null,
                     com.google.android.material.R.attr.materialButtonOutlinedStyle);
             marker.setIconResource(R.drawable.ic_play);
@@ -2017,7 +2017,42 @@ public class MainActivity extends AppCompatActivity {
         assignedDialog = dialog;
         dialog.show();
     }
-    /** Play organized: here in a mini player, or externally. */
+        /** Seekbar for a mini player: scrub within the video. */
+    private android.widget.SeekBar miniSeekBar(android.widget.VideoView player, String name) {
+        android.widget.SeekBar seek = new android.widget.SeekBar(this);
+        seek.setMax(1000);
+        seek.setEnabled(false);
+        seek.setContentDescription(getString(R.string.mini_player_seek,
+                name == null ? getString(R.string.unnamed_video) : name));
+        boolean[] scrubbing = {false};
+        seek.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(android.widget.SeekBar bar, int progress, boolean fromUser) {
+                if (!fromUser) return;
+                int duration = player.getDuration();
+                                if (duration > 0) player.seekTo((int) ((long) duration * progress / 1000));
+            }
+            @Override public void onStartTrackingTouch(android.widget.SeekBar bar) { scrubbing[0] = true; }
+            @Override public void onStopTrackingTouch(android.widget.SeekBar bar) { scrubbing[0] = false; }
+        });
+        android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
+        Runnable tick = new Runnable() {
+            @Override public void run() {
+                if (!seek.isAttachedToWindow()) return;
+                int duration = player.getDuration();
+                seek.setEnabled(duration > 0);
+                if (duration > 0 && !scrubbing[0]) {
+                    seek.setProgress((int) ((long) player.getCurrentPosition() * 1000 / duration));
+                }
+                                handler.postDelayed(this, 250);
+            }
+        };
+        seek.addOnAttachStateChangeListener(new android.view.View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(android.view.View v) { handler.post(tick); }
+            @Override public void onViewDetachedFromWindow(android.view.View v) { handler.removeCallbacks(tick); }
+        });
+        return seek;
+    }
+/** Play organized: here in a mini player, or externally. */
     private void playOptions(LocalMedia.Clip clip) {
         LinearLayout content = MaterialUi.column(this);
         int inset = MaterialUi.dp(this, 24);
@@ -2068,7 +2103,7 @@ public class MainActivity extends AppCompatActivity {
                 -2, -2, android.view.Gravity.CENTER));
         LinearLayout controls = new LinearLayout(this);
         controls.setGravity(android.view.Gravity.CENTER);
-        content.addView(controls, MaterialUi.spaced(this, 12));
+        content.addView(miniSeekBar(player, clip.name()), new LinearLayout.LayoutParams(-1, MaterialUi.dp(this, 40))); content.addView(controls, MaterialUi.spaced(this, 4));
         MaterialButton toggle = new MaterialButton(this, null,
                 com.google.android.material.R.attr.materialButtonOutlinedStyle);
         toggle.setIconResource(R.drawable.ic_pause);
