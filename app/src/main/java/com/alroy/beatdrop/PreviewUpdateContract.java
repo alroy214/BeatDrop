@@ -56,6 +56,13 @@ final class PreviewUpdateContract {
         return run <= 2_100_000_000 - 100000 ? run : -1;
     }
     static long version(int run) { return 100000L + run; }
+    static boolean needsPreviewOffer(int run, long installed) { return run > 0 && version(run) > installed; }
+    static boolean continueAfterFailedRootReadback(boolean explicit, boolean failed, boolean pending) {
+        return explicit && failed && !pending;
+    }
+    static boolean isCheckConnectionFailure(String reason) {
+        return "DNS".equals(reason) || "TIMEOUT".equals(reason) || "CONNECTION".equals(reason);
+    }
     static String versionName(int run) { return "0.1.0-preview-" + run; }
     static String apkName(int run) { return "BeatDrop.Preview." + run + ".apk"; }
     static String url(int run, String name) {
