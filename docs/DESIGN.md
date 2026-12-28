@@ -32,7 +32,7 @@ selected, matching the checklist below it.
 
 ## Share review
 Horizontal mini-player cards, one per video: thumbnail with a
-Pointify-style play/pause marker centered, name one line, Include
+Pointify-style play/pause marker centered, seekbar under the video to scrub within it (also in the play-here mini player), name one line, Include
 checkbox selecting what goes in the final send. One short summary
 line. No numbered list, no single Preview button, no excess text.
 
@@ -41,7 +41,7 @@ Four icon+word rows: QR, Instagram, WhatsApp, Email. Dialog per channel:
 title, one field, at most one hint, Cancel / OK pills.
 
 ## Queue
-Delivery | Backlog segment. Muse handoff actions outlined; manual
+Delivery | Backlog segment. Row subtitle starts with state (e.g. Link pending) at the same start position/order in every row, then channel. Muse handoff actions outlined; manual
 export/import in advanced details only.
 
 ## Settings (one Setup card)
