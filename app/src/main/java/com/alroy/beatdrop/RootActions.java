@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * The only place BeatDrop runs su, and only from an explicit owner tap in
- * Settings after an explanation: verify root ({@code su -c id}) or, with a
+ * Settings after an explanation: verify root and open an optional one-use Preview capability or, with a
  * verified grant and a second confirmation, force-stop the camera apps so
  * changed Xposed scope settings apply on next camera launch. Nothing here
  * runs at startup, on a timer, or from the normal flow.
@@ -30,8 +30,9 @@ final class RootActions {
     /** Explicit check: may show the root manager's grant prompt. */
     static void checkRoot(Context context, Callback callback) {
         Context app = context.getApplicationContext();
+        RootUpdateSession.Grant preview = RootUpdateSession.prepare(context);
         WORKER.execute(() -> {
-            String output = runSu("id");
+            String output = preview == null ? runSu("id") : preview.open();
             CapabilityTier.RootState state;
             if (CapabilityTier.isRootId(output)) state = CapabilityTier.RootState.GRANTED;
             else if (output == null && !TierDetector.passiveRootSigns(app))
