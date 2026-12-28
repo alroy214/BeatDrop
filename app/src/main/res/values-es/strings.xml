@@ -77,7 +77,7 @@
     <string name="choose_how">Elige cómo</string>
     <string name="assigned_recipients">Destinatarios asignados</string>
     <string name="assigned_none">Aún no hay destinatarios.</string>
-    <string name="play_here">Reproducir aquí</string>
+    <string name="play_here">Reproducir aquí</string> <string name="mini_player_seek">Buscar dentro de %1$s</string>
     <string name="play_externally">Abrir en reproductor</string>
     <string name="info_add">Añadir</string>
     <string name="info_remove">Quitar</string>

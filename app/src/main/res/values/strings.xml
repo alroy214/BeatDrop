@@ -85,7 +85,7 @@
     <string name="choose_how">Choose how</string>
     <string name="assigned_recipients">Assigned recipients</string>
     <string name="assigned_none">No recipients assigned yet.</string>
-    <string name="play_here">Play here</string>
+    <string name="play_here">Play here</string> <string name="mini_player_seek">Seek within %1$s</string>
     <string name="play_externally">Open in player</string>
     <string name="info_add">Add</string>
     <string name="info_remove">Remove</string>
