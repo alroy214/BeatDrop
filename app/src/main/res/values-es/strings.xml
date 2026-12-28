@@ -449,6 +449,9 @@
     <string name="preview_update_current">Al día</string>
     <string name="preview_update_downloading">Descargando…</string>
     <string name="preview_update_failed">Error de actualización. Reintenta</string>
+    <string name="preview_update_check_connection">No se pueden buscar actualizaciones. Comprueba tu conexión.</string>
+    <string name="preview_update_check_unavailable">No hay información de actualizaciones disponible. Inténtalo más tarde.</string>
+    <string name="preview_update_previous_install_failed">La instalación anterior falló.</string>
     <string name="preview_update_reinstall">Este Preview no está firmado oficialmente. Desinstálalo e instala el último Preview.</string>
     <string name="preview_update_found">Preview %1$d disponible</string>
     <string name="preview_update_install">Descargar e instalar</string>
