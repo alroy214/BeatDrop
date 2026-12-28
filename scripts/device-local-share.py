@@ -2341,17 +2341,73 @@ def main():
     tap("Edit", button=True)
     until("edit channel choice", lambda: nodes(snapshot(), "WhatsApp"))
     tap("Email")
-    until("edit identifier field", lambda: any(
-        node.get("content-desc") == "email address"
-        for node in snapshot().iter("node")))
-    _, fx, fy = find_visible(
-        lambda node: node.get("content-desc") == "email address",
-        "edit email field")
-    adb("shell", "input", "tap", str(fx), str(fy))
-    adb("shell", "input", "keycombination", "113", "29")
-    adb("shell", "input", "text", "changed@example.com")
-    tap("Save", button=True, resource_id="android:id/button1")
-    until("edited recipient shown", lambda: nodes(snapshot(), "changed@example.com", starts=True))
+    old_email, new_email = "synthetic@example.com", "changed@example.com"
+
+    def is_email_field(node):
+        return (node.get("package") == package
+                and node.get("class", "").endswith("EditText")
+                and node.get("content-desc") == "email address"
+                and node.get("enabled") == "true")
+
+    def email_field(tree, *, focused=False):
+        fields = [n for n in tree.iter("node") if is_email_field(n)]
+        if len(fields) != 1 or (focused and fields[0].get("focused") != "true"):
+            return None
+        return fields[0]
+
+    def exact_edit_text(expected):
+        field = email_field(snapshot(), focused=True)
+        return field is not None and field.get("text", "") in expected
+
+    stage = "initial-field"
+    try:
+        until("exact prefilled synthetic recipient", lambda: (
+            (field := email_field(snapshot())) is not None
+            and field.get("text") == old_email))
+        _, fx, fy = find_visible(is_email_field, "edit email field")
+        adb("shell", "input", "tap", str(fx), str(fy))
+        until("focused original address", lambda: exact_edit_text((old_email,)))
+        stage = "clear-field"
+        # Native key events replace only the verified synthetic value. Do not
+        # rely on Ctrl+A being delivered while the IME and dialog settle.
+        adb("shell", "input", "keyevent", "KEYCODE_MOVE_END")
+        adb("shell", "input", "keyevent", *("KEYCODE_DEL",) * len(old_email))
+        until("focused cleared address", lambda: exact_edit_text(("", "email address")))
+        stage = "changed-field"
+        adb("shell", "input", "text", new_email)
+        until("focused changed address", lambda: exact_edit_text((new_email,)))
+        stage = "saved-list"
+        tap("Save", button=True, resource_id="android:id/button1")
+        until("edited recipient shown", lambda: (
+            (tree := snapshot()) is not None
+            and not any(is_email_field(n) for n in tree.iter("node"))
+            and nodes(tree, new_email, starts=True)
+            and nodes(tree, "Remove", attribute=("enabled", "true"))
+            and not nodes(tree, old_email, starts=True)))
+    except (AssertionError, subprocess.SubprocessError, ET.ParseError):
+        # This smoke uses only newly seeded synthetic recipients. Report fixed
+        # predicates, not a hierarchy or arbitrary input values; preserve failure.
+        try:
+            tree = snapshot()
+            field = email_field(tree, focused=True)
+            evidence = {"stage": stage, "dialog": dialog_open(tree),
+                        "focused_email": field is not None,
+                        "original_field": field is not None and field.get("text") == old_email,
+                        "changed_field": field is not None and field.get("text") == new_email,
+                        "empty_field": field is not None and field.get("text", "") in ("", "email address"),
+                        "original_visible": bool(nodes(tree, old_email, starts=True)),
+                        "changed_visible": bool(nodes(tree, new_email, starts=True)),
+                        "save": bool(nodes(tree, "Save", attribute=("enabled", "true"))),
+                        "remove": bool(nodes(tree, "Remove", attribute=("enabled", "true"))),
+                        "close": bool(nodes(tree, "Close", attribute=("enabled", "true")))}
+            print("Recipient edit evidence: " + json.dumps(evidence, sort_keys=True), flush=True)
+        except (subprocess.SubprocessError, ET.ParseError):
+            print("Recipient edit evidence unavailable", flush=True)
+        try:
+            capture_screen("recipient-edit-failure.png", "synthetic recipient edit failure")
+        except (AssertionError, subprocess.SubprocessError):
+            print("Recipient edit screenshot unavailable", flush=True)
+        raise
     tap("Remove", button=True)
     until("recipient removed while link pending",
           lambda: nodes(snapshot(), "No recipients assigned yet."))
