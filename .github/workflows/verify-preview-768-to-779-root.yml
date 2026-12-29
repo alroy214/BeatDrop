@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   upgrade:
-    if: ${{ github.repository == 'alroy214/BeatDrop' && github.event_name == 'push' && github.ref == 'refs/heads/qa/verify-signed-768-to-779-root-20261229' && github.event.before == 'f892e10e02eb1f4e56fa3d78ed3082fdd9797e4d' && github.run_attempt == 1 }}
+    if: ${{ github.repository == 'alroy214/BeatDrop' && github.event_name == 'push' && github.ref == 'refs/heads/qa/verify-signed-768-to-779-root-20261229' && github.event.before == '27938a4074433506182aeab524d45bfdb1030294' && github.run_attempt == 1 }}
     runs-on: ubuntu-latest
     timeout-minutes: 32
     steps:
@@ -62,8 +62,13 @@ jobs:
           MANAGER = 'com.topjohnwu.magisk'
           INSTALLER = {'com.android.packageinstaller', 'com.google.android.packageinstaller', 'com.android.permissioncontroller', 'com.google.android.permissioncontroller'}
 
+          command_deadline = None
+
           def adb(*args):
-              return subprocess.check_output(['adb', *args], text=True, timeout=35).strip()
+              timeout = 35 if command_deadline is None else min(35, command_deadline - time.monotonic())
+              if timeout <= 0:
+                  raise subprocess.TimeoutExpired('bounded observation', 0)
+              return subprocess.check_output(['adb', *args], text=True, timeout=timeout).strip()
 
           def wait(label, predicate, seconds=45):
               deadline = time.monotonic() + seconds
@@ -379,42 +384,175 @@ jobs:
           # shell su, target adb-install, or rooted adbd in measured section.
           assert adb('shell', 'id', '-u') == '2000'
           assert identity(100768, BEFORE) == initial
-          tap('Download & install')
-          print('MEASURED_UPDATE_CONSENT_COUNT=1', flush=True)
-          def root_update_finished():
-              fg = foreground()
-              if any(pkg + '/' in fg for pkg in INSTALLER):
-                  raise AssertionError('Ordinary installer shown; not Root proof')
-              if MANAGER + '/' in fg:
-                  raise AssertionError('New manager grant needed during measured update')
+          # Finite observation only; no raw logs, no secondary UI action.
+          INSTALL_MARKERS = ('TOKEN_UNAVAILABLE', 'UNAVAILABLE_BEFORE_CLAIM')
+          UI_PHASES = {
+              'Downloading…': 'DOWNLOADING',
+              'Update failed. Retry': 'UPDATE_FAILED',
+              'Previous installation failed.': 'PREVIOUS_FAILED',
+              'Confirm installation': 'CONFIRM_INSTALLATION',
+              'Installing update…': 'INSTALLING',
+              'Update installed': 'UPDATE_INSTALLED',
+              'Allow installation, then retry': 'INSTALL_PERMISSION',
+              'Canceled': 'CANCELED',
+              'Canceling…': 'CANCELING',
+              'Up to date': 'UP_TO_DATE',
+              'This Preview is not official-signed. Uninstall it, then install the latest Preview.': 'SIGNATURE_REJECTED',
+              'Root installation is being checked. Do not start another update until the installed version is confirmed.': 'ROOT_RECONCILING',
+              'Check installed version': 'CHECK_INSTALLED_VERSION',
+              'Preview 779 available': 'OFFER_VISIBLE',
+              'Download & install': 'DOWNLOAD_CONTROL',
+              'Installed: 0.1.0-preview-779': 'TARGET_VISIBLE',
+          }
+          TERMINAL_UI = {'UPDATE_FAILED', 'PREVIOUS_FAILED', 'INSTALL_PERMISSION',
+                         'CANCELED', 'SIGNATURE_REJECTED', 'CONFIRM_INSTALLATION'}
+
+          def install_markers():
               log = adb('logcat', '-d', '--pid=' + check_pid, '-v', 'brief',
                         'BeatDropUpdates:I', '*:S')
-              if 'INSTALL root=UNAVAILABLE_BEFORE_CLAIM' in log:
-                  raise AssertionError('Root unavailable before claim')
-              return 'versionCode=100779 ' in adb('shell', 'dumpsys', 'package', PKG)
-          wait('Exact 779 installed without second UI action', root_update_finished, 115)
-          assert identity(100779, AFTER) == initial, 'Identity changed'
-          launch_settings()
-          expose('Dark')
-          wait('Synthetic Dark setting retained after signed upgrade', lambda: theme_selected('Dark'))
-          expose('Check updates')
-          wait('Settings displays 0.1.0-preview-779', lambda: matches(tree(), 'Installed: 0.1.0-preview-779'))
-          # Read only Root-specific app reconciliation after actual upgrade.
-          # Lab adbd root reenabled ONLY after measured flow; not install or authorization.
-          assert adb('shell', 'id', '-u') == '2000'
-          adb('root')
-          adb('wait-for-device')
-          assert adb('shell', 'id', '-u') == '0'
-          journal_path = '/data/user/0/' + PKG + '/shared_prefs/root_preview_install_pending.xml'
-          def root_readback():
-              xml = ET.fromstring(adb('shell', 'cat', journal_path))
-              fields = {n.get('name'): (n.text or n.get('value')) for n in xml}
-              return fields.get('lastDisposition') == 'VERIFIED' and 'target' not in fields
-          wait('App Root journal reconciled VERIFIED', root_readback, 35)
-          adb('unroot')
-          adb('wait-for-device')
-          assert adb('shell', 'id', '-u') == '2000'
-          assert identity(100779, AFTER) == initial
+              return Counter(marker for marker in INSTALL_MARKERS
+                             for _ in re.findall(r'INSTALL root=' + marker + r'(?=\s|$)', log))
+
+          prior_install_markers = install_markers()
+          observed_markers = set()
+          previous_ui = None
+
+          def observe_root_update():
+              global previous_ui
+              fg = foreground()
+              fresh = set((install_markers() - prior_install_markers).keys())
+              for marker in sorted(fresh - observed_markers):
+                  print('ROOT_INSTALL_MARKER=' + marker, flush=True)
+              observed_markers.update(fresh)
+              if any(pkg + '/' in fg for pkg in INSTALLER):
+                  return 'ORDINARY_INSTALLER'
+              if MANAGER + '/' in fg:
+                  return 'MANAGER_VISIBLE'
+              if 'com.android.settings/' in fg:
+                  return 'ANDROID_SETTINGS'
+              if fresh:
+                  return 'PRECLAIM_TOKEN_OR_AUTHORITY_FAILURE'
+              info = adb('shell', 'dumpsys', 'package', PKG)
+              if re.search(r'\bversionCode=100779\b', info):
+                  return 'TARGET_VERSION_OBSERVED'
+              visible = tree()
+              phases = tuple(sorted(value for label, value in UI_PHASES.items()
+                                    if matches(visible, label)))
+              if phases != previous_ui:
+                  print('ROOT_UPDATE_UI=' + ('|'.join(phases) or 'OTHER'), flush=True)
+                  previous_ui = phases
+              if set(phases) & TERMINAL_UI:
+                  return 'TERMINAL_UPDATE_UI'
+              return None
+
+          def journal_snapshot():
+              # Caller must have ended all measured interaction. Read only a single
+              # synthetic app-owned journal; never print XML, paths, nonce or values.
+              journal_path = '/data/user/0/' + PKG + '/shared_prefs/root_preview_install_pending.xml'
+              try:
+                  probe = subprocess.run(['adb', 'shell', 'test', '-f', journal_path],
+                                         capture_output=True, timeout=15)
+              except subprocess.SubprocessError:
+                  return 'ABSENT_OR_UNREADABLE', False, False
+              if probe.returncode != 0:
+                  return 'ABSENT_OR_UNREADABLE', False, False
+              try:
+                  read = subprocess.run(['adb', 'shell', 'cat', journal_path],
+                                        check=True, capture_output=True, timeout=15)
+                  xml = ET.fromstring(read.stdout)
+                  fields = {n.get('name'): (n.text or n.get('value')) for n in xml}
+              except (subprocess.SubprocessError, ET.ParseError):
+                  return 'UNREADABLE', False, False
+              disposition = fields.get('lastDisposition')
+              if disposition not in {'VERIFIED', 'FAILED'}:
+                  disposition = 'OTHER' if disposition else 'NONE'
+              pending = 'target' in fields
+              return disposition, pending, pending and fields['target'] == '100779'
+
+          def after_measurement_journal(require_verified):
+              # adbd root for read-only journal inspection after measurement only;
+              # always restore ordinary adbd, even if readback fails.
+              assert adb('shell', 'id', '-u') == '2000', 'Unexpected inspection start authority'
+              snapshot = ('UNREADABLE', False, False)
+              try:
+                  adb('root')
+                  adb('wait-for-device')
+                  assert adb('shell', 'id', '-u') == '0', 'Inspection authority unavailable'
+                  if require_verified:
+                      deadline = time.monotonic() + 35
+                      while time.monotonic() < deadline:
+                          snapshot = journal_snapshot()
+                          if snapshot[0] == 'VERIFIED' and not snapshot[1]:
+                              break
+                          time.sleep(1)
+                  else:
+                      snapshot = journal_snapshot()
+              except (AssertionError, subprocess.SubprocessError):
+                  snapshot = ('INSPECTION_UNAVAILABLE', False, False)
+              finally:
+                  adb('unroot')
+                  adb('wait-for-device')
+                  assert adb('shell', 'id', '-u') == '2000', 'Inspection authority not restored'
+              disposition, pending, target_matches = snapshot
+              print('ROOT_JOURNAL disposition=' + disposition +
+                    ' pending=' + str(pending).lower() +
+                    ' pending_exact_target=' + str(target_matches).lower(), flush=True)
+              return disposition == 'VERIFIED' and not pending
+
+          # One observed tap. The 180 second bound allows the 20-second Root
+          # acquisition plus 90-second supervisor install and ordinary network/UI
+          # overhead. Slow networks may still time out; timeout is NOT failure proof.
+          tap('Download & install')
+          print('MEASURED_UPDATE_CONSENT_COUNT=1', flush=True)
+          measured_result = 'TIMEOUT'
+          product_verified = False
+          try:
+              command_deadline = time.monotonic() + 180
+              while time.monotonic() < command_deadline:
+                  try:
+                      result = observe_root_update()
+                      if result is not None:
+                          measured_result = result
+                          break
+                  except (subprocess.SubprocessError, ET.ParseError):
+                      pass
+                  time.sleep(min(1, max(0, command_deadline - time.monotonic())))
+              command_deadline = None
+              print('ROOT_UPDATE_MEASURED_RESULT=' + measured_result, flush=True)
+              if measured_result == 'TARGET_VERSION_OBSERVED':
+                  assert identity(100779, AFTER) == initial, 'Identity changed'
+                  # Preserve the existing success-only relaunch and preference
+                  # witness. On any measured failure, never relaunch or retry.
+                  launch_settings()
+                  expose('Dark')
+                  wait('Synthetic Dark setting retained after signed upgrade', lambda: theme_selected('Dark'))
+                  expose('Check updates')
+                  wait('Settings displays 0.1.0-preview-779', lambda: matches(tree(), 'Installed: 0.1.0-preview-779'))
+                  product_verified = True
+          finally:
+              command_deadline = None
+              # Even failed observations have masked journal and package witness.
+              # Do not re-open the app or poll for a subsequent late success.
+              journal_verified = after_measurement_journal(product_verified)
+              observed_code = 'UNKNOWN'
+              observed_identity = False
+              try:
+                  info = adb('shell', 'dumpsys', 'package', PKG)
+                  if re.search(r'\bversionCode=100768\b', info):
+                      observed_code = 'BASELINE'
+                      observed_identity = identity(100768, BEFORE) == initial
+                  elif re.search(r'\bversionCode=100779\b', info):
+                      observed_code = 'TARGET'
+                      observed_identity = identity(100779, AFTER) == initial
+                  else:
+                      observed_code = 'OTHER'
+              except (AssertionError, subprocess.SubprocessError):
+                  pass
+              print('ROOT_PACKAGE observed=' + observed_code +
+                    ' exact_digest_uid_time=' + str(observed_identity).lower(), flush=True)
+          assert product_verified, 'Exact target and retained UI not proven: ' + measured_result
+          assert journal_verified, 'Root journal did not reconcile VERIFIED'
+          assert observed_code == 'TARGET' and observed_identity, 'Final package identity changed'
           print('PASS: official signed 768 -> 779 via genuine manager pregrant, one update consent, unchanged APK/package identity and Dark setting, Root journal VERIFIED.', flush=True)
           PY
           python3 -m py_compile "$RUNNER_TEMP/beatdrop-upgrade.py"
