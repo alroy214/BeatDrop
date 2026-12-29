@@ -1383,6 +1383,35 @@ public class MainActivity extends AppCompatActivity {
             case EMAIL -> R.drawable.ic_channel_email;
         };
     }
+    /** QR tap: queue first, then reserve the Firebase QR and show its image. */
+    private void showQrAfterQueue(String id) {
+        if (id == null) { status.setText(R.string.queue_error); return; }
+        status.setText(R.string.qr_firebase_only);
+        worker.execute(() -> {
+            ManagedQr.Entry entry = null;
+            try {
+                ManagedQrSync sync = new ManagedQrSync(this);
+                entry = sync.get(id);
+                if (entry == null) entry = sync.create(id);
+                if (entry.state() != ManagedQr.State.PENDING
+                        && entry.state() != ManagedQr.State.READY) {
+                    entry = sync.perform(id, ManagedQrSync.Action.RESERVE, null);
+                }
+            } catch (RuntimeException ignored) {
+                // Queue keeps the item; Queue auto-sync retries reservation.
+            }
+            ManagedQr.Entry ready = entry;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (ready != null && (ready.state() == ManagedQr.State.PENDING
+                        || ready.state() == ManagedQr.State.READY)) {
+                    QrPreview.show(this, ready.recipientUrl(),
+                            ready.state() == ManagedQr.State.READY);
+                }
+            });
+        });
+    }
+
     private void captureDelivery(List<LocalMedia.Clip> clips, DeliveryChannel channel) {
         if (channel == DeliveryChannel.QR) {
             MaterialUi.dialog(this).setTitle(R.string.delivery_channel_qr)
@@ -1397,8 +1426,8 @@ public class MainActivity extends AppCompatActivity {
                                 enqueueDelivery(clip, DeliveryRequest.captureWithId(id, clip.id(),
                                         channel, null, System.currentTimeMillis()));
                             }
-                            status.setText(R.string.qr_firebase_only);
-                        } catch (IllegalArgumentException | IllegalStateException e) {
+                            showQrAfterQueue(firstId);
+                    } catch (IllegalArgumentException | IllegalStateException e) {
                             status.setText(R.string.queue_error);
                         }
                     }).show();
