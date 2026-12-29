@@ -1195,28 +1195,25 @@ public class MainActivity extends AppCompatActivity {
                 }).show();
     }
     private void whatsappDraft(LocalMedia.Clip clip, String link) {
-        EditText field = new EditText(this);
-        field.setInputType(InputType.TYPE_CLASS_PHONE);
-        field.setSingleLine(true);
-        field.setHint(R.string.whatsapp_number_hint);
+        
         List<String> numbers = new ArrayList<>();
         for (String label : recipients.get(clip.id())) {
             try { numbers.add("+" + WhatsAppRecipient.digits(label)); }
             catch (IllegalArgumentException ignored) { /* Name or local number requires manual entry. */ }
         }
-        if (numbers.size() == 1) field.setText(numbers.get(0));
+        PhonePrefixField field = new PhonePrefixField(this, numbers.size() == 1 ? numbers.get(0) : null);
         androidx.appcompat.app.AlertDialog dialog = MaterialUi.dialog(this)
                 .setTitle(R.string.whatsapp_draft).setMessage(R.string.whatsapp_number_message)
-                .setView(MaterialUi.field(this, field, R.string.whatsapp_number_hint)).setNegativeButton(android.R.string.cancel, null)
+                .setView(field.view).setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok, null).create();
         dialog.setOnShowListener(ignored -> dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
                 .setOnClickListener(v -> {
                     try {
-                        String number = "+" + WhatsAppRecipient.digits(field.getText().toString());
+                        String number = "+" + WhatsAppRecipient.digits(field.value());
                         PhotosLink.validate(link);
                         dialog.dismiss();
                         confirmWhatsApp(clip.id(), number, link);
-                    } catch (IllegalArgumentException e) { field.setError(getString(R.string.whatsapp_number_invalid)); }
+                    } catch (IllegalArgumentException e) { status.setText(R.string.whatsapp_number_invalid); }
                 }));
         dialog.show();
     }
@@ -1241,8 +1238,8 @@ public class MainActivity extends AppCompatActivity {
         try { startActivity(launch); }
         catch (ActivityNotFoundException | SecurityException e) { status.setText(R.string.photos_unavailable); }
     }
-    private void editPhotosLink(LocalMedia.Clip clip) {
-        EditText field = new EditText(this);
+    private void editPhotosLink(LocalMedia.Clip clip) { EditText field = new EditText(this);
+        
         field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         field.setSingleLine(true);
         field.setText(photosLinks.get(clip.id()));
@@ -1383,6 +1380,35 @@ public class MainActivity extends AppCompatActivity {
             case EMAIL -> R.drawable.ic_channel_email;
         };
     }
+    /** QR tap: queue first, then reserve the Firebase QR and show its image. */
+    private void showQrAfterQueue(String id) {
+        if (id == null) { status.setText(R.string.queue_error); return; }
+        status.setText(R.string.qr_firebase_only);
+        worker.execute(() -> {
+            ManagedQr.Entry entry = null;
+            try {
+                ManagedQrSync sync = new ManagedQrSync(this);
+                entry = sync.get(id);
+                if (entry == null) { sync.create(id, ManagedQr.DEFAULT_ORIGIN, ""); entry = sync.get(id); }
+                if (entry.state() != ManagedQr.State.PENDING
+                        && entry.state() != ManagedQr.State.READY) {
+                    entry = sync.perform(id, ManagedQr.Action.RESERVE, "");
+                }
+            } catch (java.io.IOException | org.json.JSONException | RuntimeException ignored) {
+                // Queue keeps the item; Queue auto-sync retries reservation.
+            }
+            ManagedQr.Entry ready = entry;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (ready != null && (ready.state() == ManagedQr.State.PENDING
+                        || ready.state() == ManagedQr.State.READY)) {
+                    QrPreview.show(this, ready.recipientUrl(),
+                            ready.state() == ManagedQr.State.READY);
+                }
+            });
+        });
+    }
+
     private void captureDelivery(List<LocalMedia.Clip> clips, DeliveryChannel channel) {
         if (channel == DeliveryChannel.QR) {
             MaterialUi.dialog(this).setTitle(R.string.delivery_channel_qr)
@@ -1397,8 +1423,8 @@ public class MainActivity extends AppCompatActivity {
                                 enqueueDelivery(clip, DeliveryRequest.captureWithId(id, clip.id(),
                                         channel, null, System.currentTimeMillis()));
                             }
-                            status.setText(R.string.qr_firebase_only);
-                        } catch (IllegalArgumentException | IllegalStateException e) {
+                            showQrAfterQueue(firstId);
+                    } catch (IllegalArgumentException | IllegalStateException e) {
                             status.setText(R.string.queue_error);
                         }
                     }).show();
@@ -1933,8 +1959,8 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void editRecipientIdentifier(LocalMedia.Clip clip,
-            DeliveryRequest.Item item, DeliveryChannel channel) {
-        EditText field = new EditText(this);
+            DeliveryRequest.Item item, DeliveryChannel channel) { EditText field = new EditText(this);
+        
         field.setSingleLine(true);
         field.setInputType(switch (channel) {
             case INSTAGRAM -> InputType.TYPE_CLASS_TEXT;

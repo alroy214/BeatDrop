@@ -287,10 +287,7 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
         ManagedQr.Entry entry = item.channel() == DeliveryChannel.QR ? managedQr.get(item.id()) : null;
         int stateLabel = entry == null ? label(item) : managedLabel(entry.state());
         TextView subtitle = new TextView(c);
-        int metadataLabel = item.channel() == DeliveryChannel.INSTAGRAM
-                ? R.string.queue_instagram_muse_title : channelLabel(item.channel());
-        subtitle.setText(getString(R.string.queue_row_title,
-                getString(stateLabel), getString(metadataLabel)));
+        subtitle.setText(stateLabel); // channel already in title/icon
         subtitle.setMaxLines(2);
         subtitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
         subtitle.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
@@ -801,23 +798,19 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
                         (d, w) -> launchSelfForward(item, saved)).show();
     }
     private void promptOwnerNumber(DeliveryRequest.Item item) {
-        android.widget.EditText field = new android.widget.EditText(requireActivity());
-        field.setSingleLine(true);
-        field.setInputType(android.text.InputType.TYPE_CLASS_PHONE);
-        field.setHint(R.string.whatsapp_number_hint);
-        field.setContentDescription(getString(R.string.queue_self_forward));
+        PhonePrefixField field = new PhonePrefixField(requireActivity(), null);
         androidx.appcompat.app.AlertDialog dialog = MaterialUi.dialog(requireActivity())
                 .setTitle(R.string.queue_self_forward)
                 .setMessage(R.string.self_forward_explain)
-                .setView(MaterialUi.field(requireActivity(), field, R.string.delivery_link_hint)).setNegativeButton(android.R.string.cancel, null)
+                .setView(field.view).setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.self_forward_save_open, null).create();
         dialog.setOnShowListener(ignored -> dialog.getButton(
                 androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String owner;
             try {
-                owner = OwnerWhatsApp.normalize(field.getText().toString());
+                owner = OwnerWhatsApp.normalize(field.value());
             } catch (IllegalArgumentException e) {
-                field.setError(getString(R.string.whatsapp_number_invalid));
+                status.setText(R.string.whatsapp_number_invalid);
                 return;
             }
             try {

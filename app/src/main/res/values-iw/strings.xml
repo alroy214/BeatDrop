@@ -524,4 +524,12 @@
     <string name="backlog_import_short">ייבוא</string>
     <string name="backlog_paste_short">הדבקה</string>
     <string name="backlog_explain_example">דוגמה עם ההגדרות שלך: הודעה ב־%1$s בשעה 21:30 (%2$s) תתאים לסרטונים שצולמו בתוך %3$s דקות מ־21:30.</string>
+    <string name="google_connect_title">Google Drive ו-Photos</string>
+    <string name="google_connect_body">חיבור בלחיצה אחת: פתחו את Drive או Photos והתחברו שם, או הדביקו קישור שיתוף מ-Photos. BeatDrop לא שומרת סיסמת Google.</string>
+    <string name="connect_drive">חיבור Google Drive</string>
+    <string name="connect_photos">חיבור Google Photos</string>
+    <string name="paste_photos_link">הדבקת קישור Photos</string>
+    <string name="google_app_missing">לא ניתן לפתוח את אפליקציית Google.</string>
+
+    <string name="setup_explain_not_ready">עדיין לא מוכן. הקלטה דורשת גישה לסרטונים, ובמצב Xposed המודול חייב להיות טעון. התראות הן רשות — ההקלטה עובדת בלעדיהן.</string>
 </resources>

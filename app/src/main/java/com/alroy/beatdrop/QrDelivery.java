@@ -21,10 +21,10 @@ final class QrDelivery {
         };
     }
 
-    /** Pending shows the local identity; ready shows the associated link. */
+    /** Only a ready Firebase recipient QR is shown; pending has no preview. */
     static String payload(DeliveryRequest.Item item) {
         return switch (state(item)) {
-            case PENDING -> QrIdentity.localPayload(item.id());
+            case PENDING -> throw new IllegalStateException("Only the Firebase recipient QR is shown");
             case READY -> DeliveryLink.validate(item.link()).url();
             case REVOKED -> throw new IllegalStateException("QR delivery revoked");
         };

@@ -14,7 +14,7 @@ import java.util.concurrent.Executors;
  * is not provable from static analysis alone, so this hooks the
  * resolved receivers of Photos' link-share result and records only
  * that a valid link was captured. The link value is never logged and
- * never leaves the Photos process in this slice; association with a
+ * is handed to BeatDrop (never logged); association with a
  * BeatDrop clip happens in slice 3 once a device-verified handoff
  * exists. Nothing throws into Photos and the share flow is never
  * blocked: the original receiver runs first.
@@ -66,7 +66,7 @@ final class PhotosLinkCaptureHook {
         try {
             if (linkShare == null) return;
             PhotosLinkCapture.parseLinkShare(String.valueOf(linkShare))
-                    .ifPresent(parsed -> module.log(Log.INFO, null, parsed.logLine()));
+                    .ifPresent(parsed -> { module.log(Log.INFO, null, parsed.logLine()); PhotosSignal.send(module, com.alroy.beatdrop.PhotosBackupProvider.METHOD_LINK_CAPTURED, null, parsed.shortUrl()); });
         } catch (Throwable ignored) {
             // Capture diagnostics must never disturb Photos.
         }

@@ -523,4 +523,12 @@
     <string name="backlog_import_short">Importar</string>
     <string name="backlog_paste_short">Pegar</string>
     <string name="backlog_explain_example">Ejemplo con tus ajustes: un mensaje el %1$s a las 21:30 (%2$s) coincide con vídeos grabados en %3$s minutos de las 21:30.</string>
+    <string name="google_connect_title">Google Drive y Fotos</string>
+    <string name="google_connect_body">Conéctate con un toque: abre Drive o Fotos e inicia sesión allí, o pega un enlace para compartir de Fotos. BeatDrop no guarda tu contraseña de Google.</string>
+    <string name="connect_drive">Conectar Google Drive</string>
+    <string name="connect_photos">Conectar Google Fotos</string>
+    <string name="paste_photos_link">Pegar enlace de Fotos</string>
+    <string name="google_app_missing">No se pudo abrir esa aplicación de Google.</string>
+
+    <string name="setup_explain_not_ready">Aún no está listo. Grabar requiere acceso a los videos y, en modo Xposed, el módulo debe estar cargado. Las notificaciones son opcionales: grabar funciona sin ellas.</string>
 </resources>

@@ -112,7 +112,7 @@ def main():
     assert "card.setMinimumHeight(MaterialUi.dp(c, ROW_MIN_HEIGHT_DP));" in queue_row
     assert "ROW_ICON_SIZE_DP = 24" in queue_tab
     assert "body.setPaddingRelative(pad, pad, pad, pad);" in queue_row
-    assert "subtitle.setText(getString(R.string.queue_row_title," in queue_row
+    assert "subtitle.setText(stateLabel);" in queue_row
     assert queue_row.index("text.addView(title)") < queue_row.index("text.addView(subtitle")
     assert "subtitle.setMaxLines(2);" in queue_row
     assert "subtitle.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);" in queue_row

@@ -538,4 +538,13 @@
     <string name="backlog_import_short">Import</string>
     <string name="backlog_paste_short">Paste</string>
     <string name="backlog_explain_example">Example with your settings: a message at %1$s, 21:30 (%2$s) matches videos filmed within %3$s minutes of 21:30.</string>
+    <string name="google_connect_title">Google Drive &amp; Photos</string>
+    <string name="google_connect_body">Connect in one tap: open Drive or Photos and sign in there, or paste a Photos share link. BeatDrop stores no Google password.</string>
+    <string name="connect_drive">Connect Google Drive</string>
+    <string name="connect_photos">Connect Google Photos</string>
+    <string name="paste_photos_link">Paste Photos link</string>
+    <string name="google_app_missing">Could not open that Google app.</string>
+
+
+    <string name="setup_explain_not_ready">Not ready yet. Choose Regular or Xposed above. In Xposed mode the BeatDrop module must be loaded. Notifications are optional — recording works without them.</string>
 </resources>
