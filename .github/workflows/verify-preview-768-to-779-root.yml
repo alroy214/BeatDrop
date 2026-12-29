@@ -1,0 +1,363 @@
+name: Verify signed BeatDrop server upgrade 768 to 779 with preauthorized Root
+on:
+  push:
+    branches: [qa/verify-signed-768-to-779-root-20261229]
+    paths: ['.github/workflows/verify-preview-768-to-779-root.yml']
+permissions: {}
+concurrency:
+  group: beatdrop-preview-768-to-779-root-proof
+  cancel-in-progress: false
+jobs:
+  upgrade:
+    if: ${{ github.repository == 'alroy214/BeatDrop' && github.event_name == 'push' && github.ref == 'refs/heads/qa/verify-signed-768-to-779-root-20261229' && github.event.before == 'e8fd6ff98f6d99322fe8c08b2763552a0e3beabd' && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 32
+    steps:
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - name: Verify exact public baseline and target checksum contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=https://github.com/alroy214/BeatDrop/releases/download
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --max-time 60 "$base/preview-768/BeatDrop.Preview.768.apk" -o baseline.apk
+          printf '%s  baseline.apk\n' bb56152d41cea8e2d10ba52aa1ce92f73bbed22375d7940292b6151ffc8fdb17 | sha256sum -c -
+          curl --fail --silent --show-error --location --max-time 60 "$base/preview-779/SHA256SUMS" -o target.sha256
+          printf '%s  target.sha256\n' 8d6277106525beed7b3fc6a91966f6cca3c2c507d57c0aa95aeff1d83d2df70b | sha256sum -c -
+          printf '%s  BeatDrop.Preview.779.apk\n' 215fad26446648b28c34e58a4a3a57f11215f4e56fa67d459ee43f81937f09fa | cmp - target.sha256
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          verification=$("$tools/apksigner" verify --verbose --print-certs baseline.apk)
+          mapfile -t certs < <(sed -n 's/^Signer #[0-9]\+ certificate SHA-256 digest: //p' <<< "$verification")
+          [[ ${#certs[@]} -eq 1 && "${certs[0]}" == 5720fbe8b8c52345f1cdcf1f05425849c270e0dad5c98d23184b91329607fc7c ]]
+          grep -Fqx 'Verified using v2 scheme (APK Signature Scheme v2): true' <<< "$verification"
+          package_line=$("$tools/aapt" dump badging baseline.apk | sed -n '1p')
+          [[ "$package_line" == "package: name='com.alroy.beatdrop.preview' versionCode='100768' versionName='0.1.0-preview-768'"* ]]
+      - name: Obtain previously approved genuine Magisk fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --max-time 180 https://github.com/topjohnwu/Magisk/releases/download/v31.1/Magisk-v31.1.apk -o magisk.apk
+          printf '%s  magisk.apk\n' 89cefac0a318afa39fb3880c45c87b036c05bc1ebf02a7a715b7f8d7c26ac6e7 | sha256sum -c -
+          timeout 180 git clone --depth 1 --branch v31.1 https://github.com/topjohnwu/Magisk.git Magisk
+          [[ "$(git -C Magisk rev-parse HEAD)" == 0972f67d97f9b6302b67c5171283330c74114b4a ]]
+          aapt="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          [[ "$("$aapt" dump badging magisk.apk | sed -n '1p')" == "package: name='com.topjohnwu.magisk'"* ]]
+      - name: Prepare UI-only synthetic upgrade witness
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/beatdrop-upgrade.py" <<'PY'
+          import os, re, subprocess, time, xml.etree.ElementTree as ET
+
+          PKG = 'com.alroy.beatdrop.preview'
+          ACTIVITY = PKG + '/com.alroy.beatdrop.MainActivity'
+          BEFORE = 'bb56152d41cea8e2d10ba52aa1ce92f73bbed22375d7940292b6151ffc8fdb17'
+          AFTER = '215fad26446648b28c34e58a4a3a57f11215f4e56fa67d459ee43f81937f09fa'
+          MANAGER = 'com.topjohnwu.magisk'
+          INSTALLER = {'com.android.packageinstaller', 'com.google.android.packageinstaller', 'com.android.permissioncontroller', 'com.google.android.permissioncontroller'}
+
+          def adb(*args):
+              return subprocess.check_output(['adb', *args], text=True, timeout=35).strip()
+
+          def wait(label, predicate, seconds=45):
+              deadline = time.monotonic() + seconds
+              while time.monotonic() < deadline:
+                  try:
+                      value = predicate()
+                      # A matching XML leaf node has no children but is a valid UI target.
+                      if isinstance(value, ET.Element) or value:
+                          print(label + ': PASS', flush=True)
+                          return value
+                  except (subprocess.SubprocessError, ET.ParseError):
+                      pass
+                  time.sleep(1)
+              raise AssertionError(label + ': timed out')
+
+          def tree():
+              adb('shell', 'uiautomator', 'dump', '/sdcard/beatdrop-upgrade-qa.xml')
+              return ET.fromstring(adb('shell', 'cat', '/sdcard/beatdrop-upgrade-qa.xml'))
+
+          def matches(root, label, packages={PKG}):
+              return [n for n in root.iter('node') if label in (n.get('text'), n.get('content-desc'))
+                      and n.get('package') in packages and n.get('enabled') == 'true']
+
+          def tap_node(node):
+              bounds = [int(v) for v in re.findall(r'\d+', node.get('bounds', ''))]
+              if len(bounds) != 4 or bounds[2] <= bounds[0] or bounds[3] <= bounds[1]:
+                  raise AssertionError('Invalid target bounds')
+              adb('shell', 'input', 'tap', str((bounds[0] + bounds[2]) // 2), str((bounds[1] + bounds[3]) // 2))
+
+          def clickable_targets(root, label, packages={PKG}, within_navigation=False):
+              parent = {child: node for node in root.iter() for child in node}
+              targets = {}
+              for label_node in matches(root, label, packages):
+                  lineage = []
+                  node = label_node
+                  while node is not None:
+                      lineage.append(node)
+                      node = parent.get(node)
+                  if within_navigation and not any(n.get('resource-id', '').endswith(':id/beatdrop_bottom_navigation')
+                                                   for n in lineage):
+                      continue
+                  # NavigationBarItemView may expose both text and content description.
+                  # Resolve to one physical enabled clickable view, never pick an arbitrary duplicate.
+                  for node in lineage:
+                      if node.get('package') != label_node.get('package'):
+                          continue
+                      if node.get('enabled') != 'true' or node.get('clickable') != 'true':
+                          continue
+                      if node.get('bounds'):
+                          targets[id(node)] = node
+                          break
+              return list(targets.values())
+
+          def tap(label, packages={PKG}, within_navigation=False):
+              nodes = wait('Clickable ' + label, lambda: clickable_targets(tree(), label, packages, within_navigation))
+              if len(nodes) != 1:
+                  raise AssertionError('Distinct clickable targets for ' + label + ': ' + str(len(nodes)))
+              tap_node(nodes[0])
+
+          def swipe_up():
+              size = adb('shell', 'wm', 'size').splitlines()[-1]
+              width, height = (int(v) for v in re.search(r'(\d+)x(\d+)', size).groups())
+              adb('shell', 'input', 'swipe', str(width // 2), str(height * 4 // 5), str(width // 2), str(height // 3), '350')
+
+          def expose(label):
+              for _ in range(10):
+                  if matches(tree(), label):
+                      return
+                  swipe_up()
+                  time.sleep(.4)
+              raise AssertionError('Settings control not found: ' + label)
+
+          def theme_selected(label):
+              root = tree()
+              parent = {child: node for node in root.iter() for child in node}
+              for node in matches(root, label):
+                  while node is not None and node.tag == 'node':
+                      if node.get('selected') == 'true' or node.get('checked') == 'true':
+                          return True
+                      # Stop at the individual clickable control, not the entire theme group.
+                      if node.get('clickable') == 'true':
+                          break
+                      node = parent.get(node)
+              return False
+
+          def launch_settings():
+              adb('shell', 'am', 'start', '-W', '-n', ACTIVITY)
+              tap('Settings', within_navigation=True)
+              wait('Settings App language visible', lambda: matches(tree(), 'App language'))
+
+          def identity(code, digest):
+              info = adb('shell', 'dumpsys', 'package', PKG)
+              assert re.search(r'\bversionCode=' + str(code) + r'\b', info), 'Wrong installed version'
+              assert 'versionName=0.1.0-preview-' + str(code - 100000) in info
+              uid = re.search(r'\b(?:appId|userId)=(\d+)', info)
+              first = re.search(r'firstInstallTime=([^\r\n]+)', info)
+              assert uid and first, 'Missing package installation identity'
+              paths = adb('shell', 'pm', 'path', PKG).splitlines()
+              assert len(paths) == 1 and paths[0].startswith('package:'), 'Expected monolithic APK'
+              installed_digest = adb('shell', 'sha256sum', paths[0].removeprefix('package:')).split()[0]
+              assert installed_digest == digest, 'Wrong installed APK bytes'
+              return uid.group(1), first.group(1).strip()
+
+          def foreground():
+              info = adb('shell', 'dumpsys', 'activity', 'activities')
+              return '\n'.join(line for line in info.splitlines() if 'mResumedActivity:' in line or 'topResumedActivity=' in line or 'ResumedActivity:' in line)
+
+          def manager_grant_card(root, checked):
+              # Magisk Grant Superuser lists the exact package beneath a
+              # checkable Surface. Exclude search input echo; no label guessing.
+              if not matches(root, 'Grant Superuser', {MANAGER}):
+                  return None
+              parent = {child: node for node in root.iter() for child in node}
+              candidates = {}
+              for node in matches(root, PKG, {MANAGER}):
+                  if node.get('class') == 'android.widget.EditText':
+                      continue
+                  while node is not None:
+                      if node.get('package') != MANAGER:
+                          break
+                      if (node.get('enabled') == 'true' and node.get('clickable') == 'true'
+                              and node.get('checkable') == 'true' and node.get('checked') == checked):
+                          candidates[id(node)] = node
+                          break
+                      node = parent.get(node)
+              if len(candidates) > 1:
+                  raise AssertionError('Ambiguous exact manager app grant card')
+              return next(iter(candidates.values()), None)
+
+          def grant_with_real_manager():
+              paths = adb('shell', 'pm', 'path', MANAGER).splitlines()
+              assert len(paths) == 1 and paths[0].startswith('package:'), 'Manager absent'
+              assert adb('shell', 'sha256sum', paths[0].removeprefix('package:')).split()[0] == '89cefac0a318afa39fb3880c45c87b036c05bc1ebf02a7a715b7f8d7c26ac6e7'
+              adb('shell', 'monkey', '-p', MANAGER, '-c', 'android.intent.category.LAUNCHER', '1')
+              wait('Official Magisk manager foreground', lambda: MANAGER + '/' in foreground())
+              tap('Superuser', {MANAGER})
+              tap('Grant Superuser', {MANAGER})
+              def manager_search():
+                  root = tree()
+                  if not matches(root, 'Grant Superuser', {MANAGER}):
+                      return None
+                  inputs = [n for n in root.iter('node') if n.get('package') == MANAGER
+                            and n.get('class') == 'android.widget.EditText'
+                            and n.get('enabled') == 'true' and n.get('clickable') == 'true']
+                  assert len(inputs) <= 1, 'Ambiguous manager search'
+                  return inputs[0] if inputs else None
+              tap_node(wait('Exact manager grant search', manager_search))
+              adb('shell', 'input', 'text', PKG)
+              card = wait('Exact package-specific grant initially off', lambda: manager_grant_card(tree(), 'false'), 35)
+              tap_node(card)
+              wait('Exact package manager grant visibly enabled', lambda: manager_grant_card(tree(), 'true'), 35)
+              print('MANAGER_UI_GRANT=EXACT_PACKAGE_CONFIRMED', flush=True)
+
+          listed = subprocess.run(['adb', 'shell', 'pm', 'list', 'packages', PKG], check=True, capture_output=True, text=True, timeout=35).stdout
+          assert 'package:' + PKG not in listed.splitlines(), 'Fresh emulator required'
+          assert adb('shell', 'id', '-u') == '2000'
+          assert adb('shell', 'am', 'get-current-user') == '0'
+          # Baseline the only BeatDrop adb install; no blanket permission grant.
+          assert 'Success' in adb('install', os.path.join(os.environ['RUNNER_TEMP'], 'baseline.apk'))
+          initial = identity(100768, BEFORE)
+          grant_with_real_manager()
+          launch_settings()
+          expose('Xposed')
+          tap('Xposed')
+          expose('Check root')
+          tap('Check root')
+          wait('Application Root check dialog visible', lambda: matches(tree(), 'Check root?'))
+          tap('Check root')
+          wait('App independently verifies actual Root', lambda: matches(tree(), 'Root: verified'), 40)
+          # Force-stop destroys ephemeral Root supervisor, preserving manager permission.
+          adb('shell', 'am', 'force-stop', PKG)
+          launch_settings()
+          expose('Dark')
+          assert not theme_selected('Dark'), 'Baseline must start at a different theme'
+          tap('Dark')
+          wait('Dark selection acknowledged', lambda: theme_selected('Dark'))
+          adb('shell', 'am', 'force-stop', PKG)
+          launch_settings()
+          expose('Dark')
+          wait('Synthetic Dark setting survives process restart', lambda: theme_selected('Dark'))
+          expose('Check updates')
+          # Sample only finite updater diagnostics for the current, disposable app process.
+          # The pre-click snapshot excludes previous automatic checks without clearing global logs.
+          check_pid = adb('shell', 'pidof', PKG)
+          assert check_pid.isdecimal(), 'Expected one baseline app process for check'
+          def check_diagnostics():
+              log = adb('logcat', '-d', '--pid=' + check_pid, '-v', 'brief',
+                        'BeatDropUpdates:W', '*:S')
+              return re.findall(r'CHECK stage=[a-z_]+ reason=[A-Za-z0-9_]+', log)
+          from collections import Counter
+          prior_checks = Counter(check_diagnostics())
+          def fresh_failure():
+              return list((Counter(check_diagnostics()) - prior_checks).elements())
+          tap('Check updates')
+          def check_result():
+              failed = fresh_failure()
+              if failed:
+                  # These strings contain only the app's finite stage and reason codes.
+                  raise AssertionError('Actual updater check failure: ' + ', '.join(failed))
+              visible = tree()
+              return matches(visible, 'Preview 779 available')
+          try:
+              wait('Live exact Preview 779 discovered', check_result, 65)
+          except AssertionError:
+              if not fresh_failure():
+                  # Report a small, synthetic Settings status, not raw logcat or UI contents.
+                  visible = tree()
+                  for label in ('Update information unavailable. Try again later.',
+                                'Cannot check for updates. Check your connection.',
+                                'Up to date', 'Preview 779 available', 'Check updates'):
+                      if matches(visible, label):
+                          print('Settings state: ' + label, flush=True)
+                  print('No fresh finite BeatDropUpdates CHECK stage/reason observed.', flush=True)
+              raise
+          expose('Download & install')
+          # Sole measured consent. No appops changes, secondary UI action,
+          # shell su, target adb-install, or rooted adbd in measured section.
+          assert adb('shell', 'id', '-u') == '2000'
+          assert identity(100768, BEFORE) == initial
+          tap('Download & install')
+          print('MEASURED_UPDATE_CONSENT_COUNT=1', flush=True)
+          def root_update_finished():
+              fg = foreground()
+              if any(pkg + '/' in fg for pkg in INSTALLER):
+                  raise AssertionError('Ordinary installer shown; not Root proof')
+              if MANAGER + '/' in fg:
+                  raise AssertionError('New manager grant needed during measured update')
+              log = adb('logcat', '-d', '--pid=' + check_pid, '-v', 'brief',
+                        'BeatDropUpdates:I', '*:S')
+              if 'INSTALL root=UNAVAILABLE_BEFORE_CLAIM' in log:
+                  raise AssertionError('Root unavailable before claim')
+              return 'versionCode=100779 ' in adb('shell', 'dumpsys', 'package', PKG)
+          wait('Exact 779 installed without second UI action', root_update_finished, 115)
+          assert identity(100779, AFTER) == initial, 'Identity changed'
+          launch_settings()
+          expose('Dark')
+          wait('Synthetic Dark setting retained after signed upgrade', lambda: theme_selected('Dark'))
+          expose('Check updates')
+          wait('Settings displays 0.1.0-preview-779', lambda: matches(tree(), 'Installed: 0.1.0-preview-779'))
+          # Read only Root-specific app reconciliation after actual upgrade.
+          # Lab adbd root reenabled ONLY after measured flow; not install or authorization.
+          assert adb('shell', 'id', '-u') == '2000'
+          adb('root')
+          adb('wait-for-device')
+          assert adb('shell', 'id', '-u') == '0'
+          journal_path = '/data/user/0/' + PKG + '/shared_prefs/root_preview_install_pending.xml'
+          def root_readback():
+              xml = ET.fromstring(adb('shell', 'cat', journal_path))
+              fields = {n.get('name'): (n.text or n.get('value')) for n in xml}
+              return fields.get('lastDisposition') == 'VERIFIED' and 'target' not in fields
+          wait('App Root journal reconciled VERIFIED', root_readback, 35)
+          adb('unroot')
+          adb('wait-for-device')
+          assert adb('shell', 'id', '-u') == '2000'
+          assert identity(100779, AFTER) == initial
+          print('PASS: official signed 768 -> 779 via genuine manager pregrant, one update consent, unchanged APK/package identity and Dark setting, Root journal VERIFIED.', flush=True)
+          PY
+          python3 -m py_compile "$RUNNER_TEMP/beatdrop-upgrade.py"
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Prepare exact existing disposable rooted emulator
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/beatdrop-root-fixture.sh" <<'SH'
+          set -euo pipefail
+          [[ "$(adb shell getprop ro.build.type | tr -d '\r')" == userdebug ]]
+          [[ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" == 37 ]]
+          [[ "$(adb shell getprop ro.product.cpu.abi | tr -d '\r')" == x86_64 ]]
+          [[ "$(adb shell getprop ro.product.device | tr -d '\r')" == emu64xa16k ]]
+          [[ "$(adb shell getenforce | tr -d '\r')" == Enforcing ]]
+          adb root
+          adb wait-for-device
+          [[ "$(adb shell id -u | tr -d '\r')" == 0 ]]
+          (
+            cd "$RUNNER_TEMP/Magisk"
+            timeout 600 python3 build.py emulator "$RUNNER_TEMP/magisk.apk"
+          )
+          timeout 240 bash -c 'until [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" == 1 ]] && adb shell cmd package list packages com.topjohnwu.magisk | grep -Fqx package:com.topjohnwu.magisk; do sleep 2; done'
+          [[ "$(adb shell getenforce | tr -d '\r')" == Enforcing ]]
+          # No policy DB edits or generalized grants, normal adbd for measurement.
+          adb unroot
+          adb wait-for-device
+          [[ "$(adb shell id -u | tr -d '\r')" == 2000 ]]
+          python3 "$RUNNER_TEMP/beatdrop-upgrade.py"
+          SH
+          bash -n "$RUNNER_TEMP/beatdrop-root-fixture.sh"
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: '37.0'
+          target: google_apis_ps16k
+          profile: pixel_9_pro
+          arch: x86_64
+          disable-animations: true
+          script: bash "$RUNNER_TEMP/beatdrop-root-fixture.sh"
