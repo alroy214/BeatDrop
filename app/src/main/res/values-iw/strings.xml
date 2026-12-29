@@ -530,5 +530,5 @@
     <string name="connect_photos">חיבור Google Photos</string>
     <string name="paste_photos_link">הדבקת קישור Photos</string>
     <string name="google_app_missing">לא ניתן לפתוח את אפליקציית Google.</string>
-    <string name="photos_link_saved">קישור Photos נשמר.</string>
+
 </resources>
