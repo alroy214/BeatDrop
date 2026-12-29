@@ -31,6 +31,7 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         scroll.addView(root, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         MaterialUi.pageHeader(root, R.string.settings_title);
         addLanguage(root);
+        addGoogleConnection(root);
         // Panel carries its own Theme heading; an outer Appearance title made a nested-card look.
         LinearLayout theme = MaterialUi.section(root, 0);
         SharedAppearanceHost.add((AppCompatActivity) requireActivity(), theme, appearance);
@@ -49,6 +50,67 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         }
         appearance.tint(root);
         return scroll;
+    }
+
+    /** Simple one-tap ways to connect Drive / Photos; no account data is stored. */
+    private void addGoogleConnection(LinearLayout root) {
+        LinearLayout card = MaterialUi.section(root, R.string.google_connect_title);
+        TextView body = new TextView(requireActivity());
+        body.setText(R.string.google_connect_body);
+        card.addView(body);
+        addGoogleButton(card, R.string.connect_drive,
+                "com.google.android.apps.docs", "https://drive.google.com");
+        addGoogleButton(card, R.string.connect_photos,
+                PhotosBackupProvider.PHOTOS_PACKAGE, "https://photos.google.com");
+        MaterialButton paste = new MaterialButton(requireActivity(), null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        paste.setText(R.string.paste_photos_link);
+        paste.setOnClickListener(v -> pastePhotosLink());
+        card.addView(paste);
+    }
+
+    private void addGoogleButton(LinearLayout card, int title, String pkg, String web) {
+        MaterialButton button = new MaterialButton(requireActivity(), null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        android.content.Intent launch =
+                requireActivity().getPackageManager().getLaunchIntentForPackage(pkg);
+        button.setText(getString(title) + (launch != null ? " \u2713" : ""));
+        button.setOnClickListener(v -> {
+            try {
+                startActivity(launch != null ? launch : new android.content.Intent(
+                        android.content.Intent.ACTION_VIEW, android.net.Uri.parse(web)));
+            } catch (RuntimeException e) {
+                android.widget.Toast.makeText(requireActivity(),
+                        R.string.google_app_missing, android.widget.Toast.LENGTH_SHORT).show();
+            }
+        });
+        card.addView(button);
+    }
+
+    private void pastePhotosLink() {
+        android.widget.EditText input = new android.widget.EditText(requireActivity());
+        input.setHint(R.string.paste_photos_link);
+        input.setSingleLine(true);
+        new MaterialAlertDialogBuilder(requireActivity())
+                .setTitle(R.string.paste_photos_link)
+                .setView(input)
+                .setPositiveButton(android.R.string.ok, (dialog, which) -> {
+                    String canonical = PhotosLink.validate(String.valueOf(input.getText()));
+                    if (canonical == null) {
+                        android.widget.Toast.makeText(requireActivity(),
+                                R.string.photos_link_invalid,
+                                android.widget.Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    requireActivity().getSharedPreferences("beatdrop",
+                            android.content.Context.MODE_PRIVATE).edit()
+                            .putString("photos_link", canonical).apply();
+                    android.widget.Toast.makeText(requireActivity(),
+                            R.string.photos_link_saved,
+                            android.widget.Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
     }
 
     private void addLanguage(LinearLayout root) {
