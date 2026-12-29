@@ -463,8 +463,10 @@ final class PreviewUpdates {
     private void install() {
         Candidate target = candidate;
         if (target == null || current != null || RootUpdateSession.pending(activity)) return;
-        boolean rootEligible = RootUpdateSession.available(activity);
-        if (!rootEligible && !activity.getPackageManager().canRequestPackageInstalls()) {
+        // A root hint is only a routing preference; the manager must still authorize
+        // a live restricted capability after this exact APK is verified.
+        boolean rootHint = RootUpdateSession.installRootHint(activity);
+        if (!rootHint && !activity.getPackageManager().canRequestPackageInstalls()) {
             status.setText(R.string.preview_update_permission);
             try {
                 activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
@@ -481,7 +483,7 @@ final class PreviewUpdates {
                 file = downloadVerified(activity, target, operation,
                         n -> report(operation, () -> progress.setProgressCompat(n, true)));
                 File verified = file;
-                VerifiedUpdate exact = makeRootToken(activity, verified, target, rootEligible);
+                VerifiedUpdate exact = makeRootToken(activity, verified, target, rootHint);
                 activity.runOnUiThread(() -> {
                     if (!active(operation) || operation.canceled()) {
                         verified.delete();
@@ -489,45 +491,20 @@ final class PreviewUpdates {
                         return;
                     }
                     // This explicit Download & Install press is the sole in-app
-                    // approval. A previously recorded Root result is never authority.
-                    RootUpdateSession.Start root = exact == null ? RootUpdateSession.Start.SYSTEM
-                            : RootUpdateSession.start(activity, exact, this::showRootDisposition);
-                    if (root != RootUpdateSession.Start.SYSTEM) {
-                        if (root == RootUpdateSession.Start.BLOCKED) verified.delete();
-                        status.setText(RootUpdateSession.pending(activity)
-                                ? R.string.preview_root_install_pending : R.string.preview_update_failed);
-                        current = null;
-                        renderIdle();
-                        return; // Never silently fall back after a root claim/uncertainty.
-                    }
-                    // A session may expire during download. Only the ordinary path
-                    // needs the Android unknown-app installer permission.
-                    if (!activity.getPackageManager().canRequestPackageInstalls()) {
+                    // approval. The root manager still controls the fresh capability.
+                    if (!installForeground()) {
                         verified.delete();
-                        current = null;
-                        status.setText(R.string.preview_update_permission);
-                        renderIdle();
-                        try {
-                            activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                                    Uri.parse("package:" + activity.getPackageName())));
-                        } catch (RuntimeException failure) { status.setText(R.string.preview_update_failed); }
+                        finish(operation, R.string.preview_update_canceled, target);
                         return;
                     }
-                    try {
-                        Uri uri = FileProvider.getUriForFile(activity,
-                                activity.getPackageName() + ".updates", verified);
-                        Intent intent = new Intent(Intent.ACTION_VIEW)
-                                .setDataAndType(uri, "application/vnd.android.package-archive")
-                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                        intent.setClipData(ClipData.newRawUri("APK", uri));
-                        activity.startActivity(intent);
-                        status.setText(R.string.preview_update_installer);
-                    } catch (RuntimeException failure) {
-                        verified.delete();
-                        status.setText(R.string.preview_update_failed);
+                    if (exact == null) {
+                        if (rootHint) android.util.Log.w("BeatDropUpdates",
+                                "INSTALL root=TOKEN_UNAVAILABLE");
+                        completeInstall(operation, target, verified, exact, null);
+                        return;
                     }
-                    current = null;
-                    renderIdle();
+                    operation.rootGrant = RootUpdateSession.acquireForInstall(activity, exact,
+                            grant -> completeInstall(operation, target, verified, exact, grant));
                 });
                 file = null; // Owned by the installer handoff callback from here.
             } catch (UntrustedInstalled failure) {
@@ -538,6 +515,118 @@ final class PreviewUpdates {
                 if (file != null) file.delete();
             }
         }, "preview-update-install").start();
+    }
+    private boolean installForeground() {
+        return activity instanceof androidx.lifecycle.LifecycleOwner owner
+                && owner.getLifecycle().getCurrentState().isAtLeast(
+                        androidx.lifecycle.Lifecycle.State.RESUMED);
+    }
+    private void completeInstall(Operation operation, Candidate target, File verified,
+            VerifiedUpdate exact, RootUpdateSession.Grant grant) {
+        operation.rootGrant = null;
+        if (!active(operation) || operation.canceled() || !installForeground()) {
+            if (grant != null) grant.close();
+            verified.delete();
+            if (active(operation)) finish(operation, R.string.preview_update_canceled, target);
+            return;
+        }
+        // Fail before either handoff if the private staged file disappeared or changed size.
+        if (!verified.isFile() || verified.length() != target.size) {
+            if (grant != null) grant.close();
+            verified.delete();
+            finish(operation, R.string.preview_update_failed, null);
+            return;
+        }
+        // No fallback across another claimed or ambiguous attempt, even if acquisition
+        // itself returned no authority for this operation.
+        if (RootUpdateSession.pending(activity)) {
+            if (grant != null) grant.close();
+            verified.delete();
+            current = null;
+            renderIdle();
+            return;
+        }
+        RootUpdateSession.Start root = grant == null ? RootUpdateSession.Start.SYSTEM
+                : RootUpdateSession.start(activity, exact, grant, this::showRootDisposition);
+        if (root != RootUpdateSession.Start.SYSTEM) {
+            if (root == RootUpdateSession.Start.BLOCKED) {
+                grant.close();
+                verified.delete();
+            }
+            status.setText(RootUpdateSession.pending(activity)
+                    ? R.string.preview_root_install_pending : R.string.preview_update_failed);
+            current = null;
+            renderIdle();
+            return; // Never fall back after a claim, block, or uncertain installation.
+        }
+        if (grant != null) grant.close();
+        if (exact != null) android.util.Log.i("BeatDropUpdates", "INSTALL root=UNAVAILABLE_BEFORE_CLAIM");
+        // Acquisition may have delayed this fallback for up to 20 seconds. Reverify the
+        // exact staged bytes, signer, package and newer version on a worker before exposing
+        // even the ordinary install URI. Never trust previously verified bytes after waiting.
+        new Thread(() -> {
+            try {
+                operation.ensureActive();
+                long modified = verified.lastModified();
+                if (modified <= 0 || !verified.isFile() || verified.length() != target.size)
+                    throw new IOException("Staged update unavailable");
+                verifyApk(activity, target, verified, operation);
+                if (!verified.isFile() || verified.length() != target.size
+                        || verified.lastModified() != modified)
+                    throw new IOException("Staged update changed during verification");
+                activity.runOnUiThread(() -> handOffOrdinary(operation, target, verified, modified));
+            } catch (Exception unavailable) {
+                verified.delete();
+                finish(operation, R.string.preview_update_failed, null);
+            }
+        }, "preview-update-reverify").start();
+    }
+
+    private void handOffOrdinary(Operation operation, Candidate target, File verified, long modified) {
+        if (!active(operation) || operation.canceled() || !installForeground()) {
+            verified.delete();
+            if (active(operation)) finish(operation, R.string.preview_update_canceled, target);
+            return;
+        }
+        if (RootUpdateSession.pending(activity)) {
+            verified.delete();
+            current = null;
+            renderIdle();
+            return;
+        }
+        if (!verified.isFile() || verified.length() != target.size
+                || verified.lastModified() != modified) {
+            verified.delete();
+            finish(operation, R.string.preview_update_failed, null);
+            return;
+        }
+        // Only the ordinary installer requires Android unknown-app permission.
+        if (!activity.getPackageManager().canRequestPackageInstalls()) {
+            verified.delete();
+            current = null;
+            status.setText(R.string.preview_update_permission);
+            renderIdle();
+            try {
+                activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:" + activity.getPackageName())));
+            } catch (RuntimeException failure) { status.setText(R.string.preview_update_failed); }
+            return;
+        }
+        try {
+            Uri uri = FileProvider.getUriForFile(activity,
+                    activity.getPackageName() + ".updates", verified);
+            Intent intent = new Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(uri, "application/vnd.android.package-archive")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            intent.setClipData(ClipData.newRawUri("APK", uri));
+            activity.startActivity(intent);
+            status.setText(R.string.preview_update_installer);
+        } catch (RuntimeException failure) {
+            verified.delete();
+            status.setText(R.string.preview_update_failed);
+        }
+        current = null;
+        renderIdle();
     }
     private static File downloadVerified(Activity activity, Candidate target,
             Operation operation, IntConsumer progress) throws Exception {
@@ -834,9 +923,11 @@ final class PreviewUpdates {
         Operation() { this(() -> true); }
         Operation(java.util.function.BooleanSupplier eligible) { this.eligible = eligible; }
         volatile HttpURLConnection connection;
+        RootUpdateSession.Grant rootGrant; // Main-thread only; pending pre-claim capability.
         boolean canceled() { return stopped.get(); }
         void cancel() {
             stopped.set(true);
+            if (rootGrant != null) { rootGrant.close(); rootGrant = null; }
             HttpURLConnection conn = connection;
             if (conn != null) new Thread(conn::disconnect, "preview-update-cancel").start();
         }
