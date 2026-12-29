@@ -23,7 +23,7 @@ import java.util.function.Consumer;
 /** Explicit foreground one-use capability for the official Preview's own APK. */
 final class RootUpdateSession {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
-    private static final long CHECK_MS = 20_000, IDLE_MS = 120_000, INSTALL_MS = 90_000;
+    private static final long CHECK_MS = 20_000, IDLE_MS = 120_000, ACQUIRE_MS = 120_000,             INSTALL_MS = 180_000;
     private static final String PREFS = "root_preview_install_pending";
     private static final String READY = "BEATDROP_PREVIEW_READY", REJECTED = "BEATDROP_PREVIEW_PREWRITE_REJECTED",
             INSTALL_FAILED = "BEATDROP_PREVIEW_INSTALL_FAILED";
@@ -60,7 +60,7 @@ final class RootUpdateSession {
             case "$old" in ''|*[!0-9]*) reject;; esac
             [ "${#old}" -le 10 ] && [ "$old" -lt "$version" ] || reject
             # Atomic package-manager verification; no downgrade, no arbitrary package.
-            if /system/bin/pm install -r --user 0 --pkg com.alroy.beatdrop.preview -S "$size" - < "$apk" >/dev/null 2>&1; then
+            if /system/bin/pm install -r --user 0 "$apk" >/dev/null 2>&1; then
                 exit 0
             fi
             echo BEATDROP_PREVIEW_INSTALL_FAILED
@@ -219,13 +219,13 @@ final class RootUpdateSession {
                 callback.accept(null);
             }
         };
-        MAIN.postDelayed(timeout, CHECK_MS);
+        MAIN.postDelayed(timeout, ACQUIRE_MS);
         new Thread(() -> {
-            if (!fresh.closed.get()) fresh.open(); // onStop/cancel closes the request.
+            if (!fresh.closed.get()) fresh.open(); // The root-manager prompt covers us; cancel/destroy closes.
             MAIN.post(() -> {
                 if (!delivered.compareAndSet(false, true)) return;
                 MAIN.removeCallbacks(timeout);
-                if (live == fresh && fresh.usable()) callback.accept(fresh);
+                if (live == fresh && !fresh.closed.get()) callback.accept(fresh);
                 else {
                     fresh.close();
                     callback.accept(null);
@@ -333,14 +333,17 @@ final class RootUpdateSession {
                 }
                 pipe.close();
                 String result = line(reader);
-                if (!p.waitFor(5, java.util.concurrent.TimeUnit.SECONDS)) return Terminal.UNKNOWN;
+                if (!p.waitFor(30, java.util.concurrent.TimeUnit.SECONDS)) return Terminal.UNKNOWN;
                 if (REJECTED.equals(result) && p.exitValue() == 42) return Terminal.PREWRITE_REJECTED;
                 if (INSTALL_FAILED.equals(result) && p.exitValue() == 43) return Terminal.INSTALL_FAILED;
                 return Terminal.UNKNOWN;
             } catch (Exception unavailable) { return Terminal.UNKNOWN; }
         }
 
-        @Override public void onStop(LifecycleOwner ignored) { close(); }
+        /* The root-manager approval prompt covers this activity and stops it;
+           that single approval press must not kill the grant it approves.
+           Destroy/expiry still close it. */
+        @Override public void onStop(LifecycleOwner ignored) { }
         @Override public void onDestroy(LifecycleOwner ignored) { close(); }
 
         void close() {
