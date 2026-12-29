@@ -681,6 +681,41 @@ final class PreviewUpdates {
         }
     }
     private static Candidate discover(Operation op, long installed) throws Exception {
+        try {
+            return discoverManifest(op, installed);
+        } catch (Exception manifestFailure) {
+            op.ensureActive();
+            if (manifestFailure instanceof DiscoveryFailure failure) {
+                android.util.Log.w("BeatDropUpdates", "CHECK manifest stage=" + failure.stage
+                        + " reason=" + failure.reason);
+            }
+            // No channel manifest yet, or a transient failure reading it:
+            // fall back to the GitHub API release feed.
+            return discoverFeed(op, installed);
+        }
+    }
+
+    private static Candidate discoverManifest(Operation op, long installed) throws Exception {
+        String stage = "manifest_http";
+        try {
+            String text = read(PreviewUpdateContract.MANIFEST_URL, false, 1024, op);
+            stage = "manifest_parse";
+            PreviewUpdateContract.Manifest manifest = PreviewUpdateContract.manifest(text);
+            int run = (int) manifest.run;
+            if (!needsPreviewOffer(run, installed)) return null;
+            stage = "checksum_http";
+            String checksumText = read(url(run, "SHA256SUMS"), false, 1024, op);
+            stage = "checksum_parse";
+            if (!manifest.digest.equals(checksum(checksumText, run))) {
+                throw new IOException("Manifest checksum mismatch");
+            }
+            return new Candidate(run, manifest.size, manifest.digest);
+        } catch (Exception failure) {
+            throw new DiscoveryFailure(stage, failure);
+        }
+    }
+
+    private static Candidate discoverFeed(Operation op, long installed) throws Exception {
         String stage = "feed_http";
         try {
             String feed = read(FEED, true, 4 * 1024 * 1024, op);
