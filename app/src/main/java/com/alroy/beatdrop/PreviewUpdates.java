@@ -43,6 +43,7 @@ final class PreviewUpdates {
     private final PassiveOffer offer;
     private Operation current;
     private boolean rootReadbackBusy;
+    private int installResumeWaits;
 
     static boolean autoCheckEnabled(Activity activity) {
         return activity.getSharedPreferences("foreground_update_offer", Activity.MODE_PRIVATE)
@@ -523,6 +524,15 @@ final class PreviewUpdates {
     }
     private void completeInstall(Operation operation, Candidate target, File verified,
             VerifiedUpdate exact, RootUpdateSession.Grant grant) {
+        if (active(operation) && !operation.canceled() && !installForeground()
+                && installResumeWaits++ < 480) {
+            /* The root-manager prompt is covering us. That approval press is
+               the one approval: wait for resume instead of canceling the
+               verified install or asking again in the system installer. */
+            card.postDelayed(() -> completeInstall(operation, target, verified, exact, grant), 250);
+            return;
+        }
+        installResumeWaits = 0;
         operation.rootGrant = null;
         if (!active(operation) || operation.canceled() || !installForeground()) {
             if (grant != null) grant.close();
