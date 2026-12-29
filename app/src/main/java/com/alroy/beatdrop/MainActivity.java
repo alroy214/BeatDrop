@@ -1392,12 +1392,12 @@ public class MainActivity extends AppCompatActivity {
             try {
                 ManagedQrSync sync = new ManagedQrSync(this);
                 entry = sync.get(id);
-                if (entry == null) entry = sync.create(id);
+                if (entry == null) { sync.create(id, ManagedQr.DEFAULT_ORIGIN, ""); entry = sync.get(id); }
                 if (entry.state() != ManagedQr.State.PENDING
                         && entry.state() != ManagedQr.State.READY) {
-                    entry = sync.perform(id, ManagedQrSync.Action.RESERVE, null);
+                    entry = sync.perform(id, ManagedQr.Action.RESERVE, "");
                 }
-            } catch (RuntimeException ignored) {
+            } catch (java.io.IOException | org.json.JSONException | RuntimeException ignored) {
                 // Queue keeps the item; Queue auto-sync retries reservation.
             }
             ManagedQr.Entry ready = entry;
