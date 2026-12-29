@@ -339,7 +339,7 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
                     : R.string.settings_video_access_missing, videos,
                     R.string.setup_explain_videos);
             // Notifications are optional: recording works without them.
-            boolean ready = !xposedMode[0] || loaded;
+            boolean ready = videos && (!xposedMode[0] || loaded);
             addStatusLine(statusLines, ready
                     ? R.string.settings_ready_to_record
                     : R.string.setup_not_ready, ready,
