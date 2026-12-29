@@ -1238,7 +1238,7 @@ public class MainActivity extends AppCompatActivity {
         try { startActivity(launch); }
         catch (ActivityNotFoundException | SecurityException e) { status.setText(R.string.photos_unavailable); }
     }
-    private void editPhotosLink(LocalMedia.Clip clip) {
+    private void editPhotosLink(LocalMedia.Clip clip) { EditText field = new EditText(this);
         
         field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         field.setSingleLine(true);
@@ -1959,7 +1959,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void editRecipientIdentifier(LocalMedia.Clip clip,
-            DeliveryRequest.Item item, DeliveryChannel channel) {
+            DeliveryRequest.Item item, DeliveryChannel channel) { EditText field = new EditText(this);
         
         field.setSingleLine(true);
         field.setInputType(switch (channel) {
