@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   upgrade:
-    if: ${{ github.repository == 'alroy214/BeatDrop' && github.event_name == 'push' && github.ref == 'refs/heads/qa/verify-signed-768-to-779-root-20261229' && github.event.before == '27938a4074433506182aeab524d45bfdb1030294' && github.run_attempt == 1 }}
+    if: ${{ github.repository == 'alroy214/BeatDrop' && github.event_name == 'push' && github.ref == 'refs/heads/qa/verify-signed-768-to-779-root-20261229' && github.event.before == '501ee946ff68d1837df0974867b3bcb6cbdec57d' && github.run_attempt == 1 }}
     runs-on: ubuntu-latest
     timeout-minutes: 32
     steps:
