@@ -531,4 +531,5 @@
     <string name="paste_photos_link">הדבקת קישור Photos</string>
     <string name="google_app_missing">לא ניתן לפתוח את אפליקציית Google.</string>
 
+    <string name="setup_explain_not_ready">עדיין לא מוכן. הקלטה דורשת גישה לסרטונים, ובמצב Xposed המודול חייב להיות טעון. התראות הן רשות — ההקלטה עובדת בלעדיהן.</string>
 </resources>
