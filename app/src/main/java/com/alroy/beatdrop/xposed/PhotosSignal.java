@@ -4,7 +4,7 @@ import android.content.Context;
 import android.net.Uri;
 import android.os.Bundle;
 import com.alroy.beatdrop.PhotosBackupProvider;
-import io.github.libxposed.api.XposedInterface;
+import io.github.libxposed.api.XposedModule;
 
 /** Sends backup/link detections from inside Google Photos back to BeatDrop. */
 final class PhotosSignal {
@@ -15,7 +15,7 @@ final class PhotosSignal {
 
     private PhotosSignal() {}
 
-    static void send(XposedInterface xposed, String method, String clipUri, String link) {
+    static void send(XposedModule xposed, String method, String clipUri, String link) {
         new Thread(() -> {
             try {
                 Object app = Class.forName("android.app.ActivityThread")
@@ -29,7 +29,7 @@ final class PhotosSignal {
                         Bundle result = ((Context) app).getContentResolver().call(
                                 Uri.parse("content://" + authority), method, null, extras);
                         if (result != null) {
-                            xposed.log("BeatDrop Photos signal " + method + " delivered");
+                            xposed.log(android.util.Log.INFO, null, "BeatDrop Photos signal " + method + " delivered");
                             return;
                         }
                     } catch (Throwable ignored) {
@@ -37,7 +37,7 @@ final class PhotosSignal {
                     }
                 }
             } catch (Throwable t) {
-                xposed.log("BeatDrop Photos signal failed: " + t);
+                xposed.log(android.util.Log.INFO, null, "BeatDrop Photos signal failed: " + t);
             }
         }, "beatdrop-photos-signal").start();
     }
