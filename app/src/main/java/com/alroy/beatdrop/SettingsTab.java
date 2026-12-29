@@ -301,8 +301,6 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         choices.addView(xposed, new LinearLayout.LayoutParams(
                 0, MaterialUi.dp(requireContext(), 52), 1));
         if (BuildConfig.STORE) choices.setVisibility(View.GONE);
-        selectorRow.addView(explanationChevron(R.string.setup_title,
-                R.string.setup_explain_mode));
         LinearLayout statusLines = MaterialUi.column(requireActivity());
         card.addView(statusLines, MaterialUi.spaced(requireContext(), 4));
         LinearLayout checklist = MaterialUi.column(requireActivity());
@@ -340,12 +338,12 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
                     ? R.string.settings_video_access_granted
                     : R.string.settings_video_access_missing, videos,
                     R.string.setup_explain_videos);
-            boolean ready = videos && notifications
-                    && (!xposedMode[0] || loaded);
+            // Notifications are optional: recording works without them.
+            boolean ready = videos && (!xposedMode[0] || loaded);
             addStatusLine(statusLines, ready
                     ? R.string.settings_ready_to_record
                     : R.string.setup_not_ready, ready,
-                    R.string.setup_explain_ready);
+                    ready ? 0 : R.string.setup_explain_not_ready);
             if (checkRootButton != null)
                 checkRootButton.setVisibility(
                         xposedMode[0] && !BuildConfig.STORE
@@ -484,8 +482,8 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         view.setText(label);
         MaterialUi.rowTitle(view);
         row.addView(view, new LinearLayout.LayoutParams(0, -2, 1));
-        row.addView(explanationChevron(label, explanation));
-        row.setOnClickListener(v -> showExplanation(label, explanation));
+        if (explanation != 0) row.addView(explanationChevron(label, explanation));
+        if (explanation != 0) row.setOnClickListener(v -> showExplanation(label, explanation));
         root.addView(row, new LinearLayout.LayoutParams(-1, -2));
     }
 
@@ -512,7 +510,7 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         BinarySwitchStyle.apply(toggle);
         toggle.setContentDescription(getString(label));
         row.addView(toggle);
-        row.addView(explanationChevron(label, explanation));
+        if (explanation != 0) row.addView(explanationChevron(label, explanation));
         toggle.setOnCheckedChangeListener((b, v) -> {
             if (onToggle != null) onToggle.accept(v);
         });
