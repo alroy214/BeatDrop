@@ -10,7 +10,7 @@ final class QrDeliveryTest {
         DeliveryRequest.Item pending = DeliveryRequest.capture(
                 VIDEO, DeliveryChannel.QR, null, CONSENT);
         expect(QrDelivery.state(pending) == QrDelivery.ResolverState.PENDING);
-        expect(QrDelivery.payload(pending).equals("urn:uuid:" + pending.id()));
+        rejectState(() -> QrDelivery.payload(pending));
 
         DeliveryRequest.Item ready = DeliveryRequest.associateLink(pending, LINK);
         expect(QrDelivery.state(ready) == QrDelivery.ResolverState.READY);
