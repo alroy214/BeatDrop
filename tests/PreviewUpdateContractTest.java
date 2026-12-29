@@ -42,6 +42,20 @@ final class PreviewUpdateContractTest {
         reject(() -> PreviewUpdateContract.checksum(line.replace("397", "398"), run));
         reject(() -> PreviewUpdateContract.checksum(line.substring(1), run));
         reject(() -> PreviewUpdateContract.url(run, "../BeatDrop.Preview.397.apk"));
+        String manifestDigest = "a".repeat(64);
+        PreviewUpdateContract.Manifest manifest = PreviewUpdateContract.manifest(
+                "{\"run\":780,\"size\":123456,\"sha256\":\"" + manifestDigest + "\"}\n");
+        expect(manifest.run == 780 && manifest.size == 123456
+                && manifest.digest.equals(manifestDigest));
+        expect(PreviewUpdateContract.MANIFEST_URL.endsWith(
+                "/preview-channel/preview-update.json"));
+        reject(() -> PreviewUpdateContract.manifest("{}"));
+        reject(() -> PreviewUpdateContract.manifest(
+                "{\"run\":0,\"size\":1,\"sha256\":\"" + manifestDigest + "\"}"));
+        reject(() -> PreviewUpdateContract.manifest(
+                "{\"run\":780,\"size\":999999999,\"sha256\":\"" + manifestDigest + "\"}"));
+        reject(() -> PreviewUpdateContract.manifest(
+                "{\"run\":780,\"size\":1,\"sha256\":\"XYZ\"}"));
         for (int flags = 0; flags < 32; flags++) {
             boolean allowed = PreviewUpdateContract.shouldCheckAutomatically(
                     (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0,

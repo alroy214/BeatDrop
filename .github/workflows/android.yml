@@ -361,3 +361,17 @@ jobs:
               "signed/$apk" signed/SHA256SUMS
           fi
           gh release view "preview-${RUN}" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'
+          # Rolling channel manifest: installed Preview builds read this
+          # stable asset instead of the rate-limited unauthenticated API.
+          hash=$(cut -d' ' -f1 signed/SHA256SUMS)
+          size=$(stat -c%s "signed/$apk")
+          printf '{"run":%s,"size":%s,"sha256":"%s"}\n' "$RUN" "$size" "$hash" > preview-update.json
+          cat preview-update.json
+          current=$(gh release download preview-channel --repo "$GITHUB_REPOSITORY" --pattern preview-update.json --output - 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin).get("run",0))' || true)
+          if [[ -n "$current" && "$current" -ge "$RUN" ]]; then
+            echo "preview-channel already at run $current; not regressing to $RUN"
+          elif gh release view preview-channel --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload preview-channel --repo "$GITHUB_REPOSITORY" --clobber preview-update.json
+          else
+            gh release create preview-channel --repo "$GITHUB_REPOSITORY" --prerelease --target "$SHA" --title "BeatDrop Preview channel" --notes "Rolling manifest pointing installed Preview builds at the latest preview run release. Do not install from here." preview-update.json
+          fi
