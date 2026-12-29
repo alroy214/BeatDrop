@@ -544,6 +544,6 @@
     <string name="connect_photos">Connect Google Photos</string>
     <string name="paste_photos_link">Paste Photos link</string>
     <string name="google_app_missing">Could not open that Google app.</string>
-    <string name="photos_link_invalid">That is not a valid Google Photos link.</string>
+
     <string name="photos_link_saved">Photos link saved.</string>
 </resources>
