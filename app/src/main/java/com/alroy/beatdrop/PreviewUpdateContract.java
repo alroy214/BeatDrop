@@ -18,6 +18,12 @@ final class PreviewUpdateContract {
         return output != null && output.trim().startsWith("uid=0(");
     }
     static boolean ownerUserUid(int uid) { return uid >= 10000 && uid <= 19999; }
+    // Routing hint, never authorization. Respect a recorded denial unless a current
+    // capability is already explicitly established; the manager checks every new session.
+    static boolean rootInstallHint(boolean live, boolean previouslyGranted,
+            boolean previouslyDenied, boolean visibleSu) {
+        return live || (!previouslyDenied && (previouslyGranted || visibleSu));
+    }
     static boolean usableRootGrant(boolean live, boolean foreground, boolean consumed, long now, long expiry) {
         return live && foreground && !consumed && now < expiry;
     }

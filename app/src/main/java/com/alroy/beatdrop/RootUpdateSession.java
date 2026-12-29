@@ -20,7 +20,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
-/** Explicit-check-only, foreground one-use capability for the official Preview's own APK. */
+/** Explicit foreground one-use capability for the official Preview's own APK. */
 final class RootUpdateSession {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final long CHECK_MS = 20_000, IDLE_MS = 120_000, INSTALL_MS = 90_000;
@@ -74,7 +74,7 @@ final class RootUpdateSession {
 
     private RootUpdateSession() {}
 
-    /** Invoked only by the already explicit Check Root action, never by an update. */
+    /** Invoked only by explicit Check Root or a verified, explicitly chosen foreground install. */
     static Grant prepare(Context context) {
         if (live != null) live.close();
         live = null;
@@ -173,12 +173,76 @@ final class RootUpdateSession {
         return grant != null && grant.activity == activity && grant.usable();
     }
 
+    /**
+     * Existing tier history and passive provider signs are hints only. The Store
+     * flavor has an inert TierDetector stub and must never inspect Root providers.
+     */
+    static boolean installRootHint(Activity activity) {
+        if (BuildConfig.STORE || !PreviewUpdateContract.ownerUserUid(android.os.Process.myUid()))
+            return false;
+        CapabilityTier.RootState state = TierDetector.rootState(activity);
+        return PreviewUpdateContract.rootInstallHint(available(activity),
+                state == CapabilityTier.RootState.GRANTED, state == CapabilityTier.RootState.DENIED,
+                state == CapabilityTier.RootState.PRESENT);
+    }
+
+    /**
+     * Called after the single foreground Download & Install tap AND APK verification.
+     * The manager decides real current permission; a manager-owned prompt must never be
+     * bypassed. Only the fixed existing supervisor may run, once. No APK bytes or
+     * durable installation claim are submitted until start() accepts the exact grant.
+     */
+    static Grant acquireForInstall(Activity activity, PreviewUpdates.VerifiedUpdate update,
+            Consumer<Grant> callback) {
+        if (Looper.myLooper() != MAIN.getLooper()) throw new IllegalStateException("Main thread required");
+        if (BuildConfig.STORE || update == null || pending(activity) || !(activity instanceof LifecycleOwner owner)
+                || !owner.getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED)
+                || !PreviewUpdateContract.rootInstallScalars(update.size, update.digest, update.version)
+                || !update.file.isFile() || update.file.length() != update.size) {
+            MAIN.post(() -> callback.accept(null));
+            return null;
+        }
+        Grant existing = live;
+        if (existing != null && existing.activity == activity && existing.usable()) {
+            MAIN.post(() -> callback.accept(existing));
+            return existing;
+        }
+        Grant fresh = prepare(activity);
+        if (fresh == null) {
+            MAIN.post(() -> callback.accept(null));
+            return null;
+        }
+        AtomicBoolean delivered = new AtomicBoolean();
+        Runnable timeout = () -> {
+            if (delivered.compareAndSet(false, true)) {
+                fresh.close();
+                callback.accept(null);
+            }
+        };
+        MAIN.postDelayed(timeout, CHECK_MS);
+        new Thread(() -> {
+            if (!fresh.closed.get()) fresh.open(); // onStop/cancel closes the request.
+            MAIN.post(() -> {
+                if (!delivered.compareAndSet(false, true)) return;
+                MAIN.removeCallbacks(timeout);
+                if (live == fresh && fresh.usable()) callback.accept(fresh);
+                else {
+                    fresh.close();
+                    callback.accept(null);
+                }
+            });
+        }, "preview-root-install-authorize").start();
+        return fresh;
+    }
+
     /** Call only from the single explicit install action after the private verified token is made. */
-    static Start start(Activity activity, PreviewUpdates.VerifiedUpdate update, Consumer<Disposition> callback) {
+    static Start start(Activity activity, PreviewUpdates.VerifiedUpdate update, Grant expected,
+            Consumer<Disposition> callback) {
         if (Looper.myLooper() != MAIN.getLooper()) return Start.BLOCKED;
         if (pending(activity)) return Start.BLOCKED;
         Grant grant = live;
-        if (grant == null || grant.activity != activity || !grant.usable()) return Start.SYSTEM;
+        if (grant == null || grant != expected || grant.activity != activity || !grant.usable())
+            return Start.SYSTEM;
         if (!PreviewUpdateContract.rootInstallScalars(update.size, update.digest, update.version)
                 || !update.file.isFile() || update.file.length() != update.size) return Start.BLOCKED;
         try {
@@ -224,7 +288,7 @@ final class RootUpdateSession {
 
         private Grant(Activity activity, LifecycleOwner owner) { this.activity = activity; this.owner = owner; }
 
-        /** Exactly one su invocation from the explicit existing root check. */
+        /** Exactly one fixed supervisor invocation from an explicit foreground action. */
         String open() {
             if (closed.get()) return null;
             try {

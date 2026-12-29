@@ -56,8 +56,16 @@ final class PreviewUpdateContractTest {
             previous = eligible;
         }
         expect(checks == 2);
-        // The persisted Root result is deliberately not an input. No live,
-        // resumed, unused, unexpired session means ordinary installer.
+        // All combinations of the passive routing hint. A past grant may request
+        // a fresh supervisor after explicit verified consent but is never authority.
+        for (int flags = 0; flags < 16; flags++) {
+            boolean live = (flags & 1) != 0, granted = (flags & 2) != 0;
+            boolean denied = (flags & 4) != 0, visible = (flags & 8) != 0;
+            expect(PreviewUpdateContract.rootInstallHint(live, granted, denied, visible)
+                    == (live || (!denied && (granted || visible))));
+        }
+        // Historical Root status remains absent from the actual claim gate. Only
+        // a fresh or existing live, resumed, unused, unexpired session can claim.
         for (int flags = 0; flags < 8; flags++) {
             boolean live = (flags & 1) != 0, foreground = (flags & 2) != 0, spent = (flags & 4) != 0;
             expect(PreviewUpdateContract.usableRootGrant(live, foreground, spent, 10, 11) == (flags == 3));
