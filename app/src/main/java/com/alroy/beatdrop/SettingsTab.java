@@ -31,12 +31,12 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         scroll.addView(root, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         MaterialUi.pageHeader(root, R.string.settings_title);
         addLanguage(root);
-        addGoogleConnection(root);
+        /* below Setup */
         // Panel carries its own Theme heading; an outer Appearance title made a nested-card look.
         LinearLayout theme = MaterialUi.section(root, 0);
         SharedAppearanceHost.add((AppCompatActivity) requireActivity(), theme, appearance);
         addSetup(root);
-        addMuseConnect(root);
+        addGoogleConnection(root); addMuseConnect(root);
         // Official Preview updater (main): only present in Preview builds.
         if (PreviewUpdates.available(requireActivity()))
             PreviewUpdates.add(requireActivity(),
