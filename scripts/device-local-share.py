@@ -658,7 +658,7 @@ def capture_setup():
     assert_visible("Regular")
     assert_visible("Xposed")
     assert_visible("Full video access", starts=True)
-    assert_visible("Not ready yet")
+    assert_visible("Ready to record")
     assert_visible("Allow notifications")
     tree = snapshot()
     assert not [node for node in tree.iter("node")
@@ -2151,7 +2151,7 @@ def main():
               "missing notification permission leaves updater idle.", flush=True)
     else:
         print("PASS: no updater card outside the Preview package.", flush=True)
-    assert_recording_readiness("Not ready yet")
+    assert_recording_readiness("Ready to record")
     tap_bottom_tab("Home")
     assert_initial_home()
     exercise_status_import()
@@ -2165,7 +2165,7 @@ def main():
     assert_visible("One video", enabled=True)
     assert_visible("Camera", enabled=True)
     tap_bottom_tab("Settings")
-    assert_recording_readiness("Not ready yet")
+    assert_recording_readiness("Ready to record")
     tap_bottom_tab("Home")
     assert_library(0, package, VIDEOS)
     # Notifications are surfaced, not a gate: starting works without them,
