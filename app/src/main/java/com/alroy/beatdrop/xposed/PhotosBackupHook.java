@@ -16,7 +16,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Log-only Google Photos backup-finished hook (issue #93, slice 1).
+ * Google Photos backup-finished hook (issue #93): logs and signals BeatDrop.
  *
  * <p>Installed only from the Xposed module path inside the Photos
  * process; the store build never runs this. Resolution happens on a
@@ -122,7 +122,7 @@ final class PhotosBackupHook {
                 mediaKeyPresent = fieldOfType(upload, mediaKeyClass) != null;
             }
             PhotosBackupEvent.parse(String.valueOf(event), contentUri, mediaKeyPresent)
-                    .ifPresent(parsed -> module.log(Log.INFO, null, parsed.logLine()));
+                    .ifPresent(parsed -> { module.log(Log.INFO, null, parsed.logLine()); PhotosSignal.send(module, com.alroy.beatdrop.PhotosBackupProvider.METHOD_BACKUP_FINISHED, parsed.contentUri(), null); });
         } catch (Throwable ignored) {
             // Log-only diagnostics must never disturb Photos.
         }
