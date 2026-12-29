@@ -85,7 +85,7 @@ final class RootUpdateSession {
         Grant created = new Grant(activity, owner);
         live = created;
         owner.getLifecycle().addObserver(created);
-        MAIN.postDelayed(created.expire, CHECK_MS);
+        MAIN.postDelayed(created.expire, ACQUIRE_MS);
         return created;
     }
 
