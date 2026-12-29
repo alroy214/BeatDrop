@@ -287,10 +287,7 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
         ManagedQr.Entry entry = item.channel() == DeliveryChannel.QR ? managedQr.get(item.id()) : null;
         int stateLabel = entry == null ? label(item) : managedLabel(entry.state());
         TextView subtitle = new TextView(c);
-        int metadataLabel = item.channel() == DeliveryChannel.INSTAGRAM
-                ? R.string.queue_instagram_muse_title : channelLabel(item.channel());
-        subtitle.setText(getString(R.string.queue_row_title,
-                getString(stateLabel), getString(metadataLabel)));
+        subtitle.setText(stateLabel); // channel already in title/icon
         subtitle.setMaxLines(2);
         subtitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
         subtitle.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
