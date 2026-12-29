@@ -22,7 +22,7 @@ final class DeliveryRequest {
             if (!VideoAttachment.isLocalVideo(video))
                 throw new IllegalArgumentException("Invalid video");
             Objects.requireNonNull(channel);
-            if (channel == DeliveryChannel.QR) QrIdentity.localPayload(id);
+            if (channel == DeliveryChannel.QR) QrIdentity.validate(id);
             identifier = channel.normalizeIdentifier(identifier);
             // Zero means unknown: only migrated legacy rows may carry it.
             if (consentEpochMillis < 0)
