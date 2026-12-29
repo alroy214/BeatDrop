@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   upgrade:
-    if: ${{ github.repository == 'alroy214/BeatDrop' && github.event_name == 'push' && github.ref == 'refs/heads/qa/verify-signed-768-to-779-root-20261229' && github.event.before == 'e8fd6ff98f6d99322fe8c08b2763552a0e3beabd' && github.run_attempt == 1 }}
+    if: ${{ github.repository == 'alroy214/BeatDrop' && github.event_name == 'push' && github.ref == 'refs/heads/qa/verify-signed-768-to-779-root-20261229' && github.event.before == 'f892e10e02eb1f4e56fa3d78ed3082fdd9797e4d' && github.run_attempt == 1 }}
     runs-on: ubuntu-latest
     timeout-minutes: 32
     steps:
@@ -171,26 +171,121 @@ jobs:
               info = adb('shell', 'dumpsys', 'activity', 'activities')
               return '\n'.join(line for line in info.splitlines() if 'mResumedActivity:' in line or 'topResumedActivity=' in line or 'ResumedActivity:' in line)
 
-          def manager_grant_card(root, checked):
-              # Magisk Grant Superuser lists the exact package beneath a
-              # checkable Surface. Exclude search input echo; no label guessing.
-              if not matches(root, 'Grant Superuser', {MANAGER}):
-                  return None
+          # Pinned Magisk 31.1 removed reactive Root request prompts.
+          # This test can grant only via actual selected Superuser → Grant Superuser UI.
+          # No coordinates guessed from layout, no manager DB or policy manipulation.
+          MANAGER_SAFE_LABELS = {'Home', 'Superuser', 'Grant Superuser', 'Modules',
+                                 'Log', 'Settings', 'Search', 'Search apps', 'Filter apps',
+                                 'No apps have asked for Superuser permission yet.',
+                                 'BeatDrop', 'BeatDrop Preview', PKG}
+          manager_last_tree = None
+
+          def manager_labels(node):
+              # Compose may merge label/description in one semantic node.
+              # Accept only exact delimiter-separated tokens, never substrings.
+              values = (node.get('text', ''), node.get('content-desc', ''))
+              return {token.strip() for value in values for token in re.split(r'[,\n]', value)
+                      if token.strip()}
+
+          def manager_has(root, label):
+              return [node for node in root.iter('node')
+                      if node.get('package') == MANAGER
+                      and node.get('enabled') == 'true' and label in manager_labels(node)]
+
+          def manager_trace(stage):
+              # No broad logcat, raw UI XML, text from unknown apps, or account data.
+              # Fresh disposable manager only, capped whitelist/roles and finite flags.
+              print('MANAGER_UI_DIAGNOSTIC stage=' + stage, flush=True)
+              root = manager_last_tree
+              if root is None:
+                  print('MANAGER_UI_DIAGNOSTIC no_tree', flush=True)
+                  return
+              manager_nodes = [n for n in root.iter('node') if n.get('package') == MANAGER]
+              print('MANAGER_UI_DIAGNOSTIC manager_nodes=' + str(len(manager_nodes)), flush=True)
+              emitted = 0
+              for node in manager_nodes:
+                  known = sorted(manager_labels(node) & MANAGER_SAFE_LABELS)
+                  actionable = (node.get('clickable') == 'true' or node.get('checkable') == 'true'
+                                or node.get('class') == 'android.widget.EditText')
+                  if not known and not actionable:
+                      continue
+                  if emitted >= 24:
+                      break
+                  role = node.get('class', '').split('.')[-1]
+                  if not re.fullmatch('[A-Za-z0-9_]{1,40}', role):
+                      role = 'Other'
+                  flags = ' '.join(k + '=' + ('true' if node.get(k) == 'true' else 'false')
+                                   for k in ('enabled', 'clickable', 'selected', 'checkable', 'checked'))
+                  print('MANAGER_UI_NODE label=' + ('|'.join(known) or '[other]') +
+                        ' role=' + role + ' ' + flags, flush=True)
+                  emitted += 1
+
+          def manager_wait(stage, predicate, seconds=35):
+              def observe():
+                  global manager_last_tree
+                  root = tree()
+                  manager_last_tree = root
+                  if MANAGER + '/' not in foreground():
+                      return None
+                  return predicate(root)
+              try:
+                  result = wait(stage, observe, seconds)
+              except (AssertionError, subprocess.SubprocessError, ET.ParseError):
+                  manager_trace(stage)
+                  raise
+              manager_trace(stage + ': observed')
+              return result
+
+          def manager_clickable(root, label):
               parent = {child: node for node in root.iter() for child in node}
               candidates = {}
-              for node in matches(root, PKG, {MANAGER}):
-                  if node.get('class') == 'android.widget.EditText':
-                      continue
-                  while node is not None:
-                      if node.get('package') != MANAGER:
-                          break
-                      if (node.get('enabled') == 'true' and node.get('clickable') == 'true'
-                              and node.get('checkable') == 'true' and node.get('checked') == checked):
+              for node in manager_has(root, label):
+                  while node is not None and node.get('package') == MANAGER:
+                      if node.get('enabled') == 'true' and node.get('clickable') == 'true' and node.get('bounds'):
                           candidates[id(node)] = node
                           break
                       node = parent.get(node)
-              if len(candidates) > 1:
-                  raise AssertionError('Ambiguous exact manager app grant card')
+              assert len(candidates) <= 1, 'Ambiguous manager action: ' + label
+              return next(iter(candidates.values()), None)
+
+          def superuser_page(root):
+              # Navigation click alone is not evidence of arrival. Require selected
+              # navigation (or the exact source-defined empty policy page witness).
+              target = manager_clickable(root, 'Superuser')
+              selected_navigation = target is not None and (
+                  target.get('selected') == 'true' or target.get('checked') == 'true')
+              empty_policies = bool(manager_has(root, 'No apps have asked for Superuser permission yet.'))
+              # A heading and action must originate from the manager itself.
+              return bool(manager_has(root, 'Superuser')) and (selected_navigation or empty_policies)
+
+          def manager_search(root):
+              # Grant Superuser header plus unique editable search field establishes page,
+              # not the underlying Superuser FAB. No ambiguous fields are filled.
+              if not manager_has(root, 'Grant Superuser'):
+                  return None
+              inputs = [n for n in root.iter('node') if n.get('package') == MANAGER
+                        and n.get('class') == 'android.widget.EditText'
+                        and n.get('enabled') == 'true' and n.get('clickable') == 'true']
+              assert len(inputs) <= 1, 'Ambiguous manager search'
+              return inputs[0] if inputs else None
+
+          def manager_grant_card(root, checked):
+              if manager_search(root) is None:
+                  return None
+              parent = {child: node for node in root.iter() for child in node}
+              candidates = {}
+              for node in manager_has(root, PKG):
+                  # A searched package echoed in the search field is not an app card.
+                  while node is not None and node.get('package') == MANAGER:
+                      if node.get('class') == 'android.widget.EditText':
+                          break
+                      if (node.get('enabled') == 'true' and node.get('clickable') == 'true'
+                              and node.get('checkable') == 'true' and node.get('checked') == checked
+                              and node.get('bounds')):
+                          candidates[id(node)] = node
+                          break
+                      node = parent.get(node)
+              assert len(candidates) <= 1, 'Ambiguous exact manager app grant card'
               return next(iter(candidates.values()), None)
 
           def grant_with_real_manager():
@@ -199,22 +294,23 @@ jobs:
               assert adb('shell', 'sha256sum', paths[0].removeprefix('package:')).split()[0] == '89cefac0a318afa39fb3880c45c87b036c05bc1ebf02a7a715b7f8d7c26ac6e7'
               adb('shell', 'monkey', '-p', MANAGER, '-c', 'android.intent.category.LAUNCHER', '1')
               wait('Official Magisk manager foreground', lambda: MANAGER + '/' in foreground())
-              tap('Superuser', {MANAGER})
-              tap('Grant Superuser', {MANAGER})
-              def manager_search():
-                  root = tree()
-                  if not matches(root, 'Grant Superuser', {MANAGER}):
-                      return None
-                  inputs = [n for n in root.iter('node') if n.get('package') == MANAGER
-                            and n.get('class') == 'android.widget.EditText'
-                            and n.get('enabled') == 'true' and n.get('clickable') == 'true']
-                  assert len(inputs) <= 1, 'Ambiguous manager search'
-                  return inputs[0] if inputs else None
-              tap_node(wait('Exact manager grant search', manager_search))
+              nav = manager_wait('superuser_navigation', lambda root: manager_clickable(root, 'Superuser'))
+              if not superuser_page(manager_last_tree):
+                  tap_node(nav)
+              manager_wait('selected_superuser_page', superuser_page)
+              # Unique, actual accessible manager action only. Never tap a guessed '+' point.
+              action = manager_wait('superuser_grant_action',
+                                    lambda root: manager_clickable(root, 'Grant Superuser')
+                                    if superuser_page(root) else None)
+              tap_node(action)
+              search = manager_wait('grant_page_unique_search', manager_search)
+              tap_node(search)
               adb('shell', 'input', 'text', PKG)
-              card = wait('Exact package-specific grant initially off', lambda: manager_grant_card(tree(), 'false'), 35)
+              card = manager_wait('exact_package_unchecked',
+                                  lambda root: manager_grant_card(root, 'false'))
               tap_node(card)
-              wait('Exact package manager grant visibly enabled', lambda: manager_grant_card(tree(), 'true'), 35)
+              manager_wait('exact_package_checked',
+                           lambda root: manager_grant_card(root, 'true'))
               print('MANAGER_UI_GRANT=EXACT_PACKAGE_CONFIRMED', flush=True)
 
           listed = subprocess.run(['adb', 'shell', 'pm', 'list', 'packages', PKG], check=True, capture_output=True, text=True, timeout=35).stdout
