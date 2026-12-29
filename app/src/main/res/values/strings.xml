@@ -546,4 +546,5 @@
     <string name="google_app_missing">Could not open that Google app.</string>
 
 
+    <string name="setup_explain_not_ready">Not ready yet. Recording needs video access, and in Xposed mode the module must be loaded. Notifications are optional — recording works without them.</string>
 </resources>
