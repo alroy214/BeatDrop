@@ -1195,28 +1195,25 @@ public class MainActivity extends AppCompatActivity {
                 }).show();
     }
     private void whatsappDraft(LocalMedia.Clip clip, String link) {
-        EditText field = new EditText(this);
-        field.setInputType(InputType.TYPE_CLASS_PHONE);
-        field.setSingleLine(true);
-        field.setHint(R.string.whatsapp_number_hint);
+        
         List<String> numbers = new ArrayList<>();
         for (String label : recipients.get(clip.id())) {
             try { numbers.add("+" + WhatsAppRecipient.digits(label)); }
             catch (IllegalArgumentException ignored) { /* Name or local number requires manual entry. */ }
         }
-        if (numbers.size() == 1) field.setText(numbers.get(0));
+        PhonePrefixField field = new PhonePrefixField(this, numbers.size() == 1 ? numbers.get(0) : null);
         androidx.appcompat.app.AlertDialog dialog = MaterialUi.dialog(this)
                 .setTitle(R.string.whatsapp_draft).setMessage(R.string.whatsapp_number_message)
-                .setView(MaterialUi.field(this, field, R.string.whatsapp_number_hint)).setNegativeButton(android.R.string.cancel, null)
+                .setView(field.view).setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok, null).create();
         dialog.setOnShowListener(ignored -> dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
                 .setOnClickListener(v -> {
                     try {
-                        String number = "+" + WhatsAppRecipient.digits(field.getText().toString());
+                        String number = "+" + WhatsAppRecipient.digits(field.value());
                         PhotosLink.validate(link);
                         dialog.dismiss();
                         confirmWhatsApp(clip.id(), number, link);
-                    } catch (IllegalArgumentException e) { field.setError(getString(R.string.whatsapp_number_invalid)); }
+                    } catch (IllegalArgumentException e) { status.setText(R.string.whatsapp_number_invalid); }
                 }));
         dialog.show();
     }
@@ -1242,7 +1239,7 @@ public class MainActivity extends AppCompatActivity {
         catch (ActivityNotFoundException | SecurityException e) { status.setText(R.string.photos_unavailable); }
     }
     private void editPhotosLink(LocalMedia.Clip clip) {
-        EditText field = new EditText(this);
+        
         field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         field.setSingleLine(true);
         field.setText(photosLinks.get(clip.id()));
@@ -1963,7 +1960,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void editRecipientIdentifier(LocalMedia.Clip clip,
             DeliveryRequest.Item item, DeliveryChannel channel) {
-        EditText field = new EditText(this);
+        
         field.setSingleLine(true);
         field.setInputType(switch (channel) {
             case INSTAGRAM -> InputType.TYPE_CLASS_TEXT;
