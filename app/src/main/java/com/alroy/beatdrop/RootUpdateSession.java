@@ -174,18 +174,16 @@ final class RootUpdateSession {
     }
 
     /**
-     * Existing tier history and visible su are hints only. No executable is run here.
-     * Do not rely on CapabilityTier/TierDetector types: some release variants omit them.
+     * Existing tier history and passive provider signs are hints only. The Store
+     * flavor has an inert TierDetector stub and must never inspect Root providers.
      */
     static boolean installRootHint(Activity activity) {
-        if (!PreviewUpdateContract.ownerUserUid(android.os.Process.myUid())) return false;
-        String state = activity.getSharedPreferences("capability_tier", Context.MODE_PRIVATE)
-                .getString("root_state", "");
-        boolean visibleSu = false;
-        for (String path : new String[]{"/system/bin/su", "/system/xbin/su", "/sbin/su", "/su/bin/su"})
-            visibleSu |= new java.io.File(path).exists();
-        return PreviewUpdateContract.rootInstallHint(available(activity), "GRANTED".equals(state),
-                "DENIED".equals(state), visibleSu);
+        if (BuildConfig.STORE || !PreviewUpdateContract.ownerUserUid(android.os.Process.myUid()))
+            return false;
+        CapabilityTier.RootState state = TierDetector.rootState(activity);
+        return PreviewUpdateContract.rootInstallHint(available(activity),
+                state == CapabilityTier.RootState.GRANTED, state == CapabilityTier.RootState.DENIED,
+                state == CapabilityTier.RootState.PRESENT);
     }
 
     /**
@@ -197,7 +195,7 @@ final class RootUpdateSession {
     static Grant acquireForInstall(Activity activity, PreviewUpdates.VerifiedUpdate update,
             Consumer<Grant> callback) {
         if (Looper.myLooper() != MAIN.getLooper()) throw new IllegalStateException("Main thread required");
-        if (update == null || pending(activity) || !(activity instanceof LifecycleOwner owner)
+        if (BuildConfig.STORE || update == null || pending(activity) || !(activity instanceof LifecycleOwner owner)
                 || !owner.getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED)
                 || !PreviewUpdateContract.rootInstallScalars(update.size, update.digest, update.version)
                 || !update.file.isFile() || update.file.length() != update.size) {
