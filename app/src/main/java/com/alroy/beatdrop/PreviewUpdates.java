@@ -702,11 +702,11 @@ final class PreviewUpdates {
             stage = "manifest_parse";
             PreviewUpdateContract.Manifest manifest = PreviewUpdateContract.manifest(text);
             int run = (int) manifest.run;
-            if (!needsPreviewOffer(run, installed)) return null;
+            if (!PreviewUpdateContract.needsPreviewOffer(run, installed)) return null;
             stage = "checksum_http";
-            String checksumText = read(url(run, "SHA256SUMS"), false, 1024, op);
+            String checksumText = read(PreviewUpdateContract.url(run, "SHA256SUMS"), false, 1024, op);
             stage = "checksum_parse";
-            if (!manifest.digest.equals(checksum(checksumText, run))) {
+            if (!manifest.digest.equals(PreviewUpdateContract.checksum(checksumText, run))) {
                 throw new IOException("Manifest checksum mismatch");
             }
             return new Candidate(run, manifest.size, manifest.digest);
