@@ -529,5 +529,5 @@
     <string name="connect_photos">Conectar Google Fotos</string>
     <string name="paste_photos_link">Pegar enlace de Fotos</string>
     <string name="google_app_missing">No se pudo abrir esa aplicación de Google.</string>
-    <string name="photos_link_saved">Enlace de Fotos guardado.</string>
+
 </resources>
