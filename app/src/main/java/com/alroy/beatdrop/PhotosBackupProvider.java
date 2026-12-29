@@ -53,7 +53,7 @@ public final class PhotosBackupProvider extends ContentProvider {
         if (target == null) {
             Set<String> waiting = new LinkedHashSet<>();
             for (DeliveryRequest.Item item : items) {
-                if (item.state() == DeliveryRequest.State.PENDING
+                if (item.state() == DeliveryRequest.State.PENDING_LINK
                         && (item.link() == null || item.link().isEmpty())) {
                     waiting.add(item.video());
                 }
@@ -68,7 +68,7 @@ public final class PhotosBackupProvider extends ContentProvider {
             return result;
         }
         List<DeliveryRequest.Item> updated =
-                DeliveryStore.associatePendingForVideo(items, target, canonical);
+                DeliveryRequest.associatePendingForVideo(items, target, canonical);
         store.replaceAll(new ArrayList<>(updated));
         result.putBoolean("associated", !updated.equals(items));
         return result;
