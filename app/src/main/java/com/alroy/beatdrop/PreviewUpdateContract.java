@@ -8,9 +8,37 @@ final class PreviewUpdateContract {
     static final String PACKAGE = "com.alroy.beatdrop.preview";
     static final String CERT = "5720fbe8b8c52345f1cdcf1f05425849c270e0dad5c98d23184b91329607fc7c";
     static final String RELEASE_BASE = "https://github.com/alroy214/BeatDrop/releases/download/";
+    static final String MANIFEST_URL = RELEASE_BASE + "preview-channel/preview-update.json";
     static final long MAX_APK = 128L * 1024 * 1024;
     private static final Pattern TAG = Pattern.compile("preview-([1-9][0-9]{0,8})");
     private PreviewUpdateContract() {}
+
+    // Rolling channel manifest published by CI beside the immutable
+    // preview-<run> releases. It lets the updater discover the latest
+    // Preview without the unauthenticated GitHub API, whose per-IP rate
+    // limit made update checks report unavailable.
+    static final class Manifest {
+        final long run;
+        final long size;
+        final String digest;
+
+        Manifest(long run, long size, String digest) {
+            this.run = run;
+            this.size = size;
+            this.digest = digest;
+        }
+    }
+
+    private static final Pattern MANIFEST = Pattern.compile(
+            "[{]\"run\":([1-9][0-9]{0,8}),\"size\":([1-9][0-9]*),\"sha256\":\"([0-9a-f]{64})\"[}]");
+
+    static Manifest manifest(String text) {
+        Matcher m = text == null ? null : MANIFEST.matcher(text.trim());
+        if (m == null || !m.matches()) throw new IllegalArgumentException("manifest");
+        long size = Long.parseLong(m.group(2));
+        if (size > MAX_APK) throw new IllegalArgumentException("manifest size");
+        return new Manifest(Long.parseLong(m.group(1)), size, m.group(3));
+    }
     // Only ordinary application UIDs in the primary Android user; profile/secondary
     // users use the normal installer, and the fixed supervisor rechecks user 0.
     // Release variants may omit the setup-only CapabilityTier helper.
