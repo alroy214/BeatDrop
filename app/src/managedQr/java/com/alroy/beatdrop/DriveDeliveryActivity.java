@@ -236,7 +236,8 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
                 ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
         root.addView(scroll, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
-        setContentView(root);
+        getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+        MaterialUi.dialog(this).setView(root).setOnDismissListener(d -> finish()).show();
         linkState = new ViewModelProvider(this).get(LinkState.class);
         PrivateDriveReceipt.Completed previous = linkState.privateReceipt.forVideo(video);
         if (linkState.review.forVideo(video) != null) {
