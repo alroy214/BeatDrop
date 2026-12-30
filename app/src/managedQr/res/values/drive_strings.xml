@@ -35,4 +35,7 @@
     <string name="drive_queue_unavailable">There is no unused pending recipient for this video. Nothing was changed.</string>
     <string name="drive_disconnect">Disconnect Drive</string>
     <string name="drive_disconnected">Drive disconnected. Uploaded files stay in your Drive.</string>
+    <string name="drive_discard_local_copy">Remove local upload copy</string>
+    <string name="drive_discard_local_copy_note">Remove the temporary copy only? The original video, the Drive file and recovery identity will stay unchanged.</string>
+    <string name="drive_local_copy_removed">Local upload copy removed.</string>
 </resources>
