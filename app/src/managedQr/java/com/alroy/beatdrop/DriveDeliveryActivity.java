@@ -54,6 +54,7 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
     private String accessToken;
     private String fileId;
     private LinkState linkState;
+    // Track the actual visible consent dialog, clearing only the dismissed instance.
     private androidx.appcompat.app.AlertDialog activeShareConfirmation;
 
     public static final class LinkState extends ViewModel {
