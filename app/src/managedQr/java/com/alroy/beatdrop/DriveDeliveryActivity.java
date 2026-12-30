@@ -54,6 +54,7 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
     private String accessToken;
     private String fileId;
     private LinkState linkState;
+    private androidx.appcompat.app.AlertDialog activeShareConfirmation;
 
     public static final class LinkState extends ViewModel {
         DriveLinkReview review = new DriveLinkReview();
@@ -645,12 +646,16 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         boolean unresolved = fileId.equals(linkState.unresolvedPermissionFileId);
         boolean readOnly = unresolved || fileId.equals(linkState.confirmedPermissionFileId);
         int action = unresolved ? R.string.drive_check_link : R.string.drive_create_link;
-        new MaterialAlertDialogBuilder(this).setTitle(action)
+        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(this).setTitle(action)
                 .setMessage(reviewMessage(getString(unresolved ? R.string.drive_check_link_confirmation
                         : readOnly ? R.string.drive_read_link_confirmation : R.string.drive_anyone_confirmation)))
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(action, (d, w) -> consent.confirmFor(fileId, () -> makeLink(!readOnly)))
                 .show();
+        activeShareConfirmation = dialog;
+        dialog.setOnDismissListener(d -> {
+            if (activeShareConfirmation == dialog) activeShareConfirmation = null;
+        });
     }
 
     private void reconnectDriveForLink() {
