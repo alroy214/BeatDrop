@@ -32,15 +32,30 @@ final class DriveUploadJournal {
             this(owner, digest, size, mime, id, session, complete, "NONE");
         }
         Entry {
-            if (owner == null || !owner.matches("[0-9a-f]{64}") || digest == null
-                    || !digest.matches("[0-9a-f]{64}") || size < 1 || mime == null
-                    || !mime.matches("video/[A-Za-z0-9.+-]{1,64}") || id == null
-                    || !id.matches("[A-Za-z0-9_-]{1,200}")
-                    || session != null && (session.length() > 4096 || complete)
-                    || !java.util.List.of("NONE", "INTENT", "CONFIRMED").contains(permission)
-                    || !complete && !"NONE".equals(permission)) {
-                throw new IllegalArgumentException("Invalid Drive recovery record");
+            if (owner == null) throw invalidRecord();
+            if (!owner.matches("[0-9a-f]{64}")) throw invalidRecord();
+            if (digest == null) throw invalidRecord();
+            if (!digest.matches("[0-9a-f]{64}")) throw invalidRecord();
+            if (size < 1) throw invalidRecord();
+            if (mime == null) throw invalidRecord();
+            if (!mime.matches("video/[A-Za-z0-9.+-]{1,64}")) throw invalidRecord();
+            if (id == null) throw invalidRecord();
+            if (!id.matches("[A-Za-z0-9_-]{1,200}")) throw invalidRecord();
+            if (session != null) {
+                if (session.length() > 4096) throw invalidRecord();
+                if (complete) throw invalidRecord();
             }
+            if (permission == null) throw invalidRecord();
+            switch (permission) {
+                case "NONE", "INTENT", "CONFIRMED" -> { }
+                default -> throw invalidRecord();
+            }
+            if (!complete) {
+                if (!"NONE".equals(permission)) throw invalidRecord();
+            }
+        }
+        private static IllegalArgumentException invalidRecord() {
+            return new IllegalArgumentException("Invalid Drive recovery record");
         }
         void verify(String selectedOwner, String selectedDigest, long selectedSize, String selectedMime)
                 throws IOException {
