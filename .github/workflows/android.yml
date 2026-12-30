@@ -198,10 +198,10 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: 3583fed56b0a5c49d42f8a1e0d66cab3c36a9cb8
+          ref: 2f52f7e84f9cbb44d3a4de08e0057165d46d9280
           persist-credentials: false
       - name: Bind reviewed source
-        run: test "$(git rev-parse HEAD)" = 3583fed56b0a5c49d42f8a1e0d66cab3c36a9cb8
+        run: test "$(git rev-parse HEAD)" = 2f52f7e84f9cbb44d3a4de08e0057165d46d9280
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
