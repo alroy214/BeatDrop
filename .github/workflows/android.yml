@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   quality:
-    if: ${{ !(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/review/drive-durable-owner-upload') }}
+    if: ${{ !(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/review/drive-durable-owner-upload' && inputs.preview_drive == false) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -180,7 +180,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
   required-validation:
-    if: ${{ always() && !(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/review/drive-durable-owner-upload') }}
+    if: ${{ always() && !(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/review/drive-durable-owner-upload' && inputs.preview_drive == false) }}
     needs: [quality, candidate, device-smoke]
     runs-on: ubuntu-latest
     steps:
