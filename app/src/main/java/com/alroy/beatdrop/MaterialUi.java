@@ -94,7 +94,7 @@ final class MaterialUi {
         bg.setShape(GradientDrawable.RECTANGLE);
         bg.setCornerRadius(dp(c, 28));
         bg.setColor(surface);
-        dialog.getWindow().setBackgroundDrawable(bg);
+        dialog.getWindow().setBackgroundDrawable(bg); android.view.Window win = dialog.getWindow(); win.clearFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE | android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL); win.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND); win.setDimAmount(0.62f); win.setGravity(android.view.Gravity.CENTER); android.view.WindowManager.LayoutParams lp = win.getAttributes(); lp.gravity = android.view.Gravity.CENTER; lp.width = Math.min(c.getResources().getDisplayMetrics().widthPixels - dp(c, 32), dp(c, 560)); lp.height = android.view.WindowManager.LayoutParams.WRAP_CONTENT; win.setAttributes(lp); dialog.setCanceledOnTouchOutside(true);
         dialog.getWindow().getDecorView().post(() ->
                 new Appearance(c).tintOnCard(dialog.getWindow().getDecorView()));
     }
