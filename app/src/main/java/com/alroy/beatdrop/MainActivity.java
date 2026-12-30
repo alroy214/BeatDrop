@@ -1624,7 +1624,7 @@ public class MainActivity extends AppCompatActivity {
                 .setView(content)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setNeutralButton(R.string.share_qr, (d, w) -> { if (included.isEmpty() || !shareReviewIsCurrent(ids)) return; java.util.List<String> send = new java.util.ArrayList<>(); for (String id : ids) if (included.contains(id)) send.add(id); content.post(() -> captureDelivery(send, DeliveryChannel.QR)); }).setPositiveButton(R.string.share_videos, null).create();
-        .setPositiveButton(R.string.share_videos, null).create(); content.post(() -> { if (getCurrentFocus() != null) getCurrentFocus().clearFocus(); content.requestFocus(); }); dialog.setOnShowListener(ignored -> dialog.getButton( dialog.setOnShowListener(ignored -> dialog.getButton(
+        .setPositiveButton(R.string.share_videos, null).create(); content.post(() -> { if (getCurrentFocus() != null) getCurrentFocus().clearFocus(); content.requestFocus(); }); dialog.setOnShowListener(ignored -> dialog.getButton(
                 androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
                 .setOnClickListener(v -> {
                     if (included.isEmpty() || !shareReviewIsCurrent(ids)) return;
