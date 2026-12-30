@@ -32,7 +32,7 @@
     <string name="review_video_message">%1$s · %2$s\n\nיש לוודא שזה הסרטון הנכון. במסך הבא תבחר לאן לשלוח אותו.</string>
     <string name="unnamed_video">סרטון</string>
     <string name="play_video">ניגון</string>
-    <string name="share_video">שיתוף סרטון</string>
+    <string name="share_video">שיתוף סרטון</string><string name="share_qr">QR</string><string name="share_videos">שיתוף סרטונים</string>
     <string name="share_opened">ביטדרופ לא יכולה לאמת שהסרטון נשלח. יש לבדוק באפליקציה שבחרת.</string>
     <string name="video_unavailable">הסרטון כבר לא זמין. יש לבדוק את הגישה לסרטונים ולחפש שוב.</string>
     <string name="no_share_app">לא נמצאה אפליקציה לשיתוף הסרטון.</string>
