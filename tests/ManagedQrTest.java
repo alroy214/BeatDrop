@@ -5,7 +5,7 @@ final class ManagedQrTest {
         var entry = ManagedQr.create("https://resolver.example.invalid/");
         var retry = ManagedQr.create("https://resolver.example.invalid");
         check(!entry.token().equals(entry.owner()) && !entry.token().equals(retry.token()));
-        reject(entry::recipientUrl);
+        reject(entry::recipientUrl); check(entry.previewUrl().equals("https://resolver.example.invalid/v/" + entry.token()));
         reject(() -> ManagedQr.acknowledge(entry, ManagedQr.Action.RESERVE, true, false));
         var reserved = ManagedQr.acknowledge(entry, ManagedQr.Action.RESERVE, true, true);
         check(reserved.recipientUrl().equals("https://resolver.example.invalid/v/" + entry.token()));
