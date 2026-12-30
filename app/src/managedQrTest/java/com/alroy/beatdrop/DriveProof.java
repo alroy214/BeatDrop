@@ -45,6 +45,8 @@ final class DriveProof {
             Intent intent = new Intent().setClassName(context.getPackageName(), ACTIVITY)
                     .putExtra("video", video.toString()).putExtra("label", "Synthetic Drive proof")
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            verifyProductionRecovery(context, true);
+            verifyProductionRecovery(context, false);
             verifyAuthorizationAfterRecreation(intent, false);
             verifyAuthorizationAfterRecreation(intent, true);
             verifyPrivateReceiptAfterRecreation(intent);
@@ -55,6 +57,151 @@ final class DriveProof {
                         "drive-upload-" + DriveUploadJournal.hash(video.toString())).delete();
                 device.getTargetContext().getContentResolver().delete(video, null, null);
             }
+        }
+    }
+
+    /** Actual production methods, injected transport, a fresh ViewModel and disposable MediaStore fixture. */
+    private void verifyProductionRecovery(Context context, boolean permissionApplied) throws Exception {
+        byte[] selected = new byte[DriveVideoUpload.CHUNK_BYTES + 257];
+        for (int i = 0; i < selected.length; i++) selected[i] = (byte)(i * 19 + 11);
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.Video.Media.DISPLAY_NAME, "DriveRecoverySynthetic-" + permissionApplied + ".mp4");
+        values.put(MediaStore.Video.Media.MIME_TYPE, "video/mp4");
+        values.put(MediaStore.Video.Media.IS_PENDING, 1);
+        Uri uri = context.getContentResolver().insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values);
+        require(uri != null, "Recovery fixture unavailable");
+        String video = uri.toString();
+        String key = DriveUploadJournal.hash(video);
+        DriveDeliveryActivity.LinkState first = new DriveDeliveryActivity.LinkState();
+        DriveDeliveryActivity.LinkState resumed = new DriveDeliveryActivity.LinkState();
+        try {
+            try (OutputStream out = context.getContentResolver().openOutputStream(uri)) { out.write(selected); }
+            ContentValues published = new ContentValues();
+            published.put(MediaStore.Video.Media.IS_PENDING, 0);
+            context.getContentResolver().update(uri, published, null, null);
+            FakeRecoveryDrive provider = new FakeRecoveryDrive(selected, permissionApplied);
+            Method upload = DriveDeliveryActivity.class.getDeclaredMethod("uploadOne", Context.class,
+                    String.class, String.class, DriveVideoUpload.Transport.class, DriveDeliveryActivity.LinkState.class, String.class);
+            upload.setAccessible(true);
+            Method share = DriveDeliveryActivity.class.getDeclaredMethod("verifiedShare", Context.class,
+                    String.class, String.class, String.class, DriveVideoUpload.Transport.class);
+            share.setAccessible(true);
+            expectIoFailure(() -> upload.invoke(null, context, video, "Recovery synthetic", provider, first, provider.email()));
+            require(provider.accepted.size() == DriveVideoUpload.CHUNK_BYTES && provider.creates == 1,
+                    "Interrupted first chunk not durably accepted");
+            DriveUploadJournal journal = new DriveUploadJournal(context, video);
+            DriveUploadJournal.Entry interrupted = journal.read();
+            require(interrupted != null && !interrupted.complete() && interrupted.session() != null,
+                    "Production upload failed to persist resume state");
+            // A later Activity uses the staged bytes, even if the source no longer exists.
+            context.getContentResolver().delete(uri, null, null);
+            provider.other = true;
+            expectIoFailure(() -> upload.invoke(null, context, video, "Recovery synthetic", provider, resumed, provider.email()));
+            require(provider.creates == 1 && provider.accepted.size() == DriveVideoUpload.CHUNK_BYTES,
+                    "Different account was allowed to mutate upload");
+            provider.other = false;
+            String recovered = (String) upload.invoke(null, context, video, "Recovery synthetic", provider, resumed, provider.email());
+            require("RecoveryFixtureId".equals(recovered) && provider.creates == 1 && provider.reservations == 1,
+                    "Resume allocated a second file");
+            require(java.util.Arrays.equals(selected, provider.accepted.toByteArray()), "Resumed bytes differ from immutable fixture");
+            require(journal.read().complete(), "Production receipt not committed");
+            require(!new java.io.File(context.getNoBackupFilesDir(), "drive-video-" + key).exists(),
+                    "Completed local staging was not cleaned");
+            expectIoFailure(() -> share.invoke(null, context, video, recovered, provider.email(), provider));
+            require(provider.permissionWrites == 1 && "INTENT".equals(journal.read().permission()),
+                    "Ambiguous permission POST not durably recorded");
+            if (permissionApplied) {
+                String link = (String) share.invoke(null, context, video, recovered, provider.email(), provider);
+                require("https://drive.google.com/file/d/RecoveryFixtureId/view".equals(link)
+                        && "CONFIRMED".equals(journal.read().permission()), "Verified exact permission was not reconciled");
+            } else {
+                expectIoFailure(() -> share.invoke(null, context, video, recovered, provider.email(), provider));
+                require("INTENT".equals(journal.read().permission()), "Absent permission incorrectly became confirmed");
+            }
+            require(provider.permissionWrites == 1, "Ambiguous permission POST repeated");
+        } finally {
+            first.onCleared();
+            resumed.onCleared();
+            // Only disposable synthetic records created by this proof are removed.
+            for (String name : new String[]{"drive-upload-" + key, "drive-video-" + key, "drive-video-" + key + ".tmp"})
+                new java.io.File(context.getNoBackupFilesDir(), name).delete();
+            context.getContentResolver().delete(uri, null, null);
+        }
+    }
+
+    private static void expectIoFailure(ThrowingCall call) throws Exception {
+        try { call.run(); }
+        catch (java.lang.reflect.InvocationTargetException error) {
+            if (error.getCause() instanceof java.io.IOException) return;
+            throw error;
+        }
+        throw new AssertionError("Expected production fail-closed IOException");
+    }
+
+    @FunctionalInterface private interface ThrowingCall { void run() throws Exception; }
+
+    private static final class FakeRecoveryDrive implements DriveVideoUpload.Transport {
+        final byte[] expected;
+        final String digest;
+        final boolean permissionApplied;
+        final java.io.ByteArrayOutputStream accepted = new java.io.ByteArrayOutputStream();
+        int creates, reservations, permissionWrites;
+        boolean other, allowed;
+        FakeRecoveryDrive(byte[] expected, boolean permissionApplied) throws Exception {
+            this.expected = expected;
+            this.permissionApplied = permissionApplied;
+            digest = DriveUploadJournal.hex(java.security.MessageDigest.getInstance("SHA-256").digest(expected));
+        }
+        String email() { return other ? "other@example.invalid" : "owner@example.invalid"; }
+        public DriveVideoUpload.Response exchange(String method, java.net.URI uri,
+                java.util.Map<String, String> headers, byte[] body) throws java.io.IOException {
+            require("www.googleapis.com".equals(uri.getHost()), "Unexpected provider endpoint");
+            String path = uri.getPath();
+            if ("GET".equals(method) && "/drive/v3/about".equals(path))
+                return new DriveVideoUpload.Response(200, null, null, null, null, null,
+                        other ? "OtherOwner" : "SyntheticOwner", null, null, false, email(), null, false, null);
+            require(!other, "Cross-account provider operation beyond identity read");
+            if ("GET".equals(method) && path.endsWith("/generateIds")) {
+                reservations++;
+                return new DriveVideoUpload.Response(200, null, null, null, null, "RecoveryFixtureId", null,
+                        null, null, false, null, null, false, null);
+            }
+            if ("POST".equals(method) && "/upload/drive/v3/files".equals(path)) {
+                creates++;
+                require(new String(body, java.nio.charset.StandardCharsets.UTF_8).contains("RecoveryFixtureId"),
+                        "Create omitted reserved ID");
+                return new DriveVideoUpload.Response(200, "https://www.googleapis.com/upload/drive/v3/files?upload_id=Synthetic", null, null);
+            }
+            if ("PUT".equals(method) && "/upload/drive/v3/files".equals(path)) {
+                if (body.length == 0) return new DriveVideoUpload.Response(308, null,
+                        accepted.size() == 0 ? null : "bytes=0-" + (accepted.size() - 1), null);
+                int offset = accepted.size();
+                require(java.util.Arrays.equals(body, java.util.Arrays.copyOfRange(expected, offset, offset + body.length)),
+                        "Production PUT changed or repeated bytes");
+                accepted.write(body, 0, body.length);
+                if (offset == 0) throw new java.io.IOException("Synthetic network cut after first chunk");
+                return new DriveVideoUpload.Response(200, null, null, "RecoveryFixtureId");
+            }
+            if (path.equals("/drive/v3/files/RecoveryFixtureId/permissions")) {
+                if ("POST".equals(method)) {
+                    permissionWrites++;
+                    String policy = new String(body, java.nio.charset.StandardCharsets.UTF_8);
+                    require(policy.contains("\"type\":\"anyone\"") && policy.contains("\"role\":\"reader\"")
+                            && policy.contains("\"allowFileDiscovery\":false"), "Unexpected permission policy");
+                    allowed = permissionApplied;
+                    throw new java.io.IOException("Synthetic lost permission response");
+                }
+                require("GET".equals(method), "Unexpected permission method");
+                return new DriveVideoUpload.Response(200, null, null, null, null, null, null,
+                        null, null, false, null, null, false, allowed ? "EXACT" : "ABSENT");
+            }
+            if ("GET".equals(method) && path.equals("/drive/v3/files/RecoveryFixtureId")) {
+                require(accepted.size() == expected.length, "Receipt requested before upload completion");
+                return new DriveVideoUpload.Response(200, null, null, "RecoveryFixtureId",
+                        allowed ? "https://drive.google.com/file/d/RecoveryFixtureId/view" : null, null, null,
+                        Long.toString(expected.length), digest, true, null, "video/mp4", true, null);
+            }
+            throw new AssertionError("Unexpected synthetic Drive operation");
         }
     }
 
