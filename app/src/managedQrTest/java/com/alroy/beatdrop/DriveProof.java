@@ -50,7 +50,11 @@ final class DriveProof {
             verifyPrivateReceiptAfterRecreation(intent);
             verifyReviewSharesOnlyTheConfirmedLink(intent);
         } finally {
-            if (video != null) device.getTargetContext().getContentResolver().delete(video, null, null);
+            if (video != null) {
+                new java.io.File(device.getTargetContext().getNoBackupFilesDir(),
+                        "drive-upload-" + DriveUploadJournal.hash(video.toString())).delete();
+                device.getTargetContext().getContentResolver().delete(video, null, null);
+            }
         }
     }
 
@@ -150,14 +154,47 @@ final class DriveProof {
                 require(upload != null && "SyntheticFile".equals(upload.fileId()) && upload.token() == null,
                         "Expired access lost upload or kept rejected token");
                 require(state.review.forVideo(uri) == null, "Rejected permission created a share receipt");
-                Method restore = replacement.getClass()
-                        .getDeclaredMethod("restorePrivateReceiptAfterAuthorization", String.class);
-                restore.setAccessible(true);
-                restore.invoke(replacement, "synthetic-renewed-not-a-credential");
+                // Actual reconnect now verifies a durable account-bound journal;
+                // prove that logic using only a synthetic provider transport, never OAuth.
+                state.privateReceipt.clear();
+                state.linkUi.setValue(null);
+                state.upload(uri, "synthetic-renewed-not-a-credential", () -> {
+                    String owner = DriveUploadJournal.hash("SyntheticOwner");
+                    String digest = DriveUploadJournal.hash("synthetic-video");
+                    DriveUploadJournal journal = new DriveUploadJournal(device.getTargetContext(), uri);
+                    DriveUploadJournal.Entry entry = new DriveUploadJournal.Entry(owner, digest, 15,
+                            "video/mp4", "SyntheticFile", null, true);
+                    journal.save(entry);
+                    DriveUploadJournal.Entry recovered = new DriveUploadJournal(device.getTargetContext(), uri).read();
+                    require(entry.equals(recovered), "Durable receipt lost across journal reconstruction");
+                    try {
+                        recovered.verify(DriveUploadJournal.hash("OtherOwner"), digest, 15, "video/mp4");
+                        throw new AssertionError("Cross-account recovery accepted");
+                    } catch (java.io.IOException expected) { }
+                    recovered.verify(owner, digest, 15, "video/mp4");
+                    DriveVideoUpload.Transport fake = (method, endpoint, headers, body) -> {
+                        require("GET".equals(method), "Recovery attempted provider mutation");
+                        return new DriveVideoUpload.Response(200, null, null, "SyntheticFile", null,
+                                null, null, "15", digest, true, null, "video/mp4", true, null);
+                    };
+                    require(DriveVideoUpload.verifiedComplete(fake, "SyntheticFile", 15, digest, "video/mp4"),
+                            "Exact recovered provider file not verified");
+                    journal.save(recovered.withPermission("INTENT"));
+                    require("INTENT".equals(new DriveUploadJournal(device.getTargetContext(), uri).read().permission()),
+                            "Ambiguous permission intent not durable");
+                    return recovered.id();
+                });
+            });
+            require(awaitText(label("drive_uploaded_private"), false), "Verified receipt did not reconnect");
+            onMain(() -> {
+                Field field = replacement.getClass().getDeclaredField("linkState");
+                field.setAccessible(true);
+                DriveDeliveryActivity.LinkState state = (DriveDeliveryActivity.LinkState) field.get(replacement);
+                String uri = intent.getStringExtra("video");
                 PrivateDriveReceipt.Completed renewed = state.privateReceipt.forVideo(uri);
                 require(renewed != null && "SyntheticFile".equals(renewed.fileId())
                         && "synthetic-renewed-not-a-credential".equals(renewed.token()),
-                        "Renewal did not restore the exact private receipt");
+                        "Renewal did not restore the verified private receipt");
                 require(!button(replacement, "upload").isEnabled(), "Renewal enabled a duplicate upload");
                 require(state.review.forVideo(uri) == null, "Renewal created a public share review");
                 require(label("drive_create_link").contentEquals(button(replacement, "share").getText()),
@@ -295,4 +332,3 @@ final class DriveProof {
         @Override public void onActivityDestroyed(Activity a) {}
     }
 }
-
