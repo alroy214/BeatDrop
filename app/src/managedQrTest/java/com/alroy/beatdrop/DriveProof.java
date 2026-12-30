@@ -42,9 +42,29 @@ final class DriveProof {
             ContentValues published = new ContentValues();
             published.put(MediaStore.Video.Media.IS_PENDING, 0);
             context.getContentResolver().update(video, published, null, null);
-            Intent intent = new Intent().setClassName(context.getPackageName(), ACTIVITY)
-                    .putExtra("video", video.toString()).putExtra("label", "Synthetic Drive proof")
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            Intent intent = MainActivity.directDriveIntent(context, BuildConfig.DRIVE_DELIVERY,
+                    false, true, true, video.toString(), "Synthetic Drive proof");
+            require(intent != null && intent.getComponent() != null
+                    && ACTIVITY.equals(intent.getComponent().getClassName())
+                    && context.getPackageName().equals(intent.getComponent().getPackageName()),
+                    "Direct upload did not select Drive activity");
+            require(intent.getExtras() != null && intent.getExtras().keySet().equals(java.util.Set.of("video", "label"))
+                    && video.toString().equals(intent.getStringExtra("video"))
+                    && "Synthetic Drive proof".equals(intent.getStringExtra("label"))
+                    && intent.getAction() == null && intent.getData() == null && intent.getClipData() == null
+                    && intent.getFlags() == 0, "Direct upload included unintended queue, recipient, or share data");
+            require(MainActivity.directDriveIntent(context, false, false, true, true, video.toString(), "Synthetic") == null,
+                    "Disabled build could launch Drive");
+            require(MainActivity.directDriveIntent(context, true, true, true, true, video.toString(), "Synthetic") == null,
+                    "Busy library could launch Drive");
+            require(MainActivity.directDriveIntent(context, true, false, false, true, video.toString(), "Synthetic") == null,
+                    "Missing video access could launch Drive");
+            require(MainActivity.directDriveIntent(context, true, false, true, false, video.toString(), "Synthetic") == null,
+                    "Stale clip could launch Drive");
+            require(MainActivity.directDriveIntent(context, true, false, true, true, "https://example.invalid/video", "Synthetic") == null,
+                    "Non-local clip could launch Drive");
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            verifyDirectHomeButton(context, video.toString());
             verifyProductionRecovery(context, true);
             verifyProductionRecovery(context, false);
             verifyAuthorizationAfterRecreation(intent, false);
@@ -59,6 +79,95 @@ final class DriveProof {
                 device.getTargetContext().getContentResolver().delete(video, null, null);
             }
         }
+    }
+
+    /** Opens the actual selected Home clip button; no account picker or provider access. */
+    private void verifyDirectHomeButton(Context context, String video) throws Exception {
+        require("com.alroy.beatdrop.managedqr".equals(context.getPackageName()),
+                "Direct Home proof is for the disposable managed-QR app only");
+        if (android.os.Build.VERSION.SDK_INT < 33) throw new AssertionError("Direct Home proof requires API 33+");
+        String permission = android.Manifest.permission.READ_MEDIA_VIDEO;
+        if (context.checkSelfPermission(permission) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            device.getUiAutomation().grantRuntimePermission(context.getPackageName(), permission);
+        require(context.checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED,
+                "Disposable fixture media permission unavailable");
+        LocalMedia.Clip selected = LocalMedia.read(context.getContentResolver()).stream()
+                .filter(clip -> video.equals(clip.id())).findFirst().orElseThrow();
+        String name = selected.name() == null || selected.name().trim().isEmpty()
+                ? context.getString(R.string.unnamed_video) : selected.name();
+        for (String language : new String[]{"en", "he", "es"}) {
+            android.content.res.Configuration config = new android.content.res.Configuration(context.getResources().getConfiguration());
+            config.setLocale(java.util.Locale.forLanguageTag(language));
+            String expected = switch (language) {
+                case "he" -> "העלאה ל־Drive";
+                case "es" -> "Subir a Drive";
+                default -> "Upload to Drive";
+            };
+            require(expected.equals(context.createConfigurationContext(config).getString(R.string.video_upload_drive)),
+                    "Missing direct upload translation: " + language);
+        }
+        java.util.List<DeliveryRequest.Item> before = java.util.List.copyOf(new DeliveryStore(context).read());
+        Activity home = device.startActivitySync(new Intent().setClassName(context.getPackageName(),
+                MainActivity.class.getName()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        Instrumentation.ActivityMonitor monitor = new Instrumentation.ActivityMonitor(ACTIVITY, null, false);
+        device.addMonitor(monitor);
+        Activity drive = null;
+        try {
+            AtomicReference<Button> selectedButton = new AtomicReference<>();
+            String description = home.getString(R.string.video_upload_drive) + ": " + name;
+            long deadline = android.os.SystemClock.uptimeMillis() + 10000;
+            while (selectedButton.get() == null && android.os.SystemClock.uptimeMillis() < deadline) {
+                onMain(() -> selectedButton.set(findDirectButton(home.getWindow().getDecorView(), description)));
+                if (selectedButton.get() == null) Thread.sleep(100);
+            }
+            Button button = selectedButton.get();
+            require(button != null, "Actual Home selected video lacked direct upload button");
+            onMain(() -> button.requestRectangleOnScreen(
+                    new android.graphics.Rect(0, 0, button.getWidth(), button.getHeight()), true));
+            device.waitForIdleSync();
+            onMain(() -> {
+                android.graphics.Rect visible = new android.graphics.Rect();
+                int minHeight = MaterialUi.dp(home, 48);
+                require(button.isShown() && button.isEnabled() && button.getHeight() >= minHeight
+                        && button.getGlobalVisibleRect(visible) && visible.height() >= minHeight
+                        && home.getString(R.string.video_upload_drive).contentEquals(button.getText()),
+                        "Direct Drive button was not visibly accessible");
+                require(button.performClick(), "Actual Home direct upload click failed");
+            });
+            drive = device.waitForMonitorWithTimeout(monitor, 10000);
+            require(drive != null, "Direct Home action did not open Drive screen");
+            Activity opened = drive;
+            device.waitForIdleSync();
+            onMain(() -> {
+                Intent actual = opened.getIntent();
+                require(actual.getExtras() != null && actual.getExtras().keySet().equals(java.util.Set.of("video", "label"))
+                        && video.equals(actual.getStringExtra("video")) && name.equals(actual.getStringExtra("label")),
+                        "Actual Home launch did not preserve video-only intent");
+                require(button(opened, "upload").isShown() && button(opened, "upload").isEnabled()
+                        && !button(opened, "share").isEnabled(),
+                        "Direct activity did not require explicit private upload first");
+            });
+            require(before.equals(new DeliveryStore(context).read()), "Direct upload opened or changed recipient queue");
+        } finally {
+            device.removeMonitor(monitor);
+            if (drive != null) {
+                Activity opened = drive;
+                onMain(opened::finish);
+            }
+            onMain(home::finish);
+            device.waitForIdleSync();
+        }
+    }
+
+    private static Button findDirectButton(android.view.View view, String description) {
+        if (view instanceof Button button && button.getId() == R.id.direct_drive_button
+                && description.contentEquals(button.getContentDescription() == null ? "" : button.getContentDescription())) return button;
+        if (view instanceof android.view.ViewGroup group)
+            for (int i = 0; i < group.getChildCount(); i++) {
+                Button found = findDirectButton(group.getChildAt(i), description);
+                if (found != null) return found;
+            }
+        return null;
     }
 
     /** Actual production methods, injected transport, a fresh ViewModel and disposable MediaStore fixture. */
