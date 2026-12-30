@@ -58,6 +58,7 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
     public static final class LinkState extends ViewModel {
         DriveLinkReview review = new DriveLinkReview();
         volatile String confirmedPermissionFileId;
+        volatile String unresolvedPermissionFileId;
         final PrivateDriveReceipt privateReceipt = new PrivateDriveReceipt();
         final MutableLiveData<UploadUi> uploadUi = new MutableLiveData<>();
         final MutableLiveData<LinkUi> linkUi = new MutableLiveData<>();
@@ -249,6 +250,7 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
             linkState.privateReceipt.clear();
             linkState.review = new DriveLinkReview();
             linkState.confirmedPermissionFileId = null;
+            linkState.unresolvedPermissionFileId = null;
             linkState.selectedAccount = null;
             accountLabel.setText("");
             linkState.linkUi.setValue(null);
@@ -433,13 +435,18 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         java.io.File staged = new java.io.File(context.getNoBackupFilesDir(), "drive-video-" + DriveUploadJournal.hash(video));
         if (entry != null && !entry.owner().equals(owner)) throw new IOException("Select the original Drive account");
         state.confirmedPermissionFileId = null;
+        state.unresolvedPermissionFileId = null;
         if (entry != null && entry.complete()) {
             if (!DriveVideoUpload.verifiedComplete(transport, entry.id(), entry.size(), entry.digest(), entry.mime()))
                 throw new IOException("Previously confirmed Drive file is unavailable");
+            if ("INTENT".equals(entry.permission())) state.unresolvedPermissionFileId = entry.id();
             if ("CONFIRMED".equals(entry.permission())) {
                 if ("EXACT".equals(DriveVideoUpload.anyoneState(transport, entry.id())))
                     state.confirmedPermissionFileId = entry.id();
-                else persist(journal, entry.withPermission("INTENT"));
+                else {
+                    state.unresolvedPermissionFileId = entry.id();
+                    persist(journal, entry.withPermission("INTENT"));
+                }
             }
             if (staged.exists()) staged.delete();
             return entry.id();
@@ -635,12 +642,14 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
             return;
         }
         DriveShareConsent consent = new DriveShareConsent(fileId);
-        new MaterialAlertDialogBuilder(this).setTitle(R.string.drive_create_link)
-                .setMessage(reviewMessage(getString(fileId != null && fileId.equals(linkState.confirmedPermissionFileId)
-                        ? R.string.drive_read_link_confirmation : R.string.drive_anyone_confirmation)))
+        boolean unresolved = fileId.equals(linkState.unresolvedPermissionFileId);
+        boolean readOnly = unresolved || fileId.equals(linkState.confirmedPermissionFileId);
+        int action = unresolved ? R.string.drive_check_link : R.string.drive_create_link;
+        new MaterialAlertDialogBuilder(this).setTitle(action)
+                .setMessage(reviewMessage(getString(unresolved ? R.string.drive_check_link_confirmation
+                        : readOnly ? R.string.drive_read_link_confirmation : R.string.drive_anyone_confirmation)))
                 .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.drive_create_link, (d, w) ->
-                        consent.confirmFor(fileId, this::makeLink))
+                .setPositiveButton(action, (d, w) -> consent.confirmFor(fileId, () -> makeLink(!readOnly)))
                 .show();
     }
 
@@ -661,35 +670,42 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
                 .addOnFailureListener(this, ignored -> showIdle(R.string.drive_authorization_unavailable));
     }
 
-    private void makeLink() {
+    private void makeLink(boolean allowGrant) {
         String id = fileId;
         DriveHttpTransport transport = new DriveHttpTransport(accessToken);
         String selectedEmail = linkState.selectedAccount == null ? null : linkState.selectedAccount.name;
         linkState.confirmedPermissionFileId = null;
         linkState.createLink(video, () -> verifiedShare(getApplicationContext(), video, id, selectedEmail, transport,
-                confirmed -> linkState.confirmedPermissionFileId = confirmed));
+                allowGrant, pending -> linkState.unresolvedPermissionFileId = pending, confirmed -> {
+                    linkState.confirmedPermissionFileId = confirmed;
+                    linkState.unresolvedPermissionFileId = null;
+                }));
     }
 
     private static synchronized String verifiedShare(android.content.Context context, String video, String id,
             String selectedEmail, DriveVideoUpload.Transport transport) throws IOException {
-        return verifiedShare(context, video, id, selectedEmail, transport, ignored -> {});
+        return verifiedShare(context, video, id, selectedEmail, transport, true, ignored -> {}, ignored -> {});
     }
 
     private static synchronized String verifiedShare(android.content.Context context, String video, String id,
-            String selectedEmail, DriveVideoUpload.Transport transport, java.util.function.Consumer<String> confirmation) throws IOException {
+            String selectedEmail, DriveVideoUpload.Transport transport, boolean allowGrant,
+            java.util.function.Consumer<String> uncertainty, java.util.function.Consumer<String> confirmation) throws IOException {
         DriveUploadJournal journal = new DriveUploadJournal(context, video);
         DriveUploadJournal.Entry entry = journal.read();
         String owner = DriveUploadJournal.hash(DriveVideoUpload.ownerPermissionId(transport, selectedEmail));
         if (entry == null || !entry.complete() || !entry.id().equals(id) || !entry.owner().equals(owner)
                 || !DriveVideoUpload.verifiedComplete(transport, id, entry.size(), entry.digest(), entry.mime()))
             throw new IOException("Drive account or file no longer matches the upload");
+        if (!"NONE".equals(entry.permission())) uncertainty.accept(id);
         String permission = DriveVideoUpload.anyoneState(transport, id);
         if ("ABSENT".equals(permission)) {
             if (!"NONE".equals(entry.permission())) {
                 if ("CONFIRMED".equals(entry.permission())) persist(journal, entry.withPermission("INTENT"));
                 throw new IOException("Prior permission action is unresolved or revoked");
             }
+            if (!allowGrant) throw new IOException("Read-only link check cannot grant permission");
             entry = entry.withPermission("INTENT");
+            uncertainty.accept(id);
             persist(journal, entry); // Never repeat an ambiguous permission POST.
             DriveVideoUpload.grantViewPermission(transport, id);
             permission = DriveVideoUpload.anyoneState(transport, id);
@@ -900,13 +916,16 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         boolean alreadyShared = linkState.review.forVideo(video) != null;
         // A successful permission write and a successful metadata read are separate.
         boolean linkUnavailable = !alreadyShared && fileId != null && fileId.equals(linkState.confirmedPermissionFileId);
-        int truthful = linkUnavailable && (message == R.string.drive_uploaded_private || message == R.string.drive_link_failed)
-                ? R.string.drive_viewing_enabled_link_missing : message;
+        boolean permissionUnresolved = !alreadyShared && fileId != null && fileId.equals(linkState.unresolvedPermissionFileId);
+        boolean showPermissionStatus = message == R.string.drive_uploaded_private || message == R.string.drive_link_failed;
+        int truthful = showPermissionStatus && linkUnavailable ? R.string.drive_viewing_enabled_link_missing
+                : showPermissionStatus && permissionUnresolved ? R.string.drive_permission_unresolved : message;
         status.setText(truthful);
         upload.setEnabled(fileId == null && !alreadyShared);
         upload.setText(linkState.uploadSession == null ? R.string.drive_upload_private : R.string.drive_resume_upload);
         share.setText(alreadyShared ? R.string.drive_link_options
-                : fileId != null && accessToken == null ? R.string.drive_reconnect : R.string.drive_create_link);
+                : fileId != null && accessToken == null ? R.string.drive_reconnect
+                : permissionUnresolved ? R.string.drive_check_link : R.string.drive_create_link);
         share.setEnabled(alreadyShared || fileId != null);
     }
 
