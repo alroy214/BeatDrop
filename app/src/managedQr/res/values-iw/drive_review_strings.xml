@@ -35,4 +35,7 @@
     <string name="drive_link_options">אפשרויות קישור</string>
     <string name="drive_disconnect">נתק Drive</string>
     <string name="drive_disconnected">Drive נותק. קבצים שהועלו נשארים ב־Drive שלך.</string>
+    <string name="drive_discard_local_copy">הסר עותק העלאה מקומי</string>
+    <string name="drive_discard_local_copy_note">להסיר רק את העותק הזמני? הסרטון המקורי, הקובץ ב־Drive ומזהה השחזור לא ישתנו.</string>
+    <string name="drive_local_copy_removed">עותק ההעלאה המקומי הוסר.</string>
 </resources>
