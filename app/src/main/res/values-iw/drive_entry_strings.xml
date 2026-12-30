@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="video_upload_drive">העלאה ל־Drive</string>
+    <string name="video_drive_open_failed">לא ניתן לפתוח את Drive. נסה שוב.</string>
+</resources>

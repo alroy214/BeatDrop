@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item type="id" name="direct_drive_button" />
+    <string name="video_upload_drive">Upload to Drive</string>
+    <string name="video_drive_open_failed">Could not open Drive. Try again.</string>
+</resources>

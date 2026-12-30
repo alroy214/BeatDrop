@@ -810,7 +810,13 @@ public class MainActivity extends AppCompatActivity {
         // thumbnail, or the action circles (Eitan, 26 Dec).
         row.setPaddingRelative(MaterialUi.dp(this, 16), MaterialUi.dp(this, 14),
                 MaterialUi.dp(this, 12), MaterialUi.dp(this, 14));
-        card.addView(row);
+        boolean showDirectDrive = BuildConfig.DRIVE_DELIVERY && VideoAttachment.isLocalVideo(clip.id());
+        LinearLayout cardContent = showDirectDrive ? MaterialUi.column(this) : null;
+        if (cardContent == null) card.addView(row);
+        else {
+            card.addView(cardContent);
+            cardContent.addView(row);
+        }
         ImageView thumb = new ImageView(this);
         int size = MaterialUi.dp(this, 72);
         LinearLayout.LayoutParams thumbParams = new LinearLayout.LayoutParams(size, size);
@@ -970,10 +976,41 @@ public class MainActivity extends AppCompatActivity {
             updateStatus();
         });
         row.addView(mark);
+        // One direct, private upload entry for the selected local clip. Recipients are optional later.
+        if (cardContent != null) {
+            Button drive = actionButton(R.string.video_upload_drive, () -> openDirectDrive(clip, name));
+            drive.setId(R.id.direct_drive_button);
+            drive.setContentDescription(getString(R.string.video_upload_drive) + ": " + name);
+            drive.setMinHeight(MaterialUi.dp(this, 48));
+            LinearLayout.LayoutParams driveParams = new LinearLayout.LayoutParams(-1, -2);
+            driveParams.setMarginStart(MaterialUi.dp(this, 16));
+            driveParams.setMarginEnd(MaterialUi.dp(this, 16));
+            driveParams.bottomMargin = MaterialUi.dp(this, 12);
+            cardContent.addView(drive, driveParams);
+        }
         card.setContentDescription(name + ". " + state);
         card.setOnClickListener(v -> chooseDeliveryChannel(clip));
         card.setOnLongClickListener(v -> { review(clip); return true; });
         return card;
+    }
+
+    private void openDirectDrive(LocalMedia.Clip clip, String name) {
+        Intent intent = directDriveIntent(this, BuildConfig.DRIVE_DELIVERY, busy, hasAccess(),
+                available().contains(clip.id()), clip.id(), name);
+        if (intent == null) {
+            status.setText(busy ? R.string.library_loading : R.string.video_unavailable);
+            return;
+        }
+        try { startActivity(intent); }
+        catch (ActivityNotFoundException e) { status.setText(R.string.video_drive_open_failed); }
+        catch (SecurityException e) { status.setText(R.string.video_unavailable); }
+    }
+
+    static Intent directDriveIntent(android.content.Context context, boolean enabled, boolean busy,
+            boolean hasAccess, boolean present, String video, String label) {
+        if (!enabled || busy || !hasAccess || !present || !VideoAttachment.isLocalVideo(video)) return null;
+        return new Intent().setClassName(context, "com.alroy.beatdrop.DriveDeliveryActivity")
+                .putExtra("video", video).putExtra("label", label);
     }
 
     private void loadThumbnail(String id, ImageView target) {
