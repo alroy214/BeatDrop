@@ -22,10 +22,51 @@ final class DriveVideoUpload {
 
     private DriveVideoUpload() {}
 
-    record Response(int status, String location, String range, String id, String webViewLink) {
+    record Response(int status, String location, String range, String id, String webViewLink,
+                    String generatedId, String permissionId, String size, String sha256, boolean ownedByMe) {
         Response(int status, String location, String range, String id) {
             this(status, location, range, id, null);
         }
+        Response(int status, String location, String range, String id, String webViewLink) {
+            this(status, location, range, id, webViewLink, null, null, null, null, false);
+        }
+        @Override public String toString() { return "Drive response (" + status + ")"; }
+    }
+
+    static final class AlreadyExists extends IOException {
+        private static final long serialVersionUID = 1L;
+        AlreadyExists() { super("Drive file already exists"); }
+    }
+
+    static String ownerPermissionId(Transport transport) throws IOException {
+        Response r = transport.exchange("GET", URI.create(API + "/drive/v3/about?fields=user%28permissionId%29"),
+                Map.of(), new byte[0]);
+        if (r.status() != 200) throw status(r);
+        if (r.permissionId() == null || !ID.matcher(r.permissionId()).matches())
+            throw new IOException("Drive account identity is unavailable");
+        return r.permissionId();
+    }
+
+    static String generateId(Transport transport) throws IOException {
+        Response r = transport.exchange("GET", URI.create(API + "/drive/v3/files/generateIds?count=1&space=drive&type=files"),
+                Map.of(), new byte[0]);
+        if (r.status() != 200) throw status(r);
+        if (r.generatedId() == null || !ID.matcher(r.generatedId()).matches())
+            throw new IOException("Drive did not reserve one file ID");
+        return r.generatedId();
+    }
+
+    /** Only the exact pre-generated ID, bound account, size and digest can complete recovery. */
+    static boolean verifiedComplete(Transport transport, String id, long size, String sha256) throws IOException {
+        if (!ID.matcher(id).matches()) throw new IllegalArgumentException("Invalid Drive recovery ID");
+        Response r = transport.exchange("GET", URI.create(API + "/drive/v3/files/" + id
+                + "?fields=id%2Csize%2Csha256Checksum%2CownedByMe"), Map.of(), new byte[0]);
+        if (r.status() == 404) return false;
+        if (r.status() != 200) throw status(r);
+        if (!id.equals(r.id()) || !r.ownedByMe() || !Long.toString(size).equals(r.size())
+                || !sha256.equalsIgnoreCase(r.sha256()))
+            throw new IOException("Drive recovery could not verify the exact file");
+        return true;
     }
 
     static final class ExpiredSession extends IOException {
@@ -55,14 +96,22 @@ final class DriveVideoUpload {
 
     static Session begin(Transport transport, String name, String mimeType, long totalBytes)
             throws IOException {
+        return begin(transport, name, mimeType, totalBytes, null);
+    }
+
+    static Session begin(Transport transport, String name, String mimeType, long totalBytes, String id)
+            throws IOException {
+        if (id != null && !ID.matcher(id).matches()) throw new IllegalArgumentException("Invalid reserved ID");
         if (name == null || name.isBlank() || name.length() > 255 || !mime(mimeType) || totalBytes < 1) {
             throw new IllegalArgumentException("Expected a named video with a known size");
         }
-        byte[] metadata = ("{\"name\":" + quote(name) + "}").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] metadata = ("{\"name\":" + quote(name) + (id == null ? "" : ",\"id\":" + quote(id)) + "}")
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
         Response r = transport.exchange("POST", CREATE, Map.of(
                 "Content-Type", "application/json; charset=UTF-8",
                 "X-Upload-Content-Type", mimeType,
                 "X-Upload-Content-Length", Long.toString(totalBytes)), metadata);
+        if (id != null && r.status() == 409) throw new AlreadyExists();
         if (r.status() != 200 || r.location() == null) throw status(r);
         return new Session(validateLocation(r.location()), mimeType, totalBytes);
     }
