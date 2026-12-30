@@ -46,7 +46,8 @@ final class DriveHttpTransport implements DriveVideoUpload.Transport {
             String id = null;
             String webViewLink = null;
             String generatedId = null, permissionId = null, size = null, sha256 = null;
-            boolean ownedByMe = false;
+            boolean ownedByMe = false, untrashed = false;
+            String email = null, mimeType = null, anyoneState = null;
             if (status == 200 || status == 201) {
                 try (InputStream in = c.getInputStream()) {
                     ByteArrayOutputStream data = new ByteArrayOutputStream();
@@ -62,15 +63,34 @@ final class DriveHttpTransport implements DriveVideoUpload.Transport {
                         org.json.JSONArray ids = dataObject.optJSONArray("ids");
                         if (ids != null && ids.length() == 1) generatedId = ids.optString(0, null);
                         JSONObject user = dataObject.optJSONObject("user");
-                        if (user != null) permissionId = user.optString("permissionId", null);
+                        if (user != null) {
+                            permissionId = user.optString("permissionId", null);
+                            email = user.optString("emailAddress", null);
+                        }
                         size = dataObject.optString("size", null);
                         sha256 = dataObject.optString("sha256Checksum", null);
                         ownedByMe = dataObject.optBoolean("ownedByMe", false);
+                        untrashed = Boolean.FALSE.equals(dataObject.opt("trashed"));
+                        mimeType = dataObject.optString("mimeType", null);
+                        org.json.JSONArray permissions = dataObject.optJSONArray("permissions");
+                        if (permissions != null && dataObject.optString("nextPageToken", "").isEmpty()) {
+                            anyoneState = "ABSENT";
+                            for (int i = 0; i < permissions.length(); i++) {
+                                JSONObject p = permissions.getJSONObject(i);
+                                if (!p.has("type")) { anyoneState = "INVALID"; break; }
+                                if (!"anyone".equals(p.getString("type"))) continue;
+                                if (!"ABSENT".equals(anyoneState) || !"reader".equals(p.optString("role"))
+                                        || !Boolean.FALSE.equals(p.opt("allowFileDiscovery"))) {
+                                    anyoneState = "INVALID"; break;
+                                }
+                                anyoneState = "EXACT";
+                            }
+                        }
                     }
                 } catch (JSONException invalid) { throw new IOException("Invalid Drive response"); }
             }
             return new DriveVideoUpload.Response(status, c.getHeaderField("Location"), c.getHeaderField("Range"),
-                    id, webViewLink, generatedId, permissionId, size, sha256, ownedByMe);
+                    id, webViewLink, generatedId, permissionId, size, sha256, ownedByMe, email, mimeType, untrashed, anyoneState);
         } finally { c.disconnect(); }
     }
 }
