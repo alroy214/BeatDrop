@@ -8,7 +8,7 @@
     <string name="drive_muse_transfer_failed">El enlace está listo, pero guardar la cola para Muse falló. Expórtala desde la cola.</string>
     <string name="drive_queue_unavailable">No hay un destinatario pendiente libre para este video. No se cambió nada.</string>
     <string name="drive_delivery_title">Google Drive</string>
-    <string name="drive_private_explainer">Sube solo este video a tu Google Drive. Permanece privado hasta que elijas crear un enlace para compartir.</string>
+    <string name="drive_private_explainer">Sube solo este video a tu Google Drive. El acceso compartido se verifica antes de obtener un enlace.</string>
     <string name="drive_upload_private">Subir en privado</string>
     <string name="drive_resume_upload">Reanudar subida</string>
     <string name="drive_create_link">Crear enlace para compartir</string>
@@ -24,6 +24,9 @@
     <string name="drive_link_reconnect">El acceso a Drive caducó. Vuelve a conectar para compartir esta subida sin subirla de nuevo.</string>
     <string name="drive_upload_failed">No se pudo terminar la subida. Inténtalo de nuevo desde esta pantalla.</string>
     <string name="drive_anyone_confirmation">Cualquiera que reciba este enlace podrá ver este video. Solo se compartirá este video. ¿Crear el enlace?</string>
+    <string name="drive_permission_unresolved">No se ha verificado el estado del acceso compartido en Drive. Es posible que la visualización ya esté activada. No se recuperó ni se envió ningún enlace.</string>
+    <string name="drive_check_link">Comprobar enlace</string>
+    <string name="drive_check_link_confirmation">¿Comprobar si la visualización mediante enlace está activada? No se repetirá la solicitud de acceso compartido ni se enviará ningún enlace.</string>
     <string name="drive_viewing_enabled_link_missing">La visualización mediante enlace está activada en Drive. No se recuperó ni se envió ningún enlace.</string>
     <string name="drive_read_link_confirmation">¿Obtener el enlace de visualización de este video? No cambiará sus permisos de Drive ni enviará el enlace.</string>
     <string name="drive_creating_link">Creando un enlace de solo visualización…</string>
