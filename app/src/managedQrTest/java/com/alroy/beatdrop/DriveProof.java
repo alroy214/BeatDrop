@@ -50,6 +50,7 @@ final class DriveProof {
             verifyAuthorizationAfterRecreation(intent, false);
             verifyAuthorizationAfterRecreation(intent, true);
             verifyPrivateReceiptAfterRecreation(intent);
+            verifyUnresolvedReceiptPresentation(intent);
             verifyReviewSharesOnlyTheConfirmedLink(intent);
         } finally {
             if (video != null) {
@@ -101,6 +102,7 @@ final class DriveProof {
             DriveUploadJournal.Entry interrupted = journal.read();
             require(interrupted != null && !interrupted.complete() && interrupted.session() != null,
                     "Production upload failed to persist resume state");
+            if (!permissionApplied) verifyDiscardAndRestage(context, uri, video, key, selected, provider, first, upload, journal, interrupted);
             // A later Activity uses the staged bytes, even if the source no longer exists.
             sourceDeleted[0] = context.getContentResolver().delete(uri, null, null) == 1;
             require(sourceDeleted[0], "Synthetic original video deletion was not confirmed");
@@ -116,19 +118,84 @@ final class DriveProof {
             require(journal.read().complete(), "Production receipt not committed");
             require(!new java.io.File(context.getNoBackupFilesDir(), "drive-video-" + key).exists(),
                     "Completed local staging was not cleaned");
+            Method check = DriveDeliveryActivity.class.getDeclaredMethod("verifiedShare", Context.class,
+                    String.class, String.class, String.class, DriveVideoUpload.Transport.class, boolean.class,
+                    java.util.function.Consumer.class, java.util.function.Consumer.class);
+            check.setAccessible(true);
+            java.util.function.Consumer<String> noChange = ignored -> {};
+            expectIoFailure(() -> check.invoke(null, context, video, recovered, provider.email(), provider, false, noChange, noChange));
+            require(provider.permissionWrites == 0 && "NONE".equals(journal.read().permission()),
+                    "Read-only link check granted permission on a private file");
             expectIoFailure(() -> share.invoke(null, context, video, recovered, provider.email(), provider));
             require(provider.permissionWrites == 1 && "INTENT".equals(journal.read().permission()),
                     "Ambiguous permission POST not durably recorded");
+            DriveDeliveryActivity.LinkState reopened = new DriveDeliveryActivity.LinkState();
+            try {
+                String persisted = (String) upload.invoke(null, context, video, "Recovery synthetic", provider, reopened, provider.email());
+                require(recovered.equals(persisted) && recovered.equals(reopened.unresolvedPermissionFileId)
+                        && reopened.confirmedPermissionFileId == null, "Restart did not show durable permission uncertainty");
+            } finally { reopened.onCleared(); }
             if (permissionApplied) {
-                String link = (String) share.invoke(null, context, video, recovered, provider.email(), provider);
+                String link = (String) check.invoke(null, context, video, recovered, provider.email(), provider, false, noChange, noChange);
                 require("https://drive.google.com/file/d/RecoveryFixtureId/view".equals(link)
                         && "CONFIRMED".equals(journal.read().permission()), "Verified exact permission was not reconciled");
             } else {
-                expectIoFailure(() -> share.invoke(null, context, video, recovered, provider.email(), provider));
+                expectIoFailure(() -> check.invoke(null, context, video, recovered, provider.email(), provider, false, noChange, noChange));
                 require("INTENT".equals(journal.read().permission()), "Absent permission incorrectly became confirmed");
             }
             require(provider.permissionWrites == 1, "Ambiguous permission POST repeated");
         }
+    }
+
+    private void verifyDiscardAndRestage(Context context, Uri uri, String video, String key, byte[] selected,
+            FakeRecoveryDrive provider, DriveDeliveryActivity.LinkState state, Method upload,
+            DriveUploadJournal journal, DriveUploadJournal.Entry interrupted) throws Exception {
+        java.io.File staged = new java.io.File(context.getNoBackupFilesDir(), "drive-video-" + key);
+        java.io.File temp = new java.io.File(staged.getPath() + ".tmp");
+        require(staged.isFile(), "Initial staged copy missing");
+        try (java.io.FileOutputStream transientCopy = new java.io.FileOutputStream(temp)) { transientCopy.write(1); }
+        Method discard = DriveDeliveryActivity.class.getDeclaredMethod("removeLocalStage", Context.class, String.class);
+        discard.setAccessible(true);
+        int priorPuts = provider.putCalls;
+        require(Boolean.TRUE.equals(discard.invoke(null, context, video)), "Explicit stage discard failed");
+        require(!staged.exists() && !temp.exists() && interrupted.equals(journal.read()), "Discard removed remote reservation or retained local copy");
+        try (java.io.InputStream source = context.getContentResolver().openInputStream(uri)) {
+            require(source != null && java.util.Arrays.equals(selected, source.readAllBytes()), "Discard modified original media");
+        }
+        byte[] changed = selected.clone();
+        changed[0] ^= 1;
+        try (OutputStream out = context.getContentResolver().openOutputStream(uri, "wt")) { out.write(changed); }
+        expectIoFailure(() -> upload.invoke(null, context, video, "Recovery synthetic", provider, state, provider.email()));
+        require(!staged.exists() && interrupted.equals(journal.read()) && provider.putCalls == priorPuts
+                && provider.creates == 1 && provider.reservations == 1, "Changed restage reached remote mutation or lost reservation");
+        try (OutputStream out = context.getContentResolver().openOutputStream(uri, "wt")) { out.write(selected); }
+        provider.failNextPut = true;
+        expectIoFailure(() -> upload.invoke(null, context, video, "Recovery synthetic", provider, state, provider.email()));
+        require(staged.isFile() && interrupted.equals(journal.read()) && provider.accepted.size() == DriveVideoUpload.CHUNK_BYTES
+                && !provider.failNextPut && provider.creates == 1, "Matching restage did not preserve same resumable transfer");
+    }
+
+    private void verifyUnresolvedReceiptPresentation(Intent intent) throws Exception {
+        Activity activity = device.startActivitySync(intent);
+        device.waitForIdleSync();
+        try {
+            onMain(() -> {
+                Field field = activity.getClass().getDeclaredField("linkState");
+                field.setAccessible(true);
+                DriveDeliveryActivity.LinkState state = (DriveDeliveryActivity.LinkState) field.get(activity);
+                state.unresolvedPermissionFileId = "SyntheticUnresolved";
+                Method receipt = activity.getClass().getDeclaredMethod("onPrivateUploadReady", String.class, String.class);
+                receipt.setAccessible(true);
+                receipt.invoke(activity, "SyntheticUnresolved", "synthetic-not-a-credential");
+                Field status = activity.getClass().getDeclaredField("status");
+                status.setAccessible(true);
+                require(label("drive_permission_unresolved").contentEquals(((android.widget.TextView) status.get(activity)).getText()),
+                        "Unresolved receipt claimed private upload");
+                require(label("drive_check_link").contentEquals(button(activity, "share").getText()),
+                        "Unresolved receipt did not offer read-only link check");
+            });
+        } finally { onMain(activity::finish); }
+        device.waitForIdleSync();
     }
 
     private static void expectIoFailure(ThrowingCall call) throws Exception {
@@ -147,8 +214,8 @@ final class DriveProof {
         final String digest;
         final boolean permissionApplied;
         final java.io.ByteArrayOutputStream accepted = new java.io.ByteArrayOutputStream();
-        int creates, reservations, permissionWrites;
-        boolean other, allowed;
+        int creates, reservations, permissionWrites, putCalls;
+        boolean other, allowed, failNextPut;
         FakeRecoveryDrive(byte[] expected, boolean permissionApplied) throws Exception {
             this.expected = expected;
             this.permissionApplied = permissionApplied;
@@ -175,11 +242,13 @@ final class DriveProof {
                 return new DriveVideoUpload.Response(200, "https://www.googleapis.com/upload/drive/v3/files?upload_id=Synthetic", null, null);
             }
             if ("PUT".equals(method) && "/upload/drive/v3/files".equals(path)) {
+                putCalls++;
                 if (body.length == 0) return new DriveVideoUpload.Response(308, null,
                         accepted.size() == 0 ? null : "bytes=0-" + (accepted.size() - 1), null);
                 int offset = accepted.size();
                 require(java.util.Arrays.equals(body, java.util.Arrays.copyOfRange(expected, offset, offset + body.length)),
                         "Production PUT changed or repeated bytes");
+                if (failNextPut) { failNextPut = false; throw new java.io.IOException("Synthetic network cut before restored chunk"); }
                 accepted.write(body, 0, body.length);
                 if (offset == 0) throw new java.io.IOException("Synthetic network cut after first chunk");
                 return new DriveVideoUpload.Response(200, null, null, "RecoveryFixtureId");
