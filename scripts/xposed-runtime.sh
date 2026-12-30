@@ -570,7 +570,37 @@ PYEOF
     grep -Eqi 'stop recording|stop video|content-desc="[^"]*recording' xposed-evidence/camera-go.xml \
       || grep -Eq 'text="[0-9]+:[0-9]{2}"' xposed-evidence/camera-go.xml
   }
-  tap_control '^Video$|switch to video|video mode' video-mode
+  # Mode selection can be swallowed by the emulator without changing Camera Go.
+  # A matching video-mode label is not proof that the record control is ready.
+  ensure_video_mode() {
+    local coords attempt poll
+    local ready_pattern='^Take a video$|^Record$|start recording|record video'
+    for attempt in 1 2 3; do
+      coords="$(find_control "$ready_pattern" || true)"
+      if [[ -n "$coords" ]] && camera_foreground; then
+        echo "CAMERA_GO_VIDEO_MODE_READY=true"
+        return 0
+      fi
+      # Only tap an explicitly inactive mode choice, never an already selected mode.
+      coords="$(find_control '^Use video mode$|^Switch to video$' || true)"
+      if [[ -n "$coords" ]] && camera_foreground; then
+        # shellcheck disable=SC2086
+        a shell input tap $coords
+      fi
+      for poll in $(seq 1 6); do
+        sleep 2
+        coords="$(find_control "$ready_pattern" || true)"
+        if [[ -n "$coords" ]] && camera_foreground; then
+          echo "CAMERA_GO_VIDEO_MODE_READY=true"
+          return 0
+        fi
+      done
+    done
+    echo "CAMERA_GO_PROOF_FAIL=recording-video-mode-not-ready" >&2
+    cat xposed-evidence/camera-go.xml >&2 || true
+    return 1
+  }
+  ensure_video_mode
   # Retry only while the record control is still offered, so a retry
   # can never stop a recording that actually started. On failure,
   # dump the labels so the recording UI state is in the log.
