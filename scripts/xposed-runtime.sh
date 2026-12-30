@@ -572,6 +572,7 @@ PYEOF
   }
   # Mode selection can be swallowed by the emulator without changing Camera Go.
   # A matching video-mode label is not proof that the record control is ready.
+  # Bound readiness to three selection attempts, each with six polls; require Camera Go foreground.
   ensure_video_mode() {
     local coords attempt poll
     local ready_pattern='^Take a video$|^Record$|start recording|record video'
