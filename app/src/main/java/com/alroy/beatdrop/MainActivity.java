@@ -1624,7 +1624,7 @@ public class MainActivity extends AppCompatActivity {
                 .setView(content)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setNeutralButton(R.string.share_qr, null).setPositiveButton(R.string.share_videos, null).create();
-        content.post(() -> { if (getCurrentFocus() != null) getCurrentFocus().clearFocus(); content.requestFocus(); dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> { if (included.isEmpty() || !shareReviewIsCurrent(ids)) return; java.util.List<Clip> send = new java.util.ArrayList<>(); for (Clip clip : available()) if (included.contains(clip.id)) send.add(clip); dialog.dismiss(); captureDelivery(send, DeliveryChannel.QR); }); }); dialog.setOnShowListener(ignored -> dialog.getButton(
+        content.post(() -> { if (getCurrentFocus() != null) getCurrentFocus().clearFocus(); content.requestFocus(); dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> { if (included.isEmpty() || !shareReviewIsCurrent(ids)) return; java.util.List<LocalMedia.Clip> send = new java.util.ArrayList<>(); for (LocalMedia.Clip clip : available()) if (included.contains(clip.id())) send.add(clip); dialog.dismiss(); captureDelivery(send, DeliveryChannel.QR); }); }); dialog.setOnShowListener(ignored -> dialog.getButton(
                 androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
                 .setOnClickListener(v -> {
                     if (included.isEmpty() || !shareReviewIsCurrent(ids)) return;
