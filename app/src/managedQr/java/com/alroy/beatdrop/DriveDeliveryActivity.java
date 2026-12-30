@@ -44,6 +44,8 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
     private String qrItem;
     private String queueItem;
     private ActivityResultLauncher<IntentSenderRequest> authorization;
+    private ActivityResultLauncher<Intent> accountPicker;
+    private TextView accountLabel;
     private TextView status;
     private Button upload;
     private Button share;
@@ -67,6 +69,7 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         String uploadToken;
         String rejectedLinkToken;
         String rejectedUploadToken;
+        android.accounts.Account selectedAccount;
 
         boolean uploadInProgress() {
             UploadUi state = uploadUi.getValue();
@@ -75,7 +78,7 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
 
         void upload(android.content.Context context, String video, String label, String token) {
             upload(video, token, () ->
-                    uploadOne(context, video, label, new DriveHttpTransport(token), this));
+                    uploadOne(context, video, label, new DriveHttpTransport(token), this, selectedAccount == null ? null : selectedAccount.name));
         }
 
         void upload(String video, String token, PrivateTransfer transfer) {
@@ -186,6 +189,20 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         }
         if (label == null || label.isBlank()) label = getString(R.string.unnamed_video);
 
+        accountPicker = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+            if (!awaitingConsent || isFinishing() || isDestroyed()) return;
+            awaitingConsent = false;
+            Intent data = result.getData();
+            String name = data == null ? null : data.getStringExtra(android.accounts.AccountManager.KEY_ACCOUNT_NAME);
+            String type = data == null ? null : data.getStringExtra(android.accounts.AccountManager.KEY_ACCOUNT_TYPE);
+            if (result.getResultCode() != RESULT_OK || name == null || name.isBlank() || !"com.google".equals(type)) {
+                showIdle(R.string.drive_authorization_cancelled);
+                return;
+            }
+            linkState.selectedAccount = new android.accounts.Account(name, type);
+            accountLabel.setText(name);
+            authorizeSelectedAccount();
+        });
         authorization = registerForActivityResult(new ActivityResultContracts.StartIntentSenderForResult(),
                 result -> onAuthorizationResult(result.getResultCode(), result.getData()));
 
@@ -202,6 +219,8 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         TextView subtitle = new TextView(this);
         subtitle.setText(label);
         panel.addView(subtitle);
+        accountLabel = new TextView(this);
+        panel.addView(accountLabel);
         status = new TextView(this);
         status.setText(R.string.drive_private_explainer);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -229,6 +248,8 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
             linkState.uploadSession = null;
             linkState.privateReceipt.clear();
             linkState.review = new DriveLinkReview();
+            linkState.selectedAccount = null;
+            accountLabel.setText("");
             linkState.linkUi.setValue(null);
             showIdle(R.string.drive_disconnected);
         });
@@ -246,6 +267,7 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         getWindow().setBackgroundDrawableResource(android.R.color.transparent);
         MaterialUi.dialog(this).setView(root).setOnDismissListener(d -> finish()).show();
         linkState = new ViewModelProvider(this).get(LinkState.class);
+        if (linkState.selectedAccount != null) accountLabel.setText(linkState.selectedAccount.name);
         PrivateDriveReceipt.Completed previous = linkState.privateReceipt.forVideo(video);
         if (linkState.review.forVideo(video) != null) {
             showIdle(R.string.drive_link_ready);
@@ -313,7 +335,23 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
     private void requestDriveAuthorization(boolean forLink) {
         setBusy(R.string.drive_authorizing);
         authorizationForLink = forLink;
-        AuthorizationRequest request = AuthorizationRequest.builder()
+        if (linkState.selectedAccount == null) {
+            awaitingConsent = true;
+            try {
+                accountPicker.launch(com.google.android.gms.common.AccountPicker.newChooseAccountIntent(
+                    new com.google.android.gms.common.AccountPicker.AccountChooserOptions.Builder()
+                        .setAllowableAccountsTypes(List.of("com.google")).setAlwaysShowAccountPicker(true).build()));
+            } catch (ActivityNotFoundException | IllegalStateException unavailable) {
+                showIdle(R.string.drive_authorization_unavailable);
+            }
+            return;
+        }
+        authorizeSelectedAccount();
+    }
+
+    private void authorizeSelectedAccount() {
+        if (linkState.selectedAccount == null) { showIdle(R.string.drive_authorization_unavailable); return; }
+        AuthorizationRequest request = AuthorizationRequest.builder().setAccount(linkState.selectedAccount)
                 .setRequestedScopes(List.of(new Scope(DriveVideoUpload.SCOPE))).build();
         Identity.getAuthorizationClient(this).authorize(request)
                 .addOnSuccessListener(this, result -> {
@@ -339,7 +377,7 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
             showIdle(R.string.drive_reconnect_session_lost);
             return;
         }
-        if (!result.getGrantedScopes().contains(DriveVideoUpload.SCOPE) || result.getAccessToken() == null) {
+        if (linkState.selectedAccount == null || !result.getGrantedScopes().contains(DriveVideoUpload.SCOPE) || result.getAccessToken() == null) {
             showIdle(R.string.drive_authorization_cancelled);
             return;
         }
@@ -375,39 +413,49 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
     // Serialize recovery across Activity instances so a second tap cannot reserve
     // another ID while the first worker is committing the same local video.
     private static synchronized String uploadOne(android.content.Context context, String video, String label,
-            DriveVideoUpload.Transport transport, LinkState state) throws IOException {
-        android.content.ContentResolver resolver = context.getContentResolver();
-        Uri uri = Uri.parse(video);
-        try (AssetFileDescriptor source = resolver.openAssetFileDescriptor(uri, "r")) {
-            if (source == null || source.getLength() < 1) throw new IOException("Unavailable video");
-            long size = source.getLength();
-            String mime = resolver.getType(uri);
-            String digest = fingerprint(resolver, uri, size);
+            DriveVideoUpload.Transport transport, LinkState state, String selectedEmail) throws IOException {
+        checkActive(state);
+        String owner = DriveUploadJournal.hash(DriveVideoUpload.ownerPermissionId(transport, selectedEmail));
+        DriveUploadJournal journal = new DriveUploadJournal(context, video);
+        DriveUploadJournal.Entry entry = journal.read();
+        java.io.File staged = new java.io.File(context.getNoBackupFilesDir(), "drive-video-" + DriveUploadJournal.hash(video));
+        if (entry != null && !entry.owner().equals(owner)) throw new IOException("Select the original Drive account");
+        if (entry != null && entry.complete()) {
+            if (!DriveVideoUpload.verifiedComplete(transport, entry.id(), entry.size(), entry.digest(), entry.mime()))
+                throw new IOException("Previously confirmed Drive file is unavailable");
+            if (staged.exists()) staged.delete();
+            return entry.id();
+        }
+        String mime;
+        if (entry == null) {
+            mime = context.getContentResolver().getType(Uri.parse(video));
+            if (mime == null || !mime.matches("video/[A-Za-z0-9.+-]{1,64}")) throw new IOException("Invalid video type");
+            stage(context, Uri.parse(video), staged, state);
+        } else mime = entry.mime();
+        if (!staged.isFile() || staged.length() < 1 || staged.length() > MAX_STAGED_BYTES)
+            throw new IOException("Original staged video is unavailable");
+        long size = staged.length();
+        String digest = fingerprint(staged);
+        if (entry == null) {
             checkActive(state);
-            String owner = DriveUploadJournal.hash(DriveVideoUpload.ownerPermissionId(transport));
-            DriveUploadJournal journal = new DriveUploadJournal(context, video);
-            DriveUploadJournal.Entry entry = journal.read();
-            if (entry == null) {
-                checkActive(state);
-                entry = new DriveUploadJournal.Entry(owner, digest, size, mime,
-                        DriveVideoUpload.generateId(transport), null, false);
-                persist(journal, entry); // Reserve once, persist before any create call.
-            } else {
-                entry.verify(owner, digest, size, mime);
-                if (entry.complete() || entry.session() == null) {
-                    if (DriveVideoUpload.verifiedComplete(transport, entry.id(), size, digest)) {
-                        persist(journal, entry.completed());
-                        return entry.id();
-                    }
-                    if (entry.complete()) throw new IOException("Previously confirmed Drive file is unavailable");
-                }
+            entry = new DriveUploadJournal.Entry(owner, digest, size, mime,
+                    DriveVideoUpload.generateId(transport), null, false);
+            persist(journal, entry);
+        } else {
+            entry.verify(owner, digest, size, mime);
+            if (entry.session() == null && DriveVideoUpload.verifiedComplete(transport, entry.id(), size, digest, mime)) {
+                persist(journal, entry.completed());
+                staged.delete();
+                return entry.id();
             }
+        }
+        {
             DriveVideoUpload.Session current;
             if (entry.session() == null) {
                 checkActive(state);
                 try { current = DriveVideoUpload.begin(transport, label, mime, size, entry.id()); }
                 catch (DriveVideoUpload.AlreadyExists conflict) {
-                    return finishRecovery(transport, journal, entry, entry.id());
+                    return finishRecovery(transport, journal, entry, entry.id(), staged);
                 }
                 entry = entry.withSession(current.url().toString());
                 persist(journal, entry); // No PUT before the session is durable.
@@ -416,16 +464,16 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
             try {
                 checkActive(state);
                 DriveVideoUpload.Progress progress = DriveVideoUpload.query(transport, current);
-                if (progress.completed()) return finishRecovery(transport, journal, entry, progress.fileId());
+                if (progress.completed()) return finishRecovery(transport, journal, entry, progress.fileId(), staged);
                 long offset = progress.acknowledgedBytes();
-                try (InputStream stream = source.createInputStream()) {
+                try (InputStream stream = new java.io.FileInputStream(staged)) {
                     skipTo(stream, offset);
                     while (offset < size) {
                         checkActive(state);
                         int count = (int)Math.min(DriveVideoUpload.CHUNK_BYTES, size - offset);
                         byte[] chunk = readExactly(stream, count);
                         progress = DriveVideoUpload.append(transport, current, offset, chunk);
-                        if (progress.completed()) return finishRecovery(transport, journal, entry, progress.fileId());
+                        if (progress.completed()) return finishRecovery(transport, journal, entry, progress.fileId(), staged);
                         if (progress.acknowledgedBytes() != offset + count) throw new IOException("Interrupted transfer");
                         offset = progress.acknowledgedBytes();
                         final int percent = (int)(offset * 100.0 / size);
@@ -437,8 +485,9 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
             } catch (DriveVideoUpload.ExpiredSession expired) {
                 // A lost final response may actually have created the file. Never
                 // allocate another ID, and never expose an unverified receipt.
-                if (DriveVideoUpload.verifiedComplete(transport, entry.id(), size, digest)) {
+                if (DriveVideoUpload.verifiedComplete(transport, entry.id(), size, digest, mime)) {
                     persist(journal, entry.completed());
+                    staged.delete();
                     return entry.id();
                 }
                 persist(journal, entry.withSession(null));
@@ -458,28 +507,57 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
     }
 
     private static String finishRecovery(DriveVideoUpload.Transport transport, DriveUploadJournal journal,
-            DriveUploadJournal.Entry entry, String returnedId) throws IOException {
+            DriveUploadJournal.Entry entry, String returnedId, java.io.File staged) throws IOException {
         if (!entry.id().equals(returnedId) || !DriveVideoUpload.verifiedComplete(transport, entry.id(),
-                entry.size(), entry.digest())) throw new IOException("Drive upload receipt is not verified");
+                entry.size(), entry.digest(), entry.mime())) throw new IOException("Drive upload receipt is not verified");
         persist(journal, entry.completed());
+        staged.delete();
         return entry.id();
     }
 
-    private static String fingerprint(android.content.ContentResolver resolver, Uri uri, long expectedSize)
+    private static final long MAX_STAGED_BYTES = 512L * 1024 * 1024;
+    private static void stage(android.content.Context context, Uri uri, java.io.File target, LinkState state)
             throws IOException {
-        try (AssetFileDescriptor descriptor = resolver.openAssetFileDescriptor(uri, "r")) {
-            if (descriptor == null || descriptor.getLength() != expectedSize) throw new IOException("Selected video changed");
+        java.io.File temporary = new java.io.File(target.getPath() + ".tmp");
+        if (temporary.exists() && !temporary.delete()) throw new IOException("Cannot clean interrupted staging");
+        if (target.exists() && !target.delete()) throw new IOException("Cannot replace unbound staging");
+        java.io.File[] files = context.getNoBackupFilesDir().listFiles((dir, name) -> name.startsWith("drive-video-"));
+        if (files == null) throw new IOException("Cannot measure staging storage");
+        long occupied = 0;
+        for (java.io.File file : files) occupied = Math.addExact(occupied, file.length());
+        long limit = Math.min(MAX_STAGED_BYTES, MAX_STAGED_BYTES * 2 - occupied);
+        if (limit < 1) throw new IOException("Drive staging storage is full");
+        boolean complete = false;
+        try (InputStream source = context.getContentResolver().openInputStream(uri);
+             java.io.FileOutputStream output = new java.io.FileOutputStream(temporary)) {
+            if (source == null) throw new IOException("Unavailable selected video");
+            long copied = 0;
+            byte[] buffer = new byte[65536];
+            for (int read; (read = source.read(buffer)) != -1;) {
+                checkActive(state);
+                copied += read;
+                if (copied > limit) throw new IOException("Video exceeds bounded staging capacity");
+                output.write(buffer, 0, read);
+            }
+            if (copied < 1) throw new IOException("Empty video");
+            output.getFD().sync();
+            complete = true;
+        } finally {
+            if (!complete) temporary.delete();
+        }
+        if (!temporary.setReadOnly() || !temporary.renameTo(target)) {
+            temporary.delete();
+            throw new IOException("Cannot publish immutable staging");
+        }
+    }
+
+    private static String fingerprint(java.io.File staged) throws IOException {
+        try (InputStream source = new java.io.FileInputStream(staged)) {
             java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
-            try (InputStream source = descriptor.createInputStream()) {
-                byte[] buffer = new byte[65536];
-                long remaining = expectedSize;
-                while (remaining > 0) {
-                    if (Thread.currentThread().isInterrupted()) throw new IOException("Transfer cancelled");
-                    int read = source.read(buffer, 0, (int)Math.min(remaining, buffer.length));
-                    if (read <= 0) throw new EOFException();
-                    digest.update(buffer, 0, read);
-                    remaining -= read;
-                }
+            byte[] buffer = new byte[65536];
+            for (int read; (read = source.read(buffer)) != -1;) {
+                if (Thread.currentThread().isInterrupted()) throw new IOException("Transfer cancelled");
+                digest.update(buffer, 0, read);
             }
             return DriveUploadJournal.hex(digest.digest());
         } catch (java.security.GeneralSecurityException missing) {
@@ -557,14 +635,29 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
     private void makeLink() {
         String id = fileId;
         DriveHttpTransport transport = new DriveHttpTransport(accessToken);
-        linkState.createLink(video, () -> {
-            DriveUploadJournal.Entry entry = new DriveUploadJournal(getApplicationContext(), video).read();
-            String owner = DriveUploadJournal.hash(DriveVideoUpload.ownerPermissionId(transport));
-            if (entry == null || !entry.complete() || !entry.id().equals(id) || !entry.owner().equals(owner)
-                    || !DriveVideoUpload.verifiedComplete(transport, id, entry.size(), entry.digest()))
-                throw new IOException("Drive account or file no longer matches the upload");
-            return linkState.linkAttempt.finish(transport, id).toString();
-        });
+        String selectedEmail = linkState.selectedAccount == null ? null : linkState.selectedAccount.name;
+        linkState.createLink(video, () -> verifiedShare(getApplicationContext(), video, id, selectedEmail, transport));
+    }
+
+    private static synchronized String verifiedShare(android.content.Context context, String video, String id,
+            String selectedEmail, DriveVideoUpload.Transport transport) throws IOException {
+        DriveUploadJournal journal = new DriveUploadJournal(context, video);
+        DriveUploadJournal.Entry entry = journal.read();
+        String owner = DriveUploadJournal.hash(DriveVideoUpload.ownerPermissionId(transport, selectedEmail));
+        if (entry == null || !entry.complete() || !entry.id().equals(id) || !entry.owner().equals(owner)
+                || !DriveVideoUpload.verifiedComplete(transport, id, entry.size(), entry.digest(), entry.mime()))
+            throw new IOException("Drive account or file no longer matches the upload");
+        String permission = DriveVideoUpload.anyoneState(transport, id);
+        if ("ABSENT".equals(permission)) {
+            if (!"NONE".equals(entry.permission())) throw new IOException("Prior permission action is unresolved or revoked");
+            entry = entry.withPermission("INTENT");
+            persist(journal, entry); // Never repeat an ambiguous permission POST.
+            DriveVideoUpload.grantViewPermission(transport, id);
+            permission = DriveVideoUpload.anyoneState(transport, id);
+        }
+        if (!"EXACT".equals(permission)) throw new IOException("Viewing permission not confirmed");
+        persist(journal, entry.withPermission("CONFIRMED"));
+        return DriveVideoUpload.confirmedViewingLink(transport, id).toString();
     }
 
     private void renderLinkCreation(LinkUi state) {
