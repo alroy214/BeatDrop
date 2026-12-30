@@ -32,7 +32,7 @@
     <string name="review_video_message">%1$s · %2$s\n\nConfirma que sea el video correcto. En la siguiente pantalla eliges dónde enviarlo.</string>
     <string name="unnamed_video">Video</string>
     <string name="play_video">Reproducir</string>
-    <string name="share_video">Compartir video</string>
+    <string name="share_video">Compartir video</string><string name="share_qr">QR</string><string name="share_videos">Compartir videos</string>
     <string name="share_opened">BeatDrop no puede confirmar la entrega. Revisa la aplicación con la que compartiste.</string>
     <string name="video_unavailable">El video ya no está disponible. Comprueba el acceso y vuelve a buscar.</string>
     <string name="no_share_app">No hay una aplicación para compartir este video.</string>
