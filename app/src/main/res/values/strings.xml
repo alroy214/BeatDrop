@@ -97,7 +97,7 @@
     <string name="link_photos_uploading">Google Photos: uploading, link pending</string>
     <string name="link_photos_done">Google Photos: link ready</string>
     <string name="link_photos_error">Google Photos: link error</string>
-    <string name="share_include">Include</string>
+    <string name="share_include">Include</string><string name="share_qr">QR</string><string name="share_videos">Share videos</string>
     <string name="share_by_recipient">Share by recipient</string>
     <string name="assign_recipients">Assign recipients</string>
     <string name="recipient_hint">Name or phone number, one per line</string>
