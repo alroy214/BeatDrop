@@ -856,7 +856,7 @@ public class MainActivity extends AppCompatActivity {
         String name = clip.name() == null || clip.name().trim().isEmpty()
                 ? getString(R.string.unnamed_video) : clip.name();
         TextView title = new TextView(this);
-        title.setText(name); title.setGravity(android.view.Gravity.CENTER); title.setTextAlignment(android.view.View.TEXT_ALIGNMENT_CENTER);
+        title.setText(name);
         MaterialUi.rowTitle(title);
         title.setMaxLines(1);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -1624,7 +1624,7 @@ public class MainActivity extends AppCompatActivity {
                 .setView(content)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setNeutralButton(R.string.share_qr, (d, w) -> { if (included.isEmpty() || !shareReviewIsCurrent(ids)) return; java.util.List<String> send = new java.util.ArrayList<>(); for (String id : ids) if (included.contains(id)) send.add(id); content.post(() -> captureDelivery(send, DeliveryChannel.QR)); }).setPositiveButton(R.string.share_videos, null).create();
-        content.post(() -> { if (getCurrentFocus() != null) getCurrentFocus().clearFocus(); content.requestFocus(); }); dialog.setOnShowListener(ignored -> dialog.getButton(
+        .setPositiveButton(R.string.share_videos, null).create(); content.post(() -> { if (getCurrentFocus() != null) getCurrentFocus().clearFocus(); content.requestFocus(); }); dialog.setOnShowListener(ignored -> dialog.getButton( dialog.setOnShowListener(ignored -> dialog.getButton(
                 androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
                 .setOnClickListener(v -> {
                     if (included.isEmpty() || !shareReviewIsCurrent(ids)) return;
