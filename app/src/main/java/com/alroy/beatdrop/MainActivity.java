@@ -1148,10 +1148,7 @@ public class MainActivity extends AppCompatActivity {
         // Local QR identity preview deleted: only Firebase QR
         // (Queue) and a direct Photos link are real recipient QRs.
         String saved = photosLinks.get(clip.id());
-        if (saved.isEmpty()) {
-            status.setText(R.string.qr_firebase_only);
-            return;
-        }
+        if (saved.isEmpty()) { captureDelivery(java.util.Collections.singletonList(clip), DeliveryChannel.QR); return; }
         try {
             QrPreview.show(this, PhotosLink.validate(saved), true);
         } catch (IllegalArgumentException | IllegalStateException e) {
@@ -1410,26 +1407,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void captureDelivery(List<LocalMedia.Clip> clips, DeliveryChannel channel) {
-        if (channel == DeliveryChannel.QR) {
-            MaterialUi.dialog(this).setTitle(R.string.delivery_channel_qr)
-                    .setMessage(R.string.delivery_qr_confirm_message)
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .setPositiveButton(R.string.queue_add, (d, w) -> {
-                        try {
-                            String firstId = null;
-                            for (LocalMedia.Clip clip : clips) {
-                                String id = new QrIdentityStore(this).getOrCreate(clip.id());
-                                if (firstId == null) firstId = id;
-                                enqueueDelivery(clip, DeliveryRequest.captureWithId(id, clip.id(),
-                                        channel, null, System.currentTimeMillis()));
-                            }
-                            showQrAfterQueue(firstId);
-                    } catch (IllegalArgumentException | IllegalStateException e) {
-                            status.setText(R.string.queue_error);
-                        }
-                    }).show();
-            return;
-        }
+        if (channel == DeliveryChannel.QR) { try { String firstId = null; for (LocalMedia.Clip clip : clips) { String id = new QrIdentityStore(this).getOrCreate(clip.id()); if (firstId == null) firstId = id; enqueueDelivery(clip, DeliveryRequest.captureWithId(id, clip.id(), channel, null, System.currentTimeMillis())); } showQrAfterQueue(firstId); } catch (IllegalArgumentException | IllegalStateException e) { status.setText(R.string.queue_error); } return; }
         int hint = switch (channel) {
             case INSTAGRAM -> R.string.delivery_instagram_hint;
             case WHATSAPP_DRAFT -> R.string.whatsapp_number_hint;
