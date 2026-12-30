@@ -27,13 +27,18 @@ final class DriveUploadJournal {
     private final byte[] binding;
 
     record Entry(String owner, String digest, long size, String mime, String id,
-                 String session, boolean complete) {
+                 String session, boolean complete, String permission) {
+        Entry(String owner, String digest, long size, String mime, String id, String session, boolean complete) {
+            this(owner, digest, size, mime, id, session, complete, "NONE");
+        }
         Entry {
             if (owner == null || !owner.matches("[0-9a-f]{64}") || digest == null
                     || !digest.matches("[0-9a-f]{64}") || size < 1 || mime == null
                     || !mime.matches("video/[A-Za-z0-9.+-]{1,64}") || id == null
                     || !id.matches("[A-Za-z0-9_-]{1,200}")
-                    || session != null && (session.length() > 4096 || complete)) {
+                    || session != null && (session.length() > 4096 || complete)
+                    || !java.util.List.of("NONE", "INTENT", "CONFIRMED").contains(permission)
+                    || !complete && !"NONE".equals(permission)) {
                 throw new IllegalArgumentException("Invalid Drive recovery record");
             }
         }
@@ -44,7 +49,8 @@ final class DriveUploadJournal {
                 throw new IOException("Drive recovery belongs to a different account or video");
         }
         Entry withSession(String url) { return new Entry(owner, digest, size, mime, id, url, false); }
-        Entry completed() { return new Entry(owner, digest, size, mime, id, null, true); }
+        Entry completed() { return new Entry(owner, digest, size, mime, id, null, true, permission); }
+        Entry withPermission(String phase) { return new Entry(owner, digest, size, mime, id, null, true, phase); }
         @Override public String toString() { return "Drive upload recovery record"; }
     }
 
@@ -71,7 +77,7 @@ final class DriveUploadJournal {
             if (data.getInt("version") != 1) throw new IOException("Unsupported Drive recovery version");
             return new Entry(data.getString("owner"), data.getString("digest"), data.getLong("size"),
                     data.getString("mime"), data.getString("id"), data.isNull("session") ? null : data.getString("session"),
-                    data.getBoolean("complete"));
+                    data.getBoolean("complete"), data.optString("permission", "NONE"));
         } catch (GeneralSecurityException | JSONException | IllegalArgumentException fail) {
             throw new IOException("Drive recovery cannot be read safely");
         }
@@ -83,7 +89,7 @@ final class DriveUploadJournal {
             JSONObject data = new JSONObject().put("version", 1).put("owner", entry.owner())
                     .put("digest", entry.digest()).put("size", entry.size()).put("mime", entry.mime())
                     .put("id", entry.id()).put("session", entry.session() == null ? JSONObject.NULL : entry.session())
-                    .put("complete", entry.complete());
+                    .put("complete", entry.complete()).put("permission", entry.permission());
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.ENCRYPT_MODE, key(true));
             cipher.updateAAD(binding);
