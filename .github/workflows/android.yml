@@ -163,7 +163,7 @@ jobs:
           # -noaudio / no camera leaves Camera Go's record button
           # enabled=false in video mode (run 52050398077).
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back emulated -camera-front emulated
-          script: bash -e -c 'bash scripts/device-smoke.sh && bash scripts/device-managed-qr-proof.sh && bash scripts/xposed-runtime.sh'
+          script: bash -e -c 'sudo apt-get update -qq && sudo apt-get install -y -qq zbar-tools && bash scripts/device-smoke.sh && bash scripts/device-managed-qr-proof.sh && bash scripts/xposed-runtime.sh'
       - uses: actions/upload-artifact@v7
         if: always()
         with:
