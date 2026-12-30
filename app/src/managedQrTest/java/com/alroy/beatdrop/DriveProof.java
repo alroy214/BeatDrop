@@ -344,9 +344,7 @@ final class DriveProof {
                         "Private upload was incorrectly shown as shared");
                 require(button(replacement, "share").performClick(), "Could not open link consent");
             });
-            require(awaitText(reviewMessage(intent, label("drive_anyone_confirmation")), false),
-                    "Link consent did not identify the reviewed video");
-            require(awaitText(device.getTargetContext().getString(android.R.string.cancel), true), "Link consent not cancellable");
+            assertAndCancelConsent(replacement, intent);
             device.waitForIdleSync();
             onMain(() -> {
                 require(!button(replacement, "upload").isEnabled(), "Cancellation enabled duplicate upload");
@@ -419,13 +417,9 @@ final class DriveProof {
                         "Renewal advertised that the private clip had already been shared");
             });
             device.waitForIdleSync();
-            require(!awaitText(reviewMessage(intent, label("drive_anyone_confirmation")), false),
-                    "Renewal opened public consent automatically");
+            onMain(() -> require(shareConfirmation(replacement) == null, "Renewal opened public consent automatically"));
             onMain(() -> require(button(replacement, "share").performClick(), "Could not confirm after renewal"));
-            require(awaitText(reviewMessage(intent, label("drive_anyone_confirmation")), false),
-                    "Renewed receipt did not require fresh clip-bound consent");
-            require(awaitText(device.getTargetContext().getString(android.R.string.cancel), true),
-                    "Fresh consent could not be cancelled");
+            assertAndCancelConsent(replacement, intent);
             onMain(replacement::finish);
         } finally {
             onMain(() -> app.unregisterActivityLifecycleCallbacks(observer));
@@ -483,6 +477,30 @@ final class DriveProof {
             device.removeMonitor(monitor);
             onMain(screen::finish);
         }
+    }
+
+    private androidx.appcompat.app.AlertDialog shareConfirmation(Activity activity) throws Exception {
+        Field field = activity.getClass().getDeclaredField("activeShareConfirmation");
+        field.setAccessible(true);
+        return (androidx.appcompat.app.AlertDialog) field.get(activity);
+    }
+
+    private void assertAndCancelConsent(Activity activity, Intent intent) throws Exception {
+        device.waitForIdleSync();
+        onMain(() -> {
+            androidx.appcompat.app.AlertDialog dialog = shareConfirmation(activity);
+            require(dialog != null && dialog.isShowing(), "Share button did not show production consent dialog");
+            android.widget.TextView message = dialog.findViewById(android.R.id.message);
+            require(message != null && message.isShown(), "Production consent message is not visible");
+            String expected = reviewMessage(intent, label("drive_anyone_confirmation"));
+            require(expected.contentEquals(message.getText()), "Production consent message differs from reviewed video and consent: " + message.getText());
+            Button cancel = dialog.getButton(android.content.DialogInterface.BUTTON_NEGATIVE);
+            require(cancel != null && cancel.isShown() && cancel.isEnabled()
+                    && device.getTargetContext().getString(android.R.string.cancel).contentEquals(cancel.getText())
+                    && cancel.performClick(), "Actual production consent cannot be cancelled");
+        });
+        device.waitForIdleSync();
+        onMain(() -> require(shareConfirmation(activity) == null, "Dismissed production consent reference retained"));
     }
 
     private String reviewMessage(Intent intent, String detail) {
