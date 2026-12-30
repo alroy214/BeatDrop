@@ -74,7 +74,15 @@ final class DriveProof {
         String key = DriveUploadJournal.hash(video);
         DriveDeliveryActivity.LinkState first = new DriveDeliveryActivity.LinkState();
         DriveDeliveryActivity.LinkState resumed = new DriveDeliveryActivity.LinkState();
-        try {
+        final boolean[] sourceDeleted = {false};
+        try (AutoCloseable cleanup = () -> {
+            first.onCleared();
+            resumed.onCleared();
+            // Only disposable synthetic records created by this proof are removed.
+            for (String name : new String[]{"drive-upload-" + key, "drive-video-" + key, "drive-video-" + key + ".tmp"})
+                new java.io.File(context.getNoBackupFilesDir(), name).delete();
+            if (!sourceDeleted[0]) context.getContentResolver().delete(uri, null, null);
+        }) {
             try (OutputStream out = context.getContentResolver().openOutputStream(uri)) { out.write(selected); }
             ContentValues published = new ContentValues();
             published.put(MediaStore.Video.Media.IS_PENDING, 0);
@@ -94,7 +102,8 @@ final class DriveProof {
             require(interrupted != null && !interrupted.complete() && interrupted.session() != null,
                     "Production upload failed to persist resume state");
             // A later Activity uses the staged bytes, even if the source no longer exists.
-            context.getContentResolver().delete(uri, null, null);
+            sourceDeleted[0] = context.getContentResolver().delete(uri, null, null) == 1;
+            require(sourceDeleted[0], "Synthetic original video deletion was not confirmed");
             provider.other = true;
             expectIoFailure(() -> upload.invoke(null, context, video, "Recovery synthetic", provider, resumed, provider.email()));
             require(provider.creates == 1 && provider.accepted.size() == DriveVideoUpload.CHUNK_BYTES,
@@ -119,13 +128,6 @@ final class DriveProof {
                 require("INTENT".equals(journal.read().permission()), "Absent permission incorrectly became confirmed");
             }
             require(provider.permissionWrites == 1, "Ambiguous permission POST repeated");
-        } finally {
-            first.onCleared();
-            resumed.onCleared();
-            // Only disposable synthetic records created by this proof are removed.
-            for (String name : new String[]{"drive-upload-" + key, "drive-video-" + key, "drive-video-" + key + ".tmp"})
-                new java.io.File(context.getNoBackupFilesDir(), name).delete();
-            context.getContentResolver().delete(uri, null, null);
         }
     }
 
