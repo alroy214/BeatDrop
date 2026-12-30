@@ -23,12 +23,13 @@ final class DriveVideoUpload {
     private DriveVideoUpload() {}
 
     record Response(int status, String location, String range, String id, String webViewLink,
-                    String generatedId, String permissionId, String size, String sha256, boolean ownedByMe) {
+                    String generatedId, String permissionId, String size, String sha256, boolean ownedByMe,
+                    String email, String mimeType, boolean untrashed, String anyoneState) {
         Response(int status, String location, String range, String id) {
             this(status, location, range, id, null);
         }
         Response(int status, String location, String range, String id, String webViewLink) {
-            this(status, location, range, id, webViewLink, null, null, null, null, false);
+            this(status, location, range, id, webViewLink, null, null, null, null, false, null, null, false, null);
         }
         @Override public String toString() { return "Drive response (" + status + ")"; }
     }
@@ -38,11 +39,12 @@ final class DriveVideoUpload {
         AlreadyExists() { super("Drive file already exists"); }
     }
 
-    static String ownerPermissionId(Transport transport) throws IOException {
-        Response r = transport.exchange("GET", URI.create(API + "/drive/v3/about?fields=user%28permissionId%29"),
+    static String ownerPermissionId(Transport transport, String selectedEmail) throws IOException {
+        Response r = transport.exchange("GET", URI.create(API + "/drive/v3/about?fields=user%28permissionId%2CemailAddress%29"),
                 Map.of(), new byte[0]);
         if (r.status() != 200) throw status(r);
-        if (r.permissionId() == null || !ID.matcher(r.permissionId()).matches())
+        if (selectedEmail == null || !selectedEmail.equalsIgnoreCase(r.email())
+                || r.permissionId() == null || !ID.matcher(r.permissionId()).matches())
             throw new IOException("Drive account identity is unavailable");
         return r.permissionId();
     }
@@ -57,13 +59,13 @@ final class DriveVideoUpload {
     }
 
     /** Only the exact pre-generated ID, bound account, size and digest can complete recovery. */
-    static boolean verifiedComplete(Transport transport, String id, long size, String sha256) throws IOException {
+    static boolean verifiedComplete(Transport transport, String id, long size, String sha256, String mime) throws IOException {
         if (!ID.matcher(id).matches()) throw new IllegalArgumentException("Invalid Drive recovery ID");
         Response r = transport.exchange("GET", URI.create(API + "/drive/v3/files/" + id
-                + "?fields=id%2Csize%2Csha256Checksum%2CownedByMe"), Map.of(), new byte[0]);
+                + "?fields=id%2Csize%2Csha256Checksum%2CownedByMe%2CmimeType%2Ctrashed"), Map.of(), new byte[0]);
         if (r.status() == 404) return false;
         if (r.status() != 200) throw status(r);
-        if (!id.equals(r.id()) || !r.ownedByMe() || !Long.toString(size).equals(r.size())
+        if (!id.equals(r.id()) || !r.ownedByMe() || !r.untrashed() || !mime.equals(r.mimeType()) || !Long.toString(size).equals(r.size())
                 || !sha256.equalsIgnoreCase(r.sha256()))
             throw new IOException("Drive recovery could not verify the exact file");
         return true;
@@ -151,6 +153,17 @@ final class DriveVideoUpload {
             throw new IOException("Drive upload progress was inconsistent");
         }
         return new Progress(accepted, null);
+    }
+
+    static String anyoneState(Transport transport, String fileId) throws IOException {
+        if (!ID.matcher(fileId).matches()) throw new IllegalArgumentException("Invalid Drive ID");
+        URI endpoint = URI.create(API + "/drive/v3/files/" + fileId
+                + "/permissions?pageSize=100&fields=nextPageToken%2Cpermissions%28type%2Crole%2CallowFileDiscovery%29");
+        Response response = transport.exchange("GET", endpoint, Map.of(), new byte[0]);
+        if (response.status() != 200) throw status(response);
+        if (!"ABSENT".equals(response.anyoneState()) && !"EXACT".equals(response.anyoneState()))
+            throw new IOException("Drive share permission cannot be verified");
+        return response.anyoneState();
     }
 
     /** Only after separate affirmative consent. Upload success alone never calls this method. */
