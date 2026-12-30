@@ -16,7 +16,6 @@ concurrency:
   cancel-in-progress: true
 jobs:
   quality:
-    if: ${{ !(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/review/drive-durable-owner-upload' && inputs.preview_drive == false) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -180,7 +179,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
   required-validation:
-    if: ${{ always() && !(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/review/drive-durable-owner-upload' && inputs.preview_drive == false) }}
+    if: always()
     needs: [quality, candidate, device-smoke]
     runs-on: ubuntu-latest
     steps:
@@ -189,63 +188,6 @@ jobs:
           BUILD: ${{ needs.candidate.result }}
           DEVICE: ${{ needs.device-smoke.result }}
         run: test "$QUALITY/$BUILD/$DEVICE" = success/success/success
-
-  # One disposable, manually dispatched synthetic Drive proof. No real provider or release credentials.
-  drive-recovery-proof:
-    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/review/drive-durable-owner-upload' && inputs.preview_drive == false }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: ed751083ab4272afe678c1cf1cbe443f4b6031e0
-          persist-credentials: false
-      - name: Bind reviewed source
-        run: test "$(git rev-parse HEAD)" = ed751083ab4272afe678c1cf1cbe443f4b6031e0
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: gradle/actions/setup-gradle@v5
-        with:
-          gradle-version: '8.9'
-          cache-read-only: true
-      - uses: android-actions/setup-android@v4
-        with:
-          cmdline-tools-version: '15859902'
-          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
-      - run: bash scripts/bootstrap-shared-preferences.sh
-      - name: Build only local disposable proof APKs
-        run: gradle --no-daemon -PbeatDropManagedQr=true :app:assembleDebug :app:assembleDebugAndroidTest
-      - name: Enable KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          target: google_apis
-          profile: pixel_6
-          arch: x86_64
-          disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim
-          script: >-
-            bash -euo pipefail -c '
-            [[ "$ANDROID_SERIAL" == emulator-* ]] &&
-            [[ "$(adb -s "$ANDROID_SERIAL" shell getprop ro.kernel.qemu | tr -d "\r")" == 1 ]] &&
-            adb -s "$ANDROID_SERIAL" install -t app/build/outputs/apk/debug/app-debug.apk &&
-            adb -s "$ANDROID_SERIAL" install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk &&
-            clip=$(tr -d "\n\r" < tests/fixtures/synthetic-local-share.mp4.b64) &&
-            timeout 180 adb -s "$ANDROID_SERIAL" shell am instrument -w -e fixture "$clip" -e fixturePhase drive_recreate com.alroy.beatdrop.managedqr.test/com.alroy.beatdrop.ManagedQrProof | tee drive-recovery-proof.txt &&
-            grep -Fxq BEATDROP_MANAGED_DRIVE_PROOF_PASS drive-recovery-proof.txt'
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: drive-recovery-proof-evidence
-          path: drive-recovery-proof.txt
-          if-no-files-found: ignore
-          retention-days: 7
 
   # Main-only Preview lane. Pull requests and manually dispatched runs never get signing access.
   trusted-preview-candidate:
