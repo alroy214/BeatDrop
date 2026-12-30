@@ -45,6 +45,8 @@ final class DriveHttpTransport implements DriveVideoUpload.Transport {
             int status = c.getResponseCode();
             String id = null;
             String webViewLink = null;
+            String generatedId = null, permissionId = null, size = null, sha256 = null;
+            boolean ownedByMe = false;
             if (status == 200 || status == 201) {
                 try (InputStream in = c.getInputStream()) {
                     ByteArrayOutputStream data = new ByteArrayOutputStream();
@@ -57,10 +59,18 @@ final class DriveHttpTransport implements DriveVideoUpload.Transport {
                         JSONObject dataObject = new JSONObject(new String(data.toByteArray(), StandardCharsets.UTF_8));
                         id = dataObject.optString("id", null);
                         webViewLink = dataObject.optString("webViewLink", null);
+                        org.json.JSONArray ids = dataObject.optJSONArray("ids");
+                        if (ids != null && ids.length() == 1) generatedId = ids.optString(0, null);
+                        JSONObject user = dataObject.optJSONObject("user");
+                        if (user != null) permissionId = user.optString("permissionId", null);
+                        size = dataObject.optString("size", null);
+                        sha256 = dataObject.optString("sha256Checksum", null);
+                        ownedByMe = dataObject.optBoolean("ownedByMe", false);
                     }
                 } catch (JSONException invalid) { throw new IOException("Invalid Drive response"); }
             }
-            return new DriveVideoUpload.Response(status, c.getHeaderField("Location"), c.getHeaderField("Range"), id, webViewLink);
+            return new DriveVideoUpload.Response(status, c.getHeaderField("Location"), c.getHeaderField("Range"),
+                    id, webViewLink, generatedId, permissionId, size, sha256, ownedByMe);
         } finally { c.disconnect(); }
     }
 }
