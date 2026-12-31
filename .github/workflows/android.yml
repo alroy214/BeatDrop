@@ -51,7 +51,7 @@ jobs:
           38570d76bccce324dbd51532fa736be5eb70718ae4e9cfd9d9796677dc30fd2c  docs/DRIVE-SYNC-NATIVE-QA.md
           3c91d2745b2d990b6cee8537442ad8a6e7695dcef86b5eca870b118a5655cc9f  tests/DriveSyncPrivateTransferTest.java
           2f2435d81d6b1932a9f259a621735b7b35a6a0e09d39e382e41ec94f315cf42c  tests/DriveSyncQueueTest.java
-          c456a66120ea3d944077611e604dcabe0c3e2c2c565da65fe9cb7fe9f2a16c11  scripts/drive-sync-native-qa.sh
+          3d563ca47c8e445f07f101ab3bb78985adf9218872579f6c4c1d0cfd14a1ed96  scripts/drive-sync-native-qa.sh
           CANDIDATE_SHA256
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
