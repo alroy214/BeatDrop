@@ -1681,7 +1681,7 @@ def scan_page():
     return texts, checked, share_states, statuses, mark_states
 
 
-def assert_library(count, package, filenames=()): g = dict(globals(), count=count, package=package, filenames=filenames); exec(chr(10).join(["try:", " result = assert_library_inner(count, package, filenames)", "except AssertionError:", " [adb('shell', 'input', 'swipe', '640', '700', '640', '2200', '300') for _ in range(4)]; time.sleep(2); result = assert_library_inner(count, package, filenames)"]), g); return g["result"]
+def assert_library(count, package, filenames=()): g = dict(globals(), count=count, package=package, filenames=filenames); exec(chr(10).join(["try:", " result = assert_library_inner(count, package, filenames)", "except AssertionError:", " tap('Close', button=True); time.sleep(2); result = assert_library_inner(count, package, filenames)"]), g); return g["result"]
 
 
 def assert_library_inner(count, package, filenames=()):
