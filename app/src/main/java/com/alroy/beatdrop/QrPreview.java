@@ -36,6 +36,6 @@ final class QrPreview {
         image.setContentDescription(video ? "Video QR" : context.getString(direct ? R.string.qr_direct : R.string.qr_local));
         root.addView(image, new LinearLayout.LayoutParams(-1, -2)); if (video) { TextView payloadView = new TextView(context); MaterialUi.secondary(payloadView); payloadView.setGravity(android.view.Gravity.CENTER); payloadView.setTextIsSelectable(true); payloadView.setText(payload); root.addView(payloadView); }
         MaterialUi.dialog(context).setTitle(video ? "Video QR" : context.getString(direct ? R.string.qr_direct : R.string.qr_local))
-                .setView(root).setPositiveButton(video ? "Close" : context.getString(android.R.string.ok), null).show();
+                .setView(root).show();
     }
 }
