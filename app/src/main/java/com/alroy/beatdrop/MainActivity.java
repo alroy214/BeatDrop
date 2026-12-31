@@ -1551,7 +1551,7 @@ public class MainActivity extends AppCompatActivity {
             thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
             thumb.setImageResource(R.drawable.ic_nav_videos);
             thumb.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            stage.addView(thumb, new android.widget.FrameLayout.LayoutParams(-1, -1));
+            thumb.setScaleType(ImageView.ScaleType.FIT_CENTER); stage.addView(thumb, new android.widget.FrameLayout.LayoutParams(-1, -1));
             loadThumbnail(id, thumb);
             android.widget.VideoView player = new android.widget.VideoView(this);
             player.setVisibility(View.GONE);
@@ -1624,7 +1624,7 @@ public class MainActivity extends AppCompatActivity {
                 .setView(content)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setNeutralButton(R.string.share_qr, null).setPositiveButton(R.string.share_videos, null).create();
-        content.post(() -> { if (getCurrentFocus() != null) getCurrentFocus().clearFocus(); content.requestFocus(); dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> { if (included.isEmpty() || !shareReviewIsCurrent(ids)) return; java.util.List<LocalMedia.Clip> send = new java.util.ArrayList<>(); for (LocalMedia.Clip clip : reviewClipsById().values()) if (included.contains(clip.id())) send.add(clip); dialog.dismiss(); captureDelivery(send, DeliveryChannel.QR); }); }); dialog.setOnShowListener(ignored -> dialog.getButton(
+        content.post(() -> { if (getCurrentFocus() != null) getCurrentFocus().clearFocus(); content.requestFocus(); dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> { if (included.isEmpty() || !shareReviewIsCurrent(ids)) return; List<LocalMedia.Clip> send = new ArrayList<>(); for (String id : ids) if (included.contains(id) && clipsById.get(id) != null) send.add(clipsById.get(id)); dialog.dismiss(); captureDelivery(send, DeliveryChannel.QR); }); dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> { if (included.isEmpty() || !shareReviewIsCurrent(ids)) return; java.util.List<LocalMedia.Clip> send = new java.util.ArrayList<>(); for (LocalMedia.Clip clip : reviewClipsById().values()) if (included.contains(clip.id())) send.add(clip); dialog.dismiss(); captureDelivery(send, DeliveryChannel.QR); }); }); dialog.setOnShowListener(ignored -> dialog.getButton(
                 androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
                 .setOnClickListener(v -> {
                     if (included.isEmpty() || !shareReviewIsCurrent(ids)) return;
