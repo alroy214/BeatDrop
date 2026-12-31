@@ -1528,9 +1528,9 @@ public class MainActivity extends AppCompatActivity {
         android.widget.HorizontalScrollView strip =
                 new android.widget.HorizontalScrollView(this);
         strip.setHorizontalScrollBarEnabled(true); strip.setScrollbarFadingEnabled(false); strip.setFocusable(false); strip.setFocusableInTouchMode(false); strip.setDescendantFocusability(android.view.ViewGroup.FOCUS_AFTER_DESCENDANTS); strip.setFillViewport(true);
-        LinearLayout cards = new LinearLayout(this); cards.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
-        strip.addView(cards);
-        content.addView(strip, MaterialUi.spaced(this, 12));
+        LinearLayout cards = MaterialUi.column(this); cards.setGravity(android.view.Gravity.CENTER_HORIZONTAL); LinearLayout[] row = {null}; int[] cardIndex = {0};
+        
+        content.addView(cards, MaterialUi.spaced(this, 12));
         List<android.widget.VideoView> players = new ArrayList<>();
         for (String id : ids) {
             LocalMedia.Clip clip = clipsById.get(id);
@@ -1538,14 +1538,14 @@ public class MainActivity extends AppCompatActivity {
                     || clip.name().trim().isEmpty()
                     ? getString(R.string.unnamed_video) : clip.name();
             LinearLayout card = MaterialUi.column(this);
-            int cardWidth = MaterialUi.dp(this, 216); card.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+            int screenDp = (int) (getResources().getDisplayMetrics().widthPixels / getResources().getDisplayMetrics().density); int cardWidth = MaterialUi.dp(this, Math.max(96, (Math.min(screenDp, 560) - 140) / 2)); card.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
             LinearLayout.LayoutParams cardParams =
                     new LinearLayout.LayoutParams(cardWidth, -2);
-            if (cards.getChildCount() > 0)
+            if (cardIndex[0] % 2 == 1)
                 cardParams.setMarginStart(MaterialUi.dp(this, 12));
-            cards.addView(card, cardParams);
+            if (cardIndex[0] % 2 == 0) { row[0] = new LinearLayout(this); row[0].setOrientation(LinearLayout.HORIZONTAL); row[0].setGravity(android.view.Gravity.CENTER_HORIZONTAL); LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2); if (cardIndex[0] > 0) rowParams.topMargin = MaterialUi.dp(this, 12); cards.addView(row[0], rowParams); } row[0].addView(card, cardParams); cardIndex[0]++;
             android.widget.FrameLayout stage = new android.widget.FrameLayout(this);
-            int stageHeight = MaterialUi.dp(this, 122);
+            int stageHeight = cardWidth * 122 / 216;
             card.addView(stage, new LinearLayout.LayoutParams(-1, stageHeight));
             ImageView thumb = new ImageView(this);
             thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
