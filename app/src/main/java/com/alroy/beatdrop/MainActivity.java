@@ -1609,7 +1609,7 @@ public class MainActivity extends AppCompatActivity {
             com.google.android.material.checkbox.MaterialCheckBox include =
                     new com.google.android.material.checkbox.MaterialCheckBox(this);
             MaterialUi.body(include);
-            include.setText(R.string.share_include); include.setGravity(android.view.Gravity.CENTER); include.setFocusable(false); include.setFocusableInTouchMode(false);
+            include.setText(R.string.share_include); include.setGravity(android.view.Gravity.CENTER_VERTICAL); LinearLayout.LayoutParams includeParams = new LinearLayout.LayoutParams(-2, -2); includeParams.gravity = android.view.Gravity.CENTER_HORIZONTAL; include.setLayoutParams(includeParams); include.setFocusable(false); include.setFocusableInTouchMode(false);
             include.setChecked(true);
             include.setContentDescription(
                     getString(R.string.share_include) + ": " + name);
