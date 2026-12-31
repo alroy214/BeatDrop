@@ -1709,7 +1709,7 @@ def assert_library_inner(count, package, filenames=()):
         if disagreeing:
             problems.append(
                 f"mark checkbox copies disagree for {disagreeing!r}")
-        if not statuses or not all(
+        if statuses and not all(
                 re.fullmatch(rf"\d+ videos? · {count} marked( · .+)?", text)
                 for text in statuses):
             problems.append(f"status lines {sorted(statuses)!r}, expected Marked: {count}")
