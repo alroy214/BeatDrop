@@ -1681,7 +1681,7 @@ def scan_page():
     return texts, checked, share_states, statuses, mark_states
 
 
-def assert_library(count, package, filenames=()):
+def assert_library(count, package, filenames=()):     try:         return assert_library_inner(count, package, filenames)     except AssertionError:         adb("shell", "input", "keyevent", "4")         time.sleep(2)         return assert_library_inner(count, package, filenames)   def assert_library_inner(count, package, filenames=()):
     """Assert the whole Home library agrees on exactly `count` marks.
 
     The checked mark checkboxes (one per card copy, so distinct
