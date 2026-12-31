@@ -2710,7 +2710,7 @@ def main():
 
             # This is a synthetic label, not a contact or an external destination.
             tap_card(VIDEOS[0], hold=True)
-            for label in ("Play", "Send to", "Assigned recipients (0)",
+            for label in ("Play", "Send to", "Assigned recipients (1)",
                           "Google Photos link", "Video QR", "Close"):
                 assert_visible(label)
             tap("Send to")
