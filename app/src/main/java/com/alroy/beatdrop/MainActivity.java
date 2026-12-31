@@ -1380,7 +1380,7 @@ public class MainActivity extends AppCompatActivity {
     /** QR tap: queue first, then reserve the Firebase QR and show its image. */
     private void showQrAfterQueue(String id) {
         if (id == null) { status.setText(R.string.queue_error); return; }
-        try { ManagedQrSync local = new ManagedQrSync(this); ManagedQr.Entry localEntry = local.get(id); if (localEntry == null) { local.create(id, ManagedQr.DEFAULT_ORIGIN, ""); localEntry = local.get(id); } if (localEntry != null) QrPreview.show(this, localEntry.previewUrl(), localEntry.state() == ManagedQr.State.READY); } catch (Exception ignored) { status.setText(R.string.queue_error); }
+        boolean[] qrShown = {false}; try { ManagedQrSync local = new ManagedQrSync(this); ManagedQr.Entry localEntry = local.get(id); if (localEntry == null) { local.create(id, ManagedQr.DEFAULT_ORIGIN, ""); localEntry = local.get(id); } if (localEntry != null) { QrPreview.show(this, localEntry.previewUrl(), localEntry.state() == ManagedQr.State.READY); qrShown[0] = true; } } catch (Exception ignored) { status.setText(R.string.queue_error); }
         worker.execute(() -> {
             ManagedQr.Entry entry = null;
             try {
@@ -1399,7 +1399,7 @@ public class MainActivity extends AppCompatActivity {
                 if (isFinishing() || isDestroyed()) return;
                 if (ready != null && (ready.state() == ManagedQr.State.PENDING
                         || ready.state() == ManagedQr.State.READY)) {
-                    if (false) QrPreview.show(this, ready.previewUrl(),
+                    if (!qrShown[0]) QrPreview.show(this, ready.previewUrl(),
                             ready.state() == ManagedQr.State.READY);
                 }
             });
@@ -1528,7 +1528,7 @@ public class MainActivity extends AppCompatActivity {
         android.widget.HorizontalScrollView strip =
                 new android.widget.HorizontalScrollView(this);
         strip.setHorizontalScrollBarEnabled(true); strip.setScrollbarFadingEnabled(false); strip.setFocusable(false); strip.setFocusableInTouchMode(false); strip.setDescendantFocusability(android.view.ViewGroup.FOCUS_AFTER_DESCENDANTS); strip.setFillViewport(true);
-        LinearLayout cards = new LinearLayout(this);
+        LinearLayout cards = new LinearLayout(this); cards.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
         strip.addView(cards);
         content.addView(strip, MaterialUi.spaced(this, 12));
         List<android.widget.VideoView> players = new ArrayList<>();
