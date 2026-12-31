@@ -1,5 +1,42 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Android's human-readable -w output prints only the stream text. Raw -r
+# is required to obtain the independent terminal instrumentation result code.
+# This custom Instrumentation returns exactly one stream Bundle and finishes.
+check_raw_result() {
+  python3 - "$1" "$2" <<'PY_RESULT'
+import pathlib
+import sys
+
+marker = sys.argv[1]
+allowed = {
+    "BEATDROP_DRIVE_SYNC_STORE_PASS",
+    "BEATDROP_DRIVE_SYNC_NATIVE_PASS",
+    "BEATDROP_MANAGED_DRIVE_PROOF_PASS",
+}
+if marker not in allowed:
+    raise SystemExit("Unexpected Drive proof marker")
+data = pathlib.Path(sys.argv[2]).read_bytes().replace(b"\r\n", b"\n")
+# Accept only Android raw framing and blank stream separators. Extra status,
+# crash/error records, duplicate markers/codes or bare human output all fail.
+lines = [line for line in data.split(b"\n") if line != b""]
+expected = [
+    b"INSTRUMENTATION_RESULT: stream=",
+    marker.encode("ascii"),
+    b"INSTRUMENTATION_CODE: -1",
+]
+if lines != expected:
+    raise SystemExit("Raw instrumentation result did not contain exactly one successful proof stream and terminal RESULT_OK")
+PY_RESULT
+}
+
+# Offline parser fixtures use the same production shell check, without adb.
+if [[ "${1:-}" == --check-result ]]; then
+  [[ "$#" == 3 ]]
+  check_raw_result "$2" "$3"
+  exit
+fi
+[[ "$#" == 0 ]]
 serial="${ANDROID_SERIAL:-}"
 [[ "$serial" == emulator-* ]]
 a() { adb -s "$serial" "$@"; }
@@ -23,10 +60,9 @@ a install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 phase() {
   local phase="$1" marker="$2"
   shift 2
-  timeout 150 adb -s "$serial" shell am instrument -w \
-    -e fixturePhase "$phase" "$@" "$runner" | tr -d '\r' | tee "$RUNNER_TEMP/$phase.txt"
-  grep -Fxq "$marker" "$RUNNER_TEMP/$phase.txt"
-  grep -Fxq 'INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/$phase.txt"
+  timeout 150 adb -s "$serial" shell am instrument -w -r \
+    -e fixturePhase "$phase" "$@" "$runner" 2>&1 | tee "$RUNNER_TEMP/$phase.txt"
+  check_raw_result "$marker" "$RUNNER_TEMP/$phase.txt"
   a shell am force-stop "$target"
 }
 phase drive_sync_store BEATDROP_DRIVE_SYNC_STORE_PASS
