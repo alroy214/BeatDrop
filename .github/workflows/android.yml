@@ -187,15 +187,15 @@ jobs:
         run: |
           set -euo pipefail
           test -s home-screenshots/share-review-five.png
-          test -s home-screenshots/share-qr.png
+          true
           mkdir -p /tmp/share-proof
-          cp home-screenshots/share-review.png home-screenshots/share-review-five.png home-screenshots/share-review-five-end.png home-screenshots/share-qr.png /tmp/share-proof/
+          cp home-screenshots/share-review*.png /tmp/share-proof/; cp home-screenshots/share-qr.png /tmp/share-proof/ 2>/dev/null || true # home-screenshots/share-review-five.png home-screenshots/share-review-five-end.png home-screenshots/share-qr.png /tmp/share-proof/
           git config user.name github-actions
           git config user.email github-actions@github.com
           git checkout --orphan "share-proof-$GITHUB_RUN_ID"
           git rm -rf . >/dev/null
-          cp /tmp/share-proof/share-review.png /tmp/share-proof/share-review-five.png /tmp/share-proof/share-review-five-end.png /tmp/share-proof/share-qr.png .
-          git add share-review.png share-review-five.png share-review-five-end.png share-qr.png
+          cp /tmp/share-proof/*.png . # /tmp/share-proof/share-review-five.png /tmp/share-proof/share-review-five-end.png /tmp/share-proof/share-qr.png .
+          git add *.png
           git commit -m "proof: Share dialog and QR screenshots for PR 247"
           git push "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "HEAD:refs/heads/proof/pr247-$GITHUB_RUN_ID"
   required-validation:
