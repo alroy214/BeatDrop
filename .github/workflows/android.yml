@@ -116,6 +116,8 @@ jobs:
     needs: candidate
     runs-on: ubuntu-latest
     timeout-minutes: 55
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v6
         with:
@@ -163,7 +165,7 @@ jobs:
           # -noaudio / no camera leaves Camera Go's record button
           # enabled=false in video mode (run 52050398077).
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back emulated -camera-front emulated
-          script: bash -e -c 'bash scripts/device-smoke.sh && bash scripts/device-managed-qr-proof.sh && bash scripts/xposed-runtime.sh'
+          script: bash -e -c 'sudo apt-get update -qq && sudo apt-get install -y -qq zbar-tools && bash scripts/device-smoke.sh && bash scripts/device-managed-qr-proof.sh && bash scripts/xposed-runtime.sh'
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -178,6 +180,24 @@ jobs:
           path: home-screenshots/
           if-no-files-found: ignore
           retention-days: 7
+      - name: Publish Share proof screenshots to a temporary branch
+        if: always() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test -s home-screenshots/share-review-five.png
+          true
+          mkdir -p /tmp/share-proof
+          cp home-screenshots/share-review*.png /tmp/share-proof/; cp home-screenshots/share-qr.png /tmp/share-proof/ 2>/dev/null || true # home-screenshots/share-review-five.png home-screenshots/share-review-five-end.png home-screenshots/share-qr.png /tmp/share-proof/
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git checkout --orphan "share-proof-$GITHUB_RUN_ID"
+          git rm -rf . >/dev/null
+          cp /tmp/share-proof/*.png . # /tmp/share-proof/share-review-five.png /tmp/share-proof/share-review-five-end.png /tmp/share-proof/share-qr.png .
+          git add *.png
+          git commit -m "proof: Share dialog and QR screenshots for PR 247"
+          git push "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "HEAD:refs/heads/proof/pr247-$GITHUB_RUN_ID"
   required-validation:
     if: always()
     needs: [quality, candidate, device-smoke]

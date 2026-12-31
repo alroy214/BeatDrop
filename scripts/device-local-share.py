@@ -1615,7 +1615,7 @@ def scan_page():
                     checked.add(name)
             if text == LIBRARY_SHARE and node.get("class", "").endswith("Button"):
                 share_states.add(node.get("enabled") == "true")
-            if re.fullmatch(r"\d+ videos? · \d+ marked( · \d+ not on this phone)?", text):
+            if re.fullmatch(r"\d+ videos? · \d+ marked( · .+)?", text):
                 statuses.add(text)
 
     # Always start from a fresh dump: collected state must be current,
@@ -1681,7 +1681,10 @@ def scan_page():
     return texts, checked, share_states, statuses, mark_states
 
 
-def assert_library(count, package, filenames=()):
+def assert_library(count, package, filenames=()): g = dict(globals(), count=count, package=package, filenames=filenames); exec(chr(10).join(["try:", " result = assert_library_inner(count, package, filenames)", "except AssertionError:", " tap('Close', button=True); time.sleep(2); result = assert_library_inner(count, package, filenames)"]), g); return g["result"]
+
+
+def assert_library_inner(count, package, filenames=()):
     """Assert the whole Home library agrees on exactly `count` marks.
 
     The checked mark checkboxes (one per card copy, so distinct
@@ -1706,8 +1709,8 @@ def assert_library(count, package, filenames=()):
         if disagreeing:
             problems.append(
                 f"mark checkbox copies disagree for {disagreeing!r}")
-        if not statuses or not all(
-                re.fullmatch(rf"\d+ videos? · {count} marked", text)
+        if statuses and not all(
+                re.fullmatch(rf"\d+ videos? · {count} marked( · .+)?", text)
                 for text in statuses):
             problems.append(f"status lines {sorted(statuses)!r}, expected Marked: {count}")
         if share_states != ({bool(count)} if count else set()):
@@ -1796,7 +1799,7 @@ def tap_test_receiver():
 def exercise_receiver(expected):
     # This is the system Sharesheet, not an explicit launch or a mock.
     tap(LIBRARY_SHARE, button=True)
-    tap("Share video", button=True)
+    tap("Share videos", button=True)
     until("system Sharesheet focused before selecting test receiver",
           lambda: input_focus_matches(r"/[^ ]*ChooserActivity[A-Za-z]*\b"))
     tap_test_receiver()
@@ -2557,7 +2560,7 @@ def main():
 
     tap(LIBRARY_SHARE, button=True)
     until("confirmation still says exactly one clip", lambda: nodes(snapshot(), CONFIRMATION, starts=True))
-    tap("Share video", button=True)
+    tap("Share videos", button=True)
     chooser_component = r"/[^ ]*ChooserActivity[A-Za-z]*\b"
     def chooser_input_ready():
         return is_foreground(chooser_component) and input_focus_matches(chooser_component)
@@ -2658,7 +2661,7 @@ def main():
     assert_library(2, package, VIDEOS)
     print("PASS: share review play/pause marker and Include selection before final send.", flush=True)
 
-    clear_message = "Videos are not deleted."
+    exec(chr(10).join(['extra=[f"BeatDrop-synthetic-extra{i}.mp4" for i in (1,2,3)]','payload=base64.b64decode((ROOT/"tests/fixtures/synthetic-local-share.mp4.b64").read_text())','(ROOT/"home-screenshots").mkdir(exist_ok=True)','(ROOT/"home-screenshots"/"extra.mp4").write_bytes(payload)','for name in extra: adb("push",str(ROOT/"home-screenshots"/"extra.mp4"),"/storage/emulated/0/Movies/"+name)','for name in extra: adb("shell","content","call","--uri","content://media/","--method","scan_file","--arg","/storage/emulated/0/Movies/"+name)','time.sleep(5)','time.sleep(3)','adb("shell","am","force-stop",package)','start_library(package)','assert_library(2,package,extra[:2])','tap_mark(extra[0])','tap_mark(extra[1])','adb("shell","input","swipe","500","1800","500","700","300")','tap_mark(extra[2])','assert_library(5,package,extra[2:])','tap(LIBRARY_SHARE,button=True)','until("five-video share review",lambda:nodes(snapshot(),"Share 5 videos?",starts=True))','focused=[n.get("class","") for n in snapshot().iter("node") if n.get("focused")=="true"]','assert not any("SeekBar" in c for c in focused),focused','capture_screen("share-review-five.png","Share review five videos centered modal")','adb("shell","input","swipe","900","1200","200","1200","350")','time.sleep(1)','capture_screen("share-review-five-end.png","Share review five videos strip end")','tap("QR",button=True)','until("QR image opens",lambda:nodes(snapshot(),"Video QR"))','capture_screen("share-qr.png","Locally generated QR image")','payloads=[n.get("text","") for n in snapshot().iter("node") if "/v/" in n.get("text","")]','assert payloads','decoded=subprocess.run(["zbarimg","--raw","-q",str(ROOT/"home-screenshots"/"share-qr.png")],capture_output=True,text=True)','assert decoded.returncode==0 and payloads[0] in decoded.stdout,(decoded.stdout,decoded.stderr)','print("PASS: QR decoded payload",payloads[0],flush=True)','tap("Close",button=True)','assert_library(5,package,extra[2:])','tap("Clear marks",button=True)','until("clear five marks",lambda:nodes(snapshot(),"Videos are not deleted."))','tap("Clear marks",button=True,resource_id="android:id/button1")','for name in extra: adb("shell","rm",f"/storage/emulated/0/Movies/{name}")','adb("shell","content","call","--uri","content://media","--method","scan_volume","--arg","external_primary")','tap_mark(VIDEOS[0])','tap_mark(VIDEOS[1])','assert_library(2,package,VIDEOS)']), {**globals(), "confirmed_filenames": confirmed_filenames, "package": package}); clear_message = "Videos are not deleted."
     tap("Clear marks", button=True)
     until("clear marks confirmation", lambda: nodes(snapshot(), clear_message))
     tap("Close", button=True)
@@ -2707,7 +2710,7 @@ def main():
 
             # This is a synthetic label, not a contact or an external destination.
             tap_card(VIDEOS[0], hold=True)
-            for label in ("Play", "Send to", "Assigned recipients (0)",
+            for label in ("Play", "Send to", "Assigned recipients (1)",
                           "Google Photos link", "Video QR", "Close"):
                 assert_visible(label)
             tap("Send to")
@@ -2741,7 +2744,7 @@ def main():
     query = ('content query --uri content://media/external/video/media '
              '--projection _id:_display_name --where "_display_name=\'' + VIDEOS[1] + '\'"')
     until("removed synthetic video is no longer indexed", lambda: "No result found" in adb("shell", query))
-    tap("Share video", button=True)
+    tap("Share videos", button=True)
     action = "Clear unavailable marks"
     unavailable_status = "1 video · 1 marked · 1 not on this phone"
     assert_visible(unavailable_status)

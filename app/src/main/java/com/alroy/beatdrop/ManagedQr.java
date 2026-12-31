@@ -38,7 +38,7 @@ final class ManagedQr {
         }
         boolean registration() { return !publicKey.isEmpty(); }
         Entry state(State next) { return new Entry(origin, token, owner, next, publicKey, privateKey); }
-        String recipientUrl() {
+        String previewUrl() { return origin + "/v/" + token; }        String recipientUrl() {
             if (state != State.PENDING && state != State.READY)
                 throw new IllegalStateException("No confirmed QR to show");
             return origin + "/v/" + token;

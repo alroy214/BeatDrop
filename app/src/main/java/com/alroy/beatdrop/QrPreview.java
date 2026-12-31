@@ -28,14 +28,14 @@ final class QrPreview {
         }
         LinearLayout root = new LinearLayout(context); root.setOrientation(LinearLayout.VERTICAL);
         int pad = (int)(20 * context.getResources().getDisplayMetrics().density);
-        root.setPadding(pad, pad, pad, pad);
+        root.setPadding(pad, pad, pad, pad); root.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
         TextView note = new TextView(context); MaterialUi.secondary(note);
-        note.setText(direct ? R.string.qr_direct_note : R.string.qr_local_note); root.addView(note);
+        boolean video = payload.contains("/v/"); note.setGravity(android.view.Gravity.CENTER); note.setText(video ? R.string.delivery_qr_confirm_message : direct ? R.string.qr_direct_note : R.string.qr_local_note); root.addView(note);
         ImageView image = new ImageView(context); image.setImageBitmap(bitmap);
         image.setScaleType(ImageView.ScaleType.FIT_CENTER); image.setAdjustViewBounds(true);
-        image.setContentDescription(context.getString(direct ? R.string.qr_direct : R.string.qr_local));
-        root.addView(image, new LinearLayout.LayoutParams(-1, -2));
-        MaterialUi.dialog(context).setTitle(direct ? R.string.qr_direct : R.string.qr_local)
-                .setView(root).setPositiveButton(android.R.string.ok, null).show();
+        image.setContentDescription(video ? "Video QR" : context.getString(direct ? R.string.qr_direct : R.string.qr_local));
+        root.addView(image, new LinearLayout.LayoutParams(-1, -2)); if (video) { TextView payloadView = new TextView(context); MaterialUi.secondary(payloadView); payloadView.setGravity(android.view.Gravity.CENTER); payloadView.setTextIsSelectable(true); payloadView.setText(payload); root.addView(payloadView); }
+        MaterialUi.dialog(context).setTitle(video ? "Video QR" : context.getString(direct ? R.string.qr_direct : R.string.qr_local))
+                .setView(root).show();
     }
 }

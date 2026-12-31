@@ -85,7 +85,7 @@ final class MaterialUi {
             }
         };
     }
-    private static void styleDialog(Context c, androidx.appcompat.app.AlertDialog dialog) {
+    private static void centerDialog(androidx.appcompat.app.AlertDialog dialog) { try { int titleId = dialog.getContext().getResources().getIdentifier("alertTitle", "id", "com.google.android.material"); android.view.View t = titleId != 0 ? dialog.findViewById(titleId) : dialog.findViewById(android.R.id.title); if (t instanceof android.widget.TextView) { ((android.widget.TextView) t).setGravity(android.view.Gravity.CENTER); if (t.getLayoutParams() != null) { t.getLayoutParams().width = -1; t.requestLayout(); } } for (int which : new int[]{android.content.DialogInterface.BUTTON_NEGATIVE, android.content.DialogInterface.BUTTON_NEUTRAL, android.content.DialogInterface.BUTTON_POSITIVE}) { android.widget.Button b = dialog.getButton(which); if (b != null && b.getParent() instanceof android.widget.LinearLayout) { android.widget.LinearLayout bar = (android.widget.LinearLayout) b.getParent(); bar.setGravity(android.view.Gravity.CENTER_HORIZONTAL); for (int i = 0; i < bar.getChildCount(); i++) { android.view.View child = bar.getChildAt(i); if (child instanceof android.widget.Space) child.setVisibility(android.view.View.GONE); else if (child.getLayoutParams() instanceof android.widget.LinearLayout.LayoutParams) { android.widget.LinearLayout.LayoutParams lp = (android.widget.LinearLayout.LayoutParams) child.getLayoutParams(); lp.width = -2; lp.weight = 0; child.setLayoutParams(lp); } } } } } catch (Exception ignored) {} }     private static void styleDialog(Context c, androidx.appcompat.app.AlertDialog dialog) {
         if (dialog.getWindow() == null) return;
         Appearance.Scheme scheme = new Appearance(c).scheme(dialog.getWindow().getDecorView());
         int surface = scheme != null ? scheme.card
@@ -94,9 +94,9 @@ final class MaterialUi {
         bg.setShape(GradientDrawable.RECTANGLE);
         bg.setCornerRadius(dp(c, 28));
         bg.setColor(surface);
-        dialog.getWindow().setBackgroundDrawable(bg);
+        dialog.getWindow().setBackgroundDrawable(bg); android.view.Window win = dialog.getWindow(); win.clearFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE | android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL); win.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND); win.setDimAmount(0.62f); win.setGravity(android.view.Gravity.CENTER); android.view.WindowManager.LayoutParams lp = win.getAttributes(); lp.gravity = android.view.Gravity.CENTER; lp.width = Math.min(c.getResources().getDisplayMetrics().widthPixels - dp(c, 32), dp(c, 560)); lp.height = android.view.WindowManager.LayoutParams.WRAP_CONTENT; win.setAttributes(lp); dialog.setCanceledOnTouchOutside(true);
         dialog.getWindow().getDecorView().post(() ->
-                new Appearance(c).tintOnCard(dialog.getWindow().getDecorView()));
+                { new Appearance(c).tintOnCard(dialog.getWindow().getDecorView()); centerDialog(dialog); });
     }
     /** Outlined rounded field, aligned with dialog padding. */
     static LinearLayout field(

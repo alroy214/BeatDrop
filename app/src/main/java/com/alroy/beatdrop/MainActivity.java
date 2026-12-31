@@ -1417,7 +1417,7 @@ public class MainActivity extends AppCompatActivity {
     /** QR tap: queue first, then reserve the Firebase QR and show its image. */
     private void showQrAfterQueue(String id) {
         if (id == null) { status.setText(R.string.queue_error); return; }
-        status.setText(R.string.qr_firebase_only);
+        boolean[] qrShown = {false}; try { ManagedQrSync local = new ManagedQrSync(this); ManagedQr.Entry localEntry = local.get(id); if (localEntry == null) { local.create(id, ManagedQr.DEFAULT_ORIGIN, ""); localEntry = local.get(id); } if (localEntry != null) { QrPreview.show(this, localEntry.previewUrl(), localEntry.state() == ManagedQr.State.READY); qrShown[0] = true; } } catch (Exception ignored) { status.setText(R.string.queue_error); }
         worker.execute(() -> {
             ManagedQr.Entry entry = null;
             try {
@@ -1436,7 +1436,7 @@ public class MainActivity extends AppCompatActivity {
                 if (isFinishing() || isDestroyed()) return;
                 if (ready != null && (ready.state() == ManagedQr.State.PENDING
                         || ready.state() == ManagedQr.State.READY)) {
-                    QrPreview.show(this, ready.recipientUrl(),
+                    if (!qrShown[0]) QrPreview.show(this, ready.previewUrl(),
                             ready.state() == ManagedQr.State.READY);
                 }
             });
@@ -1560,14 +1560,14 @@ public class MainActivity extends AppCompatActivity {
                     R.plurals.share_marked_message, included.size(), included.size())
                     + (duration > 0 ? " \u00b7 " + elapsedVideoTime(duration) : ""));
         };
-        refreshSummary.run();
+        refreshSummary.run(); summary.setGravity(android.view.Gravity.CENTER); summary.setTextAlignment(android.view.View.TEXT_ALIGNMENT_CENTER); content.setGravity(android.view.Gravity.CENTER_HORIZONTAL); content.setFocusable(true); content.setFocusableInTouchMode(true);
         content.addView(summary);
         android.widget.HorizontalScrollView strip =
                 new android.widget.HorizontalScrollView(this);
-        strip.setHorizontalScrollBarEnabled(false);
-        LinearLayout cards = new LinearLayout(this);
-        strip.addView(cards);
-        content.addView(strip, MaterialUi.spaced(this, 12));
+        strip.setHorizontalScrollBarEnabled(true); strip.setScrollbarFadingEnabled(false); strip.setFocusable(false); strip.setFocusableInTouchMode(false); strip.setDescendantFocusability(android.view.ViewGroup.FOCUS_AFTER_DESCENDANTS); strip.setFillViewport(true);
+        LinearLayout cards = MaterialUi.column(this); cards.setGravity(android.view.Gravity.CENTER_HORIZONTAL); LinearLayout[] row = {null}; int[] cardIndex = {0};
+        
+        content.addView(cards, MaterialUi.spaced(this, 12));
         List<android.widget.VideoView> players = new ArrayList<>();
         for (String id : ids) {
             LocalMedia.Clip clip = clipsById.get(id);
@@ -1575,20 +1575,20 @@ public class MainActivity extends AppCompatActivity {
                     || clip.name().trim().isEmpty()
                     ? getString(R.string.unnamed_video) : clip.name();
             LinearLayout card = MaterialUi.column(this);
-            int cardWidth = MaterialUi.dp(this, 150);
+            int screenDp = (int) (getResources().getDisplayMetrics().widthPixels / getResources().getDisplayMetrics().density); int cardWidth = MaterialUi.dp(this, Math.max(96, (Math.min(screenDp, 560) - 140) / 2)); card.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
             LinearLayout.LayoutParams cardParams =
                     new LinearLayout.LayoutParams(cardWidth, -2);
-            if (cards.getChildCount() > 0)
+            if (cardIndex[0] % 2 == 1)
                 cardParams.setMarginStart(MaterialUi.dp(this, 12));
-            cards.addView(card, cardParams);
+            if (cardIndex[0] % 2 == 0) { row[0] = new LinearLayout(this); row[0].setOrientation(LinearLayout.HORIZONTAL); row[0].setGravity(android.view.Gravity.CENTER_HORIZONTAL); LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2); if (cardIndex[0] > 0) rowParams.topMargin = MaterialUi.dp(this, 12); cards.addView(row[0], rowParams); } row[0].addView(card, cardParams); cardIndex[0]++;
             android.widget.FrameLayout stage = new android.widget.FrameLayout(this);
-            int stageHeight = MaterialUi.dp(this, 190);
+            int stageHeight = cardWidth * 122 / 216;
             card.addView(stage, new LinearLayout.LayoutParams(-1, stageHeight));
             ImageView thumb = new ImageView(this);
             thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
             thumb.setImageResource(R.drawable.ic_nav_videos);
             thumb.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            stage.addView(thumb, new android.widget.FrameLayout.LayoutParams(-1, -1));
+            thumb.setScaleType(ImageView.ScaleType.FIT_CENTER); stage.addView(thumb, new android.widget.FrameLayout.LayoutParams(-1, -1));
             loadThumbnail(id, thumb);
             android.widget.VideoView player = new android.widget.VideoView(this);
             player.setVisibility(View.GONE);
@@ -1598,7 +1598,7 @@ public class MainActivity extends AppCompatActivity {
                     com.google.android.material.R.attr.materialButtonOutlinedStyle);
             marker.setIconResource(R.drawable.ic_play);
             marker.setIconSize(MaterialUi.dp(this, 24));
-            marker.setIconPadding(0);
+            marker.setIconPadding(0); marker.setGravity(android.view.Gravity.CENTER); marker.setFocusable(false); marker.setFocusableInTouchMode(false); marker.setIconGravity(com.google.android.material.button.MaterialButton.ICON_GRAVITY_TEXT_START); marker.setFocusable(false); marker.setFocusableInTouchMode(false);
             marker.setCornerRadius(MaterialUi.dp(this, 999));
             marker.setPadding(0, 0, 0, 0);
             marker.setMinWidth(0); marker.setMinimumWidth(0);
@@ -1638,7 +1638,7 @@ public class MainActivity extends AppCompatActivity {
                         getString(R.string.review_preview_replay) + ": " + name);
             });
             TextView title = new TextView(this);
-            title.setText(name);
+            title.setText(name); title.setGravity(android.view.Gravity.CENTER); title.setTextAlignment(android.view.View.TEXT_ALIGNMENT_CENTER);
             MaterialUi.rowTitle(title);
             title.setMaxLines(1);
             title.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -1646,7 +1646,7 @@ public class MainActivity extends AppCompatActivity {
             com.google.android.material.checkbox.MaterialCheckBox include =
                     new com.google.android.material.checkbox.MaterialCheckBox(this);
             MaterialUi.body(include);
-            include.setText(R.string.share_include);
+            include.setText(R.string.share_include); include.setGravity(android.view.Gravity.CENTER_VERTICAL); LinearLayout.LayoutParams includeParams = new LinearLayout.LayoutParams(-2, -2); includeParams.gravity = android.view.Gravity.CENTER_HORIZONTAL; include.setLayoutParams(includeParams); include.setFocusable(false); include.setFocusableInTouchMode(false);
             include.setChecked(true);
             include.setContentDescription(
                     getString(R.string.share_include) + ": " + name);
@@ -1660,8 +1660,8 @@ public class MainActivity extends AppCompatActivity {
                 .setTitle(R.string.share_marked)
                 .setView(content)
                 .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.share_video, null).create();
-        dialog.setOnShowListener(ignored -> dialog.getButton(
+                .setNeutralButton(R.string.share_qr, null).setPositiveButton(R.string.share_videos, null).create();
+        content.post(() -> { if (getCurrentFocus() != null) getCurrentFocus().clearFocus(); content.requestFocus(); dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> { if (included.isEmpty() || !shareReviewIsCurrent(ids)) return; List<LocalMedia.Clip> send = new ArrayList<>(); for (String id : ids) if (included.contains(id) && clipsById.get(id) != null) send.add(clipsById.get(id)); dialog.dismiss(); captureDelivery(send, DeliveryChannel.QR); }); dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> { if (included.isEmpty() || !shareReviewIsCurrent(ids)) return; java.util.List<LocalMedia.Clip> send = new java.util.ArrayList<>(); for (LocalMedia.Clip clip : reviewClipsById().values()) if (included.contains(clip.id())) send.add(clip); dialog.dismiss(); captureDelivery(send, DeliveryChannel.QR); }); }); dialog.setOnShowListener(ignored -> dialog.getButton(
                 androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
                 .setOnClickListener(v -> {
                     if (included.isEmpty() || !shareReviewIsCurrent(ids)) return;
@@ -2061,7 +2061,7 @@ public class MainActivity extends AppCompatActivity {
         /** Seekbar for a mini player: scrub within the video. */
     private android.widget.SeekBar miniSeekBar(android.widget.VideoView player, String name) {
         android.widget.SeekBar seek = new android.widget.SeekBar(this);
-        seek.setMax(1000);
+        seek.setMax(1000); seek.setFocusable(false); seek.setFocusableInTouchMode(false);
         seek.setEnabled(false);
         seek.setContentDescription(getString(R.string.mini_player_seek,
                 name == null ? getString(R.string.unnamed_video) : name));
