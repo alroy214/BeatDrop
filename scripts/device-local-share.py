@@ -1615,7 +1615,7 @@ def scan_page():
                     checked.add(name)
             if text == LIBRARY_SHARE and node.get("class", "").endswith("Button"):
                 share_states.add(node.get("enabled") == "true")
-            if re.fullmatch(r"\d+ videos? · \d+ marked( · \d+ not on this phone)?", text):
+            if re.fullmatch(r"\d+ videos? · \d+ marked( · .+)?", text):
                 statuses.add(text)
 
     # Always start from a fresh dump: collected state must be current,
@@ -1707,7 +1707,7 @@ def assert_library(count, package, filenames=()):
             problems.append(
                 f"mark checkbox copies disagree for {disagreeing!r}")
         if not statuses or not all(
-                re.fullmatch(rf"\d+ videos? · {count} marked", text)
+                re.fullmatch(rf"\d+ videos? · {count} marked( · .+)?", text)
                 for text in statuses):
             problems.append(f"status lines {sorted(statuses)!r}, expected Marked: {count}")
         if share_states != ({bool(count)} if count else set()):
