@@ -49,6 +49,8 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
     private TextView status;
     private Button upload;
     private Button share;
+    private Button disconnect;
+    private Button discard;
     private String video;
     private String label;
     private String accessToken;
@@ -61,9 +63,17 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         DriveLinkReview review = new DriveLinkReview();
         volatile String confirmedPermissionFileId;
         volatile String unresolvedPermissionFileId;
+        volatile DriveSyncQueue.ShareBinding admittedShareBinding;
+        // UI-thread-only callback correlation; never persist tokens/attempts in bundles.
+        DriveSyncNativeRunner.ManualAction manualAction;
+        DriveSyncQueue.TapIntent pendingTap;
+        DriveSyncNativeRunner.ManualAction pendingLauncherAction;
+        String pendingLauncher;
+        String pendingLauncherEmail;
         final PrivateDriveReceipt privateReceipt = new PrivateDriveReceipt();
         final MutableLiveData<UploadUi> uploadUi = new MutableLiveData<>();
         final MutableLiveData<LinkUi> linkUi = new MutableLiveData<>();
+        final MutableLiveData<DisconnectUi> disconnectUi = new MutableLiveData<>();
         final Handler main = new Handler(Looper.getMainLooper());
         final ExecutorService privateUploadIo = Executors.newSingleThreadExecutor();
         volatile DriveVideoUpload.Session uploadSession;
@@ -79,9 +89,12 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
             return state != null && state.running();
         }
 
-        void upload(android.content.Context context, String video, String label, String token) {
+        void upload(android.content.Context context, String video, String label, String token,
+                DriveSyncNativeRunner.ManualAction action) {
+            String email = selectedAccount == null ? null : selectedAccount.name;
+            admittedShareBinding = null;
             upload(video, token, () ->
-                    uploadOne(context, video, label, new DriveHttpTransport(token), this, selectedAccount == null ? null : selectedAccount.name));
+                    uploadOne(context, video, label, new DriveHttpTransport(token), this, email, action));
         }
 
         void upload(String video, String token, PrivateTransfer transfer) {
@@ -144,6 +157,7 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
                         PrivateDriveReceipt.Completed receipt = privateReceipt.forVideo(video);
                         rejectedLinkToken = receipt == null ? null : receipt.token();
                         privateReceipt.expireToken(video);
+                        admittedShareBinding = null;
                         uploadToken = null;
                     }
                     linkUi.setValue(new LinkUi(video, false, result != null, reconnect));
@@ -155,6 +169,14 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
             closed = true;
             privateUploadIo.shutdownNow();
             privateReceipt.clear();
+            admittedShareBinding = null;
+            if (manualAction != null) manualAction.attempt().cancel();
+            if (pendingTap != null) pendingTap.cancel();
+            manualAction = null;
+            pendingTap = null;
+            pendingLauncherAction = null;
+            pendingLauncher = null;
+            pendingLauncherEmail = null;
             rejectedLinkToken = null;
             rejectedUploadToken = null;
             uploadToken = null;
@@ -173,6 +195,7 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
 
     private record UploadUi(boolean running, int percent, boolean reconnect) {}
     private record LinkUi(String video, boolean running, boolean openOptions, boolean reconnect) {}
+    private record DisconnectUi(boolean running, boolean confirmed) {}
 
     private boolean busy;
     private boolean awaitingConsent;
@@ -193,7 +216,8 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         if (label == null || label.isBlank()) label = getString(R.string.unnamed_video);
 
         accountPicker = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
-            if (!awaitingConsent || isFinishing() || isDestroyed()) return;
+            DriveSyncNativeRunner.ManualAction action = takeLauncher("account");
+            if (action == null || !awaitingConsent || isFinishing() || isDestroyed()) return;
             awaitingConsent = false;
             Intent data = result.getData();
             String name = data == null ? null : data.getStringExtra(android.accounts.AccountManager.KEY_ACCOUNT_NAME);
@@ -202,9 +226,13 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
                 showIdle(R.string.drive_authorization_cancelled);
                 return;
             }
+            if (!action.attempt().allowsEmail(name)) {
+                showIdle(R.string.drive_authorization_cancelled);
+                return;
+            }
             linkState.selectedAccount = new android.accounts.Account(name, type);
             accountLabel.setText(name);
-            authorizeSelectedAccount();
+            authorizeSelectedAccount(action);
         });
         authorization = registerForActivityResult(new ActivityResultContracts.StartIntentSenderForResult(),
                 result -> onAuthorizationResult(result.getResultCode(), result.getData()));
@@ -237,7 +265,7 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         share.setEnabled(false);
         share.setOnClickListener(v -> confirmSharing());
         panel.addView(share);
-        Button disconnect = new MaterialButton(this, null,
+        disconnect = new MaterialButton(this, null,
                 com.google.android.material.R.attr.materialButtonOutlinedStyle);
         disconnect.setText(R.string.drive_disconnect);
         disconnect.setAllCaps(false);
@@ -245,21 +273,27 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
             // Do not race a consent/upload/link operation. Durable encrypted recovery
             // remains, but it cannot be used until the same Drive account authorizes.
             if (busy) return;
-            accessToken = null;
-            fileId = null;
-            linkState.uploadToken = null;
-            linkState.uploadSession = null;
-            linkState.privateReceipt.clear();
-            linkState.review = new DriveLinkReview();
-            linkState.confirmedPermissionFileId = null;
-            linkState.unresolvedPermissionFileId = null;
-            linkState.selectedAccount = null;
-            accountLabel.setText("");
-            linkState.linkUi.setValue(null);
-            showIdle(R.string.drive_disconnected);
+            clearPendingAction();
+            DriveSyncQueue.DisconnectIntent stop = DriveSyncQueue.disconnectTap();
+            setBusy(R.string.drive_disconnect);
+            linkState.disconnectUi.setValue(new DisconnectUi(true, false));
+            // The confirmed stop must not be dropped by ViewModel shutdown if the
+            // dialog closes before its worker starts. One bounded user-action thread.
+            try { new Thread(() -> {
+                boolean disconnected;
+                try (stop) {
+                    DriveSyncNativeRunner.queue(getApplicationContext()).disconnectOwned(video);
+                    disconnected = true;
+                } catch (IOException | SecurityException failure) { disconnected = false; }
+                boolean confirmed = disconnected;
+                linkState.main.post(() -> linkState.disconnectUi.setValue(new DisconnectUi(false, confirmed)));
+            }, "beatdrop-drive-disconnect").start(); } catch (RuntimeException unavailable) {
+                stop.close();
+                linkState.disconnectUi.setValue(new DisconnectUi(false, false));
+            }
         });
         panel.addView(disconnect);
-        Button discard = new MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        discard = new MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
         discard.setText(R.string.drive_discard_local_copy);
         discard.setOnClickListener(v -> {
             if (busy) return;
@@ -285,20 +319,22 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         linkState = new ViewModelProvider(this).get(LinkState.class);
         if (linkState.selectedAccount != null) accountLabel.setText(linkState.selectedAccount.name);
         PrivateDriveReceipt.Completed previous = linkState.privateReceipt.forVideo(video);
+        boolean restoringPending = saved != null && saved.getBoolean(AWAITING_CONSENT);
         if (linkState.review.forVideo(video) != null) {
-            showIdle(R.string.drive_link_ready);
+            if (!restoringPending) showIdle(R.string.drive_link_ready);
         } else if (previous != null) {
             fileId = previous.fileId();
             accessToken = previous.token();
-            showIdle(accessToken == null ? R.string.drive_link_reconnect : R.string.drive_uploaded_private);
+            if (!restoringPending) showIdle(accessToken == null ? R.string.drive_link_reconnect : R.string.drive_uploaded_private);
         }
-        if (saved != null && saved.getBoolean(AWAITING_CONSENT)) {
+        if (restoringPending) {
             awaitingConsent = true;
             authorizationForLink = saved.getBoolean(AWAITING_LINK_CONSENT);
             setBusy(R.string.drive_authorizing);
         }
         linkState.uploadUi.observe(this, this::renderPrivateUpload);
         linkState.linkUi.observe(this, this::renderLinkCreation);
+        linkState.disconnectUi.observe(this, this::renderDisconnect);
     }
 
     @Override protected void onSaveInstanceState(Bundle outState) {
@@ -308,20 +344,115 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         outState.putBoolean(AWAITING_LINK_CONSENT, awaitingConsent && authorizationForLink);
     }
 
+    /** The tap itself performs only atomic in-memory ordering. Durable capture
+     * is worker-only, and it must finish before any token refresh or picker. */
+    private void captureAction(boolean explicitRetry, java.util.function.Consumer<DriveSyncNativeRunner.ManualAction> ready) {
+        if (linkState.pendingLauncherAction != null || linkState.pendingTap != null) return;
+        DriveSyncQueue.TapIntent tap = DriveSyncQueue.manualTap(video, explicitRetry);
+        if (!tap.current()) {
+            tap.cancel();
+            showIdle(R.string.drive_reconnect_session_lost);
+            return;
+        }
+        linkState.pendingTap = tap;
+        authorizationForLink = !explicitRetry;
+        setBusy(R.string.drive_authorizing);
+        try {
+            linkState.privateUploadIo.execute(() -> {
+                DriveSyncNativeRunner.ManualAction captured = null;
+                try { captured = DriveSyncNativeRunner.capture(getApplicationContext(), tap); }
+                catch (IOException | SecurityException failure) { /* Stale/failed capture never authorizes. */ }
+                DriveSyncNativeRunner.ManualAction result = captured;
+                linkState.main.post(() -> {
+                    if (isFinishing() || isDestroyed() || linkState.pendingTap != tap) {
+                        tap.cancel();
+                        return;
+                    }
+                    linkState.pendingTap = null;
+                    if (result == null || !tap.current()) {
+                        tap.cancel();
+                        showIdle(R.string.drive_reconnect_session_lost);
+                        return;
+                    }
+                    linkState.manualAction = result;
+                    ready.accept(result);
+                });
+            });
+        } catch (java.util.concurrent.RejectedExecutionException unavailable) {
+            tap.cancel();
+            linkState.pendingTap = null;
+            showIdle(R.string.drive_authorization_unavailable);
+        }
+    }
+
+    private void clearPendingAction() {
+        if (linkState.pendingTap != null) linkState.pendingTap.cancel();
+        if (linkState.manualAction != null) linkState.manualAction.attempt().cancel();
+        linkState.pendingTap = null;
+        linkState.manualAction = null;
+    }
+
+    private boolean activeAction(DriveSyncNativeRunner.ManualAction action) {
+        if (action == null || linkState.manualAction != action || isFinishing() || isDestroyed()) return false;
+        if (!action.attempt().currentTap()) {
+            showIdle(R.string.drive_reconnect_session_lost);
+            return false;
+        }
+        return true;
+    }
+
+    private void markLauncher(DriveSyncNativeRunner.ManualAction action, String kind) {
+        if (!activeAction(action) || linkState.pendingLauncherAction != null)
+            throw new IllegalStateException("Another Drive authorization is pending");
+        linkState.pendingLauncherAction = action;
+        linkState.pendingLauncher = kind;
+        linkState.pendingLauncherEmail = linkState.selectedAccount == null ? null : linkState.selectedAccount.name;
+    }
+
+    private void clearLauncher(DriveSyncNativeRunner.ManualAction action, String kind) {
+        if (linkState.pendingLauncherAction == action && kind.equals(linkState.pendingLauncher)) {
+            linkState.pendingLauncherAction = null;
+            linkState.pendingLauncher = null;
+            linkState.pendingLauncherEmail = null;
+        }
+    }
+
+    private DriveSyncNativeRunner.ManualAction takeLauncher(String kind) {
+        DriveSyncNativeRunner.ManualAction action = linkState.pendingLauncherAction;
+        if (action == null || !kind.equals(linkState.pendingLauncher)) {
+            // Process death loses the in-memory affirmative action; never re-create it from a result.
+            if (awaitingConsent && action == null) showIdle(authorizationForLink
+                    ? R.string.drive_reconnect_session_lost : R.string.drive_authorization_cancelled);
+            return null;
+        }
+        String launchEmail = linkState.pendingLauncherEmail;
+        clearLauncher(action, kind);
+        if (!activeAction(action)) {
+            if (awaitingConsent && linkState.manualAction == null) showIdle(R.string.drive_authorization_cancelled);
+            return null;
+        }
+        if ("authorization".equals(kind) && (linkState.selectedAccount == null
+                || !java.util.Objects.equals(launchEmail, linkState.selectedAccount.name))) {
+            showIdle(R.string.drive_authorization_cancelled);
+            return null;
+        }
+        return action;
+    }
+
     private void onAuthorizationResult(int resultCode, Intent data) {
-        if (!awaitingConsent || isFinishing() || isDestroyed()) return;
+        DriveSyncNativeRunner.ManualAction action = takeLauncher("authorization");
+        if (action == null || !awaitingConsent || isFinishing() || isDestroyed()) return;
         awaitingConsent = false;
         if (resultCode != RESULT_OK || data == null) {
             showIdle(R.string.drive_authorization_cancelled);
             return;
         }
-        if (authorizationForLink && fileId == null) {
+        if (!action.explicitRetry() && fileId == null) {
             showIdle(R.string.drive_reconnect_session_lost);
             return;
         }
         try {
-            onAuthorized(Identity.getAuthorizationClient(this)
-                    .getAuthorizationResultFromIntent(data));
+            onAuthorized(action, Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(data));
         } catch (ApiException error) {
             showIdle(R.string.drive_authorization_unavailable);
         }
@@ -329,90 +460,114 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
 
     private void authorizeUpload() {
         if (busy || fileId != null || linkState.review.forVideo(video) != null) return;
-        // A resumable session remains bound to the authorization that started it.
+        captureAction(true, this::authorizeUploadCaptured);
+    }
+
+    private void authorizeUploadCaptured(DriveSyncNativeRunner.ManualAction action) {
+        if (!activeAction(action)) { showIdle(R.string.drive_reconnect_session_lost); return; }
         if (video.equals(linkState.uploadVideo) && linkState.uploadSession != null
                 && linkState.uploadToken != null) {
-            startUpload(linkState.uploadToken);
+            startUpload(action, linkState.uploadToken);
             return;
         }
         String rejected = linkState.rejectedUploadToken;
-        if (rejected == null) requestDriveAuthorization(false);
+        if (rejected == null) requestDriveAuthorization(action);
         else {
             setBusy(R.string.drive_authorizing);
             Identity.getAuthorizationClient(this).clearToken(ClearTokenRequest.builder().setToken(rejected).build())
                     .addOnSuccessListener(this, ignored -> {
-                        if (!busy || isFinishing() || isDestroyed()) return;
+                        if (!busy || !activeAction(action)) return;
                         linkState.rejectedUploadToken = null;
-                        requestDriveAuthorization(false);
-                    }).addOnFailureListener(this, error -> showIdle(R.string.drive_authorization_unavailable));
+                        requestDriveAuthorization(action);
+                    }).addOnFailureListener(this, error -> {
+                        if (activeAction(action)) showIdle(R.string.drive_authorization_unavailable);
+                    });
         }
     }
 
-    private void requestDriveAuthorization(boolean forLink) {
+    private void requestDriveAuthorization(DriveSyncNativeRunner.ManualAction action) {
+        if (!activeAction(action)) return;
         setBusy(R.string.drive_authorizing);
-        authorizationForLink = forLink;
+        authorizationForLink = !action.explicitRetry();
         if (linkState.selectedAccount == null) {
             awaitingConsent = true;
             try {
+                markLauncher(action, "account");
                 accountPicker.launch(com.google.android.gms.common.AccountPicker.newChooseAccountIntent(
                     new com.google.android.gms.common.AccountPicker.AccountChooserOptions.Builder()
                         .setAllowableAccountsTypes(List.of("com.google")).setAlwaysShowAccountPicker(true).build()));
             } catch (ActivityNotFoundException | IllegalStateException unavailable) {
+                clearLauncher(action, "account");
                 showIdle(R.string.drive_authorization_unavailable);
             }
             return;
         }
-        authorizeSelectedAccount();
+        authorizeSelectedAccount(action);
     }
 
-    private void authorizeSelectedAccount() {
-        if (linkState.selectedAccount == null) { showIdle(R.string.drive_authorization_unavailable); return; }
-        AuthorizationRequest request = AuthorizationRequest.builder().setAccount(linkState.selectedAccount)
+    private void authorizeSelectedAccount(DriveSyncNativeRunner.ManualAction action) {
+        if (!activeAction(action)) return;
+        android.accounts.Account selected = linkState.selectedAccount;
+        if (selected == null || !action.attempt().allowsEmail(selected.name)) {
+            showIdle(R.string.drive_authorization_unavailable); return;
+        }
+        AuthorizationRequest request = AuthorizationRequest.builder().setAccount(selected)
                 .setRequestedScopes(List.of(new Scope(DriveVideoUpload.SCOPE))).build();
         Identity.getAuthorizationClient(this).authorize(request)
                 .addOnSuccessListener(this, result -> {
-                    if (!busy || isFinishing() || isDestroyed()) return;
+                    if (!busy || !activeAction(action)) return;
+                    if (!selected.equals(linkState.selectedAccount)) {
+                        showIdle(R.string.drive_authorization_cancelled);
+                        return;
+                    }
                     if (result.hasResolution()) {
                         PendingIntent resolution = result.getPendingIntent();
                         if (resolution == null) showIdle(R.string.drive_authorization_unavailable);
                         else {
                             awaitingConsent = true;
                             try {
+                                markLauncher(action, "authorization");
                                 authorization.launch(new IntentSenderRequest.Builder(resolution).build());
                             } catch (ActivityNotFoundException | IllegalStateException unavailable) {
+                                clearLauncher(action, "authorization");
                                 showIdle(R.string.drive_authorization_unavailable);
                             }
                         }
-                    } else onAuthorized(result);
+                    } else onAuthorized(action, result);
                 })
-                .addOnFailureListener(this, error -> showIdle(R.string.drive_authorization_unavailable));
+                .addOnFailureListener(this, error -> {
+                    if (activeAction(action)) showIdle(R.string.drive_authorization_unavailable);
+                });
     }
 
-    private void onAuthorized(AuthorizationResult result) {
-        if (authorizationForLink && fileId == null) {
+    private void onAuthorized(DriveSyncNativeRunner.ManualAction action, AuthorizationResult result) {
+        if (!activeAction(action)) return;
+        if (!action.explicitRetry() && fileId == null) {
             showIdle(R.string.drive_reconnect_session_lost);
             return;
         }
-        if (linkState.selectedAccount == null || !result.getGrantedScopes().contains(DriveVideoUpload.SCOPE) || result.getAccessToken() == null) {
+        if (linkState.selectedAccount == null || !action.attempt().allowsEmail(linkState.selectedAccount.name)
+                || !result.getGrantedScopes().contains(DriveVideoUpload.SCOPE) || result.getAccessToken() == null) {
             showIdle(R.string.drive_authorization_cancelled);
             return;
         }
-        // A refreshed token alone never restores an old receipt: recover through
-        // the durable journal with an exact provider account and file verification.
-        startUpload(result.getAccessToken());
+        startUpload(action, result.getAccessToken());
     }
 
-    private void startUpload(String token) {
+    private void startUpload(DriveSyncNativeRunner.ManualAction action, String token) {
+        if (!activeAction(action)) return;
+        linkState.manualAction = null; // hand off this exact object once
         fileId = null;
         accessToken = null;
         linkState.privateReceipt.clear();
         linkState.linkUi.setValue(null);
-        linkState.upload(getApplicationContext(), video, label, token);
+        linkState.upload(getApplicationContext(), video, label, token, action);
     }
 
     private void renderPrivateUpload(UploadUi state) {
         if (isFinishing() || isDestroyed() || !video.equals(linkState.uploadVideo)
-                || awaitingConsent || linkState.review.forVideo(video) != null) return;
+                || awaitingConsent || linkState.pendingTap != null || linkState.manualAction != null
+                || linkState.disconnectUi.getValue() != null || linkState.review.forVideo(video) != null) return;
         if (state.running()) {
             setBusy(R.string.drive_uploading);
             if (state.percent() >= 0) status.setText(getString(R.string.drive_progress, state.percent()));
@@ -429,6 +584,42 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
     // Serialize recovery across Activity instances so a second tap cannot reserve
     // another ID while the first worker is committing the same local video.
     private static synchronized String uploadOne(android.content.Context context, String video, String label,
+            DriveVideoUpload.Transport transport, LinkState state, String selectedEmail) throws IOException {
+        // Preserve the existing native legacy proof signature only. An admitted
+        // job cannot acquire a fresh epoch here; it needs the original tap object.
+        checkActive(state);
+        return DriveSyncOwnership.route(DriveSyncNativeRunner.queue(context), video,
+                () -> uploadLegacyUnadmitted(context, video, label, transport, state, selectedEmail),
+                admitted -> { throw new IOException("Original admitted Drive action is required"); });
+    }
+
+    private static synchronized String uploadOne(android.content.Context context, String video, String label,
+            DriveVideoUpload.Transport transport, LinkState state, String selectedEmail,
+            DriveSyncNativeRunner.ManualAction action) throws IOException {
+        checkActive(state);
+        if (action == null) throw new IOException("Original Drive action missing");
+        DriveSyncQueue queue = action.queue();
+        state.admittedShareBinding = null;
+        state.confirmedPermissionFileId = null;
+        state.unresolvedPermissionFileId = null;
+        return DriveSyncOwnership.route(queue, video,
+                () -> {
+                    queue.consumeLegacy(action.attempt(), video);
+                    return uploadLegacyUnadmitted(context, video, label, transport, state, selectedEmail);
+                },
+                admitted -> {
+                    DriveSyncNativeRunner.ManualReceipt completed = DriveSyncNativeRunner.retry(context, queue,
+                            admitted, selectedEmail, transport, action.attempt());
+                    checkActive(state);
+                    state.admittedShareBinding = completed.binding();
+                    // A prior ACL may be unresolved; do not inspect or change it on private upload.
+                    if (completed.earlierPermission()) state.unresolvedPermissionFileId = completed.fileId();
+                    return completed.fileId();
+                });
+    }
+
+    /** Caller holds the admission routing lock for this entire legacy operation. */
+    private static String uploadLegacyUnadmitted(android.content.Context context, String video, String label,
             DriveVideoUpload.Transport transport, LinkState state, String selectedEmail) throws IOException {
         checkActive(state);
         String owner = DriveUploadJournal.hash(DriveVideoUpload.ownerPermissionId(transport, selectedEmail));
@@ -644,6 +835,9 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
             return;
         }
         DriveShareConsent consent = new DriveShareConsent(fileId);
+        String consentToken = accessToken;
+        String consentEmail = linkState.selectedAccount == null ? null : linkState.selectedAccount.name;
+        DriveSyncQueue.ShareBinding consentBinding = linkState.admittedShareBinding;
         boolean unresolved = fileId.equals(linkState.unresolvedPermissionFileId);
         boolean readOnly = unresolved || fileId.equals(linkState.confirmedPermissionFileId);
         int action = unresolved ? R.string.drive_check_link : R.string.drive_create_link;
@@ -651,7 +845,17 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
                 .setMessage(reviewMessage(getString(unresolved ? R.string.drive_check_link_confirmation
                         : readOnly ? R.string.drive_read_link_confirmation : R.string.drive_anyone_confirmation)))
                 .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(action, (d, w) -> consent.confirmFor(fileId, () -> makeLink(!readOnly)))
+                .setPositiveButton(action, (d, w) -> consent.confirmFor(fileId, () -> {
+                    String currentEmail = linkState.selectedAccount == null ? null : linkState.selectedAccount.name;
+                    if (isFinishing() || isDestroyed()) return;
+                    if (!java.util.Objects.equals(consentToken, accessToken)
+                            || !java.util.Objects.equals(consentEmail, currentEmail)
+                            || consentBinding != linkState.admittedShareBinding) {
+                        showIdle(R.string.drive_link_reconnect);
+                        return;
+                    }
+                    makeLink(!readOnly, consentToken, consentEmail, consentBinding);
+                }))
                 .show();
         activeShareConfirmation = dialog;
         dialog.setOnDismissListener(d -> {
@@ -660,29 +864,36 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
     }
 
     private void reconnectDriveForLink() {
+        captureAction(false, this::reconnectDriveForLinkCaptured);
+    }
+
+    private void reconnectDriveForLinkCaptured(DriveSyncNativeRunner.ManualAction action) {
+        if (!activeAction(action)) { showIdle(R.string.drive_reconnect_session_lost); return; }
         String rejected = linkState.rejectedLinkToken;
         if (rejected == null) {
-            requestDriveAuthorization(true);
+            requestDriveAuthorization(action);
             return;
         }
         setBusy(R.string.drive_authorizing);
         Identity.getAuthorizationClient(this)
                 .clearToken(ClearTokenRequest.builder().setToken(rejected).build())
                 .addOnSuccessListener(this, ignored -> {
-                    if (!busy || isFinishing() || isDestroyed()) return;
+                    if (!busy || !activeAction(action)) return;
                     linkState.rejectedLinkToken = null;
-                    requestDriveAuthorization(true);
+                    requestDriveAuthorization(action);
                 })
-                .addOnFailureListener(this, ignored -> showIdle(R.string.drive_authorization_unavailable));
+                .addOnFailureListener(this, ignored -> {
+                    if (activeAction(action)) showIdle(R.string.drive_authorization_unavailable);
+                });
     }
 
-    private void makeLink(boolean allowGrant) {
+    private void makeLink(boolean allowGrant, String consentToken, String selectedEmail,
+            DriveSyncQueue.ShareBinding binding) {
         String id = fileId;
-        DriveHttpTransport transport = new DriveHttpTransport(accessToken);
-        String selectedEmail = linkState.selectedAccount == null ? null : linkState.selectedAccount.name;
+        DriveHttpTransport transport = new DriveHttpTransport(consentToken);
         linkState.confirmedPermissionFileId = null;
         linkState.createLink(video, () -> verifiedShare(getApplicationContext(), video, id, selectedEmail, transport,
-                allowGrant, pending -> linkState.unresolvedPermissionFileId = pending, confirmed -> {
+                allowGrant, binding, pending -> linkState.unresolvedPermissionFileId = pending, confirmed -> {
                     linkState.confirmedPermissionFileId = confirmed;
                     linkState.unresolvedPermissionFileId = null;
                 }));
@@ -694,6 +905,25 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
     }
 
     private static synchronized String verifiedShare(android.content.Context context, String video, String id,
+            String selectedEmail, DriveVideoUpload.Transport transport, boolean allowGrant,
+            java.util.function.Consumer<String> uncertainty, java.util.function.Consumer<String> confirmation) throws IOException {
+        return verifiedShare(context, video, id, selectedEmail, transport, allowGrant, null, uncertainty, confirmation);
+    }
+
+    private static synchronized String verifiedShare(android.content.Context context, String video, String id,
+            String selectedEmail, DriveVideoUpload.Transport transport, boolean allowGrant, DriveSyncQueue.ShareBinding binding,
+            java.util.function.Consumer<String> uncertainty, java.util.function.Consumer<String> confirmation) throws IOException {
+        DriveSyncQueue queue = DriveSyncNativeRunner.queue(context);
+        return DriveSyncOwnership.route(queue, video,
+                () -> verifyExplicitShare(context, video, id, selectedEmail, transport, allowGrant, uncertainty, confirmation),
+                admitted -> {
+                    if (binding == null) throw new IOException("Reconnect the original admitted upload before sharing");
+                    return verifyExplicitShare(context, video, id, selectedEmail,
+                            binding.guarded(video, id, allowGrant), allowGrant, uncertainty, confirmation);
+                });
+    }
+
+    private static String verifyExplicitShare(android.content.Context context, String video, String id,
             String selectedEmail, DriveVideoUpload.Transport transport, boolean allowGrant,
             java.util.function.Consumer<String> uncertainty, java.util.function.Consumer<String> confirmation) throws IOException {
         DriveUploadJournal journal = new DriveUploadJournal(context, video);
@@ -723,7 +953,8 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
     }
 
     private void renderLinkCreation(LinkUi state) {
-        if (state == null || isFinishing() || isDestroyed() || !video.equals(state.video())) return;
+        if (state == null || isFinishing() || isDestroyed() || !video.equals(state.video())
+                || linkState.pendingTap != null || linkState.manualAction != null || linkState.disconnectUi.getValue() != null) return;
         if (state.running()) {
             setBusy(R.string.drive_creating_link);
             return;
@@ -904,7 +1135,28 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         String key = DriveUploadJournal.hash(video);
         java.io.File stage = new java.io.File(context.getNoBackupFilesDir(), "drive-video-" + key);
         java.io.File temporary = new java.io.File(stage.getPath() + ".tmp");
-        return (!temporary.exists() || temporary.delete()) && (!stage.exists() || stage.delete());
+        return DriveSyncOwnership.cleanup(DriveSyncNativeRunner.queue(context), video,
+                () -> (!temporary.exists() || temporary.delete()) && (!stage.exists() || stage.delete()));
+    }
+
+    private void renderDisconnect(DisconnectUi result) {
+        if (result == null || isFinishing() || isDestroyed()) return;
+        if (result.running()) { setBusy(R.string.drive_disconnect); return; }
+        linkState.disconnectUi.setValue(null);
+        if (!result.confirmed()) { showIdle(R.string.drive_upload_failed); return; }
+        accessToken = null;
+        fileId = null;
+        linkState.uploadToken = null;
+        linkState.uploadSession = null;
+        linkState.privateReceipt.clear();
+        linkState.admittedShareBinding = null;
+        linkState.review = new DriveLinkReview();
+        linkState.confirmedPermissionFileId = null;
+        linkState.unresolvedPermissionFileId = null;
+        linkState.selectedAccount = null;
+        accountLabel.setText("");
+        linkState.linkUi.setValue(null);
+        showIdle(R.string.drive_disconnected);
     }
 
     private void setBusy(int message) {
@@ -912,12 +1164,15 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         status.setText(message);
         upload.setEnabled(false);
         share.setEnabled(false);
+        disconnect.setEnabled(false);
+        discard.setEnabled(false);
     }
 
     private void showIdle(int message) {
         if (isFinishing() || isDestroyed()) return;
         awaitingConsent = false;
         authorizationForLink = false;
+        clearPendingAction();
         busy = false;
         boolean alreadyShared = linkState.review.forVideo(video) != null;
         // A successful permission write and a successful metadata read are separate.
@@ -927,15 +1182,30 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         int truthful = showPermissionStatus && linkUnavailable ? R.string.drive_viewing_enabled_link_missing
                 : showPermissionStatus && permissionUnresolved ? R.string.drive_permission_unresolved : message;
         status.setText(truthful);
-        upload.setEnabled(fileId == null && !alreadyShared);
+        boolean awaitingResult = linkState.pendingLauncherAction != null || linkState.disconnectUi.getValue() != null;
+        upload.setEnabled(!awaitingResult && fileId == null && !alreadyShared);
+        disconnect.setEnabled(!awaitingResult);
+        discard.setEnabled(!awaitingResult);
         upload.setText(linkState.uploadSession == null ? R.string.drive_upload_private : R.string.drive_resume_upload);
         share.setText(alreadyShared ? R.string.drive_link_options
                 : fileId != null && accessToken == null ? R.string.drive_reconnect
                 : permissionUnresolved ? R.string.drive_check_link : R.string.drive_create_link);
-        share.setEnabled(alreadyShared || fileId != null);
+        share.setEnabled(!awaitingResult && (alreadyShared || fileId != null));
     }
 
     @Override protected void onDestroy() {
+        if (linkState != null) {
+            // No worker capture is resurrected after rotation; only a launched
+            // Android result may retain its exact in-memory action in the ViewModel.
+            if (linkState.pendingTap != null) {
+                linkState.pendingTap.cancel();
+                linkState.pendingTap = null;
+            }
+            if (isFinishing() || linkState.pendingLauncherAction != linkState.manualAction) {
+                if (linkState.manualAction != null) linkState.manualAction.attempt().cancel();
+                linkState.manualAction = null;
+            }
+        }
         busy = false;
         accessToken = null;
         super.onDestroy();
