@@ -303,12 +303,16 @@ final class DriveReconnectLifecycleProof {
         click(screen);
         await(() -> screen.registry().pickerLaunches == 1, "Picker was not launched once");
     }
-    /** A real second, inert DriveDeliveryActivity covers the original. No direct
-     * lifecycle-method simulation or real picker/provider is used. */
+    /** A real, opaque, same-task Activity, compiled and registered only in
+     * the disposable managed-QR debug build. Starting a second copy of the
+     * dialog-based delivery Activity with NEW_TASK did not create a cover in
+     * Run836; Instrumentation.startActivitySync waited indefinitely. */
     private Activity cover(Screen screen, Action atStarted) throws Exception {
-        var app = screen.activity().getApplication();
+        Application app = screen.activity().getApplication();
         AtomicReference<Throwable> failure = new AtomicReference<>();
         AtomicInteger paused = new AtomicInteger();
+        AtomicReference<Activity> overlayRef = new AtomicReference<>();
+        CountDownLatch coverResumed = new CountDownLatch(1);
         var observer = new Application.ActivityLifecycleCallbacks() {
             public void onActivityPostPaused(Activity a) {
                 if (a != screen.activity()) return;
@@ -318,8 +322,21 @@ final class DriveReconnectLifecycleProof {
                     require(screen.activity().getLifecycle().getCurrentState() == Lifecycle.State.STARTED,
                             "Actual post-pause lifecycle did not reach STARTED");
                     if (atStarted != null) atStarted.run();
-                } catch (Throwable problem) { failure.set(problem); }
+                } catch (Throwable problem) { failure.compareAndSet(null, problem); }
                 finally { android.util.Log.i(DIAGNOSTIC_TAG, "PHASE cover-post-paused-exit"); }
+            }
+            public void onActivityPostResumed(Activity a) {
+                if (!(a instanceof ReconnectProofCoverActivity)) return;
+                try {
+                    require(a != screen.activity() && a.getTaskId() == screen.activity().getTaskId(),
+                            "Fixture cover was not a separate Activity in the same task");
+                    require(!a.getWindow().isFloating(), "Fixture cover window was floating");
+                    require(overlayRef.compareAndSet(null, a), "Fixture cover resumed more than once");
+                } catch (Throwable problem) { failure.compareAndSet(null, problem); }
+                finally {
+                    android.util.Log.i(DIAGNOSTIC_TAG, "PHASE cover-post-resumed");
+                    coverResumed.countDown();
+                }
             }
             public void onActivityResumed(Activity a) {}
             public void onActivityCreated(Activity a,Bundle b) {}
@@ -329,23 +346,28 @@ final class DriveReconnectLifecycleProof {
             public void onActivitySaveInstanceState(Activity a,Bundle b) {}
             public void onActivityDestroyed(Activity a) {}
         };
-        app.registerActivityLifecycleCallbacks(observer);
-        Activity overlay = null;
+        main("cover-register-callbacks", () -> app.registerActivityLifecycleCallbacks(observer));
         try {
-            checkpoint("cover-startActivitySync-before");
-            overlay = device.startActivitySync(new Intent(context, DriveDeliveryActivity.class)
-                    .putExtra("video","content://media/external/video/media/190023487112500")
-                    .putExtra("label","Inert lifecycle cover").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-            checkpoint("cover-startActivitySync-after");
-            require(overlay != screen.activity(), "Fixture cover did not create a second Activity");
+            // The existing screen is the explicit caller; standard same-task
+            // launch, no NEW_TASK, no fake lifecycle and no provider action.
+            main("cover-start-explicit", () -> screen.activity().startActivity(
+                    new Intent(screen.activity(), ReconnectProofCoverActivity.class)));
+            checkpoint("cover-resume-latch-before");
+            require(coverResumed.await(10, TimeUnit.SECONDS), "Actual opaque cover did not resume");
+            checkpoint("cover-resume-latch-after");
+            require(overlayRef.get() != null && failure.get() == null,
+                    "Actual opaque cover launch callback failed");
             await(() -> screen.activity().getLifecycle().getCurrentState() == Lifecycle.State.CREATED,
                     "Actual covered lifecycle did not reach STOPPED");
             require(paused.get() == 1 && failure.get() == null, "Actual STARTED callback failed");
-            return overlay;
+            return overlayRef.get();
         } catch (Throwable problem) {
-            if (overlay != null) { Activity failed=overlay; main("failed-cover-finish", failed::finish); }
+            Activity failed = overlayRef.get();
+            if (failed != null) main("failed-cover-finish", failed::finish);
             throw new AssertionError("Actual lifecycle cover failed",problem);
-        } finally { app.unregisterActivityLifecycleCallbacks(observer); }
+        } finally {
+            main("cover-unregister-callbacks", () -> app.unregisterActivityLifecycleCallbacks(observer));
+        }
     }
     private void uncover(Screen screen, Activity overlay) throws Exception {
         main("uncover-finish", overlay::finish);
