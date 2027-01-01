@@ -25,6 +25,8 @@ public final class ManagedQrProof extends Instrumentation {
     @Override public void onCreate(Bundle input) {
         super.onCreate(input);
         args = input;
+        if ("drive_reconnect_lifecycle".equals(args.getString("fixturePhase")))
+            android.util.Log.i(DriveReconnectLifecycleProof.DIAGNOSTIC_TAG, "PHASE instrumentation-onCreate-before-start");
         start();
     }
 
@@ -41,7 +43,9 @@ public final class ManagedQrProof extends Instrumentation {
                 return;
             }
             if ("drive_reconnect_lifecycle".equals(args.getString("fixturePhase"))) {
+                android.util.Log.i(DriveReconnectLifecycleProof.DIAGNOSTIC_TAG, "PHASE instrumentation-onStart");
                 new DriveReconnectLifecycleProof(this).run();
+                android.util.Log.i(DriveReconnectLifecycleProof.DIAGNOSTIC_TAG, "PHASE instrumentation-before-terminal");
                 result(Activity.RESULT_OK, "BEATDROP_DRIVE_RECONNECT_LIFECYCLE_PASS");
                 return;
             }
