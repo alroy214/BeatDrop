@@ -40,6 +40,11 @@ public final class ManagedQrProof extends Instrumentation {
                 result(Activity.RESULT_OK, "BEATDROP_DRIVE_SYNC_NATIVE_PASS");
                 return;
             }
+            if ("drive_reconnect_lifecycle".equals(args.getString("fixturePhase"))) {
+                new DriveReconnectLifecycleProof(this).run();
+                result(Activity.RESULT_OK, "BEATDROP_DRIVE_RECONNECT_LIFECYCLE_PASS");
+                return;
+            }
             if ("drive_recreate".equals(args.getString("fixturePhase"))) {
                 new DriveProof(this).run(args.getString("fixture"));
                 result(Activity.RESULT_OK, "BEATDROP_MANAGED_DRIVE_PROOF_PASS");
