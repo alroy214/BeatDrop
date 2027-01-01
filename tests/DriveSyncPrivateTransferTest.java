@@ -156,6 +156,7 @@ public final class DriveSyncPrivateTransferTest {
         restarted.resume(again,selected); p.loseCreate=false;
         denied(() -> run(restarted,again,selected,journal));
         check(p.creates==1 && p.generates==1 && p.dataPuts==0, "Ambiguous create was repeated");
+        // Losing the session journal must not erase the durable POST intent or permit a new reservation.
         journal.state=null; restarted.resume(again,selected); int count=p.metadata;
         denied(() -> run(restarted,again,selected,journal));
         check(p.metadata==count && p.generates==1 && p.creates==1, "Lost journal admitted a fresh reservation");
