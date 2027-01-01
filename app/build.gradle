@@ -105,9 +105,11 @@ android {
         sourceSets.release.res.srcDir 'src/managedQr/res'
     } else {
         if (managedQr) {
-            sourceSets.debug.manifest.srcFile 'src/managedQr/AndroidManifest.xml'
+            sourceSets.debug.manifest.srcFile 'src/managedQrDebug/AndroidManifest.xml'
             sourceSets.debug.java.srcDir 'src/managedQr/java'
             sourceSets.debug.res.srcDir 'src/managedQr/res'
+            // Test-only Activity class; never included by Store or Preview Drive.
+            sourceSets.debug.java.srcDir 'src/managedQrDebug/java'
             sourceSets.androidTest.java.srcDir 'src/managedQrTest/java'
         }
         if (preview) {
