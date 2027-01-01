@@ -1,0 +1,10 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <application>
+        <activity android:name=".DriveDeliveryActivity" android:exported="false" />
+        <!-- Opaque, same-task cover used exclusively by the disposable native reconnect proof. -->
+        <activity android:name=".ReconnectProofCoverActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+    </application>
+</manifest>
