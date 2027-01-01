@@ -1,227 +1,196 @@
-name: Android CI
+name: Focused BeatDrop Drive recreation QA (manual only)
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
     inputs:
-      preview_drive:
-        description: Build an opt-in Drive-enabled Preview candidate (no release publishing)
-        type: boolean
-        default: false
+      reviewed_workflow_child:
+        description: Exact reviewed isolated workflow-only child commit SHA (40 lowercase hex characters)
+        type: string
+        required: true
 permissions:
   contents: read
 concurrency:
-  group: android-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: drive-recreate-native-qa-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
-  quality:
+  drive-recreate-native-qa:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/review/beatdrop-drive-recreate-qa-0101' && github.actor == 'alroy214' && github.run_attempt == 1
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '17'
-      - run: bash scripts/check.sh
-      - run: python3 -m unittest discover -s resolver -q
-      - run: node --test resolver/vercel/test/core.test.js
-  candidate:
-    env:
-      ORG_GRADLE_PROJECT_beatDropAlternateMavenCentral: ${{ github.event_name == 'pull_request' && (github.base_ref == 'integration/36-74-tab-status' || github.head_ref == 'integration/67-locales-stable-nav' || github.head_ref == 'fix/36-tab-window-handoff' || github.head_ref == 'integration/36-74-tab-status' || github.head_ref == 'draft/44-explicit-system-event-request') && 'true' || 'false' }}
-    needs: quality
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    outputs:
-      package: ${{ steps.config.outputs.package }}
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: gradle/actions/setup-gradle@v5
-        with:
-          gradle-version: '8.9'
-      - uses: android-actions/setup-android@v4
-        with:
-          cmdline-tools-version: '15859902'
-          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
-      - run: bash scripts/bootstrap-shared-preferences.sh
-      - id: config
+      - name: Verify exact dispatch scope before checkout
         env:
-          IS_PREVIEW: ${{ github.event_name == 'pull_request' || inputs.preview_drive == true }}
-          PREVIEW_DRIVE: ${{ github.event_name == 'workflow_dispatch' && inputs.preview_drive == true }}
+          REVIEWED_WORKFLOW_CHILD: ${{ inputs.reviewed_workflow_child }}
         run: |
           set -euo pipefail
-          package=com.alroy.beatdrop
-          if [[ "$IS_PREVIEW" == true ]]; then package+=.preview; fi
-          echo "package=$package" >> "$GITHUB_OUTPUT"
-          echo "PREVIEW=$IS_PREVIEW" >> "$GITHUB_ENV"
-          echo "PREVIEW_DRIVE=$PREVIEW_DRIVE" >> "$GITHUB_ENV"
-      - run: |
-          gradle --no-daemon :app:lintDebug :app:lintRelease :app:testDebugUnitTest :app:assembleRelease \
-            -PbeatDropPreview="$PREVIEW" -PbeatDropPreviewDrive="$PREVIEW_DRIVE" -PbeatDropRun="$GITHUB_RUN_NUMBER" -PbeatDropCandidate=true
-      - name: Compile managed QR debug variant (not distributed)
-        run: gradle --no-daemon -PbeatDropManagedQr=true :app:compileDebugJavaWithJavac
-      - env:
-          PACKAGE: ${{ steps.config.outputs.package }}
-        run: |
-          set -euo pipefail
-          mkdir -p candidate
-          cp app/build/outputs/apk/release/app-release.apk candidate/BeatDrop-candidate.apk
-          tools="$ANDROID_HOME/build-tools/35.0.0"
-          "$tools/apksigner" verify candidate/BeatDrop-candidate.apk
-          "$tools/aapt" dump badging candidate/BeatDrop-candidate.apk | grep -F "package: name='$PACKAGE'"
-          "$tools/aapt" dump xmltree candidate/BeatDrop-candidate.apk AndroidManifest.xml \
-            | python3 scripts/check-preview-drive-manifest.py "$PREVIEW_DRIVE" "$PREVIEW"
-          (cd candidate && sha256sum BeatDrop-candidate.apk > SHA256SUMS)
-      # Two final versions (issue #220): build the clean Store APK next
-      # to the full candidate above and assert both shapes from the
-      # artifacts themselves. No publishing: candidate artifact only.
-      - name: Build Store candidate and verify Store/full APK shapes
-        run: |
-          set -euo pipefail
-          gradle --no-daemon :app:lintRelease :app:assembleRelease \
-            -PbeatDropStore=true -PbeatDropRun="$GITHUB_RUN_NUMBER" -PbeatDropCandidate=true
-          cp app/build/outputs/apk/release/app-release.apk candidate/BeatDrop-store-candidate.apk
-          tools="$ANDROID_HOME/build-tools/35.0.0"
-          "$tools/apksigner" verify candidate/BeatDrop-store-candidate.apk
-          "$tools/aapt" dump badging candidate/BeatDrop-store-candidate.apk \
-            | grep -F "package: name='com.alroy.beatdrop'"
-          python3 scripts/verify-store-preview-apks.py \
-            --store candidate/BeatDrop-store-candidate.apk \
-            --full candidate/BeatDrop-candidate.apk
-      - uses: actions/upload-artifact@v7
-        with:
-          name: beatdrop-candidate
-          path: candidate/
-          if-no-files-found: error
-          retention-days: 7
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: android-reports
-          path: app/build/reports/
-          if-no-files-found: ignore
-          retention-days: 7
-  device-smoke:
-    env:
-      ORG_GRADLE_PROJECT_beatDropAlternateMavenCentral: ${{ github.event_name == 'pull_request' && (github.base_ref == 'integration/36-74-tab-status' || github.head_ref == 'integration/67-locales-stable-nav' || github.head_ref == 'fix/36-tab-window-handoff' || github.head_ref == 'integration/36-74-tab-status' || github.head_ref == 'draft/44-explicit-system-event-request') && 'true' || 'false' }}
-    needs: candidate
-    runs-on: ubuntu-latest
-    timeout-minutes: 55
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v8
-        with:
-          name: beatdrop-candidate
-          path: candidate
-      - run: cd candidate && sha256sum -c SHA256SUMS
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: gradle/actions/setup-gradle@v5
-        with:
-          gradle-version: '8.9'
-      - uses: android-actions/setup-android@v4
-        with:
-          cmdline-tools-version: '15859902'
-          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
-      - run: bash scripts/bootstrap-shared-preferences.sh
-      - name: Build managed QR proof APKs (local to runner)
-        run: gradle --no-daemon -PbeatDropManagedQr=true :app:assembleDebug :app:assembleDebugAndroidTest
-      - name: Supply pinned Camera Go proof fixture (issue 44)
-        run: |
-          curl --fail --location --retry 2 --max-time 300 --output candidate/camera-go.apk \
-            https://github.com/alroy214/BeatDrop/releases/download/ci-fixture-camera-go-3.8.482694574/camera-go.apk
-          printf '%s  %s\n' d0f2a1f0e412c4866f6dafc42b862568eb826defeca7cecc3833dce708c1a3d0 candidate/camera-go.apk | sha256sum -c -
-      - name: Enable KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - uses: reactivecircus/android-emulator-runner@v2
-        env:
-          PACKAGE: ${{ needs.candidate.outputs.package }}
-          CAMERA_GO_REQUIRED: '1'
-        with:
-          api-level: '37.0'
-          target: google_apis_ps16k
-          profile: pixel_9_pro
-          arch: x86_64
-          disable-animations: true
-          # Mid-recording proof needs a recordable camera: default
-          # -noaudio / no camera leaves Camera Go's record button
-          # enabled=false in video mode (run 52050398077).
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back emulated -camera-front emulated
-          script: bash -e -c 'sudo apt-get update -qq && sudo apt-get install -y -qq zbar-tools && bash scripts/device-smoke.sh && bash scripts/device-managed-qr-proof.sh && bash scripts/xposed-runtime.sh'
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: xposed-runtime-evidence
-          path: xposed-evidence/
-          if-no-files-found: ignore
-          retention-days: 7
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: home-screenshots
-          path: home-screenshots/
-          if-no-files-found: ignore
-          retention-days: 7
-      - name: Publish Share proof screenshots to a temporary branch
-        if: always() && github.event_name == 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          test -s home-screenshots/share-review-five.png
-          true
-          mkdir -p /tmp/share-proof
-          cp home-screenshots/share-review*.png /tmp/share-proof/; cp home-screenshots/share-qr.png /tmp/share-proof/ 2>/dev/null || true # home-screenshots/share-review-five.png home-screenshots/share-review-five-end.png home-screenshots/share-qr.png /tmp/share-proof/
-          git config user.name github-actions
-          git config user.email github-actions@github.com
-          git checkout --orphan "share-proof-$GITHUB_RUN_ID"
-          git rm -rf . >/dev/null
-          cp /tmp/share-proof/*.png . # /tmp/share-proof/share-review-five.png /tmp/share-proof/share-review-five-end.png /tmp/share-proof/share-qr.png .
-          git add *.png
-          git commit -m "proof: Share dialog and QR screenshots for PR 247"
-          git push "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "HEAD:refs/heads/proof/pr247-$GITHUB_RUN_ID"
-  required-validation:
-    if: always()
-    needs: [quality, candidate, device-smoke]
-    runs-on: ubuntu-latest
-    steps:
-      - env:
-          QUALITY: ${{ needs.quality.result }}
-          BUILD: ${{ needs.candidate.result }}
-          DEVICE: ${{ needs.device-smoke.result }}
-        run: test "$QUALITY/$BUILD/$DEVICE" = success/success/success
-
-  # Main-only Preview lane. Pull requests and manually dispatched runs never get signing access.
-  trusted-preview-candidate:
-    if: ${{ github.repository == 'alroy214/BeatDrop' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-    needs: quality
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    outputs:
-      digest: ${{ steps.prepare.outputs.digest }}
-    steps:
+          test "$GITHUB_REPOSITORY" = alroy214/BeatDrop
+          test "$GITHUB_EVENT_NAME" = workflow_dispatch
+          test "$GITHUB_ACTOR" = alroy214
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$GITHUB_REF" = refs/heads/review/beatdrop-drive-recreate-qa-0101
+          [[ "$REVIEWED_WORKFLOW_CHILD" =~ ^[0-9a-f]{40}$ && "$REVIEWED_WORKFLOW_CHILD" == "$GITHUB_SHA" ]]
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ inputs.reviewed_workflow_child }}
+          fetch-depth: 0
           persist-credentials: false
+      - name: Verify exact test-only source and workflow-only child
+        env:
+          REVIEWED_WORKFLOW_CHILD: ${{ inputs.reviewed_workflow_child }}
+        run: |
+          set -euo pipefail
+          baseline=a51b59a1657d27b78bdd83d5983074678b08a37e
+          expected=69a72febbd9688eade8f4c7fe6959f89600a09ce
+          [[ "$REVIEWED_WORKFLOW_CHILD" =~ ^[0-9a-f]{40}$ && "$REVIEWED_WORKFLOW_CHILD" == "$GITHUB_SHA" ]]
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = "$expected"
+          test "$(git rev-parse "$expected"^)" = "$baseline"
+          test "$(git rev-list --parents -n 1 HEAD | awk '{print NF}')" = 2
+          test "$(git rev-list --parents -n 1 "$expected" | awk '{print NF}')" = 2
+          test "$(git rev-list --count "$baseline"..HEAD)" = 2
+          diff -u <(printf '%s\n' .github/workflows/android.yml) <(git diff --name-only "$expected" HEAD | LC_ALL=C sort)
+          diff -u <(printf '%s\n' app/src/managedQrTest/java/com/alroy/beatdrop/DriveProof.java) <(git diff --name-only "$baseline" "$expected" | LC_ALL=C sort)
+          test "$(git ls-tree HEAD -- .github/workflows/android.yml | awk '{print $1}')" = 100644
+          test "$(git ls-tree "$expected" -- app/src/managedQrTest/java/com/alroy/beatdrop/DriveProof.java | awk '{print $1}')" = 100644
+          git checkout --detach "$expected"
+          test "$(git rev-parse HEAD)" = "$expected"
+          sha256sum --check --strict <<'SOURCE_HASHES'
+          6a418823cb419e86fc1165613da584627e7af7ae4c73f1b44964ba61b5d0b21d  app/src/managedQrTest/java/com/alroy/beatdrop/DriveProof.java
+          c3140d8a4a6afff44408d476dd265b4a363790441174947f04280caf0c7798fb  app/src/managedQrTest/java/com/alroy/beatdrop/ManagedQrProof.java
+          f4f275f9366cc52eb4dfa262880f5756c1d57de3f5eb17648d851be1c2876ffd  tests/fixtures/synthetic-local-share.mp4.b64
+          bcb89f52d4457798a596990bf2fc505ed5730c5838bd14c075debea4274a2742  app/build.gradle
+          5544282a48413c306eb8c0983eeaadf9643ad9706bf0b7803e6b5df34f5d9f26  .github/workflows/android.yml
+          SOURCE_HASHES
+          python3 -I - "$baseline" "$expected" <<'PY_TREE'
+          import hashlib,pathlib,subprocess,sys
+          def manifest(sha):
+              result={}
+              for raw in subprocess.check_output(["git","ls-tree","-r","-z",sha]).split(b"\0"):
+                  if raw:
+                      metadata,name=raw.split(b"\t",1)
+                      mode,kind,obj=metadata.decode().split(" ")
+                      assert kind=="blob", "Unexpected non-blob tracked source"
+                      result[name.decode("utf-8")]=mode
+              return result
+          before,after=map(manifest,sys.argv[1:])
+          assert before==after and len(after)==296, "Source path or mode delta"
+          digest=hashlib.sha256()
+          for n in sorted(after):
+              p=pathlib.Path(n)
+              assert p.is_file() and not p.is_symlink(), "Nonregular checked-out source"
+              digest.update((hashlib.sha256(p.read_bytes()).hexdigest()+"  "+n+"\n").encode())
+          assert digest.hexdigest()=="464203f23021d3e195a10ead46775e8fef48b4b6ed091cd813196060ddb3e47e", "Complete source tree mismatch"
+          PY_TREE
+          test -z "$(git status --porcelain)"
+      - name: Stage and verify exact one-fixture runner
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/drive-recreate-native-qa.sh" <<'QA_SCRIPT'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          marker=BEATDROP_MANAGED_DRIVE_PROOF_PASS
+          check_raw_result() {
+            python3 -I - "$marker" "$1" <<'PY_RESULT'
+          import pathlib,sys
+          marker=sys.argv[1].encode("ascii")
+          data=pathlib.Path(sys.argv[2]).read_bytes().replace(b"\r\n",b"\n")
+          lines=[line for line in data.split(b"\n") if line != b""]
+          if lines != [b"INSTRUMENTATION_RESULT: stream=",marker,b"INSTRUMENTATION_CODE: -1"]:
+              raise SystemExit("Raw Drive recreation instrumentation did not report exactly one proof stream and RESULT_OK")
+          PY_RESULT
+          }
+          # Read only account-count headers. Never echo dump contents, account names or identities.
+          check_account_counts() {
+            python3 -I -c '
+          import re,sys
+          headers=re.findall(r"(?m)^[ \t]*Accounts:([^\r\n]*)\r?$",sys.stdin.read())
+          if not headers:
+              print("ACCOUNT_PROOF_MISSING")
+              raise SystemExit(22)
+          valid=[re.fullmatch(r"[ \t]*([0-9]+)[ \t]*",h) for h in headers]
+          if any(m and m.group(1).strip("0") for m in valid):
+              print("ACCOUNT_PROOF_NONZERO")
+              raise SystemExit(20)
+          if not all(valid):
+              print("ACCOUNT_PROOF_MALFORMED")
+              raise SystemExit(21)
+          print("ACCOUNT_PROOF_ZERO")
+          '
+          }
+          if [[ "${1:-}" == --check-accounts ]]; then
+            [[ "$#" == 2 ]]
+            check_account_counts < "$2"
+            exit
+          fi
+          if [[ "${1:-}" == --check-result ]]; then
+            [[ "$#" == 2 ]]
+            check_raw_result "$2"
+            exit
+          fi
+          [[ "$#" == 0 ]]
+          serial="${ANDROID_SERIAL:-}"
+          [[ "$serial" =~ ^emulator-[0-9]+$ ]]
+          a() { adb -s "$serial" "$@"; }
+          [[ "$(a shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
+          [[ "$(a shell getprop ro.build.type | tr -d '\r')" == userdebug ]]
+          target=com.alroy.beatdrop.managedqr
+          runner=com.alroy.beatdrop.managedqr.test/com.alroy.beatdrop.ManagedQrProof
+          proof="$RUNNER_TEMP/beatdrop-drive-recreate-proof"
+          mkdir -p "$proof"
+          packages="$(a shell pm list packages | tr -d '\r')"
+          if grep -Fxq "package:$target" <<< "$packages" || grep -Fxq "package:$target.test" <<< "$packages"; then
+            echo "::error::Disposable proof packages already installed"; exit 1
+          fi
+          # Airplane mode and no default route; no real account or provider session.
+          a shell cmd connectivity airplane-mode enable
+          a shell svc wifi disable
+          a shell svc data disable
+          sleep 2
+          offline_network() {
+            [[ "$(a shell settings get global airplane_mode_on | tr -d '\r')" == 1 ]]
+            a shell dumpsys connectivity | python3 -I -c 'import re,sys; s=sys.stdin.read(); v=re.findall(r"(?m)^\s*Active default network:\s*(\S+)\s*$",s); assert v==["none"],"Emulator has a default network or no authoritative connectivity marker"'
+          }
+          account_probe() {
+            local dump
+            if ! dump="$(a shell dumpsys account 2>/dev/null)"; then
+              echo "ACCOUNT_PROOF_ADB_FAILED"
+              return 1
+            fi
+            printf '%s\n' "$dump" | check_account_counts
+          }
+          offline_proof() {
+            offline_network
+            local rc
+            if account_probe; then
+              :
+            else
+              rc=$?
+              # Missing account-service headers alone can be a boot-readiness issue.
+              # One bounded retry; known nonzero or malformed data fails immediately.
+              if [[ "$rc" != 22 ]]; then return 1; fi
+              echo "ACCOUNT_PROOF_MISSING_RETRY_ONCE"
+              sleep 3
+              offline_network
+              if ! account_probe; then return 1; fi
+            fi
+            # Prove network isolation again before any APK install or terminal PASS.
+            offline_network
+            echo "PASS airplane mode, no default network, zero accounts" | tee -a "$proof/isolation.txt"
+          }
+          offline_proof
+          a install -t app/build/outputs/apk/debug/app-debug.apk
+          a install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          
+          # Run exactly the existing managed Drive phase, not QR, other device smoke, or provider.
+          clip=$(tr -d '\n\r' < tests/fixtures/synthetic-local-share.mp4.b64)
+          [[ -n "$clip" ]]
+          timeout 90 adb -s "$serial" shell am instrument -w -r \
+            -e fixture "$clip" -e fixturePhase drive_recreate "$runner" 2>&1 | tee "$proof/drive_recreate.txt"
+          check_raw_result "$proof/drive_recreate.txt"
+          a shell am force-stop "$target"
+          offline_proof
+          echo "BEATDROP_DRIVE_RECREATE_FOCUSED_NATIVE_QA_PASS" | tee "$proof/result.txt"
+          QA_SCRIPT
+          printf '%s  %s\n' 96a909fd7b5ba12235774fe9c9432e3f6b6b4df91c99c1bf7f291e2648ca6e38 "$RUNNER_TEMP/drive-recreate-native-qa.sh" | sha256sum --check --strict
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
@@ -233,165 +202,44 @@ jobs:
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
           cmdline-tools-version: '15859902'
-          packages: 'platforms;android-35 build-tools;35.0.0'
-      - name: Provision pinned shared Android sources when required
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - name: Provision existing pinned shared sources
+        run: bash scripts/bootstrap-shared-preferences.sh
+      - name: Build disposable managed-QR debug test APKs only
         run: |
           set -euo pipefail
-          if [[ -f shared-preferences.rev || -f shared-appearance.rev ]]; then
-            bash scripts/bootstrap-shared-preferences.sh
-          fi
-      - name: Build and validate the dedicated unsigned Preview
-        run: |
-          set -euo pipefail
-          gradle --no-daemon :app:lintRelease :app:testDebugUnitTest :app:assembleRelease \
-            -PbeatDropPreview=true -PbeatDropRun="$GITHUB_RUN_NUMBER" -PbeatDropCandidate=false
-      - name: Bind unsigned Preview APK to this run
-        id: prepare
-        run: |
-          set -euo pipefail
-          apk=app/build/outputs/apk/release/app-release-unsigned.apk
-          test -s "$apk"
+          proof="$RUNNER_TEMP/beatdrop-drive-recreate-proof"
+          mkdir -p "$proof"
+          gradle --no-daemon :app:clean :app:assembleDebug :app:assembleDebugAndroidTest \
+            -PbeatDropManagedQr=true -PbeatDropCandidate=false 2>&1 | tee "$proof/managedqr-compile.txt"
           tools="$ANDROID_HOME/build-tools/35.0.0"
-          if "$tools/apksigner" verify "$apk" >/dev/null 2>&1; then
-            echo "::error::Expected an unsigned Preview input."
-            exit 1
-          fi
-          package_line=$("$tools/aapt" dump badging "$apk" | sed -n '1p')
-          [[ "$package_line" == "package: name='com.alroy.beatdrop.preview' versionCode='$((100000 + GITHUB_RUN_NUMBER))' versionName='"*"-preview-${GITHUB_RUN_NUMBER}'"* ]]
-          hash=$(sha256sum "$apk")
-          printf 'digest=%s\n' "${hash%% *}" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+          "$tools/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | grep -F "package: name='com.alroy.beatdrop.managedqr'"
+          "$tools/aapt" dump badging app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk | grep -F "package: name='com.alroy.beatdrop.managedqr.test'"
+          printf '%s  %s\n' 96a909fd7b5ba12235774fe9c9432e3f6b6b4df91c99c1bf7f291e2648ca6e38 "$RUNNER_TEMP/drive-recreate-native-qa.sh" | sha256sum --check --strict
+      - name: Enable and verify KVM for existing disposable emulator
+        run: |
+          set -euo pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo udevadm settle --timeout=15
+          test -c /dev/kvm && test -r /dev/kvm && test -w /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2 # existing reviewed emulator convention
         with:
-          name: beatdrop-trusted-unsigned-preview
-          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          api-level: '37.0'
+          target: google_apis_ps16k
+          profile: pixel_9_pro
+          arch: x86_64
+          disable-animations: true
+          disable-linux-hw-accel: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -noaudio
+          pre-emulator-launch-script: >-
+            bash -euo pipefail -c '"$ANDROID_HOME/emulator/emulator" -accel-check'
+          script: bash "$RUNNER_TEMP/drive-recreate-native-qa.sh"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: beatdrop-drive-recreate-native-proof
+          path: ${{ runner.temp }}/beatdrop-drive-recreate-proof/
           if-no-files-found: error
-          retention-days: 1
-          overwrite: true
-
-  sign-official-preview:
-    if: ${{ github.repository == 'alroy214/BeatDrop' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-    needs: [required-validation, trusted-preview-candidate]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    environment: beatdrop-preview-signing
-    permissions:
-      contents: read
-    steps:
-      # No checkout or project/build scripts in a job that can read signing credentials.
-      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
-        with:
-          cmdline-tools-version: '15859902'
-          packages: 'build-tools;35.0.0'
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: beatdrop-trusted-unsigned-preview
-          path: unsigned/
-      - name: Recheck exact unsigned input before making credentials available
-        env:
-          EXPECTED_INPUT_SHA256: ${{ needs.trusted-preview-candidate.outputs.digest }}
-        run: |
-          set -euo pipefail
-          [[ "$EXPECTED_INPUT_SHA256" =~ ^[a-f0-9]{64}$ ]]
-          apk=unsigned/app-release-unsigned.apk
-          printf '%s  %s\n' "$EXPECTED_INPUT_SHA256" "$apk" | sha256sum -c -
-          tools="$ANDROID_HOME/build-tools/35.0.0"
-          package_line=$("$tools/aapt" dump badging "$apk" | sed -n '1p')
-          [[ "$package_line" == "package: name='com.alroy.beatdrop.preview' versionCode='$((100000 + GITHUB_RUN_NUMBER))' versionName='"*"-preview-${GITHUB_RUN_NUMBER}'"* ]]
-          ! "$tools/apksigner" verify "$apk" >/dev/null 2>&1
-      - name: Sign exact APK with the permanent BeatDrop Preview key
-        env:
-          KEYSTORE_B64: ${{ secrets.BEATDROP_PREVIEW_KEYSTORE_B64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.BEATDROP_PREVIEW_KEYSTORE_PASSWORD }}
-        run: |
-          set -euo pipefail
-          if [[ -z "$KEYSTORE_B64" || -z "$KEYSTORE_PASSWORD" ]]; then
-            echo "::error::The protected BeatDrop Preview signing credentials are not configured."
-            exit 1
-          fi
-          umask 077
-          key_dir=$(mktemp -d "$RUNNER_TEMP/beatdrop-sign.XXXXXXXX")
-          trap 'rm -rf -- "$key_dir"' EXIT
-          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$key_dir/key.p12"
-          unset KEYSTORE_B64
-          tools="$ANDROID_HOME/build-tools/35.0.0"
-          mkdir signed
-          "$tools/apksigner" sign --ks "$key_dir/key.p12" --ks-type PKCS12 \
-            --ks-key-alias beatdrop-preview --ks-pass env:KEYSTORE_PASSWORD \
-            --key-pass env:KEYSTORE_PASSWORD --v4-signing-enabled false \
-            --out "signed/BeatDrop.Preview.${GITHUB_RUN_NUMBER}.apk" unsigned/app-release-unsigned.apk
-      - name: Verify official certificate, package, version and digest
-        run: |
-          set -euo pipefail
-          apk="signed/BeatDrop.Preview.${GITHUB_RUN_NUMBER}.apk"
-          tools="$ANDROID_HOME/build-tools/35.0.0"
-          verification=$("$tools/apksigner" verify --verbose --print-certs "$apk")
-          mapfile -t fingerprints < <(sed -n 's/^Signer #[0-9]\+ certificate SHA-256 digest: //p' <<< "$verification")
-          expected=5720fbe8b8c52345f1cdcf1f05425849c270e0dad5c98d23184b91329607fc7c
-          [[ ${#fingerprints[@]} -eq 1 && "${fingerprints[0]}" == "$expected" ]]
-          grep -Fqx 'Verified using v2 scheme (APK Signature Scheme v2): true' <<< "$verification"
-          package_line=$("$tools/aapt" dump badging "$apk" | sed -n '1p')
-          [[ "$package_line" == "package: name='com.alroy.beatdrop.preview' versionCode='$((100000 + GITHUB_RUN_NUMBER))' versionName='"*"-preview-${GITHUB_RUN_NUMBER}'"* ]]
-          printf 'Verified BeatDrop Preview artifact\n\n' >> "$GITHUB_STEP_SUMMARY"
-          sha256sum "$apk" >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: BeatDrop.Preview.${{ github.run_number }}-signed
-          path: signed/BeatDrop.Preview.${{ github.run_number }}.apk
-          if-no-files-found: error
-          retention-days: 30
-          overwrite: true
-
-  # Publish the signed Preview as the preview-N release the in-app updater
-  # feed reads (PreviewUpdateContract). Without this the signed APK stays a
-  # CI artifact and installed Preview builds never see an update.
-  publish-preview-release:
-    if: ${{ github.repository == 'alroy214/BeatDrop' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-    needs: [sign-official-preview]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    steps:
-      # No checkout: publish the exact signed artifact, nothing from the tree.
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: BeatDrop.Preview.${{ github.run_number }}-signed
-          path: signed/
-      - name: Publish preview-${{ github.run_number }} release for the updater feed
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUN: ${{ github.run_number }}
-          SHA: ${{ github.sha }}
-        run: |
-          set -euo pipefail
-          apk="BeatDrop.Preview.${RUN}.apk"
-          test -s "signed/$apk"
-          (cd signed && sha256sum "$apk" > SHA256SUMS)
-          cat signed/SHA256SUMS
-          if gh release view "preview-${RUN}" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "preview-${RUN}" --repo "$GITHUB_REPOSITORY" --clobber "signed/$apk" signed/SHA256SUMS
-          else
-            gh release create "preview-${RUN}" --repo "$GITHUB_REPOSITORY" --prerelease \
-              --target "$SHA" --title "BeatDrop Preview ${RUN}" \
-              --notes "Signed BeatDrop Preview ${RUN} from main ${SHA}. Installed Preview builds update to this release through the in-app updater." \
-              "signed/$apk" signed/SHA256SUMS
-          fi
-          gh release view "preview-${RUN}" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'
-          # Rolling channel manifest: installed Preview builds read this
-          # stable asset instead of the rate-limited unauthenticated API.
-          hash=$(cut -d' ' -f1 signed/SHA256SUMS)
-          size=$(stat -c%s "signed/$apk")
-          printf '{"run":%s,"size":%s,"sha256":"%s"}\n' "$RUN" "$size" "$hash" > preview-update.json
-          cat preview-update.json
-          current=$(gh release download preview-channel --repo "$GITHUB_REPOSITORY" --pattern preview-update.json --output - 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin).get("run",0))' || true)
-          if [[ -n "$current" && "$current" -ge "$RUN" ]]; then
-            echo "preview-channel already at run $current; not regressing to $RUN"
-          elif gh release view preview-channel --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload preview-channel --repo "$GITHUB_REPOSITORY" --clobber preview-update.json
-          else
-            gh release create preview-channel --repo "$GITHUB_REPOSITORY" --prerelease --target "$SHA" --title "BeatDrop Preview channel" --notes "Rolling manifest pointing installed Preview builds at the latest preview run release. Do not install from here." preview-update.json
-          fi
+          retention-days: 7
