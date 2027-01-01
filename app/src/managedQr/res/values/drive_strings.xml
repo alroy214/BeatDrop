@@ -41,4 +41,11 @@
     <string name="drive_discard_local_copy">Remove local upload copy</string>
     <string name="drive_discard_local_copy_note">Remove the temporary copy only? The original video, the Drive file and recovery identity will stay unchanged.</string>
     <string name="drive_local_copy_removed">Local upload copy removed.</string>
+    <string name="drive_reconnect_only_button">Reconnect Google account only</string>
+    <string name="drive_reconnect_only_checking">Checking local recovery…</string>
+    <string name="drive_reconnect_only_needed">Reconnect the original Google account. This will not upload anything.</string>
+    <string name="drive_reconnect_only_connected">Google account connected. Upload requires a separate action.</string>
+    <string name="drive_reconnect_only_held">Google account connected. This video has recovery data that needs review.</string>
+    <string name="drive_reconnect_only_unavailable">Recovery connection could not be verified. Nothing is being uploaded.</string>
+    <string name="drive_reconnect_only_completed">Google account connected. Verify the existing upload before sharing.</string>
 </resources>
