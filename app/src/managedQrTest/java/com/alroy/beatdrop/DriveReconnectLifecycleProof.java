@@ -43,13 +43,69 @@ final class DriveReconnectLifecycleProof {
     private static final String QUEUE_ALIAS = "beatdrop.drive.sync-queue.v1";
     private static final byte[] DATA = {12, 34, 56, 78};
     private final Instrumentation device;
+    // Test-only diagnostics. No values from accounts, intents, tokens or provider payloads.
+    static final String DIAGNOSTIC_TAG = "BeatDropRcQA";
+    private volatile String diagnosticPhase = "fixture-created";
+    private volatile long diagnosticSince = android.os.SystemClock.elapsedRealtime();
+    private volatile boolean diagnosticDone;
+    private Thread diagnosticThread;
     private Context context;
     private DriveSyncQueue.Job paused;
 
     DriveReconnectLifecycleProof(Instrumentation device) { this.device = device; }
 
+    private void checkpoint(String phase) {
+        diagnosticSince = android.os.SystemClock.elapsedRealtime();
+        diagnosticPhase = phase;
+        android.util.Log.i(DIAGNOSTIC_TAG, "PHASE " + phase);
+    }
+
+    /** Stack frames contain only code locations, not arguments, credentials, or payloads. */
+    private void stack(String role, Thread thread) {
+        android.util.Log.w(DIAGNOSTIC_TAG, "STALL " + role + " state=" + thread.getState());
+        StackTraceElement[] frames = thread.getStackTrace();
+        for (int i = 0; i < Math.min(frames.length, 32); i++)
+            android.util.Log.w(DIAGNOSTIC_TAG, "FRAME " + role + " " + frames[i].getClassName()
+                    + "." + frames[i].getMethodName() + ":" + frames[i].getLineNumber());
+    }
+
+    private void startDiagnosticWatchdog(Thread instrumentationThread) {
+        Thread mainThread = android.os.Looper.getMainLooper().getThread();
+        diagnosticThread = new Thread(() -> {
+            String reported = null;
+            while (!diagnosticDone) {
+                try { Thread.sleep(1000); }
+                catch (InterruptedException done) { return; }
+                String phase = diagnosticPhase;
+                if (!diagnosticDone && !phase.equals(reported)
+                        && android.os.SystemClock.elapsedRealtime() - diagnosticSince >= 15000) {
+                    reported = phase;
+                    android.util.Log.w(DIAGNOSTIC_TAG, "STALL phase=" + phase);
+                    stack("instrumentation", instrumentationThread);
+                    stack("main", mainThread);
+                }
+            }
+        }, "beatdrop-reconnect-proof-watchdog");
+        diagnosticThread.setDaemon(true);
+        diagnosticThread.start();
+    }
+
     void run() throws Exception {
+        checkpoint("fixture-enter");
+        startDiagnosticWatchdog(Thread.currentThread());
+        try {
+            runProof();
+            checkpoint("fixture-returned");
+        } finally {
+            diagnosticDone = true;
+            diagnosticThread.interrupt();
+        }
+    }
+
+    private void runProof() throws Exception {
+        checkpoint("target-context-before");
         context = device.getTargetContext();
+        checkpoint("target-context-after");
         require("com.alroy.beatdrop.managedqr".equals(context.getPackageName()), "Disposable proof package required");
         require(android.os.Build.VERSION.SDK_INT >= 29, "Actual post-pause lifecycle fixture requires API 29+");
         File dir = context.getNoBackupFilesDir();
@@ -58,29 +114,51 @@ final class DriveReconnectLifecycleProof {
         File journal = new File(dir, "drive-upload-" + DriveUploadJournal.hash(VIDEO));
         List<File> fixtures = List.of(queueFile, new File(queueFile + ".bak"), new File(queueFile + ".new"),
                 stage, new File(stage + ".tmp"), journal, new File(journal + ".bak"), new File(journal + ".new"));
+        checkpoint("keystore-before");
         KeyStore keys = KeyStore.getInstance("AndroidKeyStore"); keys.load(null);
+        checkpoint("keystore-after");
         require(!keys.containsAlias(QUEUE_ALIAS) && fixtures.stream().noneMatch(File::exists),
                 "Existing account or files are not disposable fixture state");
         try {
             String hash = DriveUploadJournal.hex(java.security.MessageDigest.getInstance("SHA-256").digest(DATA));
             var selected = new DriveSyncQueue.Selection(VIDEO, "Reconnect synthetic", hash, DATA.length, "video/mp4");
+            checkpoint("queue-open-before");
             var q = DriveSyncNativeRunner.queue(context);
+            checkpoint("queue-open-after");
             var initial = new IdentityOnly(OWNER);
             var fresh = new DriveSyncQueue.FreshSelection(UUID.randomUUID(), selected);
+            checkpoint("capture-selected-before");
             var attempt = q.captureSelected(DriveSyncQueue.confirmSelected(fresh));
+            checkpoint("capture-selected-after");
+            checkpoint("reserve-selected-before");
             var privateSession = q.reserveSelected(attempt, EMAIL, initial, (exact, recovered) -> {});
+            checkpoint("reserve-selected-after");
+            checkpoint("materialize-before");
             q.materializeSelected(privateSession, new ByteArrayInputStream(DATA));
+            checkpoint("materialize-after");
             disconnect();
             paused = q.lookupOwned(VIDEO);
             require(paused.phase() == DriveSyncQueue.Phase.PAUSED && paused.ongoingConsent() != null,
                     "Synthetic selected recovery was not durably paused");
+            checkpoint("verifyExternalResultsDeferredOnce-before");
             verifyExternalResultsDeferredOnce();
+            checkpoint("verifyExternalResultsDeferredOnce-after");
             disconnect();
+            checkpoint("verifyWrongOwner-before");
             verifyWrongOwner();
+            checkpoint("verifyWrongOwner-after");
+            checkpoint("verifyCaptureCanceled-before");
             verifyCaptureCanceled();
+            checkpoint("verifyCaptureCanceled-after");
+            checkpoint("verifyAuthorizationCanceled-before");
             verifyAuthorizationCanceled();
+            checkpoint("verifyAuthorizationCanceled-after");
+            checkpoint("verifyInFlightIdentityCanceled-before");
             verifyInFlightIdentityCanceled();
+            checkpoint("verifyInFlightIdentityCanceled-after");
+            checkpoint("verifyRotationRetiresCallback-before");
             verifyRotationRetiresCallback();
+            checkpoint("verifyRotationRetiresCallback-after");
             verifyNoRun();
             require(fixtures.subList(3, fixtures.size()).stream().noneMatch(File::exists),
                     "Reconnect created a stage or upload journal");
@@ -92,9 +170,11 @@ final class DriveReconnectLifecycleProof {
     }
 
     private void disconnect() throws IOException {
+        checkpoint("disconnect-before");
         try (var fence = DriveSyncQueue.disconnectTap()) {
             DriveSyncNativeRunner.queue(context).disconnectOwned(VIDEO);
         }
+        checkpoint("disconnect-after");
     }
 
     private void verifyNoRun() throws IOException {
@@ -182,12 +262,14 @@ final class DriveReconnectLifecycleProof {
                           Authorization auth, ExecutorService io) {}
 
     private Screen open(String owner) throws Exception {
+        checkpoint("open-startActivitySync-before");
         DriveDeliveryActivity activity = (DriveDeliveryActivity) device.startActivitySync(new Intent(context, DriveDeliveryActivity.class)
                 .putExtra("video", VIDEO).putExtra("label", "Reconnect synthetic").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        device.waitForIdleSync();
+        checkpoint("open-startActivitySync-after");
+        idle("open");
         var registry = new Registry(); var auth = new Authorization(owner);
         AtomicReference<Screen> result = new AtomicReference<>();
-        main(() -> {
+        main("open-inject-synthetic-boundary", () -> {
             var original = (DriveReconnectOnlyUi) field(activity, "reconnectUi");
             var panel = (LinearLayout)((TextView)field(original,"detail")).getParent();
             var io = (ExecutorService)field(original,"io");
@@ -212,7 +294,7 @@ final class DriveReconnectLifecycleProof {
     }
 
     private void click(Screen screen) throws Exception {
-        main(() -> {
+        main("click-reconnect", () -> {
             require(enabled(screen), "Reconnect-only button not enabled");
             require(((Button)field(screen.ui(),"button")).performClick(), "Reconnect click failed");
         });
@@ -230,12 +312,14 @@ final class DriveReconnectLifecycleProof {
         var observer = new Application.ActivityLifecycleCallbacks() {
             public void onActivityPostPaused(Activity a) {
                 if (a != screen.activity()) return;
+                android.util.Log.i(DIAGNOSTIC_TAG, "PHASE cover-post-paused-enter");
                 paused.incrementAndGet();
                 try {
                     require(screen.activity().getLifecycle().getCurrentState() == Lifecycle.State.STARTED,
                             "Actual post-pause lifecycle did not reach STARTED");
                     if (atStarted != null) atStarted.run();
                 } catch (Throwable problem) { failure.set(problem); }
+                finally { android.util.Log.i(DIAGNOSTIC_TAG, "PHASE cover-post-paused-exit"); }
             }
             public void onActivityResumed(Activity a) {}
             public void onActivityCreated(Activity a,Bundle b) {}
@@ -248,27 +332,31 @@ final class DriveReconnectLifecycleProof {
         app.registerActivityLifecycleCallbacks(observer);
         Activity overlay = null;
         try {
+            checkpoint("cover-startActivitySync-before");
             overlay = device.startActivitySync(new Intent(context, DriveDeliveryActivity.class)
                     .putExtra("video","content://media/external/video/media/190023487112500")
                     .putExtra("label","Inert lifecycle cover").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            checkpoint("cover-startActivitySync-after");
             require(overlay != screen.activity(), "Fixture cover did not create a second Activity");
             await(() -> screen.activity().getLifecycle().getCurrentState() == Lifecycle.State.CREATED,
                     "Actual covered lifecycle did not reach STOPPED");
             require(paused.get() == 1 && failure.get() == null, "Actual STARTED callback failed");
             return overlay;
         } catch (Throwable problem) {
-            if (overlay != null) { Activity failed=overlay; main(failed::finish); }
+            if (overlay != null) { Activity failed=overlay; main("failed-cover-finish", failed::finish); }
             throw new AssertionError("Actual lifecycle cover failed",problem);
         } finally { app.unregisterActivityLifecycleCallbacks(observer); }
     }
     private void uncover(Screen screen, Activity overlay) throws Exception {
-        main(overlay::finish);
+        main("uncover-finish", overlay::finish);
         await(() -> screen.activity().getLifecycle().getCurrentState() == Lifecycle.State.RESUMED,
                 "Actual lifecycle did not resume after cover");
     }
     private void close(Screen screen) throws Exception {
-        main(screen.activity()::finish); device.waitForIdleSync();
+        main("close-finish", screen.activity()::finish); idle("close");
+        checkpoint("close-worker-termination-before");
         require(screen.io().awaitTermination(10,TimeUnit.SECONDS), "Fixture worker did not terminate");
+        checkpoint("close-worker-termination-after");
     }
 
     private void verifyExternalResultsDeferredOnce() throws Exception {
@@ -279,11 +367,11 @@ final class DriveReconnectLifecycleProof {
             try { require(screen.auth().requests == 0, "Picker authorized before RESUMED"); }
             finally { uncover(screen,pickerCover); }
             require(screen.auth().requests == 1, "Picker result was not delivered exactly once");
-            main(() -> screen.auth().deliver(true));
+            main("authorization-resolution-callback", () -> screen.auth().deliver(true));
             require(screen.registry().resolutionLaunches == 1, "Consent was not launched once");
             Activity consentCover = cover(screen,null);
             try {
-                main(screen.registry()::resolutionResult);
+                main("resolution-result-callback", screen.registry()::resolutionResult);
                 require(screen.auth().decodes == 0 && screen.auth().tokenReads == 0, "Stopped consent extracted a token");
             } finally { uncover(screen,consentCover); }
             await(() -> !screen.ui().active(), "Connection-only action did not settle");
@@ -301,8 +389,8 @@ final class DriveReconnectLifecycleProof {
         Screen screen = open("WrongFixtureOwner");
         try {
             startPicker(screen);
-            main(screen.registry()::pickerResult);
-            main(() -> screen.auth().deliver(false));
+            main("picker-result-callback", screen.registry()::pickerResult);
+            main("authorization-token-callback", () -> screen.auth().deliver(false));
             await(() -> !screen.ui().active(), "Wrong-owner callback did not settle");
             require(screen.auth().identity.reads.get() == 1
                     && DriveSyncNativeRunner.queue(context).rememberedAccount() == null,
@@ -333,10 +421,10 @@ final class DriveReconnectLifecycleProof {
     private void verifyAuthorizationCanceled() throws Exception {
         Screen screen = open(OWNER);
         try {
-            startPicker(screen); main(screen.registry()::pickerResult);
+            startPicker(screen); main("picker-result-callback", screen.registry()::pickerResult);
             require(screen.auth().requests == 1, "Authorization callback not pending");
             Activity overlay = cover(screen,null);
-            try { main(() -> screen.auth().deliver(true)); } finally { uncover(screen,overlay); }
+            try { main("authorization-resolution-callback", () -> screen.auth().deliver(true)); } finally { uncover(screen,overlay); }
             await(() -> enabled(screen), "Canceled authorization stuck busy");
             require(screen.registry().resolutionLaunches == 0 && screen.auth().identity.reads.get() == 0,
                     "Paused authorization launched resolution or identity proof");
@@ -349,7 +437,7 @@ final class DriveReconnectLifecycleProof {
         var identity = screen.auth().identity;
         identity.entered = new CountDownLatch(1); identity.release = new CountDownLatch(1);
         try {
-            startPicker(screen); main(screen.registry()::pickerResult); main(() -> screen.auth().deliver(false));
+            startPicker(screen); main("picker-result-callback", screen.registry()::pickerResult); main("authorization-token-callback", () -> screen.auth().deliver(false));
             require(identity.entered.await(5,TimeUnit.SECONDS), "Synthetic identity request not admitted");
             Activity overlay = cover(screen,null);
             try { identity.release.countDown(); } finally { uncover(screen,overlay); }
@@ -367,7 +455,10 @@ final class DriveReconnectLifecycleProof {
         CountDownLatch resumed = new CountDownLatch(1);
         var observer = new Application.ActivityLifecycleCallbacks() {
             public void onActivityResumed(Activity a) {
-                if (a != screen.activity() && a instanceof DriveDeliveryActivity) { replacement.set(a); resumed.countDown(); }
+                if (a != screen.activity() && a instanceof DriveDeliveryActivity) {
+                    android.util.Log.i(DIAGNOSTIC_TAG, "PHASE rotation-resumed-callback");
+                    replacement.set(a); resumed.countDown();
+                }
             }
             public void onActivityCreated(Activity a,Bundle b) {}
             public void onActivityStarted(Activity a) {}
@@ -379,9 +470,11 @@ final class DriveReconnectLifecycleProof {
         app.registerActivityLifecycleCallbacks(observer);
         try {
             startPicker(screen);
-            main(screen.activity()::recreate);
+            main("rotation-recreate", screen.activity()::recreate);
+            checkpoint("rotation-resume-latch-before");
             require(resumed.await(10,TimeUnit.SECONDS), "Recreated Activity not resumed");
-            main(() -> screen.registry().dispatchResult(screen.registry().pickerCode, Activity.RESULT_OK,
+            checkpoint("rotation-resume-latch-after");
+            main("rotation-stale-picker-callback", () -> screen.registry().dispatchResult(screen.registry().pickerCode, Activity.RESULT_OK,
                     new Intent().putExtra(AccountManager.KEY_ACCOUNT_NAME,EMAIL)
                             .putExtra(AccountManager.KEY_ACCOUNT_TYPE,"com.google")));
             require(screen.auth().requests == 0 && screen.auth().identity.reads.get() == 0,
@@ -392,14 +485,16 @@ final class DriveReconnectLifecycleProof {
             app.unregisterActivityLifecycleCallbacks(observer);
             Activity next=replacement.get();
             if (next!=null) {
-                main(next::finish); device.waitForIdleSync();
+                main("rotation-finish", next::finish); idle("rotation");
+                checkpoint("rotation-worker-termination-before");
                 require(screen.io().awaitTermination(10,TimeUnit.SECONDS), "Rotated fixture worker did not terminate");
+                checkpoint("rotation-worker-termination-after");
             } else close(screen);
         }
     }
 
     private void noTransfer(Screen screen) throws Exception {
-        main(() -> {
+        main("verify-no-transfer", () -> {
             var link = (DriveDeliveryActivity.LinkState)field(screen.activity(),"linkState");
             require(link.uploadToken == null && link.uploadSession == null && link.admittedShareBinding == null
                     && link.uploadUi.getValue() == null && link.linkUi.getValue() == null
@@ -416,17 +511,28 @@ final class DriveReconnectLifecycleProof {
     }
     @FunctionalInterface interface Action { void run() throws Exception; }
     @FunctionalInterface interface Condition { boolean get() throws Exception; }
-    private void main(Action action) throws Exception {
+    private void idle(String stage) {
+        checkpoint(stage + "-waitForIdleSync-before");
+        device.waitForIdleSync();
+        checkpoint(stage + "-waitForIdleSync-after");
+    }
+    private void main(String stage, Action action) throws Exception {
+        checkpoint(stage + "-runOnMainSync-before");
+        mainQuiet(action);
+        checkpoint(stage + "-runOnMainSync-after");
+    }
+    private void mainQuiet(Action action) throws Exception {
         AtomicReference<Throwable> failure=new AtomicReference<>();
         device.runOnMainSync(() -> {try{action.run();}catch(Throwable t){failure.set(t);}});
         if (failure.get()!=null) throw new AssertionError("Fixture main action failed",failure.get());
     }
     private void await(Condition condition,String message) throws Exception {
+        checkpoint("await-before: " + message);
         long end=android.os.SystemClock.uptimeMillis()+10000;
         while(android.os.SystemClock.uptimeMillis()<end){
             AtomicReference<Boolean> value=new AtomicReference<>(false);
-            main(()->value.set(condition.get()));
-            if(value.get())return;
+            mainQuiet(()->value.set(condition.get()));
+            if(value.get()){checkpoint("await-after: " + message);return;}
             Thread.sleep(25);
         }
         throw new AssertionError(message);
