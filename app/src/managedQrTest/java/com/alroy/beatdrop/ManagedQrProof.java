@@ -30,6 +30,16 @@ public final class ManagedQrProof extends Instrumentation {
 
     @Override public void onStart() {
         try {
+            if ("drive_sync_store".equals(args.getString("fixturePhase"))) {
+                DriveSyncQueueStoreProof.run(getTargetContext());
+                result(Activity.RESULT_OK, "BEATDROP_DRIVE_SYNC_STORE_PASS");
+                return;
+            }
+            if ("drive_sync_native".equals(args.getString("fixturePhase"))) {
+                new DriveSyncNativeProof(this).run();
+                result(Activity.RESULT_OK, "BEATDROP_DRIVE_SYNC_NATIVE_PASS");
+                return;
+            }
             if ("drive_recreate".equals(args.getString("fixturePhase"))) {
                 new DriveProof(this).run(args.getString("fixture"));
                 result(Activity.RESULT_OK, "BEATDROP_MANAGED_DRIVE_PROOF_PASS");
