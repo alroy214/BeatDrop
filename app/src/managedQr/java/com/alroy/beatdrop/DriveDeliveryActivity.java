@@ -51,6 +51,7 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
     private Button share;
     private Button disconnect;
     private Button discard;
+    private DriveReconnectOnlyUi reconnectUi;
     private String video;
     private String label;
     private String accessToken;
@@ -256,6 +257,9 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         status.setText(R.string.drive_private_explainer);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         panel.addView(status);
+        LinearLayout reconnectPanel = new LinearLayout(this);
+        reconnectPanel.setOrientation(LinearLayout.VERTICAL);
+        panel.addView(reconnectPanel);
         upload = new MaterialButton(this);
         upload.setText(R.string.drive_upload_private);
         upload.setOnClickListener(v -> authorizeUpload());
@@ -317,6 +321,12 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         getWindow().setBackgroundDrawableResource(android.R.color.transparent);
         MaterialUi.dialog(this).setView(root).setOnDismissListener(d -> finish()).show();
         linkState = new ViewModelProvider(this).get(LinkState.class);
+        reconnectUi = new DriveReconnectOnlyUi(this, video, reconnectPanel, linkState.privateUploadIo,
+                () -> !busy && !awaitingConsent && linkState.pendingTap == null &&
+                        linkState.manualAction == null && linkState.pendingLauncherAction == null &&
+                        linkState.disconnectUi.getValue() == null && activeShareConfirmation == null,
+                () -> setBusy(R.string.drive_authorizing), this::reconnectFinished,
+                this::renderIdleButtons);
         if (linkState.selectedAccount != null) accountLabel.setText(linkState.selectedAccount.name);
         PrivateDriveReceipt.Completed previous = linkState.privateReceipt.forVideo(video);
         boolean restoringPending = saved != null && saved.getBoolean(AWAITING_CONSENT);
@@ -335,6 +345,7 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         linkState.uploadUi.observe(this, this::renderPrivateUpload);
         linkState.linkUi.observe(this, this::renderLinkCreation);
         linkState.disconnectUi.observe(this, this::renderDisconnect);
+        reconnectUi.refreshIfUnrequested();
     }
 
     @Override protected void onSaveInstanceState(Bundle outState) {
@@ -565,6 +576,7 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
     }
 
     private void renderPrivateUpload(UploadUi state) {
+        if (reconnectUi != null && reconnectUi.active()) return;
         if (isFinishing() || isDestroyed() || !video.equals(linkState.uploadVideo)
                 || awaitingConsent || linkState.pendingTap != null || linkState.manualAction != null
                 || linkState.disconnectUi.getValue() != null || linkState.review.forVideo(video) != null) return;
@@ -953,6 +965,7 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
     }
 
     private void renderLinkCreation(LinkUi state) {
+        if (reconnectUi != null && reconnectUi.active()) return;
         if (state == null || isFinishing() || isDestroyed() || !video.equals(state.video())
                 || linkState.pendingTap != null || linkState.manualAction != null || linkState.disconnectUi.getValue() != null) return;
         if (state.running()) {
@@ -1166,6 +1179,19 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         share.setEnabled(false);
         disconnect.setEnabled(false);
         discard.setEnabled(false);
+        if (reconnectUi != null) reconnectUi.updateButton();
+    }
+
+    private void reconnectFinished(int message) {
+        // Reconnect authorizes connection only. Do not reuse any previous transfer credential.
+        accessToken = null;
+        linkState.uploadToken = null;
+        linkState.uploadSession = null;
+        linkState.admittedShareBinding = null;
+        linkState.privateReceipt.expireToken(video);
+        linkState.selectedAccount = null;
+        accountLabel.setText("");
+        showIdle(message);
     }
 
     private void showIdle(int message) {
@@ -1182,18 +1208,29 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         int truthful = showPermissionStatus && linkUnavailable ? R.string.drive_viewing_enabled_link_missing
                 : showPermissionStatus && permissionUnresolved ? R.string.drive_permission_unresolved : message;
         status.setText(truthful);
-        boolean awaitingResult = linkState.pendingLauncherAction != null || linkState.disconnectUi.getValue() != null;
-        upload.setEnabled(!awaitingResult && fileId == null && !alreadyShared);
+        if (reconnectUi != null) reconnectUi.refresh();
+        renderIdleButtons();
+    }
+
+    private void renderIdleButtons() {
+        if (isFinishing() || isDestroyed() || linkState == null) return;
+        boolean alreadyShared = linkState.review.forVideo(video) != null;
+        boolean permissionUnresolved = !alreadyShared && fileId != null && fileId.equals(linkState.unresolvedPermissionFileId);
+        boolean awaitingResult = busy || linkState.pendingLauncherAction != null || linkState.disconnectUi.getValue() != null;
+        boolean held = reconnectUi != null && reconnectUi.blocksManual();
+        upload.setEnabled(!awaitingResult && !held && fileId == null && !alreadyShared);
         disconnect.setEnabled(!awaitingResult);
-        discard.setEnabled(!awaitingResult);
+        discard.setEnabled(!awaitingResult && !held);
         upload.setText(linkState.uploadSession == null ? R.string.drive_upload_private : R.string.drive_resume_upload);
         share.setText(alreadyShared ? R.string.drive_link_options
                 : fileId != null && accessToken == null ? R.string.drive_reconnect
                 : permissionUnresolved ? R.string.drive_check_link : R.string.drive_create_link);
-        share.setEnabled(!awaitingResult && (alreadyShared || fileId != null));
+        share.setEnabled(!awaitingResult && !held && (alreadyShared || fileId != null));
+        if (reconnectUi != null) reconnectUi.updateButton();
     }
 
     @Override protected void onDestroy() {
+        if (reconnectUi != null) reconnectUi.close();
         if (linkState != null) {
             // No worker capture is resurrected after rotation; only a launched
             // Android result may retain its exact in-memory action in the ViewModel.
