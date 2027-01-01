@@ -41,4 +41,11 @@
     <string name="drive_discard_local_copy">Eliminar copia local de subida</string>
     <string name="drive_discard_local_copy_note">¿Eliminar solo la copia temporal? El video original, el archivo de Drive y la identidad de recuperación no cambiarán.</string>
     <string name="drive_local_copy_removed">Copia local de subida eliminada.</string>
+    <string name="drive_reconnect_only_button">Reconectar solo la cuenta de Google</string>
+    <string name="drive_reconnect_only_checking">Comprobando la recuperación local…</string>
+    <string name="drive_reconnect_only_needed">Reconecta la cuenta de Google original. No se subirá nada.</string>
+    <string name="drive_reconnect_only_connected">Cuenta de Google conectada. Para subir se requiere otra acción.</string>
+    <string name="drive_reconnect_only_held">Cuenta de Google conectada. Los datos de recuperación de este vídeo requieren revisión.</string>
+    <string name="drive_reconnect_only_unavailable">No se pudo comprobar la conexión de recuperación. No se está subiendo nada.</string>
+    <string name="drive_reconnect_only_completed">Cuenta de Google conectada. Verifica la subida existente antes de compartir.</string>
 </resources>
