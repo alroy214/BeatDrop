@@ -41,4 +41,11 @@
     <string name="drive_discard_local_copy">הסר עותק העלאה מקומי</string>
     <string name="drive_discard_local_copy_note">להסיר רק את העותק הזמני? הסרטון המקורי, הקובץ ב־Drive ומזהה השחזור לא ישתנו.</string>
     <string name="drive_local_copy_removed">עותק ההעלאה המקומי הוסר.</string>
+    <string name="drive_reconnect_only_button">חיבור מחדש לחשבון Google בלבד</string>
+    <string name="drive_reconnect_only_checking">בודק שחזור מקומי…</string>
+    <string name="drive_reconnect_only_needed">יש לחבר מחדש את חשבון Google המקורי. לא יועלה דבר.</string>
+    <string name="drive_reconnect_only_connected">חשבון Google מחובר. העלאה דורשת פעולה נפרדת.</string>
+    <string name="drive_reconnect_only_held">חשבון Google מחובר. נתוני השחזור של סרטון זה דורשים בדיקה.</string>
+    <string name="drive_reconnect_only_unavailable">לא ניתן לאמת את החיבור לשחזור. אין העלאה.</string>
+    <string name="drive_reconnect_only_completed">חשבון Google מחובר. יש לאמת את ההעלאה הקיימת לפני שיתוף.</string>
 </resources>
