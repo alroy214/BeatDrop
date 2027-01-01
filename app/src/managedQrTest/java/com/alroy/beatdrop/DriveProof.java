@@ -138,6 +138,7 @@ final class DriveProof {
             require(drive != null, "Direct Home action did not open Drive screen");
             Activity opened = drive;
             device.waitForIdleSync();
+            awaitLocalRecoveryNone(opened);
             onMain(() -> {
                 Intent actual = opened.getIntent();
                 require(actual.getExtras() != null && actual.getExtras().keySet().equals(java.util.Set.of("video", "label"))
@@ -303,6 +304,13 @@ final class DriveProof {
                 require(label("drive_check_link").contentEquals(button(activity, "share").getText()),
                         "Unresolved receipt did not offer read-only link check");
             });
+            awaitLocalRecoveryNone(activity);
+            onMain(() -> {
+                require(!button(activity, "upload").isEnabled() && button(activity, "share").isEnabled(),
+                        "Unresolved receipt did not restore only the permitted link check");
+                require(label("drive_check_link").contentEquals(button(activity, "share").getText()),
+                        "Settled recovery changed the unresolved receipt action");
+            });
         } finally { onMain(activity::finish); }
         device.waitForIdleSync();
     }
@@ -404,13 +412,21 @@ final class DriveProof {
                 original.recreate();
             });
             require(resumed.await(12, TimeUnit.SECONDS), "Pending consent screen did not recreate");
+            Activity replacement = next.get();
             onMain(() -> {
-                Activity replacement = next.get();
                 require(!button(replacement, "upload").isEnabled(), "Duplicate authorization offered during result wait");
                 Method callback = replacement.getClass().getDeclaredMethod("onAuthorizationResult", int.class, Intent.class);
                 callback.setAccessible(true);
                 callback.invoke(replacement, lostLinkReceipt ? Activity.RESULT_OK : Activity.RESULT_CANCELED,
                         lostLinkReceipt ? new Intent() : null);
+                // The result clears the old action immediately; a new manual action
+                // remains blocked while the selected URI's fresh local proof runs.
+                require(localRecoveryStatus(replacement) == null, "Fresh local recovery proof was skipped");
+                require(!button(replacement, "upload").isEnabled()
+                        && !button(replacement, "share").isEnabled(), "Manual actions escaped local recovery verification");
+            });
+            awaitLocalRecoveryNone(replacement);
+            onMain(() -> {
                 require(button(replacement, "upload").isEnabled(), "Explicit upload was not restored");
                 if (lostLinkReceipt) {
                     Field status = replacement.getClass().getDeclaredField("status");
@@ -446,6 +462,7 @@ final class DriveProof {
             });
             require(resumed.await(12, TimeUnit.SECONDS), "Private receipt screen did not recreate");
             Activity replacement = next.get();
+            awaitLocalRecoveryNone(replacement);
             onMain(() -> {
                 require(!button(replacement, "upload").isEnabled(), "Recreated screen offered duplicate upload");
                 require(button(replacement, "share").isEnabled(), "Private receipt was lost");
@@ -455,6 +472,7 @@ final class DriveProof {
             });
             assertAndCancelConsent(replacement, intent);
             device.waitForIdleSync();
+            awaitLocalRecoveryNone(replacement);
             onMain(() -> {
                 require(!button(replacement, "upload").isEnabled(), "Cancellation enabled duplicate upload");
                 require(button(replacement, "share").isEnabled(), "Cancellation discarded private receipt");
@@ -511,6 +529,7 @@ final class DriveProof {
                 });
             });
             require(awaitText(label("drive_uploaded_private"), false), "Verified receipt did not reconnect");
+            awaitLocalRecoveryNone(replacement);
             onMain(() -> {
                 Field field = replacement.getClass().getDeclaredField("linkState");
                 field.setAccessible(true);
@@ -527,7 +546,8 @@ final class DriveProof {
             });
             device.waitForIdleSync();
             onMain(() -> require(shareConfirmation(replacement) == null, "Renewal opened public consent automatically"));
-            onMain(() -> require(button(replacement, "share").performClick(), "Could not confirm after renewal"));
+            onMain(() -> require(button(replacement, "share").isEnabled()
+                    && button(replacement, "share").performClick(), "Could not confirm after renewal"));
             assertAndCancelConsent(replacement, intent);
             onMain(replacement::finish);
         } finally {
@@ -567,10 +587,12 @@ final class DriveProof {
                     "Share did not carry the confirmed Drive link");
             require(!payload.hasExtra(Intent.EXTRA_STREAM) && payload.getClipData() == null,
                     "Share included the private local video");
+            awaitLocalRecoveryNone(screen);
             onMain(() -> {
                 require(label("drive_link_options").contentEquals(button(screen, "share").getText()),
                         "Leaving share discarded the confirmed link");
-                require(button(screen, "share").performClick(), "Could not reopen link options");
+                require(button(screen, "share").isEnabled() && button(screen, "share").performClick(),
+                        "Could not reopen link options");
             });
             require(awaitText(label("drive_copy_link"), true), "Could not tap Copy link");
             require(awaitText(label("drive_link_copied"), false), "Copy did not report completion");
@@ -638,6 +660,50 @@ final class DriveProof {
             Thread.sleep(100);
         }
         return false;
+    }
+
+    /** Observe the production local-proof completion, not the UI button under test.
+     * This runs only for the disposable, unadmitted synthetic video; no provider call. */
+    private void awaitLocalRecoveryNone(Activity activity) throws Exception {
+        long deadline = android.os.SystemClock.uptimeMillis() + 10000;
+        AtomicReference<DriveSyncQueue.ReconnectStatus> observed = new AtomicReference<>();
+        do {
+            onMain(() -> {
+                require(!activity.isFinishing() && !activity.isDestroyed(), "Drive proof lost its actual Activity");
+                DriveSyncQueue.ReconnectStatus actual = localRecoveryStatus(activity);
+                if (actual == null) {
+                    require(!button(activity, "upload").isEnabled() && !button(activity, "share").isEnabled(),
+                            "Manual actions enabled while local recovery status is unknown");
+                } else {
+                    require(actual == DriveSyncQueue.ReconnectStatus.NONE,
+                            "Unadmitted synthetic video unexpectedly has local recovery state: " + actual);
+                }
+                observed.set(actual);
+            });
+            if (observed.get() != null) {
+                String selected = activity.getIntent().getStringExtra("video");
+                require(DriveSyncNativeRunner.queue(device.getTargetContext()).localReconnectStatus(selected)
+                                == DriveSyncQueue.ReconnectStatus.NONE,
+                        "Observed completion does not match exact selected URI local state");
+                return;
+            }
+            Thread.sleep(50);
+        } while (android.os.SystemClock.uptimeMillis() < deadline);
+        throw new AssertionError("Selected URI's local recovery proof did not complete");
+    }
+
+    private static DriveSyncQueue.ReconnectStatus localRecoveryStatus(Activity activity) throws ReflectiveOperationException {
+        Field helperField = activity.getClass().getDeclaredField("reconnectUi");
+        helperField.setAccessible(true);
+        Object helper = helperField.get(activity);
+        require(helper != null, "Production local recovery UI missing");
+        Field videoField = helper.getClass().getDeclaredField("video");
+        videoField.setAccessible(true);
+        require(activity.getIntent().getStringExtra("video").equals(videoField.get(helper)),
+                "Recovery proof used a different selected video");
+        Field statusField = helper.getClass().getDeclaredField("status");
+        statusField.setAccessible(true);
+        return (DriveSyncQueue.ReconnectStatus) statusField.get(helper);
     }
 
     private static Button button(Activity activity, String name) throws ReflectiveOperationException {
