@@ -48,6 +48,39 @@ final class DriveSyncNativeRunner {
         return staged;
     }
 
+    /** Inert until owner provides positive fresh-allocation proof and the user
+     * explicitly confirms ongoing selected upload. No gallery inference. */
+    static DriveSyncQueue.Session reserveSelected(Context context,DriveSyncQueue queue,
+            DriveSyncQueue.SelectedAttempt attempt,String selectedEmail,DriveVideoUpload.Transport transport)throws IOException{
+        synchronized(DriveDeliveryActivity.class){synchronized(DriveSyncOwnership.LOCK){
+            return queue.reserveSelected(attempt,selectedEmail,transport,(selection,recovery)->
+                    DriveSelectedStage.requireNoLegacy(context.getNoBackupFilesDir(),
+                            DriveUploadJournal.hash(selection.video()),recovery));
+        }}
+    }
+
+    /** Exact admitted private stage or PENDING job. No link, permission,
+     * recipient, automatic chooser, or alternate URI. */
+    static DriveSyncQueue.Job runSelected(Context context,DriveSyncQueue queue,DriveSyncQueue.Session session)throws IOException{
+        synchronized(DriveDeliveryActivity.class){synchronized(DriveSyncOwnership.LOCK){
+            DriveSyncQueue.Selection exact=queue.selectedPending(session);
+            if(queue.hasSelectedLease(session)){
+                exact=queue.selectedLease(session);
+                String key=DriveUploadJournal.hash(exact.video());
+                DriveSelectedStage.requireNoLegacy(context.getNoBackupFilesDir(),key,true);
+                DriveSyncQueue.Selection selected=exact;
+                File staged=DriveSelectedStage.stage(context.getNoBackupFilesDir(),key,selected,()->{
+                    android.net.Uri uri=android.net.Uri.parse(selected.video());
+                    if(!selected.mime().equals(context.getContentResolver().getType(uri)))
+                        throw new IOException("Original selected video type changed");
+                    return context.getContentResolver().openInputStream(uri);
+                });
+                try(FileInputStream stream=new FileInputStream(staged)){queue.materializeSelected(session,stream);}
+            }
+            return run(context,queue,session,exact);
+        }}
+    }
+
     record ManualAction(DriveSyncQueue queue, DriveSyncQueue.ManualAttempt attempt) {
         boolean explicitRetry() { return attempt.explicitRetry(); }
     }
@@ -85,6 +118,7 @@ final class DriveSyncNativeRunner {
             DriveSyncQueue.Selection selected) throws IOException {
         synchronized (DriveDeliveryActivity.class) {
           synchronized (DriveSyncOwnership.LOCK) {
+            queue.requireRunAdmission(session, selected);
             File staged = staged(context, selected);
             DriveUploadJournal journal = new DriveUploadJournal(context, selected.video());
             DriveSyncPrivateTransfer.Journal bridge = new DriveSyncPrivateTransfer.Journal() {

@@ -105,19 +105,23 @@ final class DriveSyncQueue {
         @Override public String toString() { return "Selected Drive video"; }
     }
 
-    record Job(Selection selection, String owner, Phase phase, String fileId, String reservedId, boolean createAttempted) {
+    record Job(Selection selection, String owner, Phase phase, String fileId, String reservedId, boolean createAttempted, UUID ongoingConsent, UUID selectedAllocation) {
+        Job(Selection selection,String owner,Phase phase,String fileId,String reservedId,boolean createAttempted){
+            this(selection,owner,phase,fileId,reservedId,createAttempted,null,null);
+        }
         Job {
             Objects.requireNonNull(selection);
             Objects.requireNonNull(phase);
             if (!hash(owner) || (phase == Phase.UPLOADED) != (fileId != null)
                     || (reservedId != null && !reservedId.matches("[A-Za-z0-9_-]{1,200}"))
-                    || (createAttempted && reservedId == null) || (fileId != null && !fileId.equals(reservedId)))
+                    || (ongoingConsent!=null&&selectedAllocation==null) || (createAttempted && reservedId == null) || (fileId != null && !fileId.equals(reservedId)))
                 throw new IllegalArgumentException("Invalid Drive queue job");
         }
-        Job phase(Phase next) { return new Job(selection, owner, next, null, reservedId, createAttempted); }
+        Job phase(Phase next) { return new Job(selection, owner, next, null, reservedId, createAttempted,ongoingConsent,selectedAllocation); }
         Job reserve(String id, boolean attempted) {
-            return new Job(selection, owner, phase, fileId, id, attempted);
+            return new Job(selection, owner, phase, fileId, id, attempted,ongoingConsent,selectedAllocation);
         }
+        Job stopOngoing(){return new Job(selection,owner,phase==Phase.PENDING?Phase.PAUSED:phase,fileId,reservedId,createAttempted,null,selectedAllocation);}
         @Override public String toString() { return "Drive queue job (" + phase + ")"; }
     }
 
@@ -129,17 +133,25 @@ final class DriveSyncQueue {
         @Override public String toString() { return "Remembered Drive account"; }
     }
 
-    private record State(UUID epoch, Account account, List<Job> jobs) {
+    private record SelectedLease(Selection selection, Account account, UUID consent, UUID allocation, boolean active) {
+        SelectedLease { Objects.requireNonNull(selection);Objects.requireNonNull(account);Objects.requireNonNull(consent);Objects.requireNonNull(allocation); }
+        SelectedLease stop(){return new SelectedLease(selection,account,consent,allocation,false);}
+    }
+    private record State(UUID epoch, Account account, List<Job> jobs, List<SelectedLease> leases) {
         State {
             Objects.requireNonNull(epoch);
-            jobs = List.copyOf(jobs);
-            if (jobs.size() > MAX_JOBS) throw new IllegalArgumentException("Drive queue capacity");
+            jobs = List.copyOf(jobs);leases=List.copyOf(leases);
+            if (jobs.size()+leases.size() > MAX_JOBS) throw new IllegalArgumentException("Drive queue capacity");
             var seen = new java.util.HashSet<String>();
+            var allocations=new java.util.HashSet<UUID>();
             for (Job job : jobs) {
-                if (!seen.add(job.selection().video()) || (job.phase() == Phase.PENDING
+                if ((job.selectedAllocation()!=null&&!allocations.add(job.selectedAllocation()))||!seen.add(job.selection().video()) || (job.phase() == Phase.PENDING
                         && (account == null || !account.owner().equals(job.owner()))))
                     throw new IllegalArgumentException("Invalid Drive queue ownership");
             }
+            for(var lease:leases)if(!seen.add(lease.selection().video())||!allocations.add(lease.allocation())
+                  ||(lease.active()&&!lease.account().equals(account)))
+                throw new IllegalArgumentException("Invalid selected URI lease");
         }
     }
 
@@ -191,6 +203,7 @@ final class DriveSyncQueue {
             }
             State state = load();
             requireOriginalTap(tap);
+            if(lease(state,tap.video)!=null)throw new IOException("Selected URI reserved; recovery review required");
             Job job = find(state, tap.video);
             if (job == null) return new ManualAttempt(tap, null, null, null);
             Account account = state.account();
@@ -198,7 +211,7 @@ final class DriveSyncQueue {
                 throw new IOException("Reconnect original Drive account before retry");
             if (!tap.explicitRetry && job.phase() != Phase.UPLOADED)
                 throw new IOException("Link reconnect cannot resume private upload");
-            State captured = new State(UUID.randomUUID(), account, state.jobs());
+            State captured = new State(UUID.randomUUID(), account, state.jobs(),state.leases());
             requireOriginalTap(tap);
             save(captured);
             cancelClaim(null);
@@ -239,15 +252,137 @@ final class DriveSyncQueue {
         }
     }
 
+    /** Exact selected URI only. Never expose owner, receipt, other jobs, or account details. */
+    enum ReconnectStatus { NONE, NEEDS_RECONNECT, CONNECTED_PAUSED, CONNECTED_COMPLETED, HELD_REVIEW, ACTIVE, UNAVAILABLE }
+
+    ReconnectStatus localReconnectStatus(String video) throws IOException {
+        synchronized (GATE) {
+            if (!VideoAttachment.isLocalVideo(video)) return ReconnectStatus.UNAVAILABLE;
+            byte[] bytes = store.read();
+            if (bytes == null) return ReconnectStatus.NONE;
+            State state = decodeState(bytes);
+            Job job = find(state, video);
+            SelectedLease held = lease(state, video);
+            if (job == null && held == null) return ReconnectStatus.NONE;
+            String owner = job != null ? job.owner() : held.account().owner();
+            if (state.account() == null) return ReconnectStatus.NEEDS_RECONNECT;
+            if (!owner.equals(state.account().owner())) return ReconnectStatus.UNAVAILABLE;
+            if (held != null) {
+                if (!held.account().equals(state.account())) return ReconnectStatus.UNAVAILABLE;
+                return ReconnectStatus.HELD_REVIEW;
+            }
+            return switch (job.phase()) {
+                case PENDING -> ReconnectStatus.ACTIVE;
+                case UPLOADED -> ReconnectStatus.CONNECTED_COMPLETED;
+                case PAUSED, REVIEW -> ReconnectStatus.CONNECTED_PAUSED;
+            };
+        }
+    }
+
+    /** Explicit connection-only action. Its tap cannot be used as an upload or share tap. */
+    static final class ReconnectOffer {
+        private final TapIntent tap;
+        private ReconnectOffer(String video) { tap = manualTap(video, false); }
+        void cancel() { tap.cancel(); }
+        @Override public String toString() { return "Original Drive reconnect action"; }
+    }
+
+    /** Only the affirmative reconnect UI action may construct this offer. */
+    static ReconnectOffer confirmReconnect(String video) throws IOException {
+        if (!VideoAttachment.isLocalVideo(video)) throw new IOException("Invalid selected Drive video");
+        return new ReconnectOffer(video);
+    }
+
+    final class ReconnectAttempt {
+        private final DriveSyncQueue origin = DriveSyncQueue.this;
+        private final ReconnectOffer offer;
+        private final State snapshot;
+        private final Job job;
+        private final SelectedLease held;
+        private boolean used;
+        private ReconnectAttempt(ReconnectOffer offer, State snapshot, Job job, SelectedLease held) {
+            this.offer = offer; this.snapshot = snapshot; this.job = job; this.held = held;
+        }
+        void cancel() { offer.cancel(); }
+        @Override public String toString() { return "Captured Drive reconnect action"; }
+    }
+
+    /** Snapshot the exact admitted URI and owner before opening an account picker.
+     * Never initializes storage, reveals another account, or changes the current queue. */
+    ReconnectAttempt captureReconnect(ReconnectOffer offer) throws IOException {
+        synchronized (GATE) {
+            if (offer == null) throw new IOException("Original reconnect action required");
+            TapIntent tap = offer.tap;
+            requireOriginalTap(tap);
+            if (tap.captured) throw new IOException("Reconnect unavailable");
+            tap.captured = true;
+            State state = loadExisting();
+            Job job = find(state, tap.video);
+            SelectedLease held = lease(state, tap.video);
+            String owner = reconnectOwner(job, held);
+            if (state.account() != null && !state.account().owner().equals(owner))
+                throw new IOException("Reconnect unavailable");
+            requireOriginalTap(tap);
+            return new ReconnectAttempt(offer, state, job, held);
+        }
+    }
+
+    private static String reconnectOwner(Job job, SelectedLease held) throws IOException {
+        if (job != null && held == null && job.phase() != Phase.PENDING) return job.owner();
+        if (job == null && held != null && !held.active()) return held.account().owner();
+        throw new IOException("Reconnect unavailable");
+    }
+
+    /** Consume the explicit original reconnect after the existing account picker and
+     * drive.file consent. The only provider operation is exact account identity GET.
+     * Does not return a transfer Session, alter consent/phase, or re-arm any lease. */
+    void completeReconnect(ReconnectAttempt attempt, String selectedEmail,
+            DriveVideoUpload.Transport provider) throws IOException {
+        synchronized (GATE) {
+            if (attempt == null || attempt.origin != this || attempt.used)
+                throw new IOException("Original reconnect action required");
+            TapIntent tap = attempt.offer.tap;
+            requireOriginalTap(tap);
+            attempt.used = true;
+            if (!validEmail(selectedEmail))
+                throw new IOException("Reconnect unavailable");
+            State before = loadExisting();
+            if (!before.equals(attempt.snapshot))
+                throw new IOException("Reconnect state changed");
+            String owner = reconnectOwner(attempt.job, attempt.held);
+            if (before.account() != null && (!owner.equals(before.account().owner())
+                    || !before.account().email().equalsIgnoreCase(selectedEmail)))
+                throw new IOException("Reconnect unavailable");
+            if (attempt.held != null && !attempt.held.account().email().equalsIgnoreCase(selectedEmail))
+                throw new IOException("Reconnect unavailable");
+            requireOriginalTap(tap);
+            Account verified = identity(selectedEmail, provider);
+            requireOriginalTap(tap);
+            if (!owner.equals(verified.owner())
+                    || (attempt.held != null && !attempt.held.account().equals(verified))
+                    || (before.account() != null && !before.account().equals(verified)))
+                throw new IOException("Reconnect unavailable");
+            if (!before.equals(loadExisting()))
+                throw new IOException("Reconnect state changed");
+            requireOriginalTap(tap);
+            // An already-connected exact owner needs no durable write or unrelated cancellation.
+            if (before.account() != null) return;
+            save(new State(UUID.randomUUID(), verified, before.jobs(), before.leases()));
+            cancelClaim(null);
+            if (!tap.current()) throw new IOException("Reconnect action stopped during commit");
+        }
+    }
+
     /** User disconnect of this admitted account is durable, even when an
      * unrelated Activity held a pending manual authorization callback. */
     void disconnectOwned(String video) throws IOException {
         synchronized (GATE) {
-            Job job = lookupOwned(video);
-            if (job == null) return;
-            State state = load();
-            if (state.account() == null || !job.owner().equals(state.account().owner())) return;
-            save(new State(UUID.randomUUID(), null, pausePending(state.jobs())));
+            if(!VideoAttachment.isLocalVideo(video))throw new IOException("Invalid selected URI");
+            if(store.read()==null)return;
+            State state=load(); Job job=find(state,video); var held=lease(state,video);
+            String owner=job!=null?job.owner():held!=null?held.account().owner():null;
+            if(state.account()==null||!state.account().owner().equals(owner))return;
+            save(new State(UUID.randomUUID(), null, pausePending(state.jobs()),stopLeases(state.leases())));
             cancelClaim(null);
         }
     }
@@ -260,14 +395,18 @@ final class DriveSyncQueue {
         private final Account account;
         private final DriveVideoUpload.Transport provider;
         private final TapIntent manualTap;
+        private final Selection privateSelection;
+        private final DriveSelectedOpportunity.Ticket opportunity;
         private Session(UUID epoch, Account account, DriveVideoUpload.Transport provider) {
             this(epoch, account, provider, null);
         }
         private Session(UUID epoch, Account account, DriveVideoUpload.Transport provider, TapIntent manualTap) {
-            this.epoch = epoch;
-            this.account = account;
-            this.provider = provider;
-            this.manualTap = manualTap;
+            this(epoch,account,provider,manualTap,null,null);
+        }
+        private Session(UUID epoch,Account account,DriveVideoUpload.Transport provider,TapIntent manualTap,
+                Selection privateSelection,DriveSelectedOpportunity.Ticket opportunity){
+            this.epoch=epoch;this.account=account;this.provider=provider;this.manualTap=manualTap;
+            this.privateSelection=privateSelection;this.opportunity=opportunity;
         }
         @Override public String toString() { return "Verified Drive connection"; }
     }
@@ -369,7 +508,7 @@ final class DriveSyncQueue {
     Attempt beginAccountSelection() throws IOException {
         synchronized (GATE) {
             State previous = load();
-            State next = new State(UUID.randomUUID(), previous.account(), previous.jobs());
+            State next = new State(UUID.randomUUID(), previous.account(), previous.jobs(),previous.leases());
             save(next);
             cancelClaim(null);
             return new Attempt(next.epoch());
@@ -386,7 +525,7 @@ final class DriveSyncQueue {
             Account verified = identity(selectedEmail, provider);
             if (verified.equals(before.account())) return new Session(before.epoch(), verified, provider);
             // Another account (or an explicit disconnect) never silently resumes old jobs.
-            State next = new State(UUID.randomUUID(), verified, pausePending(before.jobs()));
+            State next = new State(UUID.randomUUID(), verified, pausePending(before.jobs()),stopLeases(before.leases()));
             save(next);
             cancelClaim(null);
             return new Session(next.epoch(), verified, provider);
@@ -410,7 +549,7 @@ final class DriveSyncQueue {
     void disconnect() throws IOException {
         synchronized (GATE) {
             State state = load();
-            save(new State(UUID.randomUUID(), null, pausePending(state.jobs())));
+            save(new State(UUID.randomUUID(), null, pausePending(state.jobs()),stopLeases(state.leases())));
             cancelClaim(null);
         }
     }
@@ -420,6 +559,8 @@ final class DriveSyncQueue {
         synchronized (DriveSyncOwnership.LOCK) {
           synchronized (GATE) {
             State state = current(session);
+            if(session.privateSelection!=null||lease(state,selected.video())!=null)
+                throw new IOException("Selected URI reserved; recovery review required");
             Job existing = find(state, selected.video());
             if (existing != null) {
                 // Journal identity is keyed by URI. A changed source or owner is not new work.
@@ -427,13 +568,177 @@ final class DriveSyncQueue {
                     throw new IOException("Drive recovery belongs to a different selection");
                 return existing;
             }
-            if (state.jobs().size() >= MAX_JOBS) throw new IOException("Drive queue is full");
+            if (state.jobs().size()+state.leases().size() >= MAX_JOBS) throw new IOException("Drive queue is full");
             Job queued = new Job(selected, session.account.owner(), Phase.PENDING, null, null, false);
             List<Job> jobs = new ArrayList<>(state.jobs());
             jobs.add(queued);
-            save(new State(state.epoch(), state.account(), jobs));
+            save(new State(state.epoch(), state.account(), jobs,state.leases()));
             return queued;
           }
+        }
+    }
+
+    private static SelectedLease lease(State state,String video){
+        return state.leases().stream().filter(l->l.selection().video().equals(video)).findFirst().orElse(null);
+    }
+    private static List<SelectedLease> stopLeases(List<SelectedLease> leases){
+        return leases.stream().map(SelectedLease::stop).collect(java.util.stream.Collectors.toList());
+    }
+    /** Trusted owner allocation evidence ONLY; historical URI/journal absence
+     * is not proof. The existing arbitrary gallery picker cannot mint this. */
+    record FreshSelection(UUID allocation,Selection exact){
+        FreshSelection{Objects.requireNonNull(allocation);Objects.requireNonNull(exact);}
+    }
+    static final class SelectedOffer {
+        private final TapIntent tap;private final FreshSelection fresh;private final UUID consent=UUID.randomUUID();
+        private SelectedOffer(FreshSelection fresh){this.fresh=fresh;this.tap=manualTap(fresh.exact().video(),true);}
+        void cancel(){tap.cancel();}
+    }
+    /** Default off; only the actual affirmative per-video consent creates a tap. */
+    static SelectedOffer confirmSelected(FreshSelection fresh)throws IOException{
+        if(fresh==null)throw new IOException("Trusted new selected source unavailable");
+        return new SelectedOffer(fresh);
+    }
+    final class SelectedAttempt {
+        private final DriveSyncQueue origin=DriveSyncQueue.this;private final SelectedOffer offer;
+        private final UUID epoch;private boolean used;
+        private SelectedAttempt(SelectedOffer offer,UUID epoch){this.offer=offer;this.epoch=epoch;}
+    }
+    /** Worker captures the original opt-in before launching a Google picker. */
+    SelectedAttempt captureSelected(SelectedOffer offer)throws IOException{
+        synchronized(GATE){
+            if(offer==null)throw new IOException("Explicit selected consent unavailable");
+            requireOriginalTap(offer.tap);
+            if(offer.tap.captured)throw new IOException("Selected consent already captured");
+            offer.tap.captured=true;
+            State state=load();String video=offer.fresh.exact().video();
+            var held=lease(state,video);
+            if(find(state,video)!=null||(held!=null&&(held.active()||!held.selection().equals(offer.fresh.exact())
+                    ||!held.allocation().equals(offer.fresh.allocation())))||!offer.tap.current())
+                throw new IOException("Selected source already has recovery or consent changed");
+            State next=new State(UUID.randomUUID(),state.account(),state.jobs(),state.leases());
+            save(next);cancelClaim(null);
+            if(!offer.tap.current())throw new IOException("Selected consent superseded");
+            return new SelectedAttempt(offer,next.epoch());
+        }
+    }
+    @FunctionalInterface interface LegacyAbsence {void requireAbsent(Selection exact,boolean existingLease)throws IOException;}
+    /** Verify current explicitly picked account and durably reserve exact URI
+     * before stage. Only identity GET occurs; no provider create before Job. */
+    Session reserveSelected(SelectedAttempt attempt,String email,DriveVideoUpload.Transport provider,
+            LegacyAbsence local)throws IOException{
+        synchronized(DriveSyncOwnership.LOCK){synchronized(GATE){
+            if(attempt==null||attempt.origin!=this||attempt.used||!attempt.offer.tap.current()||!validEmail(email))
+                throw new IOException("Original selected consent stale");
+            State state=load();var fresh=attempt.offer.fresh;var selected=fresh.exact();
+            var held=lease(state,selected.video());
+            if(!state.epoch().equals(attempt.epoch)||find(state,selected.video())!=null
+                    ||(held!=null&&(held.active()||!held.selection().equals(selected)||!held.allocation().equals(fresh.allocation())
+                                  ||!held.account().email().equalsIgnoreCase(email)))
+                    ||state.leases().stream().anyMatch(l->l!=held&&l.allocation().equals(fresh.allocation()))
+                    ||state.jobs().stream().anyMatch(j->fresh.allocation().equals(j.selectedAllocation()))
+                    ||(held==null&&state.jobs().size()+state.leases().size()>=MAX_JOBS))
+                throw new IOException("Selected source cannot be reserved");
+            attempt.used=true;local.requireAbsent(selected,held!=null);
+            if(!attempt.offer.tap.current())throw new IOException("Selected consent stopped");
+            Account verified=identity(email,provider);
+            if(!attempt.offer.tap.current()||(held!=null&&!held.account().equals(verified)))
+                throw new IOException("Selected consent or original account changed");
+            boolean same=verified.equals(state.account());
+            var leases=new ArrayList<>(same?state.leases():stopLeases(state.leases()));
+            if(held!=null)leases.removeIf(l->l.selection().video().equals(selected.video()));
+            leases.add(new SelectedLease(selected,verified,attempt.offer.consent,fresh.allocation(),true));
+            var next=new State(UUID.randomUUID(),verified,same?state.jobs():pausePending(state.jobs()),leases);
+            save(next);cancelClaim(null);
+            return new Session(next.epoch(),verified,provider,attempt.offer.tap,selected,null);
+        }}
+    }
+    Selection selectedPending(Session session)throws IOException{
+        synchronized(GATE){current(session);if(session.privateSelection==null)throw new IOException("Selected private session required");return session.privateSelection;}
+    }
+    boolean hasSelectedLease(Session session)throws IOException{
+        synchronized(GATE){State state=current(session);return session.privateSelection!=null&&lease(state,session.privateSelection.video())!=null;}
+    }
+    Selection selectedLease(Session session)throws IOException{
+        synchronized(GATE){
+            var state=current(session);
+            if(session.privateSelection==null)throw new IOException("Exact selected lease session required");
+            var lease=lease(state,session.privateSelection.video());
+            if(lease==null||!lease.active()||!lease.account().equals(session.account)||!lease.selection().equals(session.privateSelection))
+                throw new IOException("Selected URI lease unavailable");
+            return lease.selection();
+        }
+    }
+    /** Stage only after durable reservation; materialize exact verified bytes in
+     * one queue replacement. Crash leaves lease, never legacy fallback. */
+    Job materializeSelected(Session session,InputStream staged)throws IOException{
+        synchronized(DriveSyncOwnership.LOCK){
+            Selection selected=selectedLease(session);
+            StagedProof.read(selected,staged);
+            synchronized(GATE){
+                State state=current(session);var held=lease(state,selected.video());
+                if(held==null||!held.active()||!held.selection().equals(selected)||!held.account().equals(session.account))
+                    throw new IOException("Selected ownership changed");
+                var leases=new ArrayList<>(state.leases());leases.remove(held);
+                var job=new Job(selected,held.account().owner(),Phase.PENDING,null,null,false,held.consent(),held.allocation());
+                var jobs=new ArrayList<>(state.jobs());jobs.add(job);
+                save(new State(state.epoch(),state.account(),jobs,leases));return job;
+            }
+        }
+    }
+
+    final class PendingAttempt {
+        private final DriveSyncQueue origin=DriveSyncQueue.this;private final UUID epoch;private final Account account;
+        private final Selection selected;private final DriveSelectedOpportunity.Ticket ticket;private boolean used;
+        private PendingAttempt(State state,Selection selected,DriveSelectedOpportunity.Ticket ticket){
+            this.epoch=state.epoch();this.account=state.account();this.selected=selected;this.ticket=ticket;
+        }
+        String rememberedEmail(){return account.email();}
+    }
+    /** An event opportunity can only look up the exact visible URI, with no
+     * chooser and no queue scan. PENDING only, not PAUSED/REVIEW/completed. */
+    PendingAttempt capturePending(DriveSelectedOpportunity.Ticket ticket)throws IOException{
+        synchronized(GATE){
+            if(ticket==null||!ticket.claim()||DISCONNECT_PENDING.get()!=0||store.read()==null)
+                throw new IOException("Selected opportunity unavailable");
+            State state=load();if(state.account()==null)throw new IOException("Selected account not connected");
+            var held=lease(state,ticket.video());var job=find(state,ticket.video());
+            var selected=held!=null&&held.active()&&held.account().equals(state.account())?held.selection():
+                job!=null&&job.phase()==Phase.PENDING&&job.ongoingConsent()!=null&&state.account().owner().equals(job.owner())?job.selection():null;
+            if(selected==null||!ticket.valid())throw new IOException("Selected pending recovery unavailable");
+            return new PendingAttempt(state,selected,ticket);
+        }
+    }
+    /** Token callback may not authorize another user, reopen a chooser, or
+     * silently resolve consent; caller supplies only already-granted token. */
+    Session reconnectPending(PendingAttempt attempt,DriveVideoUpload.Transport provider)throws IOException{
+        synchronized(GATE){
+            if(attempt==null||attempt.origin!=this||attempt.used||!attempt.ticket.valid()||DISCONNECT_PENDING.get()!=0)
+                throw new IOException("Selected opportunity stale");
+            State state=load();var held=lease(state,attempt.selected.video());var job=find(state,attempt.selected.video());
+            if(!attempt.epoch.equals(state.epoch())||!attempt.account.equals(state.account())
+                    ||!(held!=null&&held.active()&&held.selection().equals(attempt.selected)&&held.account().equals(attempt.account)
+                        ||job!=null&&job.phase()==Phase.PENDING&&job.ongoingConsent()!=null&&job.selection().equals(attempt.selected)
+                           &&job.owner().equals(attempt.account.owner())))
+                throw new IOException("Selected account or work changed");
+            attempt.used=true;
+            if(!attempt.account.equals(identity(attempt.account.email(),provider))||!attempt.ticket.valid()||DISCONNECT_PENDING.get()!=0)
+                throw new IOException("Selected account or opportunity changed");
+            return new Session(state.epoch(),state.account(),provider,null,attempt.selected,attempt.ticket);
+        }
+    }
+    /** Explicit opt-out retains ownership and stops PENDING; never deletes or
+     * releases a lease. Call with immediate disconnectTap fence off main. */
+    void stopSelected(String video)throws IOException{
+        synchronized(GATE){
+            if(!VideoAttachment.isLocalVideo(video)||store.read()==null)return;
+            State state=load();var held=lease(state,video);var job=find(state,video);
+            if(held==null&& (job==null||job.ongoingConsent()==null))return;
+            String owner=held!=null?held.account().owner():job.owner();
+            if(state.account()!=null&&!state.account().owner().equals(owner))throw new IOException("Select original Drive account");
+            var leases=new ArrayList<>(state.leases());if(held!=null){leases.remove(held);leases.add(held.stop());}
+            var jobs=new ArrayList<>(state.jobs());if(job!=null){jobs.remove(job);jobs.add(job.stopOngoing());}
+            save(new State(UUID.randomUUID(),state.account(),jobs,leases));cancelClaim(null);
         }
     }
 
@@ -442,7 +747,9 @@ final class DriveSyncQueue {
         synchronized (GATE) {
             if (!VideoAttachment.isLocalVideo(video)) throw new IOException("Invalid selected Drive video");
             if (store.read() == null) return null; // no state creation during legacy routing
-            return find(load(), video);
+            State state=load();
+            if(lease(state,video)!=null)throw new IOException("Selected URI reserved; recovery review required");
+            return find(state, video);
         }
     }
 
@@ -495,8 +802,9 @@ final class DriveSyncQueue {
     /** Existing exact completed journal must be reverified; staging is not required. */
     ShareBinding verifyUploaded(Session session, Selection selected, JournalWitness journal) throws IOException {
         synchronized (GATE) {
+            if(session==null||session.privateSelection!=null)throw new IOException("Separate explicit share reconnection required");
             State state = current(session);
-            Job job = checkJob(state, session, selected);
+            Job job = checkCompletedJob(state, session, selected);
             if (job.phase() != Phase.UPLOADED) throw new IOException("Drive upload is not completed");
             JournalState witness = journal.read();
             if (witness == null || !witness.complete() || !matches(witness.reservation(), selected, job.owner())
@@ -508,7 +816,7 @@ final class DriveSyncQueue {
     }
 
     private void requireCompleted(Session session, Selection selected, String id) throws IOException {
-        Job job = checkJob(current(session), session, selected);
+        Job job = checkCompletedJob(current(session), session, selected);
         if (job.phase() != Phase.UPLOADED || !id.equals(job.fileId()))
             throw new IOException("Drive upload is no longer bound");
     }
@@ -534,9 +842,13 @@ final class DriveSyncQueue {
     /** After explicit pause/review confirmation only; preserve the same job/reservation. */
     void resume(Session session, Selection selected) throws IOException {
         synchronized (GATE) {
+            if(session==null||session.privateSelection!=null)throw new IOException("Explicit affirmative manual retry required");
             State state = current(session);
             Job job = checkJob(state, session, selected);
             if (job.phase() == Phase.PENDING || job.phase() == Phase.UPLOADED) return;
+            if(job.selectedAllocation()!=null&&(session.manualTap==null||!session.manualTap.explicitRetry
+                    ||!selected.video().equals(session.manualTap.video)||!session.manualTap.current()))
+                throw new IOException("Exact affirmative retry required for selected recovery");
             replace(state, job.phase(Phase.PENDING));
         }
     }
@@ -665,7 +977,7 @@ final class DriveSyncQueue {
                 State state = current(session);
                 Job job = checkJob(state, session, selected);
                 if (claim.cancelled || job.phase() != Phase.PENDING) throw new IOException("Drive upload was paused");
-                Job result = new Job(selected, job.owner(), Phase.UPLOADED, receipt.id(), receipt.id(), true);
+                Job result = new Job(selected, job.owner(), Phase.UPLOADED, receipt.id(), receipt.id(), true,job.ongoingConsent(),job.selectedAllocation());
                 replace(state, result);
                 return result;
             }
@@ -769,7 +1081,7 @@ final class DriveSyncQueue {
     private State current(Session session) throws IOException {
         State state = load();
         if (Thread.currentThread().isInterrupted() || session == null || session.origin != this || session.rejected
-                || (session.manualTap != null && !session.manualTap.current()) || state.account() == null
+                || (session.manualTap != null && !session.manualTap.current()) || (session.opportunity!=null && (!session.opportunity.valid()||DISCONNECT_PENDING.get()!=0)) || state.account() == null
                 || !state.epoch().equals(session.epoch) || !state.account().equals(session.account))
             throw new IOException("Drive connection changed or stopped");
         return state;
@@ -800,30 +1112,72 @@ final class DriveSyncQueue {
     private static Job find(State state, String uri) {
         return state.jobs().stream().filter(j -> j.selection().video().equals(uri)).findFirst().orElse(null);
     }
-    private static Job checkJob(State state, Session session, Selection selected) throws IOException {
+    private static Job matchJob(State state, Session session, Selection selected) throws IOException {
         Job job = find(state, selected.video());
         if (job == null || !job.owner().equals(session.account.owner()) || !job.selection().equals(selected))
             throw new IOException("Drive job does not match the selected account and video");
         return job;
+    }
+    private static boolean exactTap(Session session, Selection selected, boolean retryRequired) {
+        return session.manualTap != null && session.manualTap.current()
+                && selected.video().equals(session.manualTap.video)
+                && (!retryRequired || session.manualTap.explicitRetry);
+    }
+    // Selected-origin jobs never inherit generic reconnect authority, even when
+    // explicit retry left PENDING or opt-out removed ongoingConsent.
+    private static Job checkJob(State state, Session session, Selection selected) throws IOException {
+        Job job = matchJob(state, session, selected);
+        boolean exactRetry = exactTap(session, selected, true);
+        if (session.privateSelection != null) {
+            if (!session.privateSelection.equals(selected) || job.ongoingConsent() == null
+                    || !(exactRetry || session.opportunity != null && session.opportunity.valid()))
+                throw new IOException("Selected private upload consent changed");
+        } else if (job.selectedAllocation() != null && !exactRetry) {
+            throw new IOException("Exact affirmative selected upload retry required");
+        }
+        return job;
+    }
+    // Completed read/link reconnection remains separate from upload authority:
+    // the existing explicit share confirmation still governs ACL operations.
+    private static Job checkCompletedJob(State state, Session session, Selection selected) throws IOException {
+        Job job = matchJob(state, session, selected);
+        if (session.privateSelection != null
+                || job.selectedAllocation() != null && !exactTap(session, selected, false))
+            throw new IOException("Exact selected link reconnection required");
+        return job;
+    }
+    void requireRunAdmission(Session session, Selection selected) throws IOException {
+        synchronized (GATE) { checkJob(current(session), session, selected); }
     }
     private void replace(State state, Job replacement) throws IOException {
         List<Job> jobs = new ArrayList<>(state.jobs());
         int pos = jobs.indexOf(find(state, replacement.selection().video()));
         if (pos < 0) throw new IOException("Drive job disappeared");
         jobs.set(pos, replacement);
-        save(new State(state.epoch(), state.account(), jobs));
+        save(new State(state.epoch(), state.account(), jobs,state.leases()));
     }
 
     private State load() throws IOException {
         byte[] bytes = store.read();
         if (bytes == null) {
-            State initial = new State(UUID.randomUUID(), null, List.of());
+            State initial = new State(UUID.randomUUID(), null, List.of(),List.of());
             save(initial);
             return initial;
         }
+        return decodeState(bytes);
+    }
+
+    /** Read-only callers never initialize missing storage. */
+    private State loadExisting() throws IOException {
+        byte[] bytes = store.read();
+        if (bytes == null) throw new IOException("Drive recovery unavailable");
+        return decodeState(bytes);
+    }
+
+    private static State decodeState(byte[] bytes) throws IOException {
         if (bytes.length < 1 || bytes.length > MAX_STATE_BYTES) throw new IOException("Invalid Drive queue size");
         try (DataInputStream input = new DataInputStream(new ByteArrayInputStream(bytes))) {
-            if (input.readInt() != 2) throw new IOException("Unsupported Drive queue version");
+            int version=input.readInt();if (version != 2 && version!=3) throw new IOException("Unsupported Drive queue version");
             UUID epoch = new UUID(input.readLong(), input.readLong());
             Account account = input.readBoolean() ? new Account(input.readUTF(), input.readUTF()) : null;
             int count = input.readInt();
@@ -834,10 +1188,21 @@ final class DriveSyncQueue {
                         input.readLong(), input.readUTF());
                 jobs.add(new Job(selection, input.readUTF(), Phase.valueOf(input.readUTF()),
                         input.readBoolean() ? input.readUTF() : null,
-                        input.readBoolean() ? input.readUTF() : null, input.readBoolean()));
+                        input.readBoolean() ? input.readUTF() : null, input.readBoolean(),version==3&&input.readBoolean()?new UUID(input.readLong(),input.readLong()):null,
+                        version==3&&input.readBoolean()?new UUID(input.readLong(),input.readLong()):null));
+            }
+            var leases=new ArrayList<SelectedLease>();
+            if(version==3){
+                int n=input.readInt();if(n<0||n>MAX_JOBS-count)throw new IOException("Invalid selected lease count");
+                for(int i=0;i<n;i++){
+                    var selection=new Selection(input.readUTF(),input.readUTF(),input.readUTF(),input.readLong(),input.readUTF());
+                    var owner=new Account(input.readUTF(),input.readUTF());
+                    var consent=new UUID(input.readLong(),input.readLong());var allocation=new UUID(input.readLong(),input.readLong());
+                    leases.add(new SelectedLease(selection,owner,consent,allocation,input.readBoolean()));
+                }
             }
             if (input.read() != -1) throw new IOException("Trailing Drive queue data");
-            return new State(epoch, account, jobs);
+            return new State(epoch, account, jobs,leases);
         } catch (IllegalArgumentException invalid) {
             throw new IOException("Invalid Drive queue record", invalid);
         }
@@ -848,7 +1213,7 @@ final class DriveSyncQueue {
         try {
         ByteArrayOutputStream buffer = new ByteArrayOutputStream();
         try (DataOutputStream output = new DataOutputStream(buffer)) {
-            output.writeInt(2);
+            output.writeInt(3);
             output.writeLong(state.epoch().getMostSignificantBits());
             output.writeLong(state.epoch().getLeastSignificantBits());
             output.writeBoolean(state.account() != null);
@@ -871,6 +1236,18 @@ final class DriveSyncQueue {
                 output.writeBoolean(job.reservedId() != null);
                 if (job.reservedId() != null) output.writeUTF(job.reservedId());
                 output.writeBoolean(job.createAttempted());
+                output.writeBoolean(job.ongoingConsent()!=null);
+                if(job.ongoingConsent()!=null){output.writeLong(job.ongoingConsent().getMostSignificantBits());output.writeLong(job.ongoingConsent().getLeastSignificantBits());}
+                output.writeBoolean(job.selectedAllocation()!=null);
+                if(job.selectedAllocation()!=null){output.writeLong(job.selectedAllocation().getMostSignificantBits());output.writeLong(job.selectedAllocation().getLeastSignificantBits());}
+            }
+            output.writeInt(state.leases().size());
+            for(var lease:state.leases()){
+                var selected=lease.selection();output.writeUTF(selected.video());output.writeUTF(selected.label());output.writeUTF(selected.digest());
+                output.writeLong(selected.size());output.writeUTF(selected.mime());output.writeUTF(lease.account().email());output.writeUTF(lease.account().owner());
+                output.writeLong(lease.consent().getMostSignificantBits());output.writeLong(lease.consent().getLeastSignificantBits());
+                output.writeLong(lease.allocation().getMostSignificantBits());output.writeLong(lease.allocation().getLeastSignificantBits());
+                output.writeBoolean(lease.active());
             }
         }
         byte[] bytes = buffer.toByteArray();
