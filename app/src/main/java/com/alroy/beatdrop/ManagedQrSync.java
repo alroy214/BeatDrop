@@ -175,7 +175,7 @@ final class ManagedQrSync {
                 || entry.state() == ManagedQr.State.REVOKED
                 || entry.state() == ManagedQr.State.REVOCATION_PENDING) return entry;
         if (entry.state() == ManagedQr.State.PENDING) markPublish(id, link);
-        return resumeApproved(id, Action.PUBLISH);
+        return resumeApproved(id, ManagedQr.Action.PUBLISH);
     }
 
     static int publishReservedLinksForVideo(android.content.Context context,
