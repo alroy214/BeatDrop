@@ -198,15 +198,17 @@ final class Appearance {
     /** Apply the chosen scheme to a whole tree, by actual background. */
     void tint(android.view.View view) {
         Scheme scheme = scheme(view);
-        if (scheme == null) return;
+        if (scheme == null) scheme = themeScheme(view); // wallpaper/palette surface, not black windowBackground
         view.setBackgroundColor(scheme.background);
         tintTheme(view, scheme, scheme.background);
     }
     /** Retint a subtree created after the main tint pass, on a card. */
-    void tintOnCard(android.view.View view) {
-        Scheme scheme = scheme(view);
-        if (scheme != null) tintTheme(view, scheme, scheme.card);
+    void tintOnCard(android.view.View view) { tintOnCard(view, schemeForHost(view)); }
+    void tintOnCard(android.view.View view, Scheme scheme) {
+        if (scheme == null) scheme = themeScheme(view);
+        tintTheme(view, scheme, scheme.card);
     }
+    Scheme schemeForHost(android.view.View host) { Scheme s=scheme(host); return s!=null?s:themeScheme(host); }
     private void tintTheme(android.view.View view, Scheme scheme, int background) {
         int bg = background;
         if (view instanceof com.google.android.material.card.MaterialCardView card) {
