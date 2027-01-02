@@ -57,11 +57,11 @@ public final class CameraEventButton {
     public static void attach(Activity a, String owner) {
         // No allowed() gate here: a resume that lands while the device is
         // momentarily locked (or the intent is mid-transition) must still
-        // create the binding, whose layout pass keeps the button INVISIBLE
-        // and rechecks until allowed. Gating attach instead lost the
+        // create the binding, whose layout pass always shows the button
+        // at its fixed place and rechecks it. Gating attach instead lost the
         // button for the rest of the camera session, because attach only
         // runs on resume and a static camera UI may never pause again.
-        // Visibility and presses stay gated by allowed() exactly as before.
+        // Visibility and presses are unconditional: always present, fixed place.
         if (!PhotosSettingsAnchor.owner(owner) || a.isFinishing() || a.isDestroyed()) return; Binding existing = ACTIVE.get(a); if (existing != null) { existing.revive(); return; } // Every entry, incl. third after closing. if (existing != null) ACTIVE.remove(a);
         Binding binding = new Binding(a, owner);
         ACTIVE.put(a, binding);
