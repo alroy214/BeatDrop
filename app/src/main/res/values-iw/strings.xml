@@ -532,4 +532,15 @@
     <string name="google_app_missing">לא ניתן לפתוח את אפליקציית Google.</string>
 
     <string name="setup_explain_not_ready">עדיין לא מוכן. הקלטה דורשת גישה לסרטונים, ובמצב Xposed המודול חייב להיות טעון. התראות הן רשות — ההקלטה עובדת בלעדיהן.</string>
+    <string name="product_account_title">חשבון BeatDrop</string>
+    <string name="product_account_open">ניהול חשבון</string>
+    <string name="product_account_sign_in">התחברות עם Google</string>
+    <string name="product_account_sign_out">התנתקות</string>
+    <string name="product_account_guest">לא מחובר</string>
+    <string name="product_account_connecting">מתחבר…</string>
+    <string name="product_account_signed_in">מחובר</string>
+    <string name="product_account_signed_in_email">מחובר בתור %1$s</string>
+    <string name="product_account_failed">לא ניתן להתחבר. נסה שוב.</string>
+    <string name="product_account_retry">נסה שוב</string>
+    <string name="product_account_unavailable">זמין בגרסת הבדיקה הרשמית.</string>
 </resources>
