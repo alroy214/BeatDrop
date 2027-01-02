@@ -446,7 +446,7 @@ public final class CameraEventButton {
             return value instanceof android.app.PendingIntent candidate ? candidate : null;
         }
         void bindFallback(String[] owners, int index, EventMode.Gesture gesture,
-                EventMode previous, generation) {
+                EventMode previous, int generation) {
             if (index >= owners.length) {
                 finish(null, false, null, "none", owner, previous, generation);
                 return;
@@ -552,7 +552,7 @@ public final class CameraEventButton {
         }
         void finish(String resultMode, boolean applied,
                 android.app.PendingIntent start, String transport, String target,
-                EventMode previous, generation) {
+                EventMode previous, int generation) {
             activity.runOnUiThread(() -> { if (generation!=activeGeneration) { Log.w(TAG, "CLICK_STALE=generation-"+generation); drainQueued(); return; } activeGeneration=0; starting = false;
                 if (resultMode == null) {
                     mode = previous;
