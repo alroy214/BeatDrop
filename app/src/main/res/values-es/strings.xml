@@ -230,13 +230,13 @@
     <string name="queue_instagram_note">Entrega a Muse: Muse lo envía desde @eitansshots cuando el enlace esté listo y lo apruebes. BeatDrop nunca envía mensajes de Instagram por sí misma.</string>
     <string name="queue_qr_show">Mostrar QR</string>
     <string name="queue_qr_revoke">Revocar QR</string>
-    <string name="qr_managed_enable">Configurar QR del servidor</string>
+
     <string name="qr_managed_show_local">Mostrar QR local</string>
-    <string name="qr_managed_origin">Dirección HTTPS del servicio de enlaces de confianza</string>
-    <string name="qr_managed_key">Clave de creación (solo servicio propio)</string>
-    <string name="qr_managed_config_note">Los destinatarios escanean el QR y eligen WhatsApp, Instagram o correo. Sus datos se cifran para este teléfono; el servicio no puede leerlos.</string>
+
+
+
     <string name="qr_managed_reserve">Reservar QR</string>
-    <string name="qr_managed_invalid_config">Comprueba la dirección HTTPS y la clave de creación.</string>
+
     <string name="qr_managed_unconfirmed">Reserva sin confirmar</string>
     <string name="qr_managed_pending">QR reservado · video sin publicar</string>
     <string name="qr_managed_publish_pending">Publicación sin confirmar</string>

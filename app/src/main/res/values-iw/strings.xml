@@ -230,13 +230,13 @@
     <string name="queue_instagram_note">העברה ל־Muse: Muse שולחת מ־@eitansshots אחרי שהקישור מוכן ואישרת. BeatDrop עצמה אף פעם לא שולחת הודעות אינסטגרם.</string>
     <string name="queue_qr_show">הצגת קוד QR</string>
     <string name="queue_qr_revoke">ביטול קוד QR</string>
-    <string name="qr_managed_enable">הגדרת קוד QR דרך השרת</string>
+
     <string name="qr_managed_show_local">הצגת קוד מקומי</string>
-    <string name="qr_managed_origin">כתובת HTTPS של שירות קישורים מהימן</string>
-    <string name="qr_managed_key">מפתח יצירה (רק לשירות קישורים עצמאי)</string>
-    <string name="qr_managed_config_note">הנמענים סורקים את ה־QR ובוחרים WhatsApp, Instagram או אימייל. הפרטים שלהם מוצפנים לטלפון הזה; שירות הקישורים לא יכול לקרוא אותם.</string>
+
+
+
     <string name="qr_managed_reserve">שריון קוד QR</string>
-    <string name="qr_managed_invalid_config">בדוק את כתובת ה־HTTPS ואת מפתח היצירה.</string>
+
     <string name="qr_managed_unconfirmed">השריון לא אושר</string>
     <string name="qr_managed_pending">הקוד שוריין · הסרטון לא פורסם</string>
     <string name="qr_managed_publish_pending">הפרסום לא אומת</string>

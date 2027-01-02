@@ -1,6 +1,6 @@
 {
   "firestore": { "rules": "firestore.rules" },
-  "hosting": {
+  "hosting": { "site": "beatdrop",
     "public": "hosting",
     "rewrites": [{ "source": "/v/**", "destination": "/index.html" }],
     "headers": [{

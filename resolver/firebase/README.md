@@ -26,7 +26,7 @@ directly and `firestore.rules` is the enforcement.
 Project `beatdrop-qr`, Spark free plan, no billing. Anonymous Auth
 enabled (BeatDrop owner identity), Firestore production mode in
 me-west1, web app `beatdrop-qr-web`. The app transport config
-(`ManagedQr.DEFAULT_ORIGIN` = `https://beatdrop-qr.web.app`) and the
+(`ManagedQr.DEFAULT_ORIGIN` = `https://beatdrop.web.app`) and the
 public web API key are in the app; access is enforced by
 `firestore.rules`, not by hiding the key.
 
