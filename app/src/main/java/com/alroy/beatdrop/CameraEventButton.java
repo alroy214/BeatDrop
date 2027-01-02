@@ -370,7 +370,7 @@ public final class CameraEventButton {
         void drainQueued() { EventMode.Gesture q=queuedGesture; queuedGesture=null; if (q!=null && !closed) open(q); } void open(EventMode.Gesture gesture) {
             Log.i(TAG, gesture == EventMode.Gesture.LONG_PRESS ? "LONG_PRESS" : "CLICK");
             if (starting) { queuedGesture=gesture; Log.i(TAG, "CLICK_QUEUED=starting"); return; }
-            if (!allowed(activity)) { Log.i(TAG, "CLICK_DROPPED=not-allowed"); return; }
+            // Always present and pressable: no allowed gate drops the click.
             starting = true; int generation=++clickGeneration; activeGeneration=generation; decor.postDelayed(() -> { if (starting && activeGeneration==generation) { Log.w(TAG, "CLICK_WATCHDOG=generation-"+generation); starting=false; activeGeneration=0; drainQueued(); } }, 4000);
             // Optimistic visual: the broker reply confirms or corrects it.
             EventMode previous = mode;
