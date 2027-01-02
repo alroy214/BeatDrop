@@ -170,8 +170,8 @@ public final class CameraEventButton {
         void close() { MAIN.removeCallbacks(recheckTask);
             closed = true;
             // Keep listeners registered so closing/reopening revives this binding.
-            if (decor.getViewTreeObserver().isAlive())
-                // (global-layout listener also kept; revive re-adds it harmlessly)
+            // Global-layout listener also kept; revive re-adds it harmlessly.
+                //
             remove();
         }
         int dp(int n) { return Math.round(n * decor.getResources().getDisplayMetrics().density); }
