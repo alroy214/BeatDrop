@@ -1,4 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- Opt-in Drive Preview: managedQr Drive delivery plus the official
          Preview updater (INTERNET, install permission, FileProvider).
          Selected only by -PbeatDropPreviewDrive=true (requires Preview). -->
@@ -6,6 +7,9 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <application>
         <activity android:name=".DriveDeliveryActivity" android:exported="false" />
+        <activity android:name=".ProductAccountActivity" android:exported="false" />
+        <!-- Named Firebase account initialized only when explicitly opened. -->
+        <provider android:name="com.google.firebase.provider.FirebaseInitProvider" tools:node="remove" />
         <provider android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.updates" android:exported="false"
             android:grantUriPermissions="true">
