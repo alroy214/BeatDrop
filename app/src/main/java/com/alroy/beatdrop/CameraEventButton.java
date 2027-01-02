@@ -1,6 +1,8 @@
 package com.alroy.beatdrop;
 
 import android.app.Activity;
+import android.os.Handler;
+import android.os.Looper;
 import android.app.KeyguardManager;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -32,6 +34,7 @@ public final class CameraEventButton {
             java.util.concurrent.Executors.newCachedThreadPool();
     // Last broker-confirmed mode for this camera process, so a recreated
     // binding shows the current state. Broker truth wins on every reply.
+    static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static EventMode lastMode = EventMode.OFF;
     private CameraEventButton() {}
 
@@ -59,8 +62,7 @@ public final class CameraEventButton {
         // button for the rest of the camera session, because attach only
         // runs on resume and a static camera UI may never pause again.
         // Visibility and presses stay gated by allowed() exactly as before.
-        if (!PhotosSettingsAnchor.owner(owner) || a.isFinishing() || a.isDestroyed()
-                || ACTIVE.containsKey(a)) return;
+        if (!PhotosSettingsAnchor.owner(owner) || a.isFinishing() || a.isDestroyed()) return; Binding existing = ACTIVE.get(a); if (existing != null && !existing.closed) { existing.revive(); return; } if (existing != null) ACTIVE.remove(a);
         Binding binding = new Binding(a, owner);
         ACTIVE.put(a, binding);
         binding.decor.addOnAttachStateChangeListener(binding);
@@ -149,7 +151,7 @@ public final class CameraEventButton {
         final String owner;
         final View decor;
         ImageButton button;
-        boolean closed, updating, recheckScheduled;
+        boolean closed, updating, recheckScheduled; final Runnable recheckTask = () -> { recheckScheduled = false; if (!closed) { onGlobalLayout(); scheduleRecheck(); } };
         EventMode mode = lastMode;
         final EventIcon icon = new EventIcon();
         String last = "";
@@ -157,7 +159,7 @@ public final class CameraEventButton {
         void log(String msg) {
             if (!msg.equals(last)) { last = msg; Log.i(TAG, msg); }
         }
-        @Override public void onViewAttachedToWindow(View v) {}
+        @Override public void onViewAttachedToWindow(View v) { revive(); }
         @Override public void onViewDetachedFromWindow(View v) { detach(activity); }
         void remove() {
             if (button != null && button.getParent() instanceof ViewGroup parent) parent.removeView(button);
@@ -173,13 +175,9 @@ public final class CameraEventButton {
             log(reason);
             scheduleRecheck();
         }
-        void scheduleRecheck() {
-            if (!closed && !recheckScheduled) {
-                recheckScheduled = true;
-                decor.postDelayed(() -> { recheckScheduled = false; if (!closed) { onGlobalLayout(); scheduleRecheck(); } }, 1500);
-            }
-        }
-        void close() {
+        void scheduleRecheck() { if (closed) return; recheckScheduled = true; MAIN.removeCallbacks(recheckTask); MAIN.postDelayed(recheckTask, 1500); }
+        void revive() { if (closed) return; Log.i(TAG, "REVIVE"); onGlobalLayout(); scheduleRecheck(); }
+        void close() { MAIN.removeCallbacks(recheckTask);
             closed = true;
             decor.removeOnAttachStateChangeListener(this);
             if (decor.getViewTreeObserver().isAlive())
