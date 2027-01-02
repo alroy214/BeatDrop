@@ -20,7 +20,7 @@ class FixtureHandler(server.Handler):
             # Real publish has already committed. Suppress its acknowledgment once.
             cls.failed_publish = True
             status, body = 503, {"error": "Synthetic lost publication acknowledgement"}
-        if status == 200 and action == "owner" and not cls.failed_owner:
+        if status == 200 and action == "owner" and isinstance(body, dict) and body.get("revoked") and not cls.failed_owner:
             # The revoke has committed; the owner's verification request fails once.
             cls.failed_owner = True
             status, body = 503, {"error": "Synthetic unavailable revocation readback"}
