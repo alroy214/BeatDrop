@@ -547,4 +547,15 @@
 
 
     <string name="setup_explain_not_ready">Not ready yet. Choose Regular or Xposed above. In Xposed mode the BeatDrop module must be loaded. Notifications are optional — recording works without them.</string>
+    <string name="product_account_title">BeatDrop account</string>
+    <string name="product_account_open">Manage account</string>
+    <string name="product_account_sign_in">Sign in with Google</string>
+    <string name="product_account_sign_out">Sign out</string>
+    <string name="product_account_guest">Not signed in</string>
+    <string name="product_account_connecting">Connecting…</string>
+    <string name="product_account_signed_in">Signed in</string>
+    <string name="product_account_signed_in_email">Signed in as %1$s</string>
+    <string name="product_account_failed">Could not connect. Try again.</string>
+    <string name="product_account_retry">Retry</string>
+    <string name="product_account_unavailable">Available in the official Preview.</string>
 </resources>
