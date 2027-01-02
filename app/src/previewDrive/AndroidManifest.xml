@@ -5,7 +5,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <application>
-        <activity android:name=".DriveDeliveryActivity" android:exported="false" />
+        <activity android:name=".DriveDeliveryActivity" android:theme="@style/Theme.BeatDrop.DialogHost" android:exported="false" />
         <provider android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.updates" android:exported="false"
             android:grantUriPermissions="true">

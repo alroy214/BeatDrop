@@ -11,7 +11,7 @@
     </queries>
     <application android:description="@string/app_name"
         tools:replace="android:description">
-        <activity android:name=".DriveDeliveryActivity" android:exported="false" />
+        <activity android:name=".DriveDeliveryActivity" android:theme="@style/Theme.BeatDrop.DialogHost" android:exported="false" />
         <service android:name=".EventMonitorService" android:exported="false"
             android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
