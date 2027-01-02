@@ -14,10 +14,16 @@ final class ManagedQr {
      * API key is a public project identifier, not a secret; access is
      * enforced by firestore.rules.
      */
-    static final String DEFAULT_ORIGIN = "https://beatdrop-qr.web.app";
+    static final String DEFAULT_ORIGIN = "https://beatdrop.web.app";
+    static final String LEGACY_FIREBASE_ORIGIN = "https://beatdrop-qr.web.app";
     static final String FIREBASE_PROJECT = "beatdrop-qr";
     static final String FIREBASE_API_KEY = "AIzaSyBbbLiFNfmYcFEqezAVVUMwRQ4pyJWBWzE";
-    static boolean firebase(String origin) { return DEFAULT_ORIGIN.equals(origin); }
+    static boolean firebase(String origin) {
+        return DEFAULT_ORIGIN.equals(origin) || LEGACY_FIREBASE_ORIGIN.equals(origin);
+    }
+    private static String recipientPath(String origin) {
+        return DEFAULT_ORIGIN.equals(origin) ? "/qr/" : "/v/";
+    }
     enum State { UNCONFIRMED, PENDING, PUBLICATION_PENDING, READY, REVOCATION_PENDING, REVOKED }
     enum Action { RESERVE, PUBLISH, REVOKE }
     record Entry(String origin, String token, String owner, State state,
@@ -38,10 +44,11 @@ final class ManagedQr {
         }
         boolean registration() { return !publicKey.isEmpty(); }
         Entry state(State next) { return new Entry(origin, token, owner, next, publicKey, privateKey); }
-        String previewUrl() { return origin + "/v/" + token; }        String recipientUrl() {
+        String previewUrl() { return origin + recipientPath(origin) + token; }
+        String recipientUrl() {
             if (state != State.PENDING && state != State.READY)
                 throw new IllegalStateException("No confirmed QR to show");
-            return origin + "/v/" + token;
+            return origin + recipientPath(origin) + token;
         }
     }
     private ManagedQr() {}

@@ -53,8 +53,16 @@ final class DeliveryLink {
             if (file || open) return new Validated(Kind.DRIVE, value);
             throw new IllegalArgumentException("Not a supported Google Drive file link");
         }
-        // Resolver-style opaque link: /v/<uuid> or /r/<long token> on any
-        // https host. The resolver itself is issue #6 and not deployed yet.
+        // Firebase opaque QR links are restricted to the exact official hosts.
+        boolean canonicalQr = (host.equals("beatdrop.web.app") || host.equals("beatdrop.firebaseapp.com"))
+                && path.matches("/(?:qr|v)/[A-Za-z0-9_-]{43}");
+        boolean legacyQr = (host.equals("beatdrop-qr.web.app") || host.equals("beatdrop-qr.firebaseapp.com"))
+                && path.matches("/v/[A-Za-z0-9_-]{43}");
+        if (canonicalQr || legacyQr) {
+            if (query != null) throw new IllegalArgumentException("Invalid resolver link");
+            return new Validated(Kind.RESOLVER, value);
+        }
+        // Historical opaque resolver shapes on custom HTTPS hosts remain supported.
         if (path.matches("/v/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
                 || path.matches("/r/[A-Za-z0-9_-]{16,}")) {
             if (query != null) throw new IllegalArgumentException("Invalid resolver link");
