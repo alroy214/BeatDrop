@@ -29,7 +29,7 @@ public final class CameraEventButton {
     private static final String TAG = "BeatDropCamera";
     private static final WeakHashMap<Activity, Binding> ACTIVE = new WeakHashMap<>();
     private static final java.util.concurrent.ExecutorService EVENTS =
-            java.util.concurrent.Executors.newSingleThreadExecutor();
+            java.util.concurrent.Executors.newCachedThreadPool();
     // Last broker-confirmed mode for this camera process, so a recreated
     // binding shows the current state. Broker truth wins on every reply.
     private static EventMode lastMode = EventMode.OFF;
@@ -376,12 +376,12 @@ public final class CameraEventButton {
                     endTouch();
                     if (tap) open(EventMode.Gesture.TAP);
                 }
-                case MotionEvent.ACTION_CANCEL -> endTouch();
+                case MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_OUTSIDE, MotionEvent.ACTION_POINTER_DOWN -> endTouch();
                 default -> { }
             }
             return true;
         }
-        boolean starting;
+        boolean starting; EventMode.Gesture queuedGesture; int clickGeneration; int activeGeneration;
         // No activity launch, ever: starting BeatDrop's no-display broker
         // activity paused Pixel Camera and reset an in-progress video on
         // the physical device. The gesture travels over Binder instead:
@@ -391,11 +391,11 @@ public final class CameraEventButton {
         // filming continues and the camera stays foreground. The reply
         // carries the resulting mode and, for a start, the one-use start
         // command this visible camera window sends.
-        void open(EventMode.Gesture gesture) {
+        void drainQueued() { EventMode.Gesture q=queuedGesture; queuedGesture=null; if (q!=null && !closed) open(q); } void open(EventMode.Gesture gesture) {
             Log.i(TAG, gesture == EventMode.Gesture.LONG_PRESS ? "LONG_PRESS" : "CLICK");
-            if (starting) { Log.i(TAG, "CLICK_DROPPED=starting"); return; }
+            if (starting) { queuedGesture=gesture; Log.i(TAG, "CLICK_QUEUED=starting"); return; }
             if (!allowed(activity)) { Log.i(TAG, "CLICK_DROPPED=not-allowed"); return; }
-            starting = true;
+            starting = true; int generation=++clickGeneration; activeGeneration=generation; decor.postDelayed(() -> { if (starting && activeGeneration==generation) { Log.w(TAG, "CLICK_WATCHDOG=generation-"+generation); starting=false; activeGeneration=0; drainQueued(); } }, 4000);
             // Optimistic visual: the broker reply confirms or corrects it.
             EventMode previous = mode;
             mode = EventMode.next(mode, gesture);
@@ -411,7 +411,7 @@ public final class CameraEventButton {
                         if (reply != null) {
                             finish(reply.getString(CameraEventProvider.KEY_MODE),
                                     reply.getBoolean(CameraEventProvider.KEY_APPLIED),
-                                    startCommand(reply), "provider", target, previous);
+                                    startCommand(reply), "provider", target, previous, generation);
                             return;
                         }
                         Log.i(TAG, "PROVIDER_CALL_FAILED=null owner=" + target);
@@ -426,11 +426,11 @@ public final class CameraEventButton {
                         // applied, so never retry on another transport.
                         Log.i(TAG, "PROVIDER_CALL_FAILED=" + e.getClass().getSimpleName()
                                 + " owner=" + target + " msg=" + e.getMessage());
-                        finish(null, false, null, "provider", target, previous);
+                        finish(null, false, null, "provider", target, previous, generation);
                         return;
                     }
                 }
-                activity.runOnUiThread(() -> bindFallback(owners, 0, gesture, previous));
+                activity.runOnUiThread(() -> bindFallback(owners, 0, gesture, previous, generation));
             });
         }
         // The module owner's flavor first; the other flavor only if the
@@ -446,9 +446,9 @@ public final class CameraEventButton {
             return value instanceof android.app.PendingIntent candidate ? candidate : null;
         }
         void bindFallback(String[] owners, int index, EventMode.Gesture gesture,
-                EventMode previous) {
+                EventMode previous, generation) {
             if (index >= owners.length) {
-                finish(null, false, null, "none", owner, previous);
+                finish(null, false, null, "none", owner, previous, generation);
                 return;
             }
             String target = owners[index];
@@ -498,7 +498,7 @@ public final class CameraEventButton {
                                     // still have applied: finish, never
                                     // retry on the other flavor.
                                     finish(mode, wasApplied, command, "bind", target,
-                                            previous);
+                                            previous, generation);
                                 });
                             });
                         }
@@ -519,7 +519,7 @@ public final class CameraEventButton {
                                 settled[0] = true;
                                 try { activity.unbindService(this); }
                                 catch (IllegalArgumentException ignored) {}
-                                bindFallback(owners, index + 1, gesture, previous);
+                                bindFallback(owners, index + 1, gesture, previous, generation);
                             }
                         }
                     };
@@ -530,7 +530,7 @@ public final class CameraEventButton {
                     Log.i(TAG, "BIND_TIMEOUT owner=" + target);
                     try { activity.unbindService(connection); }
                     catch (IllegalArgumentException ignored) {}
-                    bindFallback(owners, index + 1, gesture, previous);
+                    bindFallback(owners, index + 1, gesture, previous, generation);
                 }
             }, 8000);
             try {
@@ -541,20 +541,19 @@ public final class CameraEventButton {
                         android.content.Context.BIND_AUTO_CREATE)) {
                     settled[0] = true;
                     Log.i(TAG, "BIND_REFUSED owner=" + target);
-                    bindFallback(owners, index + 1, gesture, previous);
+                    bindFallback(owners, index + 1, gesture, previous, generation);
                 }
             } catch (RuntimeException e) {
                 settled[0] = true;
                 Log.i(TAG, "BIND_FAILED=" + e.getClass().getSimpleName()
                         + " owner=" + target);
-                bindFallback(owners, index + 1, gesture, previous);
+                bindFallback(owners, index + 1, gesture, previous, generation);
             }
         }
         void finish(String resultMode, boolean applied,
                 android.app.PendingIntent start, String transport, String target,
-                EventMode previous) {
-            activity.runOnUiThread(() -> {
-                starting = false;
+                EventMode previous, generation) {
+            activity.runOnUiThread(() -> { if (generation!=activeGeneration) { Log.w(TAG, "CLICK_STALE=generation-"+generation); drainQueued(); return; } activeGeneration=0; starting = false;
                 if (resultMode == null) {
                     mode = previous;
                     lastMode = mode;
@@ -562,7 +561,7 @@ public final class CameraEventButton {
                     Log.i(TAG, "CLICK_DROPPED=broker-unreachable");
                     if (!closed && !activity.isFinishing() && !activity.isDestroyed())
                         unavailable();
-                    return;
+                    drainQueued(); return;
                 }
                 if (applied && start != null) {
                     if (!target.equals(start.getCreatorPackage())) {
@@ -570,7 +569,7 @@ public final class CameraEventButton {
                         mode = previous;
                         lastMode = mode;
                         refreshVisual();
-                        return;
+                        drainQueued(); return;
                     }
                     try {
                         start.send();
@@ -584,14 +583,14 @@ public final class CameraEventButton {
                         refreshVisual();
                         if (!closed && !activity.isFinishing()
                                 && !activity.isDestroyed()) unavailable();
-                        return;
+                        drainQueued(); return;
                     }
                 }
                 // Broker truth wins over the optimistic visual.
                 mode = EventMode.parse(resultMode);
                 lastMode = mode;
                 Log.i(TAG, "MODE=" + mode + " transport=" + transport);
-                refreshVisual();
+                refreshVisual(); drainQueued();
             });
         }
         private void unavailable() {
