@@ -332,7 +332,7 @@ public final class DriveDeliveryActivity extends androidx.fragment.app.DialogFra
         Dialog popup =
         MaterialUi.dialog(requireActivity()).setView(root).setOnDismissListener(d -> finish()).create();
         linkState = new ViewModelProvider(this).get(LinkState.class);
-        reconnectUi = new DriveReconnectOnlyUi(requireActivity(), video, reconnectPanel, linkState.privateUploadIo,
+        reconnectUi = new DriveReconnectOnlyUi((AppCompatActivity) requireActivity(), video, reconnectPanel, linkState.privateUploadIo,
                 () -> !busy && !awaitingConsent && linkState.pendingTap == null &&
                         linkState.manualAction == null && linkState.pendingLauncherAction == null &&
                         linkState.disconnectUi.getValue() == null && activeShareConfirmation == null,
@@ -1034,7 +1034,7 @@ public final class DriveDeliveryActivity extends androidx.fragment.app.DialogFra
     private boolean copyReviewedLink(String link) {
         String confirmed = linkState.review.forVideo(video);
         if (!link.equals(confirmed) || isFinishing() || isDestroyed()) return false;
-        ClipboardManager clipboard = getSystemService(ClipboardManager.class);
+        ClipboardManager clipboard = requireActivity().getSystemService(ClipboardManager.class);
         if (clipboard == null) return false;
         ClipData content = ClipData.newPlainText(getString(R.string.drive_share_link), confirmed);
         if (android.os.Build.VERSION.SDK_INT >= 24) {
