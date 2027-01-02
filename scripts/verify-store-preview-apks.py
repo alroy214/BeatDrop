@@ -98,7 +98,7 @@ def check_store(path):
     names, strings, manifest, resources, xposed_entries = apk_parts(path)
     if xposed_entries:
         fail(f"store APK contains Xposed metadata: {sorted(xposed_entries)}")
-    if not contains_text(manifest, "DriveDeliveryActivity"):
+    if contains_text(manifest, "DriveDeliveryActivity"):
         fail("store APK manifest has no DriveDeliveryActivity")
     if not contains_text(manifest, "android.permission.INTERNET"):
         fail("store APK manifest has no INTERNET permission")

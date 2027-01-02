@@ -44,7 +44,7 @@ def make_apk(path, dex_strings, manifest_text, extra=None):
 
 STORE_DEX = ["Lcom/alroy/beatdrop/DriveDeliveryActivity;",
              "https://www.googleapis.com/auth/drive.file", "Regular", "beatdrop-delivery-queue-"]
-STORE_MANIFEST = ("com.alroy.beatdrop.DriveDeliveryActivity "
+STORE_MANIFEST = ("
                   "android.permission.INTERNET")
 FULL_DEX = ["Lcom/alroy/beatdrop/xposed/BeatDropModule;"]
 FULL_EXTRA = {

@@ -69,8 +69,8 @@ def main():
         if attr_is(attrs, "name", r"androidx\.core\.content\.FileProvider")
         and attr_is(attrs, "authorities", r"[^\\\"]*\.updates")
     ]
-    if drive and len(activity) != 1:
-        raise SystemExit("Drive Preview must include its activity")
+    if activity:
+        raise SystemExit("Drive is an in-activity popup; no Drive activity allowed")
     if activity:
         if not (drive or preview) or len(activity) != 1 or not has_internet:
             raise SystemExit("Drive activity only in Drive/Preview builds with INTERNET")
