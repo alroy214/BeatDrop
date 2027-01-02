@@ -14,10 +14,10 @@ final class ManagedQr {
      * API key is a public project identifier, not a secret; access is
      * enforced by firestore.rules.
      */
-    static final String DEFAULT_ORIGIN = "https://beatdrop-qr.web.app";
+    static final String DEFAULT_ORIGIN = "https://beatdrop.web.app";
     static final String FIREBASE_PROJECT = "beatdrop-qr";
     static final String FIREBASE_API_KEY = "AIzaSyBbbLiFNfmYcFEqezAVVUMwRQ4pyJWBWzE";
-    static boolean firebase(String origin) { return DEFAULT_ORIGIN.equals(origin); }
+    static boolean firebase(String origin) { return DEFAULT_ORIGIN.equals(origin) || "https://beatdrop-qr.web.app".equals(origin); }
     enum State { UNCONFIRMED, PENDING, PUBLICATION_PENDING, READY, REVOCATION_PENDING, REVOKED }
     enum Action { RESERVE, PUBLISH, REVOKE }
     record Entry(String origin, String token, String owner, State state,
