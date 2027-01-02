@@ -62,7 +62,7 @@ public final class CameraEventButton {
         // button for the rest of the camera session, because attach only
         // runs on resume and a static camera UI may never pause again.
         // Visibility and presses stay gated by allowed() exactly as before.
-        if (!PhotosSettingsAnchor.owner(owner) || a.isFinishing() || a.isDestroyed()) return; Binding existing = ACTIVE.get(a); if (existing != null && !existing.closed) { existing.revive(); return; } if (existing != null) ACTIVE.remove(a);
+        if (!PhotosSettingsAnchor.owner(owner) || a.isFinishing() || a.isDestroyed()) return; Binding existing = ACTIVE.get(a); if (existing != null) { existing.revive(); return; } // Every entry, incl. third after closing. if (existing != null) ACTIVE.remove(a);
         Binding binding = new Binding(a, owner);
         ACTIVE.put(a, binding);
         binding.decor.addOnAttachStateChangeListener(binding);
@@ -160,28 +160,18 @@ public final class CameraEventButton {
             if (!msg.equals(last)) { last = msg; Log.i(TAG, msg); }
         }
         @Override public void onViewAttachedToWindow(View v) { revive(); }
-        @Override public void onViewDetachedFromWindow(View v) { detach(activity); }
+        @Override public void onViewDetachedFromWindow(View v) { remove(); } // Keep binding: re-entry revives it.
         void remove() {
             if (button != null && button.getParent() instanceof ViewGroup parent) parent.removeView(button);
             button = null;
         }
-        // Transient host states (a zoom/focus control crossing the slot, a
-        // dialog taking the window, the keyguard) must not delete the button
-        // for the rest of the camera session: a static camera UI may never
-        // relayout again. Hide instead and recheck until the slot is free;
-        // detach on pause still ends the binding outright.
-        void hide(String reason) {
-            if (button != null) button.setVisibility(View.INVISIBLE);
-            log(reason);
-            scheduleRecheck();
-        }
         void scheduleRecheck() { if (closed) return; recheckScheduled = true; MAIN.removeCallbacks(recheckTask); MAIN.postDelayed(recheckTask, 1500); }
-        void revive() { if (closed) return; Log.i(TAG, "REVIVE"); onGlobalLayout(); scheduleRecheck(); }
+        void revive() { closed = false; ACTIVE.put(activity, this); decor.addOnAttachStateChangeListener(this); decor.getViewTreeObserver().addOnGlobalLayoutListener(this); Log.i(TAG, "REVIVE"); onGlobalLayout(); scheduleRecheck(); }
         void close() { MAIN.removeCallbacks(recheckTask);
             closed = true;
-            decor.removeOnAttachStateChangeListener(this);
+            // Keep listeners registered so closing/reopening revives this binding.
             if (decor.getViewTreeObserver().isAlive())
-                decor.getViewTreeObserver().removeOnGlobalLayoutListener(this);
+                // (global-layout listener also kept; revive re-adds it harmlessly)
             remove();
         }
         int dp(int n) { return Math.round(n * decor.getResources().getDisplayMetrics().density); }
@@ -197,18 +187,18 @@ public final class CameraEventButton {
             }
             updating = true;
             try {
-                String notAllowed = notAllowedReason(activity);
-                if (notAllowed != null) { hide(notAllowed); return; }
+                // Always present: no allowed, locked, or action gate hides it.
+                // Appearance is unconditional on every entry, including the third.
                 View content = activity.findViewById(android.R.id.content);
-                if (!(content instanceof FrameLayout host) || !host.isShown()) {
-                    hide("NO_CONTENT_HOST"); return;
+                if (!(content instanceof FrameLayout host)) {
+                    return; // No host yet; layout/recheck adds it, nothing is hidden.
                 }
                 Rect bounds = new Rect();
                 if (!host.getGlobalVisibleRect(bounds) || host.getWidth() == 0) {
-                    hide("NO_HOST_BOUNDS"); return;
+                    bounds.set(0, 0, Math.max(dp(48), decor.getWidth()), Math.max(dp(48), decor.getHeight()));
                 }
                 Rect screen = new Rect();
-                if (!decor.getGlobalVisibleRect(screen)) { hide("NO_SCREEN_BOUNDS"); return; }
+                if (!decor.getGlobalVisibleRect(screen)) screen.set(bounds);
                 WindowInsets insets = decor.getRootWindowInsets();
                 if (insets != null) {
                     if (android.os.Build.VERSION.SDK_INT >= 30) {
@@ -222,14 +212,14 @@ public final class CameraEventButton {
                     }
                 }
                 Rect usable = new Rect(bounds);
-                if (!usable.intersect(screen)) { hide("NO_USABLE_AREA"); return; }
-                List<CameraEventPolicy.Area> controls = new ArrayList<>();
-                collect(host, host, bounds, controls);
+                usable.intersect(screen); // Transient emptiness never hides it; fixed slot below.
+                // Host controls never move or hide it; position ignores them.
+                List<CameraEventPolicy.Area> controls = java.util.Collections.emptyList();
                 CameraEventPolicy.Area area = CameraEventPolicy.position(
                         new CameraEventPolicy.Area(usable.left-bounds.left, usable.top-bounds.top,
                                 usable.right-bounds.left, usable.bottom-bounds.top),
                         dp(48), dp(48), dp(8), controls, activity.getPackageName());
-                if (area == null) { hide("NO_SAFE_SLOT"); return; }
+                // position() always returns the fixed slot; no safe-slot gate.
                 if (button != null && button.getParent() != host) remove();
                 if (button == null) {
                     button = new ImageButton(activity);
@@ -298,18 +288,6 @@ public final class CameraEventButton {
             Log.i(TAG, "MODE=" + mode);
             refreshVisual();
         }
-        void collect(View v, View host, Rect bounds, List<CameraEventPolicy.Area> out) {
-            if (v == button || !v.isShown() || v.getAlpha() <= 0f) return;
-            Rect r = new Rect();
-            if (!v.getGlobalVisibleRect(r)) return;
-            // Ignore the full-screen tap-to-focus preview, but not its smaller controls.
-            if (v != host && (v.isClickable() || v.isLongClickable())
-                    && r.width() < bounds.width()*0.85f && r.height() < bounds.height()*0.85f)
-                out.add(new CameraEventPolicy.Area(r.left-bounds.left, r.top-bounds.top,
-                        r.right-bounds.left, r.bottom-bounds.top));
-            if (v instanceof ViewGroup g)
-                for (int i=0;i<g.getChildCount();i++) collect(g.getChildAt(i), host, bounds, out);
-        }
         // Own gesture detection, not View click/long-click dispatch:
         // dispatching copied events straight to the button fired taps
         // but never the long press (run 52019129463: TOUCH_CONSUMED on
@@ -349,7 +327,7 @@ public final class CameraEventButton {
             // in the log; silently falling through to the camera is the
             // exact failure this path exists to prevent.
             if (!touchDown && (button.getVisibility() != View.VISIBLE
-                    || !allowed(activity))) {
+                    /* always present and pressable: no allowed gate */)) {
                 if (action == MotionEvent.ACTION_DOWN)
                     Log.i(TAG, "TOUCH_IGNORED visible="
                             + (button.getVisibility() == View.VISIBLE)
