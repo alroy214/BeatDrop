@@ -89,7 +89,7 @@ final class DriveProof {
     private void captureDriveDialogProof(Context context) throws Exception {
         // Exact-dialog proof: screenshot while the real Drive dialog is open over Home,
         // and fail if the area around it is the opaque black window from Preview 852.
-        device.getUiAutomation().waitForIdle();
+        device.getUiAutomation().waitForIdle(500, 5000);
         Bitmap shot = device.getUiAutomation().takeScreenshot();
         require(shot != null, "Drive dialog screenshot failed");
         int bright = 0;
