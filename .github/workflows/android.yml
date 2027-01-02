@@ -9,6 +9,10 @@ on:
         description: Build an opt-in Drive-enabled Preview candidate (no release publishing)
         type: boolean
         default: false
+      exact_product_account_qualification:
+        description: Exact reviewed BeatDrop product-account unsigned qualification only
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -16,6 +20,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   quality:
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.exact_product_account_qualification == true) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -199,7 +204,7 @@ jobs:
           git commit -m "proof: Share dialog and QR screenshots for PR 247"
           git push "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "HEAD:refs/heads/proof/pr247-$GITHUB_RUN_ID"
   required-validation:
-    if: always()
+    if: ${{ always() && !(github.event_name == 'workflow_dispatch' && inputs.exact_product_account_qualification == true) }}
     needs: [quality, candidate, device-smoke]
     runs-on: ubuntu-latest
     steps:
@@ -208,6 +213,261 @@ jobs:
           BUILD: ${{ needs.candidate.result }}
           DEVICE: ${{ needs.device-smoke.result }}
         run: test "$QUALITY/$BUILD/$DEVICE" = success/success/success
+
+  product-account-qualification:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.exact_product_account_qualification == true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - name: Verify exact invocation before checkout
+        env:
+          OLD_INPUT: ${{ inputs.preview_drive }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REPOSITORY" == alroy214/BeatDrop ]]
+          [[ "$GITHUB_REF" == refs/heads/review/beatdrop-product-account-layout-qualification-0102 ]]
+          [[ "$GITHUB_ACTOR" == alroy214 && "$GITHUB_TRIGGERING_ACTOR" == alroy214 ]]
+          [[ "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_WORKFLOW_SHA" == "$GITHUB_SHA" ]]
+          [[ "$OLD_INPUT" == false ]]
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 14
+      - name: Verify immutable product parent and QA-only delta
+        run: |
+          set -euo pipefail
+          product=7da2dd69aac3b7ad9b5a342cafbbfbb4f2fd26e1
+          previous=8d3826aa6a39a651a1cad13a1a1041c4a64f9a6f
+          base=f1af8e2ee949c86cf9e93362d263bfcc9cddc55e
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          [[ "$(git show -s --format=%P HEAD)" == "$product" ]]
+          [[ "$(git diff --name-status "$product" HEAD)" == $'M\t.github/workflows/android.yml' ]]
+          git merge-base --is-ancestor "$base" "$product"
+          [[ "$(git rev-list --count "$base..$product")" == 12 ]]
+          [[ "$(git diff --name-only "$base" "$product" | wc -l)" == 11 ]]
+          fixed_file=app/src/productAccount/java/com/alroy/beatdrop/ProductAccountActivity.kt
+          [[ "$(git diff --name-status "$previous" "$product")" == $'M\t'"$fixed_file" ]]
+          [[ "$(git show "$product:$fixed_file" | sha256sum | cut -d" " -f1)" == c646de83e266b84d1f37c637f2f38dd9d7fb7793a04985e4dc61031965e31825 ]]
+          [[ "$(git show "$product:.github/workflows/android.yml" | sha256sum | cut -d" " -f1)" == 5544282a48413c306eb8c0983eeaadf9643ad9706bf0b7803e6b5df34f5d9f26 ]]
+          mkdir "$RUNNER_TEMP/beatdrop-baseline"
+          git archive "$base" | tar -xf - -C "$RUNNER_TEMP/beatdrop-baseline"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '8.9'
+          cache-read-only: true
+      - uses: android-actions/setup-android@v4
+        with:
+          cmdline-tools-version: '15859902'
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - name: Exact identity isolation unit proof
+        run: |
+          set -euo pipefail
+          out=$(mktemp -d)
+          javac --release 17 -Xlint:all -Werror -d "$out" \
+            app/src/productAccount/java/com/alroy/beatdrop/ProductAccountIdentityProof.java \
+            tests/ProductAccountIdentityProofTest.java
+          java -cp "$out" com.alroy.beatdrop.ProductAccountIdentityProofTest
+          rm -rf "$out"
+          echo 'PRODUCT_ACCOUNT_IDENTITY=PASS'
+      - name: Compare baseline and candidate variant manifests and dependency graphs
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ -z "${PYTHONOPTIMIZE:-}" ]]
+          evidence=$(mktemp -d)
+          export EVIDENCE="$evidence"
+          trap 'rm -rf "$evidence"' EXIT
+          candidate="$GITHUB_WORKSPACE"
+          base="$RUNNER_TEMP/beatdrop-baseline"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          for tree in baseline candidate; do
+            if [[ "$tree" == baseline ]]; then cd "$base"; else cd "$candidate"; fi
+            bash scripts/bootstrap-shared-preferences.sh
+            for variant in on off store; do
+              case "$variant" in
+                on) flags=(-PbeatDropPreview=true -PbeatDropPreviewDrive=true -PbeatDropStore=false); package=com.alroy.beatdrop.preview;;
+                off) flags=(-PbeatDropPreview=true -PbeatDropPreviewDrive=false -PbeatDropStore=false); package=com.alroy.beatdrop.preview;;
+                store) flags=(-PbeatDropPreview=false -PbeatDropPreviewDrive=false -PbeatDropStore=true); package=com.alroy.beatdrop;;
+              esac
+              flags+=(-PbeatDropManagedQr=false -PbeatDropCandidate=false -PbeatDropRun="$GITHUB_RUN_NUMBER")
+              # Clean variant outputs to prevent evidence from a previous invocation.
+              gradle --no-daemon :app:clean "${flags[@]}"
+              tasks=(:app:processReleaseMainManifest)
+              if [[ "$tree" == candidate ]]; then tasks+=(:app:assembleRelease); fi
+              gradle --no-daemon "${tasks[@]}" "${flags[@]}"
+              # AGP merged_manifest output, only the named exact task/variant.
+              mapfile -t manifests < <(find app/build/intermediates/merged_manifest -type f -name AndroidManifest.xml | sort)
+              [[ "${#manifests[@]}" == 1 ]]
+              [[ "${manifests[0]}" == */release/processReleaseMainManifest/AndroidManifest.xml ]]
+              cp -- "${manifests[0]}" "$evidence/$tree-$variant-manifest.xml"
+              gradle --no-daemon -q :app:dependencies --configuration releaseRuntimeClasspath "${flags[@]}" > "$evidence/$tree-$variant-deps.txt"
+              if grep -Eq 'FAILED|\(n\)' "$evidence/$tree-$variant-deps.txt"; then
+                echo "DEPENDENCY_GRAPH_UNRESOLVED=$tree/$variant"; exit 1
+              fi
+              grep -q '^releaseRuntimeClasspath ' "$evidence/$tree-$variant-deps.txt"
+              if [[ "$tree/$variant" == candidate/on ]]; then
+                gradle --no-daemon -q :app:dependencies --configuration releaseCompileClasspath "${flags[@]}" > "$evidence/candidate-on-compile-deps.txt"
+                grep -q '^releaseCompileClasspath ' "$evidence/candidate-on-compile-deps.txt"
+                if grep -Eq 'FAILED|\(n\)' "$evidence/candidate-on-compile-deps.txt"; then
+                  echo 'DEPENDENCY_GRAPH_UNRESOLVED=candidate/on/compile'; exit 1
+                fi
+              fi
+              if [[ "$tree" == candidate ]]; then
+                mapfile -t apks < <(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' | sort)
+                [[ "${#apks[@]}" == 1 && -s "${apks[0]}" ]]
+                [[ "${apks[0]}" == */app-release-unsigned.apk ]]
+                if "$tools/apksigner" verify "${apks[0]}" >/dev/null 2>&1; then
+                  echo 'ERROR_UNEXPECTED_SIGNED_APK'; exit 1
+                fi
+                "$tools/aapt" dump badging "${apks[0]}" | grep -F "package: name='$package'"
+                "$tools/aapt" dump xmltree "${apks[0]}" AndroidManifest.xml > "$evidence/candidate-$variant-apk-manifest.txt"
+                if [[ "$variant" != store ]]; then
+                  "$tools/aapt" dump xmltree "${apks[0]}" AndroidManifest.xml |
+                    python3 scripts/check-preview-drive-manifest.py "$([[ "$variant" == on ]] && echo true || echo false)" true
+                fi
+                # Do not persist or upload APKs.
+                rm -- "${apks[0]}"
+              fi
+              echo "PRODUCT_ACCOUNT_VARIANT=$tree/$variant COMPLETE"
+            done
+          done
+          python3 - <<'PYTHON'
+          import collections, hashlib, importlib.util, os, pathlib, re, xml.etree.ElementTree as ET
+          d = pathlib.Path(os.environ['EVIDENCE'])
+          ns = '{http://schemas.android.com/apk/res/android}'
+          spec = importlib.util.spec_from_file_location('preview_manifest', 'scripts/check-preview-drive-manifest.py')
+          apk_manifest = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(apk_manifest)
+          def attr(e, k): return e.get(ns + k, '')
+          def canon(e):
+              return (e.tag, tuple(sorted(e.attrib.items())), (e.text or '').strip(),
+                      tuple(sorted((canon(c) for c in e), key=repr)))
+          def digest(value):
+              return hashlib.sha256(repr(value).encode()).hexdigest()
+          def manifest(t, v):
+              r = ET.parse(d / f'{t}-{v}-manifest.xml').getroot()
+              assert r.tag == 'manifest' and len(r.findall('application')) == 1
+              expected = 'com.alroy.beatdrop' + ('' if v == 'store' else '.preview')
+              assert r.get('package') == expected
+              return r
+          def dependency(t, v):
+              text = (d / f'{t}-{v}-deps.txt').read_text()
+              assert 'releaseRuntimeClasspath ' in text and 'FAILED' not in text
+              # Gradle's public report is a graph, not an APK or credential dump.
+              rows = tuple(x.strip() for x in text.splitlines() if re.match(r'^\s*[|+\\ -]+\s+\S', x))
+              assert rows
+              return rows
+          def exact_firebase_auth(rows, graph):
+              found = [row for row in rows if 'com.google.firebase:firebase-auth:' in row]
+              assert found, (graph,'FIREBASE_AUTH_MISSING')
+              for row in found:
+                  # Require the pinned direct coordinate on every occurrence.
+                  # No selected-version substitution or ambiguous/conflict arrows.
+                  assert re.fullmatch(r'[|+\\ -]+com\.google\.firebase:firebase-auth:24\.0\.1(?: \((?:\*|c)\))?', row), (graph,'FIREBASE_AUTH_RESOLUTION_MISMATCH')
+              print('FIREBASE_AUTH_EXACT', graph, '24.0.1')
+          compile_text = (d / 'candidate-on-compile-deps.txt').read_text()
+          assert 'releaseCompileClasspath ' in compile_text and 'FAILED' not in compile_text
+          exact_firebase_auth(tuple(x.strip() for x in compile_text.splitlines()
+                                    if 'com.google.firebase:firebase-auth:' in x),'releaseCompileClasspath')
+          def components(r):
+              return collections.Counter(
+                  (e.tag, attr(e,'name'), attr(e,'exported'), attr(e,'permission'), attr(e,'authorities'))
+                  for e in r.find('application')
+                  if e.tag in {'activity','activity-alias','service','provider','receiver'})
+          def permissions(r):
+              return collections.Counter((e.tag, attr(e,'name'), attr(e,'maxSdkVersion'))
+                                        for e in r if e.tag.startswith('uses-permission'))
+          def diff_safe(label, old, new):
+              for direction, delta in [('REMOVED',old-new), ('ADDED',new-old)]:
+                  for entry, n in sorted(delta.items()):
+                      # Only public manifest structural metadata; do not disclose metadata values.
+                      assert all(re.fullmatch(r'[A-Za-z0-9_.;:$\-]*', value) for value in entry)
+                      print(label, direction, n, '|'.join(entry))
+          for v in ('on','off','store'):
+              b, c = manifest('baseline',v), manifest('candidate',v)
+              bd, cd = dependency('baseline',v), dependency('candidate',v)
+              print('MANIFEST_DIGEST', v, digest(canon(b)), digest(canon(c)))
+              print('DEPENDENCY_GRAPH_DIGEST', v, digest(bd), digest(cd))
+              for r, expected in ((b,False),(c,v=='on')):
+                  activities = [x for x in r.find('application') if
+                                x.tag=='activity' and attr(x,'name') in
+                                ('com.alroy.beatdrop.ProductAccountActivity','.ProductAccountActivity')]
+                  assert len(activities) == int(expected)
+                  if expected: assert attr(activities[0],'exported') == 'false'
+                  assert not any(x.tag=='provider' and attr(x,'name') ==
+                                 'com.google.firebase.provider.FirebaseInitProvider'
+                                 for x in r.find('application'))
+              apk_lines = (d / f'candidate-{v}-apk-manifest.txt').read_text().splitlines()
+              assert any(re.match(r'\s*E: manifest\s', x) for x in apk_lines)
+              activity_blocks = [a for a in apk_manifest.elements(apk_lines,'activity')
+                                 if apk_manifest.attr_is(a,'name',r'(?:com\.alroy\.beatdrop)?\.ProductAccountActivity')]
+              assert len(activity_blocks) == int(v=='on')
+              if v=='on':
+                  assert any(re.match(r'A: android:exported\([^)]*\)=\(type 0x12\)0x0(?:\s|$)',a)
+                             for a in activity_blocks[0])
+              assert not any(apk_manifest.attr_is(a,'name',r'com\.google\.firebase\.provider\.FirebaseInitProvider')
+                             for a in apk_manifest.elements(apk_lines,'provider'))
+              print('PRODUCT_ACCOUNT_PACKAGED_MANIFEST',v,'PASS')
+              for dep, expected in ((bd,False),(cd,v=='on')):
+                  for identity in ('com.google.firebase:firebase-auth:', 'androidx.credentials:credentials:',
+                                   'androidx.credentials:credentials-play-services-auth:',
+                                   'com.google.android.libraries.identity.googleid:googleid:'):
+                      assert any(identity in row for row in dep) == expected, (v,identity)
+              if v == 'on': exact_firebase_auth(cd,'releaseRuntimeClasspath')
+              if v != 'on':
+                  assert canon(b) == canon(c), (v,'MANIFEST_CHANGED')
+                  assert bd == cd, (v,'DEPENDENCIES_CHANGED')
+                  print('UNCHANGED_BASELINE_VARIANT',v)
+              else:
+                  diff_safe('PERMISSION',permissions(b),permissions(c))
+                  diff_safe('COMPONENT',components(b),components(c))
+                  # Full canonical manifest and graph hash record captures remaining changes.
+                  # Emit dependency coordinates only; all manifest other changes need review.
+                  diff = collections.Counter(cd)-collections.Counter(bd)
+                  for row,n in sorted(diff.items()):
+                      coordinates = re.findall(r'[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+:[A-Za-z0-9_.+\-]+',row)
+                      if coordinates: print('DEPENDENCY_ADDED',n,' '.join(coordinates))
+                  diff = collections.Counter(bd)-collections.Counter(cd)
+                  for row,n in sorted(diff.items()):
+                      coordinates = re.findall(r'[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+:[A-Za-z0-9_.+\-]+',row)
+                      if coordinates: print('DEPENDENCY_REMOVED',n,' '.join(coordinates))
+                  # Report all actual manifest differences as safe structural metadata.
+                  # Unknown attributes (including meta-data values) are digested, never printed.
+                  safe_names = {'name','exported','permission','readPermission','writePermission',
+                                'authorities','maxSdkVersion','scheme','host','mimeType',
+                                'path','pathPrefix','pathPattern','grantUriPermissions','enabled',
+                                'usesCleartextTraffic','directBootAware','protectionLevel',
+                                'targetActivity','launchMode','process','required'}
+                  def summaries(r):
+                      result = collections.Counter()
+                      def walk(e, parents):
+                          name = attr(e,'name')
+                          label = e.tag + (':' + name if name and re.fullmatch(r'[A-Za-z0-9_.;:$-]+',name) else '')
+                          path = parents + (label,)
+                          attrs = []
+                          for k,value in sorted(e.attrib.items()):
+                              simple = k.removeprefix(ns)
+                              if simple in safe_names and re.fullmatch(r'[A-Za-z0-9_./;:$*+\-]*',value):
+                                  attrs.append((simple,value))
+                              else:
+                                  attrs.append((simple,'sha256:'+digest(value)))
+                          result[('/'.join(path),repr(attrs),digest((e.text or '').strip()))] += 1
+                          for child in e: walk(child,path)
+                      walk(r,())
+                      return result
+                  old, new = summaries(b), summaries(c)
+                  for direction, delta in [('REMOVED',old-new),('ADDED',new-old)]:
+                      for item,n in sorted(delta.items()):
+                          print('MANIFEST_STRUCTURE',direction,n,*item)
+          print('PRODUCT_ACCOUNT_QUALIFICATION=HOLD_REVIEW_MANIFEST_AND_DEPENDENCIES')
+          raise SystemExit(1)
+          PYTHON
 
   # Main-only Preview lane. Pull requests and manually dispatched runs never get signing access.
   trusted-preview-candidate:
