@@ -1,5 +1,7 @@
 package com.alroy.beatdrop;
 
+import android.app.Activity;
+import android.app.Dialog;
 import android.app.PendingIntent;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
@@ -38,7 +40,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /** Explicit, private Drive upload for one local video; no background scan or automatic sharing. */
-public final class DriveDeliveryActivity extends AppCompatActivity {
+public final class DriveDeliveryActivity extends androidx.fragment.app.DialogFragment {
     static final String VIDEO = "video";
     static final String LABEL = "label";
     private String qrItem;
@@ -204,15 +206,24 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
     private static final String AWAITING_CONSENT = "awaiting_drive_consent";
     private static final String AWAITING_LINK_CONSENT = "awaiting_drive_link_consent";
 
-    @Override protected void onCreate(Bundle saved) {
-        super.onCreate(saved);
-        video = getIntent().getStringExtra(VIDEO);
-        label = getIntent().getStringExtra(LABEL);
-        qrItem = getIntent().getStringExtra("qrItem");
-        queueItem = getIntent().getStringExtra("queueItem");
+    private boolean finishing;
+    private static final int RESULT_OK = Activity.RESULT_OK;
+    private Intent intent() { Intent i = new Intent(); Bundle a = getArguments(); if (a != null) i.putExtras(a); return i; }
+    private void finish() { finishing = true; dismissAllowingStateLoss(); }
+    private boolean isFinishing() { return finishing || !isAdded(); }
+    private boolean isDestroyed() { return !isAdded(); }
+    private void setResult(int code, Intent data) { Bundle b = new Bundle(); if (data != null && data.getExtras() != null) b.putAll(data.getExtras()); getParentFragmentManager().setFragmentResult("driveDelivery", b); }
+    private android.content.Context getApplicationContext() { return requireActivity().getApplicationContext(); }
+    private void runOnUiThread(Runnable r) { if (isAdded()) requireActivity().runOnUiThread(r); }
+    @Override public Dialog onCreateDialog(Bundle saved) {
+        setCancelable(true);
+        video = intent().getStringExtra(VIDEO);
+        label = intent().getStringExtra(LABEL);
+        qrItem = intent().getStringExtra("qrItem");
+        queueItem = intent().getStringExtra("queueItem");
         if (!VideoAttachment.isLocalVideo(video)) {
             finish();
-            return;
+            return new Dialog(requireActivity());
         }
         if (label == null || label.isBlank()) label = getString(R.string.unnamed_video);
 
@@ -238,38 +249,38 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         authorization = registerForActivityResult(new ActivityResultContracts.StartIntentSenderForResult(),
                 result -> onAuthorizationResult(result.getResultCode(), result.getData()));
 
-        LinearLayout root = new LinearLayout(this);
+        LinearLayout root = new LinearLayout(requireActivity());
         root.setOrientation(LinearLayout.VERTICAL);
         root.setFitsSystemWindows(true);
-        LinearLayout panel = new LinearLayout(this);
+        LinearLayout panel = new LinearLayout(requireActivity());
         panel.setOrientation(LinearLayout.VERTICAL);
         int padding = (int) (24 * getResources().getDisplayMetrics().density);
         panel.setPadding(padding, padding, padding, padding);
-        TextView title = new TextView(this);
+        TextView title = new TextView(requireActivity());
         title.setText(R.string.drive_delivery_title);
         panel.addView(title);
-        TextView subtitle = new TextView(this);
+        TextView subtitle = new TextView(requireActivity());
         subtitle.setText(label);
         panel.addView(subtitle);
-        accountLabel = new TextView(this);
+        accountLabel = new TextView(requireActivity());
         panel.addView(accountLabel);
-        status = new TextView(this);
+        status = new TextView(requireActivity());
         status.setText(R.string.drive_private_explainer);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         panel.addView(status);
-        LinearLayout reconnectPanel = new LinearLayout(this);
+        LinearLayout reconnectPanel = new LinearLayout(requireActivity());
         reconnectPanel.setOrientation(LinearLayout.VERTICAL);
         panel.addView(reconnectPanel);
-        upload = new MaterialButton(this);
+        upload = new MaterialButton(requireActivity());
         upload.setText(R.string.drive_upload_private);
         upload.setOnClickListener(v -> authorizeUpload());
         panel.addView(upload);
-        share = new MaterialButton(this);
+        share = new MaterialButton(requireActivity());
         share.setText(R.string.drive_create_link);
         share.setEnabled(false);
         share.setOnClickListener(v -> confirmSharing());
         panel.addView(share);
-        disconnect = new MaterialButton(this, null,
+        disconnect = new MaterialButton(requireActivity(), null,
                 com.google.android.material.R.attr.materialButtonOutlinedStyle);
         disconnect.setText(R.string.drive_disconnect);
         disconnect.setAllCaps(false);
@@ -297,31 +308,31 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
             }
         });
         panel.addView(disconnect);
-        discard = new MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        discard = new MaterialButton(requireActivity(), null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
         discard.setText(R.string.drive_discard_local_copy);
         discard.setOnClickListener(v -> {
             if (busy) return;
-            new MaterialAlertDialogBuilder(this).setTitle(R.string.drive_discard_local_copy)
+            new MaterialAlertDialogBuilder(requireActivity()).setTitle(R.string.drive_discard_local_copy)
                     .setMessage(R.string.drive_discard_local_copy_note)
                     .setNegativeButton(android.R.string.cancel, null)
                     .setPositiveButton(R.string.drive_discard_local_copy, (d,w) -> discardLocalCopy())
                     .show();
         });
         panel.addView(discard);
-        Button done = new MaterialButton(this);
+        Button done = new MaterialButton(requireActivity());
         done.setText(android.R.string.cancel);
         done.setOnClickListener(v -> finish());
         panel.addView(done);
-        ScrollView scroll = new ScrollView(this);
+        ScrollView scroll = new ScrollView(requireActivity());
         scroll.setFillViewport(true);
         scroll.addView(panel, new ScrollView.LayoutParams(
                 ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
         root.addView(scroll, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
-        getWindow().setBackgroundDrawableResource(android.R.color.transparent);
-        MaterialUi.dialog(this).setView(root).setOnDismissListener(d -> finish()).show();
+        Dialog popup =
+        MaterialUi.dialog(requireActivity()).setView(root).setOnDismissListener(d -> finish()).create();
         linkState = new ViewModelProvider(this).get(LinkState.class);
-        reconnectUi = new DriveReconnectOnlyUi(this, video, reconnectPanel, linkState.privateUploadIo,
+        reconnectUi = new DriveReconnectOnlyUi(requireActivity(), video, reconnectPanel, linkState.privateUploadIo,
                 () -> !busy && !awaitingConsent && linkState.pendingTap == null &&
                         linkState.manualAction == null && linkState.pendingLauncherAction == null &&
                         linkState.disconnectUi.getValue() == null && activeShareConfirmation == null,
@@ -346,9 +357,10 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         linkState.linkUi.observe(this, this::renderLinkCreation);
         linkState.disconnectUi.observe(this, this::renderDisconnect);
         reconnectUi.refreshIfUnrequested();
+        return popup;
     }
 
-    @Override protected void onSaveInstanceState(Bundle outState) {
+    @Override public void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
         // Save only the pending user interaction, not tokens or file/link details.
         outState.putBoolean(AWAITING_CONSENT, awaitingConsent);
@@ -463,7 +475,7 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
             return;
         }
         try {
-            onAuthorized(action, Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(data));
+            onAuthorized(action, Identity.getAuthorizationClient(requireActivity()).getAuthorizationResultFromIntent(data));
         } catch (ApiException error) {
             showIdle(R.string.drive_authorization_unavailable);
         }
@@ -485,12 +497,12 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         if (rejected == null) requestDriveAuthorization(action);
         else {
             setBusy(R.string.drive_authorizing);
-            Identity.getAuthorizationClient(this).clearToken(ClearTokenRequest.builder().setToken(rejected).build())
-                    .addOnSuccessListener(this, ignored -> {
+            Identity.getAuthorizationClient(requireActivity()).clearToken(ClearTokenRequest.builder().setToken(rejected).build())
+                    .addOnSuccessListener(requireActivity(), ignored -> {
                         if (!busy || !activeAction(action)) return;
                         linkState.rejectedUploadToken = null;
                         requestDriveAuthorization(action);
-                    }).addOnFailureListener(this, error -> {
+                    }).addOnFailureListener(requireActivity(), error -> {
                         if (activeAction(action)) showIdle(R.string.drive_authorization_unavailable);
                     });
         }
@@ -524,8 +536,8 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         }
         AuthorizationRequest request = AuthorizationRequest.builder().setAccount(selected)
                 .setRequestedScopes(List.of(new Scope(DriveVideoUpload.SCOPE))).build();
-        Identity.getAuthorizationClient(this).authorize(request)
-                .addOnSuccessListener(this, result -> {
+        Identity.getAuthorizationClient(requireActivity()).authorize(request)
+                .addOnSuccessListener(requireActivity(), result -> {
                     if (!busy || !activeAction(action)) return;
                     if (!selected.equals(linkState.selectedAccount)) {
                         showIdle(R.string.drive_authorization_cancelled);
@@ -546,7 +558,7 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
                         }
                     } else onAuthorized(action, result);
                 })
-                .addOnFailureListener(this, error -> {
+                .addOnFailureListener(requireActivity(), error -> {
                     if (activeAction(action)) showIdle(R.string.drive_authorization_unavailable);
                 });
     }
@@ -853,7 +865,7 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         boolean unresolved = fileId.equals(linkState.unresolvedPermissionFileId);
         boolean readOnly = unresolved || fileId.equals(linkState.confirmedPermissionFileId);
         int action = unresolved ? R.string.drive_check_link : R.string.drive_create_link;
-        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(this).setTitle(action)
+        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(requireActivity()).setTitle(action)
                 .setMessage(reviewMessage(getString(unresolved ? R.string.drive_check_link_confirmation
                         : readOnly ? R.string.drive_read_link_confirmation : R.string.drive_anyone_confirmation)))
                 .setNegativeButton(android.R.string.cancel, null)
@@ -887,14 +899,14 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
             return;
         }
         setBusy(R.string.drive_authorizing);
-        Identity.getAuthorizationClient(this)
+        Identity.getAuthorizationClient(requireActivity())
                 .clearToken(ClearTokenRequest.builder().setToken(rejected).build())
-                .addOnSuccessListener(this, ignored -> {
+                .addOnSuccessListener(requireActivity(), ignored -> {
                     if (!busy || !activeAction(action)) return;
                     linkState.rejectedLinkToken = null;
                     requestDriveAuthorization(action);
                 })
-                .addOnFailureListener(this, ignored -> {
+                .addOnFailureListener(requireActivity(), ignored -> {
                     if (activeAction(action)) showIdle(R.string.drive_authorization_unavailable);
                 });
     }
@@ -993,14 +1005,14 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
     }
 
     private androidx.appcompat.app.AlertDialog showLinkOptions(String link) {
-        MaterialAlertDialogBuilder options = new MaterialAlertDialogBuilder(this);
+        MaterialAlertDialogBuilder options = new MaterialAlertDialogBuilder(requireActivity());
         options.setTitle(R.string.drive_link_ready).setMessage(reviewMessage(
                 android.text.BidiFormatter.getInstance().unicodeWrap(link, android.text.TextDirectionHeuristics.LTR)))
                 .setPositiveButton(R.string.drive_share_link, (d, w) -> shareReviewedLink(link))
                 .setNegativeButton(android.R.string.cancel, null);
-        MaterialButton copy = new MaterialButton(this);
+        MaterialButton copy = new MaterialButton(requireActivity());
         copy.setText(R.string.drive_copy_link);
-        LinearLayout actions = new LinearLayout(this);
+        LinearLayout actions = new LinearLayout(requireActivity());
         int inset = Math.round(24 * getResources().getDisplayMetrics().density);
         actions.setPaddingRelative(inset, 0, inset, 0);
         actions.addView(copy);
@@ -1054,7 +1066,7 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
 
     private String confirmMessage(int base) {
         String message = getString(base);
-        return new SetupState(this).museConnected()
+        return new SetupState(requireActivity()).museConnected()
                 ? message + "\n\n" + getString(R.string.drive_muse_transfer_note)
                 : message;
     }
@@ -1066,10 +1078,10 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
      * A transfer failure never blocks the link itself.
      */
     private void finishWithTransfer(String confirmed, Intent result) {
-        if (!new SetupState(this).museConnected() || accessToken == null) {
+        if (!new SetupState(requireActivity()).museConnected() || accessToken == null) {
             setResult(RESULT_OK, result);
             finish();
-            return;
+            return new Dialog(requireActivity());
         }
         String token = accessToken;
         setBusy(R.string.drive_link_ready);
@@ -1078,7 +1090,7 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
             try {
                 long now = System.currentTimeMillis();
                 String json = DeliveryHandoff.transferJson(
-                        new DeliveryStore(this).read(), video, confirmed, now);
+                        new DeliveryStore(requireActivity()).read(), video, confirmed, now);
                 DriveQueueTransfer.upload(new DriveHttpTransport(token), json, now);
                 saved = true;
             } catch (IOException | RuntimeException e) {
@@ -1098,7 +1110,7 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
     }
 
     private void confirmQr(String link) {
-        new MaterialAlertDialogBuilder(this).setTitle(R.string.drive_use_for_qr)
+        new MaterialAlertDialogBuilder(requireActivity()).setTitle(R.string.drive_use_for_qr)
                 .setMessage(confirmMessage(R.string.drive_qr_confirmation))
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.drive_use_for_qr, (d,w) -> {
@@ -1113,7 +1125,7 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
     }
 
     private void confirmQueue(String link) {
-        new MaterialAlertDialogBuilder(this).setTitle(R.string.drive_use_for_queue)
+        new MaterialAlertDialogBuilder(requireActivity()).setTitle(R.string.drive_use_for_queue)
                 .setMessage(confirmMessage(R.string.drive_queue_confirmation))
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.drive_use_for_queue, (d, w) -> {
@@ -1229,7 +1241,7 @@ public final class DriveDeliveryActivity extends AppCompatActivity {
         if (reconnectUi != null) reconnectUi.updateButton();
     }
 
-    @Override protected void onDestroy() {
+    @Override public void onDestroy() {
         if (reconnectUi != null) reconnectUi.close();
         if (linkState != null) {
             // No worker capture is resurrected after rotation; only a launched
