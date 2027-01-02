@@ -33,6 +33,8 @@ public record PhotosBackupEvent(String dedupKey, String contentUri,
         String dedupKey = valueAfter(head, ", dedupKey=");
         Boolean locked = booleanAfter(head, ", inLockedFolder=");
         Boolean priv = booleanAfter(head, ", isLocalPrivateMedia=");
+        // Photos 7.67 omits isLocalPrivateMedia; treat private as locked then.
+        if (priv == null) priv = locked;
         if (dedupKey == null || dedupKey.isEmpty() || locked == null || priv == null) {
             return Optional.empty();
         }

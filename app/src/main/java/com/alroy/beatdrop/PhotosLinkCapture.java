@@ -29,7 +29,17 @@ public record PhotosLinkCapture(String shortUrl, boolean isNewLinkShare) {
 
     /** Parse defensively; any deviation from the anchored format yields empty. */
     public static Optional<PhotosLinkCapture> parseLinkShare(String toString) {
-        if (toString == null || !toString.startsWith(LINK_SHARE_TO_STRING_ANCHOR)) {
+        if (toString == null) return Optional.empty();
+        // Photos 7.67 constructor capture passes the raw shortUrl.
+        if (toString.startsWith("https://")) {
+            try {
+                return Optional.of(new PhotosLinkCapture(
+                        PhotosLink.validate(toString.trim()), Boolean.TRUE));
+            } catch (IllegalArgumentException invalid) {
+                return Optional.empty();
+            }
+        }
+        if (!toString.startsWith(LINK_SHARE_TO_STRING_ANCHOR)) {
             return Optional.empty();
         }
         int envelopeAt = toString.indexOf(", envelopeLocalId=");

@@ -115,6 +115,31 @@ public final class PhotosBackupHookTest {
     }
 
     private static void resolverDirect() {
+        // Photos 7.67: no dedup anchor, 5-param String-mediaKey writer,
+        // session invokes status-ops (not listener), upload mediaKey String.
+        var classes767 = new ArrayList<>(fixture());
+        classes767.replaceAll(c -> switch (c.name()) {
+            case "Ldedup;" -> cls("Ldedup;", false, List.of(),
+                    List.of(new PhotosBackupResolver.DexField("a", "Ljava/lang/String;")),
+                    List.of(), Set.of());
+            case "Lsession;" -> cls("Lsession;", false, List.of(), List.of(),
+                    List.of(method("<clinit>", List.of(), "V",
+                            PhotosBackupResolver.ANCHOR_SESSION)), Set.of("Lstatus;"));
+            case "Lstatus;" -> cls("Lstatus;", false, List.of(), List.of(),
+                    List.of(method("<clinit>", List.of(), "V",
+                            PhotosBackupResolver.ANCHOR_STATUS_OPS),
+                            method("g", List.of("I", "Ljava/lang/String;", "Z",
+                                    "Ljava/lang/String;", "Z"), "Lstate;")), Set.of());
+            case "Lupload;" -> cls("Lupload;", false, List.of(),
+                    List.of(new PhotosBackupResolver.DexField("i", "Landroid/net/Uri;"),
+                            new PhotosBackupResolver.DexField("k", "Ljava/lang/String;")),
+                    List.of(), Set.of());
+            default -> c;
+        });
+        var resolved767 = PhotosBackupResolver.resolve(classes767);
+        check(resolved767.isPresent());
+        check(resolved767.get().dedupKeyClass().equals("Ldedup;"));
+        check(resolved767.get().mediaKeyType().equals("Ljava/lang/String;"));
         var resolved = PhotosBackupResolver.resolve(fixture());
         check(resolved.isPresent());
         check(resolved.get().listenerClass().equals("Llistener;"));
