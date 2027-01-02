@@ -38,7 +38,9 @@ final class PhotosLinkCaptureHook {
                 for (int i = 0; i < params.length; i++) {
                     params[i] = load(classLoader, receiver.paramTypes().get(i));
                 }
-                Method method = owner.getDeclaredMethod(receiver.methodName(), params);
+                java.lang.reflect.Executable method = receiver.methodName().equals("<init>")
+                        ? owner.getDeclaredConstructor(params)
+                        : owner.getDeclaredMethod(receiver.methodName(), params);
                 method.setAccessible(true);
                 int argIndex = receiver.linkShareArgIndex();
                 module.hook(method).intercept(chain -> {
@@ -65,8 +67,19 @@ final class PhotosLinkCaptureHook {
     private static void capture(XposedModule module, Object linkShare) {
         try {
             if (linkShare == null) return;
-            PhotosLinkCapture.parseLinkShare(String.valueOf(linkShare))
-                    .ifPresent(parsed -> { module.log(Log.INFO, null, parsed.logLine()); PhotosSignal.send(module, com.alroy.beatdrop.PhotosBackupProvider.METHOD_LINK_CAPTURED, null, parsed.shortUrl()); });
+            var parsed = PhotosLinkCapture.parseLinkShare(String.valueOf(linkShare));
+            if (parsed.isEmpty() && !(linkShare instanceof String)) {
+                for (Class<?> c = linkShare.getClass(); c != null && parsed.isEmpty(); c = c.getSuperclass()) {
+                    for (java.lang.reflect.Field f : c.getDeclaredFields()) {
+                        try { f.setAccessible(true); Object v = f.get(linkShare);
+                            if (v != null) parsed = PhotosLinkCapture.parseLinkShare(String.valueOf(v));
+                        } catch (Throwable ignored) { }
+                        if (parsed.isPresent()) break;
+                    }
+                }
+            }
+            parsed.ifPresent(p2 -> { module.log(Log.INFO, null, p2.logLine());
+                PhotosSignal.send(module, com.alroy.beatdrop.PhotosBackupProvider.METHOD_LINK_CAPTURED, null, p2.shortUrl()); });
         } catch (Throwable ignored) {
             // Capture diagnostics must never disturb Photos.
         }

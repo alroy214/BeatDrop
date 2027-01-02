@@ -81,13 +81,13 @@ public final class PhotosBackupResolver {
                 .filter(c -> hasMethodReferencing(c, "<clinit>", ANCHOR_PROC_MGR)).toList());
         Optional<DexClass> statusOps = unique(classes.stream()
                 .filter(c -> hasMethodReferencing(c, "<clinit>", ANCHOR_STATUS_OPS)).toList());
-        if (result.isEmpty() || dedup.isEmpty() || sessionCandidates.isEmpty()
+        if (result.isEmpty() || sessionCandidates.isEmpty()
                 || procMgr.isEmpty() || statusOps.isEmpty()) {
             return Optional.empty();
         }
 
         // Result class must carry the dedup-key wrapper.
-        if (result.get().fields().stream().noneMatch(f -> f.type().equals(dedup.get().name()))) {
+        if (result.get().fields().stream().noneMatch(f -> dedup.isEmpty() || f.type().equals(dedup.get().name()))) {
             return Optional.empty();
         }
 
@@ -104,7 +104,9 @@ public final class PhotosBackupResolver {
         // Caller cross-check: exactly one BackupSession candidate invokes
         // the listener.
         long callers = sessionCandidates.stream()
-                .filter(c -> c.invokeOwners().contains(listener.get().name()))
+                .filter(c -> c.invokeOwners().contains(listener.get().name())
+                        || c.invokeOwners().contains(statusOps.get().name())
+                        || c.invokeOwners().contains(procMgr.get().name()))
                 .count();
         if (callers != 1) return Optional.empty();
 
@@ -122,19 +124,24 @@ public final class PhotosBackupResolver {
 
         // Media-key type from the unique FINISHED-state writer shape.
         List<DexMethod> writers = statusOps.get().methods().stream()
-                .filter(m -> m.paramTypes().size() == 6
+                .filter(m -> ((m.paramTypes().size() == 6
+                        && m.paramTypes().get(4).equals("J"))
+                        || (m.paramTypes().size() == 5
+                        && m.paramTypes().get(4).equals("Z")
+                        && m.returnType().startsWith("L")))
                         && m.paramTypes().get(0).equals("I")
                         && m.paramTypes().get(1).equals(STRING_TYPE)
                         && m.paramTypes().get(2).equals("Z")
                         && m.paramTypes().get(3).equals(STRING_TYPE)
-                        && m.paramTypes().get(4).equals("J")
                         && !"V".equals(m.returnType()))
                 .toList();
         Optional<DexMethod> writer = unique(writers);
         if (writer.isEmpty()) return Optional.empty();
-        String mediaKeyType = writer.get().paramTypes().get(5);
-        if (!mediaKeyType.startsWith("L") || mediaKeyType.equals(STRING_TYPE)
-                || mediaKeyType.equals(URI_TYPE)) {
+        String mediaKeyType = writer.get().paramTypes().size() == 5
+                ? STRING_TYPE : writer.get().paramTypes().get(5);
+        if (!mediaKeyType.startsWith("L") || mediaKeyType.equals(URI_TYPE)
+                || (writer.get().paramTypes().size() == 6
+                        && mediaKeyType.equals(STRING_TYPE))) {
             return Optional.empty();
         }
 
@@ -154,12 +161,32 @@ public final class PhotosBackupResolver {
         // The upload-result type must also carry the media-key field, so
         // presence can be read without ever touching the key value.
         DexClass uploadClass = byName.get(uploadType.get());
+        // Photos 7.67: no DedupKey anchor; dedup type is the remaining
+        // result object field (not upload) carrying a String value.
+        String dedupName;
+        if (dedup.isPresent()) {
+            dedupName = dedup.get().name();
+        } else {
+            List<String> derived = result.get().fields().stream()
+                    .map(DexField::type)
+                    .filter(t -> t.startsWith("L") && !t.equals(uploadClass.name())
+                            && !t.equals(STRING_TYPE) && !t.equals(URI_TYPE))
+                    .filter(t -> {
+                        DexClass fc = byName.get(t);
+                        return fc != null && !fc.isInterface()
+                                && fc.fields().stream().anyMatch(f -> f.type().equals(STRING_TYPE))
+                                && fc.fields().stream().noneMatch(f -> f.type().equals(t));
+                    })
+                    .distinct().toList();
+            if (derived.size() != 1) return Optional.empty();
+            dedupName = derived.get(0);
+        }
         if (uploadClass.fields().stream().noneMatch(f -> f.type().equals(mediaKeyType))) {
             return Optional.empty();
         }
 
         return Optional.of(new Resolved(listener.get().name(), listenerMethod,
-                result.get().name(), dedup.get().name(), uploadType.get(),
+                result.get().name(), dedupName, uploadType.get(),
                 mediaKeyType, List.copyOf(implementers)));
     }
 
