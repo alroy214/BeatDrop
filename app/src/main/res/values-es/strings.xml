@@ -531,4 +531,15 @@
     <string name="google_app_missing">No se pudo abrir esa aplicación de Google.</string>
 
     <string name="setup_explain_not_ready">Aún no está listo. Grabar requiere acceso a los videos y, en modo Xposed, el módulo debe estar cargado. Las notificaciones son opcionales: grabar funciona sin ellas.</string>
+    <string name="product_account_title">Cuenta de BeatDrop</string>
+    <string name="product_account_open">Gestionar cuenta</string>
+    <string name="product_account_sign_in">Iniciar sesión con Google</string>
+    <string name="product_account_sign_out">Cerrar sesión</string>
+    <string name="product_account_guest">Sesión no iniciada</string>
+    <string name="product_account_connecting">Conectando…</string>
+    <string name="product_account_signed_in">Sesión iniciada</string>
+    <string name="product_account_signed_in_email">Sesión iniciada como %1$s</string>
+    <string name="product_account_failed">No se pudo conectar. Inténtalo de nuevo.</string>
+    <string name="product_account_retry">Reintentar</string>
+    <string name="product_account_unavailable">Disponible en la versión de prueba oficial.</string>
 </resources>
