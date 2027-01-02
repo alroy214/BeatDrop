@@ -76,4 +76,4 @@ timeout 90 adb -s "$serial" shell am instrument -w \
 grep -Fxq BEATDROP_MANAGED_DRIVE_PROOF_PASS "$tmp/drive-recreate.txt"
 mkdir -p home-screenshots
 a pull /sdcard/Android/data/com.alroy.beatdrop.managedqr/files/drive-dialog.png home-screenshots/drive-dialog.png
-test -s home-screenshots/drive-dialog.png "$tmp/drive-recreate.txt"
+test -s home-screenshots/drive-dialog.png
