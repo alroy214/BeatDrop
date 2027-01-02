@@ -165,6 +165,31 @@ final class ManagedQrSync {
      * skipped: anyone with the QR can post ciphertext, so one bad entry
      * must not block the rest.
      */
+    // QR was reserved before the video link existed: as soon as a link is
+    // known, publish it to that same QR without waiting for the Queue tab.
+    ManagedQr.Entry publishReservedLink(String id, String link) throws IOException, JSONException {
+        if (link == null || link.isBlank()) return get(id);
+        ManagedQr.Entry entry = get(id);
+        if (entry == null) return null;
+        if (entry.state() == ManagedQr.State.READY
+                || entry.state() == ManagedQr.State.REVOKED
+                || entry.state() == ManagedQr.State.REVOCATION_PENDING) return entry;
+        if (entry.state() == ManagedQr.State.PENDING) markPublish(id, link);
+        return resumeApproved(id, ManagedQr.Action.PUBLISH);
+    }
+
+    static int publishReservedLinksForVideo(android.content.Context context,
+            String videoId, String link) {
+        if (videoId == null || link == null || link.isBlank()) return 0;
+        ManagedQrSync sync = new ManagedQrSync(context); int published = 0;
+        for (DeliveryRequest.Item item : new DeliveryStore(context).read()) {
+            if (!videoId.equals(item.video())) continue;
+            try { ManagedQr.Entry e = sync.publishReservedLink(item.id(), link);
+                if (e != null && e.state() == ManagedQr.State.READY) published++;
+            } catch (IOException | JSONException ignored) { /* next link-ready/resume retries */ }
+        } return published;
+    }
+
     java.util.List<DeliveryRequest.RegisteredRecipient> registrations(String id)
             throws IOException, JSONException {
         ManagedQr.Entry entry = requireEntry(id);
@@ -222,7 +247,7 @@ final class ManagedQrSync {
                         + ManagedQr.FIREBASE_API_KEY, "POST", body, null, true);
                 return new String[]{result.getString("access_token"),
                         result.optString("user_id", uid)};
-            } catch (IOException ignored) {
+            } catch (IOException | JSONException ignored) {
                 // Fall through to a fresh anonymous identity. QRs reserved
                 // under the old uid can no longer be published/revoked;
                 // they expire within seven days.
@@ -355,7 +380,7 @@ final class ManagedQrSync {
             // deny access past expiresAt either way.
             try {
                 httpJson(doc, "DELETE", null, auth[0], false);
-            } catch (IOException ignored) {
+            } catch (IOException | JSONException ignored) {
                 // Revocation is confirmed; expiry denial is the backstop.
             }
         }
@@ -400,7 +425,7 @@ final class ManagedQrSync {
             try {
                 deleteRegistrations(hash, auth[0]);
                 httpJson(firestoreDoc("qr/" + hash), "DELETE", null, auth[0], false);
-            } catch (IOException ignored) {
+            } catch (IOException | JSONException ignored) {
                 // Expiry denial in rules is the backstop.
             }
             return java.util.List.of();

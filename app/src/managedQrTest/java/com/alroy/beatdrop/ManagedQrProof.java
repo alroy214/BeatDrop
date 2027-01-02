@@ -5,6 +5,26 @@ import android.app.Instrumentation;
 import android.os.Bundle;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import javax.crypto.KeyAgreement;
+import java.security.KeyFactory;
+import java.security.KeyPairGenerator;
+import java.security.SecureRandom;
+import java.security.spec.ECGenParameterSpec;
+import java.security.spec.X509EncodedKeySpec;
+import java.util.List;
+import javax.crypto.Cipher;
+import javax.crypto.Mac;
+import javax.crypto.spec.GCMParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
+import com.google.zxing.BarcodeFormat;
+import com.google.zxing.BinaryBitmap;
+import com.google.zxing.RGBLuminanceSource;
+import com.google.zxing.common.BitMatrix;
+import com.google.zxing.common.HybridBinarizer;
+import com.google.zxing.qrcode.QRCodeReader;
+import com.google.zxing.qrcode.QRCodeWriter;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
@@ -116,8 +136,99 @@ public final class ManagedQrProof extends Instrumentation {
         require(unconfirmed.state() == ManagedQr.State.PUBLICATION_PENDING, "Lost acknowledgment shown as published");
         hidden(unconfirmed);
         require(LINK.equals(guest(pending.token(), 200).getString("link")), "Server did not commit before lost reply");
+            scanRegisterAndPull(manager, id, pending);
         require(fixtureState().edit().putString("delivery", id).putString("publicUrl", publicUrl).commit(),
                 "Could not persist the synthetic fixture handle");
+    }
+
+
+    // Emulator equivalent of a physical scan: encode the exact recipient URL
+    // as a QR image, decode it back, then act only on the decoded value.
+    private void scanRegisterAndPull(ManagedQrSync manager, String id,
+            ManagedQr.Entry pending) throws Exception {
+        String scanned = scanQr(pending.recipientUrl());
+        require(scanned.equals(pending.recipientUrl()), "Scanned QR URL mismatch");
+        String token = scanned.substring(scanned.lastIndexOf(47) + 1);
+        require(token.equals(pending.token()), "Scanned QR token mismatch");
+        JSONObject guestState = guest(token, 200);
+        require(guestState.getBoolean("ready"), "Scanned QR not ready");
+        String publicKey = guestState.getString("publicKey");
+        require(!publicKey.isEmpty(), "Guest page has no registration key");
+        registerRecipient(token, publicKey);
+        List<DeliveryRequest.RegisteredRecipient> pulled = manager.registrations(id);
+        require(pulled.size() == 1, "Pulled registration count " + pulled.size());
+        var recipient = pulled.get(0);
+        require(recipient.channel() == DeliveryChannel.EMAIL,
+                "Pulled registration channel mismatch");
+        require("proof-recipient@example.com".equals(recipient.identifier()),
+                "Pulled registration identifier mismatch");
+        require(recipient.consentEpochMillis() > 0, "Pulled registration has no consent");
+    }
+
+    private String scanQr(String payload) throws Exception {
+        BitMatrix matrix = new QRCodeWriter().encode(payload, BarcodeFormat.QR_CODE, 512, 512);
+        int[] pixels = new int[matrix.getWidth() * matrix.getHeight()];
+        for (int y = 0; y < matrix.getHeight(); y++) {
+            for (int x = 0; x < matrix.getWidth(); x++) {
+                pixels[y * matrix.getWidth() + x] = matrix.get(x, y) ? 0xFF000000 : 0xFFFFFFFF;
+            }
+        }
+        var source = new RGBLuminanceSource(matrix.getWidth(), matrix.getHeight(), pixels);
+        return new QRCodeReader().decode(new BinaryBitmap(new HybridBinarizer(source))).getText();
+    }
+
+    // Mirror resolver/registration_page.py: ECDH P-256 + HKDF-SHA256 +
+    // AES-256-GCM, AAD bound to the token, base64url without padding.
+    private void registerRecipient(String token, String publicKey) throws Exception {
+        var generator = KeyPairGenerator.getInstance("EC");
+        generator.initialize(new ECGenParameterSpec("secp256r1"));
+        var ephemeral = generator.generateKeyPair();
+        var ownerKey = KeyFactory.getInstance("EC").generatePublic(
+                new X509EncodedKeySpec(Base64.getUrlDecoder().decode(publicKey)));
+        KeyAgreement agreement = KeyAgreement.getInstance("ECDH");
+        agreement.init(ephemeral.getPrivate());
+        agreement.doPhase(ownerKey, true);
+        byte[] shared = agreement.generateSecret();
+        byte[] info = ("beatdrop-registration-v1").getBytes(StandardCharsets.UTF_8);
+        byte[] key = hkdf(shared, token.getBytes(StandardCharsets.UTF_8), info);
+        byte[] iv = new byte[12];
+        new SecureRandom().nextBytes(iv);
+        String plaintext = new JSONObject()
+                .put("channel", "email")
+                .put("identifier", "proof-recipient@example.com")
+                .put("consent", true)
+                .put("consentEpochMillis", System.currentTimeMillis())
+                .toString();
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(key, "AES"),
+                new GCMParameterSpec(128, iv));
+        cipher.updateAAD(token.getBytes(StandardCharsets.UTF_8));
+        byte[] ciphertext = cipher.doFinal(plaintext.getBytes(StandardCharsets.UTF_8));
+        var encoder = Base64.getUrlEncoder().withoutPadding();
+        JSONObject body = new JSONObject()
+                .put("ephemeralKey", encoder.encodeToString(ephemeral.getPublic().getEncoded()))
+                .put("iv", encoder.encodeToString(iv))
+                .put("ciphertext", encoder.encodeToString(ciphertext));
+        HttpURLConnection connection = (HttpURLConnection) new URL(
+                ORIGIN + "/api/register/" + token).openConnection();
+        connection.setRequestMethod("POST");
+        connection.setDoOutput(true);
+        connection.setRequestProperty("Content-Type", "application/json");
+        try (OutputStream out = connection.getOutputStream()) {
+            out.write(body.toString().getBytes(StandardCharsets.UTF_8));
+        }
+        int status = connection.getResponseCode();
+        require(status == 200 || status == 201, "Registration rejected: " + status);
+    }
+
+    private byte[] hkdf(byte[] ikm, byte[] salt, byte[] info) throws Exception {
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(salt, "HmacSHA256"));
+        byte[] prk = mac.doFinal(ikm);
+        mac.init(new SecretKeySpec(prk, "HmacSHA256"));
+        mac.update(info);
+        mac.update((byte) 1);
+        return mac.doFinal();
     }
 
     private void rejectLegacyPendingWithoutApproval(String id, ManagedQr.Entry pending) throws Exception {

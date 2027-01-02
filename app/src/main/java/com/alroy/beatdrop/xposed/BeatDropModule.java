@@ -59,6 +59,14 @@ public final class BeatDropModule extends XposedModule {
                 catch (RuntimeException ignored) {}
                 return chain.proceed();
             });
+                        // Re-attach if decor was detached/rebuilt without a new onResume
+            // (intermittent missing button); attach is idempotent, placement unchanged.
+            hook(Activity.class.getDeclaredMethod("onWindowFocusChanged", boolean.class))
+                    .intercept(chain -> { Object result = chain.proceed();
+                        if (Boolean.TRUE.equals(chain.getArg(0))) try {
+                            CameraEventButton.attach((Activity) chain.getThisObject(),
+                                    getModuleApplicationInfo().packageName);
+                        } catch (RuntimeException ignored) { } return result; });
             hook(Activity.class.getDeclaredMethod("dispatchTouchEvent", MotionEvent.class)).intercept(chain -> {
                 try {
                     if (CameraEventButton.consumeTouch((Activity)chain.getThisObject(),

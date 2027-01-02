@@ -49,7 +49,7 @@ inside the device job, without uploading them. The test starts the real
 resolver on runner loopback, creates a disposable TLS certificate, and
 routes `localhost:443` through ADB reverse. Only the test process trusts
 that certificate. It runs the installed production Android client from
-reservation through acknowledged publication and revocation. It forces
+reservation through acknowledged publication, QR scan/decode of the recipient URL, encrypted recipient registration, owner pull/decrypt of that registration, and revocation (which deletes it). It forces
 one lost publish acknowledgment and one failed revocation readback and
 checks both are kept unconfirmed until retry. It uses a fake Drive URL
 and never opens that URL or calls Google. The release/default APK and
