@@ -37,7 +37,7 @@ class ProductAccountActivity : AppCompatActivity() {
             insets
         }
         val scroll = ScrollView(this)
-        scroll.addView(root, ScrollView.LayoutParams(-1, -2))
+        scroll.addView(root, android.widget.FrameLayout.LayoutParams(-1, -2))
         MaterialUi.pageHeader(root, R.string.product_account_title)
         val card = MaterialUi.section(root, 0)
         status = MaterialUi.body(this, R.string.product_account_unavailable)
