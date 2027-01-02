@@ -190,7 +190,7 @@ public final class ManagedQrProof extends Instrumentation {
         agreement.doPhase(ownerKey, true);
         byte[] shared = agreement.generateSecret();
         byte[] info = ("beatdrop-registration-v1").getBytes(StandardCharsets.UTF_8);
-        byte[] key = hkdf(shared, info);
+        byte[] key = hkdf(shared, token.getBytes(StandardCharsets.UTF_8), info);
         byte[] iv = new byte[12];
         new SecureRandom().nextBytes(iv);
         String plaintext = new JSONObject()
@@ -221,9 +221,9 @@ public final class ManagedQrProof extends Instrumentation {
         require(status == 200 || status == 201, "Registration rejected: " + status);
     }
 
-    private byte[] hkdf(byte[] ikm, byte[] info) throws Exception {
+    private byte[] hkdf(byte[] ikm, byte[] salt, byte[] info) throws Exception {
         Mac mac = Mac.getInstance("HmacSHA256");
-        mac.init(new SecretKeySpec(new byte[32], "HmacSHA256"));
+        mac.init(new SecretKeySpec(salt, "HmacSHA256"));
         byte[] prk = mac.doFinal(ikm);
         mac.init(new SecretKeySpec(prk, "HmacSHA256"));
         mac.update(info);
