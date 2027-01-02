@@ -2241,14 +2241,6 @@ def main():
     # synthetic cards on screen, captured before any marking.
     assert_visible(VIDEOS[0])
     capture_home_cards()
-    # Exact Google Drive dialog proof: PR #250 captured share-review, but the
-    # Drive dialog is hosted by its own activity, so capture that dialog here.
-    tap_content_description("Upload to Drive")
-    find_visible(
-        lambda node: node.get("text") == "Google Drive", "Drive dialog title"
-    )
-    capture_screen("drive-dialog.png", "Google Drive dialog over home")
-    tap("Close")
     # One-time Home notice: notifications permission was never
     # granted in this proof, so it shows; Dismiss hides it for good.
     scroll_to_page_top()
