@@ -21,6 +21,8 @@ if (store && (preview || managedQr || previewDrive)) {
     throw new GradleException('Store build cannot combine with Preview, managed QR or Drive Preview')
 }
 def driveDelivery = store || previewDrive || managedQr
+// Product account belongs only to the signed official Preview, never QR proof or Store.
+def productAccount = previewDrive
 def runNumber = providers.gradleProperty('beatDropRun').orElse('1').get().toInteger()
 def preferencesPin = rootProject.file('shared-preferences.rev').readLines()
 if (preferencesPin.size() != 2 || !(preferencesPin[0] ==~ /[0-9a-f]{40}/) || !(preferencesPin[1] ==~ /[0-9a-f]{64}/)) {
@@ -103,6 +105,8 @@ android {
         sourceSets.release.manifest.srcFile 'src/previewDrive/AndroidManifest.xml'
         sourceSets.release.java.srcDir 'src/managedQr/java'
         sourceSets.release.res.srcDir 'src/managedQr/res'
+        sourceSets.debug.java.srcDir 'src/productAccount/java'
+        sourceSets.release.java.srcDir 'src/productAccount/java'
     } else {
         if (managedQr) {
             sourceSets.debug.manifest.srcFile 'src/managedQr/AndroidManifest.xml'
@@ -125,6 +129,7 @@ android {
         versionCode (preview ? 100000 + runNumber : store ? runNumber : 1)
         buildConfigField 'boolean', 'STORE', store.toString()
         buildConfigField 'boolean', 'DRIVE_DELIVERY', driveDelivery.toString()
+        buildConfigField 'boolean', 'PRODUCT_ACCOUNT', productAccount.toString()
         versionName '0.1.0'
         manifestPlaceholders = [appLabel: preview ? 'BeatDrop Preview' : '@string/app_name',
                                 externalEventStart: (preview && !store).toString(),
@@ -188,6 +193,15 @@ dependencies {
     if (previewDrive || store) {
         releaseImplementation 'com.google.android.gms:play-services-auth:22.0.0'
         releaseImplementation 'androidx.lifecycle:lifecycle-livedata-core:2.8.7'
+    }
+    if (productAccount) {
+        ['debugImplementation', 'releaseImplementation'].each { variant ->
+            add(variant, 'com.google.firebase:firebase-auth:24.0.1')
+            add(variant, 'androidx.credentials:credentials:1.3.0')
+            add(variant, 'androidx.credentials:credentials-play-services-auth:1.3.0')
+            add(variant, 'com.google.android.libraries.identity.googleid:googleid:1.1.1')
+            add(variant, 'androidx.lifecycle:lifecycle-runtime-ktx:2.8.7')
+        }
     }
     implementation 'com.google.zxing:core:3.5.3'
     if (!store) compileOnly 'io.github.libxposed:api:102.0.0'
