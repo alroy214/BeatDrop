@@ -4,8 +4,7 @@
 // the per-QR public key; Firestore stores ciphertext only. Transport is
 // the Firestore REST API directly (Spark plan has no Cloud Functions);
 // firestore.rules enforces who may read/write what.
-const tokenMatch = /^\/(?:qr|v)\/([A-Za-z0-9_-]{43})$/.exec(location.pathname);
-const token = tokenMatch ? tokenMatch[1] : null;
+const token = location.pathname.split('/').pop();
 const statusEl = document.getElementById('status'), form = document.getElementById('form'),
   watch = document.getElementById('watch');
 const channelEl = document.getElementById('channel'), identifierEl = document.getElementById('identifier');
@@ -21,7 +20,6 @@ const CHANNELS = {
     normalize: v => { const e = v.trim().toLowerCase();
       return e.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) ? e : null; } }
 };
-function hideWatch() { watch.hidden = true; watch.removeAttribute('href'); }
 function setStatus(m) { if (statusEl.textContent !== m) statusEl.textContent = m; }
 function syncChannel() {
   const c = CHANNELS[channelEl.value];
@@ -75,7 +73,7 @@ async function check() {
     const response = await fetch(docUrl('qr/' + tokenHash), { cache: 'no-store' });
     if (terminal) return;
     if (response.status === 404 || response.status === 403) {
-      terminal = true; form.hidden = true; hideWatch();
+      terminal = true; form.hidden = true;
       setStatus('This video is unavailable or expired. Ask the photographer for a new link.');
       return;
     }
@@ -85,7 +83,7 @@ async function check() {
     publicKey = fields.publicKey && fields.publicKey.stringValue || null;
     const state = fields.state && fields.state.stringValue;
     if (state === 'revoked') {
-      terminal = true; form.hidden = true; hideWatch();
+      terminal = true; form.hidden = true;
       setStatus('This video is unavailable or expired. Ask the photographer for a new link.');
       return;
     }
@@ -93,7 +91,6 @@ async function check() {
       watch.href = fields.link.stringValue; watch.hidden = false;
       setStatus(registered ? 'Registered. Your video is ready.' : 'Your video is ready.');
     } else {
-      hideWatch();
       setStatus(registered ? 'Registered. Waiting for your video…'
         : 'Your video is being prepared. Register below or wait here.');
     }
@@ -125,5 +122,4 @@ form.addEventListener('submit', async e => {
     setStatus(watch.hidden ? 'Registered. Waiting for your video…' : 'Registered. Your video is ready.');
   } catch { setStatus('Registration failed. Try again.'); }
 });
-if (token) check();
-else { terminal = true; form.hidden = true; hideWatch(); setStatus('Open a valid BeatDrop video link.'); }
+check();
