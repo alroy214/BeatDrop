@@ -255,7 +255,7 @@ final class DriveSyncNativeProof {
         device.runOnMainSync(() -> { try { check.run(); } catch (Throwable failure) { problem.set(failure); } });
         if (problem.get() != null) throw new AssertionError(problem.get());
     }
-    private static Object popup(Activity a) { return ((androidx.fragment.app.FragmentActivity) a).getSupportFragmentManager().getFragments().stream().filter(f -> f instanceof DriveDeliveryActivity).findFirst().orElseThrow(); } } private static DriveDeliveryActivity.LinkState state(Object activity) throws Exception {
+    private static Object popup(Activity a) { return ((androidx.fragment.app.FragmentActivity) a).getSupportFragmentManager().getFragments().stream().filter(f -> f instanceof DriveDeliveryActivity).findFirst().orElseThrow(); } private static DriveDeliveryActivity.LinkState state(Object activity) throws Exception {
         Field field = activity.getClass().getDeclaredField("linkState");
         field.setAccessible(true);
         return (DriveDeliveryActivity.LinkState) field.get(activity);
