@@ -478,6 +478,8 @@ public class MainActivity extends AppCompatActivity {
     @Override protected void onResume() {
         super.onResume();
         PreviewUpdates.maybeAutoUpdate(this);
+        // QR reserved before its link existed: publish on any resume, not only Queue.
+        new Thread(() -> { PhotosLinkStore links = new PhotosLinkStore(this); for (DeliveryRequest.Item item : new DeliveryStore(this).read()) { String link = item.link() != null && !item.link().isBlank() ? item.link() : links.get(item.video()); ManagedQrSync.publishReservedLinksForVideo(this, item.video(), link); } }, "qr-link-publish").start();
         if(!appearanceKey().equals(appliedAppearance)){recreate();return;}
         if (pendingEventReview) {
             pendingEventReview = false;

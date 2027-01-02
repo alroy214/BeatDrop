@@ -65,7 +65,7 @@ public final class CameraEventButton {
         ACTIVE.put(a, binding);
         binding.decor.addOnAttachStateChangeListener(binding);
         binding.decor.getViewTreeObserver().addOnGlobalLayoutListener(binding);
-        binding.decor.post(binding::onGlobalLayout);
+        binding.decor.post(binding::onGlobalLayout); binding.scheduleRecheck();
     }
     /** Broker result carries the resulting mode; the button mirrors it. */
     public static void onBrokerResult(Activity a, android.content.Intent data) {
@@ -176,7 +176,7 @@ public final class CameraEventButton {
         void scheduleRecheck() {
             if (!closed && !recheckScheduled) {
                 recheckScheduled = true;
-                decor.postDelayed(() -> { recheckScheduled = false; onGlobalLayout(); }, 1500);
+                decor.postDelayed(() -> { recheckScheduled = false; if (!closed) { onGlobalLayout(); scheduleRecheck(); } }, 1500);
             }
         }
         void close() {

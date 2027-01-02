@@ -165,6 +165,31 @@ final class ManagedQrSync {
      * skipped: anyone with the QR can post ciphertext, so one bad entry
      * must not block the rest.
      */
+    // QR was reserved before the video link existed: as soon as a link is
+    // known, publish it to that same QR without waiting for the Queue tab.
+    ManagedQr.Entry publishReservedLink(String id, String link) throws IOException {
+        if (link == null || link.isBlank()) return get(id);
+        ManagedQr.Entry entry = get(id);
+        if (entry == null) return null;
+        if (entry.state() == ManagedQr.State.READY
+                || entry.state() == ManagedQr.State.REVOKED
+                || entry.state() == ManagedQr.State.REVOCATION_PENDING) return entry;
+        if (entry.state() == ManagedQr.State.PENDING) entry = markPublish(id, link);
+        return resumeApproved(id, Action.PUBLISH);
+    }
+
+    static int publishReservedLinksForVideo(android.content.Context context,
+            String videoId, String link) {
+        if (videoId == null || link == null || link.isBlank()) return 0;
+        ManagedQrSync sync = new ManagedQrSync(context); int published = 0;
+        for (DeliveryRequest.Item item : new DeliveryStore(context).read()) {
+            if (!videoId.equals(item.video())) continue;
+            try { ManagedQr.Entry e = sync.publishReservedLink(item.id(), link);
+                if (e != null && e.state() == ManagedQr.State.READY) published++;
+            } catch (IOException ignored) { /* next link-ready/resume retries */ }
+        } return published;
+    }
+
     java.util.List<DeliveryRequest.RegisteredRecipient> registrations(String id)
             throws IOException, JSONException {
         ManagedQr.Entry entry = requireEntry(id);

@@ -263,6 +263,7 @@ public final class EventMonitorService extends Service {
             PendingIntent pending = PendingIntent.getActivity(this, notificationId, open,
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             boolean linkReady = !links.get(clip.id()).isEmpty();
+            if (linkReady) worker.execute(() -> ManagedQrSync.publishReservedLinksForVideo(this, clip.id(), links.get(clip.id())));
             Notification notification = new Notification.Builder(this, READY_CHANNEL)
                     .setSmallIcon(R.drawable.ic_beatdrop)
                     .setContentTitle(getString(R.string.video_ready_title))
