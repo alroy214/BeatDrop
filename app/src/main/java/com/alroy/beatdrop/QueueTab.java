@@ -578,7 +578,7 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
                     .setClassName(requireActivity(), "com.alroy.beatdrop.DriveDeliveryActivity")
                     .putExtra("video", item.video()).putExtra("queueItem", item.id());
             if (item.channel() == DeliveryChannel.QR) intent.putExtra("qrItem", item.id());
-            driveHandoff.launch(intent);
+            if (!DrivePopup.show((androidx.appcompat.app.AppCompatActivity) requireActivity(), intent, bundle -> receiveDriveHandoff(new android.content.Intent().putExtras(bundle)))) throw new android.content.ActivityNotFoundException();
         } catch (ActivityNotFoundException e) {
             status.setText(R.string.qr_drive_handoff_rejected);
         }

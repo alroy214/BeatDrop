@@ -1003,7 +1003,7 @@ public class MainActivity extends AppCompatActivity {
             status.setText(busy ? R.string.library_loading : R.string.video_unavailable);
             return;
         }
-        try { startActivity(intent); }
+        try { if (!DrivePopup.show(this, intent, bundle -> {})) throw new ActivityNotFoundException(); }
         catch (ActivityNotFoundException e) { status.setText(R.string.video_drive_open_failed); }
         catch (SecurityException e) { status.setText(R.string.video_unavailable); }
     }

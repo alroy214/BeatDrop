@@ -123,4 +123,12 @@
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:backgroundDimEnabled">false</item>
     </style>
+    <!-- Dialog-only activities (Drive) must be translucent so the screen behind the dialog stays visible instead of an opaque black window. -->
+    <style name="Theme.BeatDrop.DialogHost" parent="Theme.BeatDrop">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowDisablePreview">true</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
 </resources>

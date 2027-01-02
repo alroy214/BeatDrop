@@ -121,10 +121,10 @@ final class DriveSyncNativeProof {
     }
 
     private void verifyMainTapRotation(Context context, DriveSyncQueue queue, FakeDrive fake) throws Exception {
-        Intent intent = new Intent(context, DriveDeliveryActivity.class)
+        Intent intent = new Intent()
                 .putExtra("video", VIDEO).putExtra("label", "Native synthetic clip")
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        Activity original = device.startActivitySync(intent);
+                ;
+        Activity original = device.startActivitySync(new Intent(context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); onMain(() -> DrivePopup.show((androidx.appcompat.app.AppCompatActivity) original, intent, bundle -> {})); device.waitForIdleSync();
         device.waitForIdleSync();
         Application app = original.getApplication();
         AtomicReference<Activity> recreated = new AtomicReference<>();
@@ -150,7 +150,7 @@ final class DriveSyncNativeProof {
         }, "native-drive-fixture-gate");
         var observer = new Application.ActivityLifecycleCallbacks() {
             @Override public void onActivityResumed(Activity a) {
-                if (a != original && a instanceof DriveDeliveryActivity) { recreated.set(a); resumed.countDown(); }
+                if (a != original && a instanceof MainActivity) { recreated.set(a); resumed.countDown(); }
             }
             @Override public void onActivityCreated(Activity a, Bundle b) {}
             @Override public void onActivityStarted(Activity a) {}
@@ -173,10 +173,10 @@ final class DriveSyncNativeProof {
         Thread ui = new Thread(() -> {
             try {
                 onMain(() -> {
-                    require(button(original, "upload").performClick(), "Actual upload tap did not dispatch");
-                    require(!button(original, "upload").isEnabled() && !button(original, "disconnect").isEnabled()
-                            && !button(original, "discard").isEnabled(), "Busy controls deceptively enabled");
-                    require(state(original).pendingTap != null, "No original UI tap snapshot");
+                    require(button(popup(original), "upload").performClick(), "Actual upload tap did not dispatch");
+                    require(!button(popup(original), "upload").isEnabled() && !button(popup(original), "disconnect").isEnabled()
+                            && !button(popup(original), "discard").isEnabled(), "Busy controls deceptively enabled");
+                    require(state(popup(original)).pendingTap != null, "No original UI tap snapshot");
                     original.recreate();
                 });
             } catch (Throwable problem) { failure.set(problem); }
@@ -195,13 +195,13 @@ final class DriveSyncNativeProof {
             // Wait for the original capture worker to leave the executor, not a timing sleep.
             Activity replacement = recreated.get();
             var drained = new CountDownLatch(1);
-            onMain(() -> state(replacement).privateUploadIo.execute(drained::countDown));
+            onMain(() -> state(popup(replacement)).privateUploadIo.execute(drained::countDown));
             require(drained.await(8, TimeUnit.SECONDS), "Old capture did not finish");
             device.waitForIdleSync();
             onMain(() -> {
-                require(state(replacement).pendingTap == null && state(replacement).manualAction == null
-                        && state(replacement).pendingLauncherAction == null, "Rotation revived old affirmative tap");
-                require(button(replacement, "upload").isEnabled() && button(replacement, "disconnect").isEnabled(),
+                require(state(popup(replacement)).pendingTap == null && state(popup(replacement)).manualAction == null
+                        && state(popup(replacement)).pendingLauncherAction == null, "Rotation revived old affirmative tap");
+                require(button(popup(replacement), "upload").isEnabled() && button(popup(replacement), "disconnect").isEnabled(),
                         "Replacement controls did not recover");
             });
             require(externalLaunches.get() == 0, "Canceled native fixture launched real authorization");
@@ -255,12 +255,12 @@ final class DriveSyncNativeProof {
         device.runOnMainSync(() -> { try { check.run(); } catch (Throwable failure) { problem.set(failure); } });
         if (problem.get() != null) throw new AssertionError(problem.get());
     }
-    private static DriveDeliveryActivity.LinkState state(Activity activity) throws Exception {
+    private static Object popup(Activity a) { return ((androidx.fragment.app.FragmentActivity) a).getSupportFragmentManager().getFragments().stream().filter(f -> f instanceof DriveDeliveryActivity).findFirst().orElseThrow(); } private static DriveDeliveryActivity.LinkState state(Object activity) throws Exception {
         Field field = activity.getClass().getDeclaredField("linkState");
         field.setAccessible(true);
         return (DriveDeliveryActivity.LinkState) field.get(activity);
     }
-    private static Button button(Activity activity, String name) throws Exception {
+    private static Button button(Object activity, String name) throws Exception {
         Field field = activity.getClass().getDeclaredField(name);
         field.setAccessible(true);
         return (Button) field.get(activity);

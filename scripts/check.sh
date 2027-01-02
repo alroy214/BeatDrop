@@ -97,7 +97,7 @@ grep -q '.CameraEventBrokerService' app/src/main/AndroidManifest.xml
 # Store build (issue #220) stays clean by construction: Drive activity
 # only, no updater/install permission, no broker components, and the
 # store source set must never grow a privileged-command path.
-grep -q '.DriveDeliveryActivity' app/src/store/AndroidManifest.xml
+! grep -q '.DriveDeliveryActivity' app/src/store/AndroidManifest.xml
 ! grep -q 'REQUEST_INSTALL_PACKAGES' app/src/store/AndroidManifest.xml
 ! grep -rqE 'ProcessBuilder|Runtime.getRuntime' app/src/store/java/
 grep -q "beatDropStore" app/build.gradle

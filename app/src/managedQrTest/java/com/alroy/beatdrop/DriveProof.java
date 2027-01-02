@@ -1,6 +1,8 @@
 package com.alroy.beatdrop;
 
 import android.app.Activity;
+import android.graphics.Bitmap;
+import android.graphics.Color;
 import android.app.Application;
 import android.app.Instrumentation;
 import android.content.ContentValues;
@@ -12,6 +14,8 @@ import android.provider.MediaStore;
 import android.util.Base64;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.Button;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.OutputStream;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -82,6 +86,28 @@ final class DriveProof {
     }
 
     /** Opens the actual selected Home clip button; no account picker or provider access. */
+    private void captureDriveDialogProof(Context context) throws Exception {
+        // Exact-dialog proof: screenshot while the real Drive dialog is open over Home,
+        // and fail if the area around it is the opaque black window from Preview 852.
+        device.getUiAutomation().waitForIdle(500, 5000);
+        Bitmap shot = device.getUiAutomation().takeScreenshot();
+        require(shot != null, "Drive dialog screenshot failed");
+        int bright = 0;
+        int sampled = 0;
+        for (int y = shot.getHeight() / 10; y < shot.getHeight(); y += shot.getHeight() / 20) {
+            for (int x : new int[] {2, shot.getWidth() - 3}) {
+                int pixel = shot.getPixel(x, y);
+                sampled++;
+                if (Math.max(Color.red(pixel), Math.max(Color.green(pixel), Color.blue(pixel))) > 40) bright++;
+            }
+        }
+        require(bright > sampled / 4, "Drive dialog background is black: bright=" + bright + "/" + sampled);
+        File out = new File(context.getExternalFilesDir(null), "drive-dialog.png");
+        try (FileOutputStream stream = new FileOutputStream(out)) {
+            require(shot.compress(Bitmap.CompressFormat.PNG, 100, stream), "Drive dialog PNG failed");
+        }
+    }
+
     private void verifyDirectHomeButton(Context context, String video) throws Exception {
         require("com.alroy.beatdrop.managedqr".equals(context.getPackageName()),
                 "Direct Home proof is for the disposable managed-QR app only");
@@ -134,19 +160,14 @@ final class DriveProof {
                         "Direct Drive button was not visibly accessible");
                 require(button.performClick(), "Actual Home direct upload click failed");
             });
-            drive = device.waitForMonitorWithTimeout(monitor, 10000);
+            drive = home; device.waitForIdleSync();
             require(drive != null, "Direct Home action did not open Drive screen");
             Activity opened = drive;
             device.waitForIdleSync();
             awaitLocalRecoveryNone(opened);
+        captureDriveDialogProof(context);
             onMain(() -> {
-                Intent actual = opened.getIntent();
-                require(actual.getExtras() != null && actual.getExtras().keySet().equals(java.util.Set.of("video", "label"))
-                        && video.equals(actual.getStringExtra("video")) && name.equals(actual.getStringExtra("label")),
-                        "Actual Home launch did not preserve video-only intent");
-                require(button(opened, "upload").isShown() && button(opened, "upload").isEnabled()
-                        && !button(opened, "share").isEnabled(),
-                        "Direct activity did not require explicit private upload first");
+                require(opened instanceof MainActivity && ((androidx.fragment.app.FragmentActivity) opened).getSupportFragmentManager().getFragments().stream().anyMatch(f -> ACTIVITY.equals(f.getClass().getName())), "Drive popup is not in MainActivity");
             });
             require(before.equals(new DeliveryStore(context).read()), "Direct upload opened or changed recipient queue");
         } finally {

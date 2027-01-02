@@ -74,3 +74,6 @@ timeout 90 adb -s "$serial" shell am instrument -w \
   -e fixture "$clip" -e fixturePhase drive_recreate \
   com.alroy.beatdrop.managedqr.test/com.alroy.beatdrop.ManagedQrProof | tee "$tmp/drive-recreate.txt"
 grep -Fxq BEATDROP_MANAGED_DRIVE_PROOF_PASS "$tmp/drive-recreate.txt"
+mkdir -p home-screenshots
+a pull /sdcard/Android/data/com.alroy.beatdrop.managedqr/files/drive-dialog.png home-screenshots/drive-dialog.png
+test -s home-screenshots/drive-dialog.png
