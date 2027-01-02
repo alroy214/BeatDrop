@@ -1079,7 +1079,7 @@ public final class DriveDeliveryActivity extends androidx.fragment.app.DialogFra
      */
     private void finishWithTransfer(String confirmed, Intent result) {
         if (!new SetupState(requireActivity()).museConnected() || accessToken == null) {
-            setResult(RESULT_OK, result); finish();
+            setResult(RESULT_OK, result); finish(); return;
         }
         String token = accessToken;
         setBusy(R.string.drive_link_ready);
