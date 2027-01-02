@@ -523,8 +523,8 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
             List<String> actions = new ArrayList<>();
             List<Runnable> commands = new ArrayList<>();
             if (canUseManagedQr()) {
-                actions.add(getString(R.string.qr_managed_enable));
-                commands.add(() -> configureQr(item, null));
+                actions.add(getString(R.string.qr_managed_reserve));
+                commands.add(() -> reserveQrDirect(item, null));
             }
             if (item.link() == null && canUseDrive()) {
                 actions.add(getString(R.string.qr_link_drive));
@@ -538,7 +538,7 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
         dialog.setMessage(managedLabel(entry.state()));
         switch (entry.state()) {
             case UNCONFIRMED -> dialog
-                    .setPositiveButton(R.string.qr_managed_retry_reserve, (d,w) -> configureQr(item, entry))
+                    .setPositiveButton(R.string.qr_managed_retry_reserve, (d,w) -> reserveQrDirect(item, entry))
                     .setNeutralButton(R.string.queue_qr_revoke, (d,w) -> confirmRemoteRevoke(item));
             case PUBLICATION_PENDING -> dialog
                     .setPositiveButton(R.string.qr_managed_publish, (d,w) -> confirmRemotePublish(item))
@@ -622,40 +622,14 @@ public final class QueueTab extends androidx.fragment.app.Fragment {
         }
     }
 
-    private void configureQr(DeliveryRequest.Item item, ManagedQr.Entry entry) {
-        LinearLayout fields = new LinearLayout(requireActivity());
-        fields.setOrientation(LinearLayout.VERTICAL);
-        int fieldInset = MaterialUi.dp(requireContext(), 24);
-        fields.setPaddingRelative(fieldInset, MaterialUi.dp(requireContext(), 8),
-                fieldInset, 0);
-        android.widget.EditText origin = new android.widget.EditText(requireActivity());
-        origin.setHint(R.string.qr_managed_origin);
-        origin.setSingleLine();
-        origin.setText(entry != null ? entry.origin() : ManagedQr.DEFAULT_ORIGIN);
-        if (entry != null) origin.setEnabled(false);
-        fields.addView(origin);
-        android.widget.EditText key = new android.widget.EditText(requireActivity());
-        key.setHint(R.string.qr_managed_key);
-        key.setSingleLine();
-        key.setInputType(android.text.InputType.TYPE_CLASS_TEXT
-                | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        fields.addView(key);
-        androidx.appcompat.app.AlertDialog prompt = MaterialUi.dialog(requireActivity())
-                .setTitle(R.string.qr_managed_enable).setMessage(R.string.qr_managed_config_note)
-                .setView(fields).setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.qr_managed_reserve, null).create();
-        prompt.setOnShowListener(d -> prompt.getButton(android.app.AlertDialog.BUTTON_POSITIVE)
-                .setOnClickListener(v -> {
-                    try {
-                        String secret = key.getText().toString();
-                        managedQr.create(item.id(), origin.getText().toString(), secret);
-                        prompt.dismiss();
-                        runQr(item.id(), ManagedQr.Action.RESERVE, secret);
-                    } catch (IllegalStateException | IllegalArgumentException e) {
-                        key.setError(getString(R.string.qr_managed_invalid_config));
-                    }
-                }));
-        prompt.show();
+    private void reserveQrDirect(DeliveryRequest.Item item, ManagedQr.Entry entry) {
+        // No setup dialog: QR always uses the default address directly.
+        try {
+            if (entry == null) managedQr.create(item.id(), ManagedQr.DEFAULT_ORIGIN, "");
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            status.setText(R.string.qr_error); return;
+        }
+        runQr(item.id(), ManagedQr.Action.RESERVE, "");
     }
 
     private void confirmRemotePublish(DeliveryRequest.Item item) {

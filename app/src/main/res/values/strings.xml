@@ -248,13 +248,13 @@
     <string name="queue_instagram_note">Muse handoff: Muse sends this from @eitansshots after the link is ready and you approve. BeatDrop itself never sends Instagram messages.</string>
     <string name="queue_qr_show">Show QR</string>
     <string name="queue_qr_revoke">Revoke QR</string>
-    <string name="qr_managed_enable">Set up a server QR</string>
+
     <string name="qr_managed_show_local">Show local QR</string>
-    <string name="qr_managed_origin">Trusted resolver HTTPS address</string>
-    <string name="qr_managed_key">Creation key (self-hosted resolver only)</string>
-    <string name="qr_managed_config_note">Recipients scan the QR and choose WhatsApp, Instagram or email. Their details are encrypted for this phone; the resolver cannot read them.</string>
+
+
+
     <string name="qr_managed_reserve">Reserve QR</string>
-    <string name="qr_managed_invalid_config">Check the HTTPS address and creation key.</string>
+
     <string name="qr_managed_unconfirmed">Reservation not confirmed</string>
     <string name="qr_managed_pending">QR reserved · video not published</string>
     <string name="qr_managed_publish_pending">Publication not confirmed</string>
