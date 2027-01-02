@@ -7,6 +7,10 @@
         "source": "**",
         "headers": [
           {
+            "key": "X-Frame-Options",
+            "value": "DENY"
+          },
+          {
             "key": "Cache-Control",
             "value": "no-store"
           },
@@ -17,10 +21,33 @@
           {
             "key": "X-Content-Type-Options",
             "value": "nosniff"
-          },
+          }
+        ]
+      },
+      {
+        "regex": "^/(?:[^aiq][\\s\\S]*|a(?:|[^c][\\s\\S]*|c(?:|[^c][\\s\\S]*|c(?:|[^o][\\s\\S]*|o(?:|[^u][\\s\\S]*|u(?:|[^n][\\s\\S]*|n(?:|[^t][\\s\\S]*|t(?:[^\\.][\\s\\S]*|\\.(?:|[^h][\\s\\S]*|h(?:|[^t][\\s\\S]*|t(?:|[^m][\\s\\S]*|m(?:|[^l][\\s\\S]*|l(?:[\\s\\S]+))))))))))))|i(?:|[^n][\\s\\S]*|n(?:|[^d][\\s\\S]*|d(?:|[^e][\\s\\S]*|e(?:|[^x][\\s\\S]*|x(?:|[^\\.][\\s\\S]*|\\.(?:|[^h][\\s\\S]*|h(?:|[^t][\\s\\S]*|t(?:|[^m][\\s\\S]*|m(?:|[^l][\\s\\S]*|l(?:[\\s\\S]+))))))))))|q(?:|[^r][\\s\\S]*|r(?:[^\\.][\\s\\S]*|\\.(?:|[^h][\\s\\S]*|h(?:|[^t][\\s\\S]*|t(?:|[^m][\\s\\S]*|m(?:|[^l][\\s\\S]*|l(?:[\\s\\S]+))))))))$",
+        "headers": [
           {
-            "key": "X-Frame-Options",
-            "value": "DENY"
+            "key": "Content-Security-Policy",
+            "value": "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self' https://firestore.googleapis.com; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
+          }
+        ]
+      },
+      {
+        "source": "/account",
+        "headers": [
+          {
+            "key": "Content-Security-Policy",
+            "value": "default-src 'none'; script-src 'self' https://www.gstatic.com/firebasejs/13.5.1/ https://apis.google.com; style-src 'self'; img-src 'self'; connect-src https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://apis.google.com; frame-src https://beatdrop-preview.firebaseapp.com; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+          }
+        ]
+      },
+      {
+        "source": "/account.html",
+        "headers": [
+          {
+            "key": "Content-Security-Policy",
+            "value": "default-src 'none'; script-src 'self' https://www.gstatic.com/firebasejs/13.5.1/ https://apis.google.com; style-src 'self'; img-src 'self'; connect-src https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://apis.google.com; frame-src https://beatdrop-preview.firebaseapp.com; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
           }
         ]
       },
@@ -59,46 +86,23 @@
             "value": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
           }
         ]
-      },
-      {
-        "source": "/qr/**",
-        "headers": [
-          {
-            "key": "Content-Security-Policy",
-            "value": "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self' https://firestore.googleapis.com; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
-          }
-        ]
-      },
-      {
-        "source": "/v/**",
-        "headers": [
-          {
-            "key": "Content-Security-Policy",
-            "value": "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self' https://firestore.googleapis.com; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
-          }
-        ]
-      },
-      {
-        "source": "/recipient.html",
-        "headers": [
-          {
-            "key": "Content-Security-Policy",
-            "value": "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self' https://firestore.googleapis.com; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
-          }
-        ]
       }
     ],
     "rewrites": [
+      {
+        "source": "/v/**",
+        "destination": "/recipient.html"
+      },
+      {
+        "source": "/account",
+        "destination": "/account.html"
+      },
       {
         "source": "/qr",
         "destination": "/qr.html"
       },
       {
         "source": "/qr/**",
-        "destination": "/recipient.html"
-      },
-      {
-        "source": "/v/**",
         "destination": "/recipient.html"
       }
     ]
