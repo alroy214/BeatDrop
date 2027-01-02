@@ -47,6 +47,19 @@ final class DeliveryLinkTest {
                 List.of(updated.get(0)), VIDEO, link));
         rejectState(() -> DeliveryRequest.associateLinkToPending(
                 List.of(one), "content://media/external/video/media/9", link));
+        String token = "A".repeat(43);
+        expect(DeliveryLink.validate("https://beatdrop.web.app/qr/" + token).kind()
+                == DeliveryLink.Kind.RESOLVER);
+        expect(DeliveryLink.validate("https://beatdrop-qr.web.app/v/" + token).kind()
+                == DeliveryLink.Kind.RESOLVER);
+        expect(DeliveryLink.validate("https://beatdrop.firebaseapp.com/qr/" + token).kind()
+                == DeliveryLink.Kind.RESOLVER);
+        reject(() -> DeliveryLink.validate("https://evil.example/qr/" + token));
+        reject(() -> DeliveryLink.validate("https://beatdrop.web.app.example/qr/" + token));
+        reject(() -> DeliveryLink.validate("https://beatdrop.web.app/qr/" + token + "?x=1"));
+        reject(() -> DeliveryLink.validate("https://beatdrop.web.app/qr/" + token + "#x"));
+        reject(() -> DeliveryLink.validate("https://beatdrop.web.app/qr/short"));
+        reject(() -> DeliveryLink.validate("https://beatdrop-qr.web.app/qr/" + token));
         System.out.println("DeliveryLinkTest OK");
     }
 

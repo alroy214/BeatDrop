@@ -34,6 +34,24 @@ final class ManagedQrTest {
         reject(() -> ManagedQr.providerLink("https://drive.google.com.example.invalid/file/d/Synthetic_123/view"));
         reject(() -> ManagedQr.trustedOrigin("http://resolver.example.invalid/"));
         reject(() -> ManagedQr.trustedOrigin("https://owner@resolver.example.invalid/"));
+        var canonical = ManagedQr.create(ManagedQr.DEFAULT_ORIGIN);
+        check(ManagedQr.DEFAULT_ORIGIN.equals("https://beatdrop.web.app"));
+        check(ManagedQr.firebase(canonical.origin()));
+        check(canonical.previewUrl().equals("https://beatdrop.web.app/qr/" + canonical.token()));
+        reject(canonical::recipientUrl);
+        var canonicalReserved = ManagedQr.acknowledge(canonical, ManagedQr.Action.RESERVE, true, true);
+        check(canonicalReserved.recipientUrl().equals(canonical.previewUrl()));
+        var canonicalReady = ManagedQr.acknowledge(ManagedQr.beginPublish(canonicalReserved),
+                ManagedQr.Action.PUBLISH, true, true);
+        check(canonicalReady.recipientUrl().equals(canonicalReserved.recipientUrl()));
+        var legacy = new ManagedQr.Entry("https://beatdrop-qr.web.app", canonical.token(),
+                canonical.owner(), ManagedQr.State.PENDING, canonical.publicKey(), canonical.privateKey());
+        check(ManagedQr.firebase(legacy.origin()));
+        check(legacy.recipientUrl().equals("https://beatdrop-qr.web.app/v/" + canonical.token()));
+        check(!ManagedQr.firebase("https://beatdrop.web.app.example.invalid"));
+        check(!ManagedQr.firebase("https://resolver.example.invalid"));
+        reject(() -> ManagedQr.providerLink(canonicalReserved.recipientUrl()));
+        reject(() -> ManagedQr.providerLink(legacy.recipientUrl()));
         System.out.println("ManagedQrTest OK");
     }
     private static void check(boolean condition) { if (!condition) throw new AssertionError(); }
