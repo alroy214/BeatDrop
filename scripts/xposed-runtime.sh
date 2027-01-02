@@ -625,6 +625,9 @@ PYEOF
   recording_active && camera_foreground
   echo "CAMERA_GO_LONG_PRESS_MID_RECORDING=true recording=true camera_foreground=true"
   gesture_until tap "persistent" "off" no >/dev/null
+  recording_active && camera_foreground
+  echo "CAMERA_GO_TAP_AGAIN_MID_RECORDING=true recording=true camera_foreground=true"
+  tap_control 'stop recording|stop video|stop taking|^Stop$' stop-recording
   # Enter -> exit -> enter: button must appear again on second entry.
   adb shell input keyevent KEYCODE_HOME
   sleep 2
@@ -633,9 +636,6 @@ PYEOF
   echo "CAMERA_GO_REENTER_APPEARANCE state=$state"
   state=$(gesture_until tap "off" "one video" "yes")
   state=$(gesture_until tap "one video" "off" "no")
-  recording_active && camera_foreground
-  echo "CAMERA_GO_TAP_AGAIN_MID_RECORDING=true recording=true camera_foreground=true"
-  tap_control 'stop recording|stop video|stop taking|^Stop$' stop-recording
   echo "CAMERA_GO_MID_RECORDING_GESTURES_OK=true"
   a exec-out screencap -p > xposed-evidence/camera-go.png || true
   a logcat -d -s BeatDropCamera > xposed-evidence/camera-go-log.txt || true
