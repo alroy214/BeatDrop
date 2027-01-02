@@ -36,6 +36,7 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         LinearLayout theme = MaterialUi.section(root, 0);
         SharedAppearanceHost.add((AppCompatActivity) requireActivity(), theme, appearance);
         addSetup(root);
+        if (BuildConfig.PRODUCT_ACCOUNT) addProductAccount(root);
         addGoogleConnection(root); addMuseConnect(root);
         // Official Preview updater (main): only present in Preview builds.
         if (PreviewUpdates.available(requireActivity()))
@@ -50,6 +51,17 @@ public final class SettingsTab extends androidx.fragment.app.Fragment {
         }
         appearance.tint(root);
         return scroll;
+    }
+
+    private void addProductAccount(LinearLayout root) {
+        LinearLayout card = MaterialUi.section(root, R.string.product_account_title);
+        MaterialButton action = new MaterialButton(requireActivity(), null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        action.setText(R.string.product_account_open);
+        action.setAllCaps(false);
+        card.addView(action);
+        action.setOnClickListener(v -> startActivity(new android.content.Intent()
+                .setClassName(requireActivity(), "com.alroy.beatdrop.ProductAccountActivity")));
     }
 
     /** Simple one-tap ways to connect Drive / Photos; no account data is stored. */
