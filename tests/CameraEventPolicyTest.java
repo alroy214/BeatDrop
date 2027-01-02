@@ -57,17 +57,17 @@ public final class CameraEventPolicyTest {
                 new CameraEventPolicy.Area(304,712,352,760));
         check(CameraEventPolicy.position(screen, 48, 48, 8, screenshotLayout).equals(first));
         var second = CameraEventPolicy.position(screen, 48, 48, 8, List.of(first));
-        check(second == null);
-        check(CameraEventPolicy.position(screen, 48, 48, 8, List.of(screen)) == null);
-        check(CameraEventPolicy.position(new CameraEventPolicy.Area(0,0,60,60),48,48,8,List.of()) == null);
+        check(second.equals(first)); var third = CameraEventPolicy.position(screen, 48, 48, 8, List.of(first, second)); check(third.equals(first)); // entries 1-3: same fixed place, overlap never hides
+        check(CameraEventPolicy.position(screen, 48, 48, 8, List.of(screen)).equals(first));
+        check(CameraEventPolicy.position(new CameraEventPolicy.Area(0,0,60,60),48,48,8,List.of()).equals(new CameraEventPolicy.Area(-9,-28,39,20)));
         var landscape = CameraEventPolicy.position(new CameraEventPolicy.Area(30,0,800,360),
                 48,48,8,List.of(new CameraEventPolicy.Area(190,250,240,330)));
-        check(landscape == null);
+        check(landscape.equals(new CameraEventPolicy.Area(198,272,246,320)));
         var landscapeFree = CameraEventPolicy.position(new CameraEventPolicy.Area(30,0,800,360),
                 48,48,8,List.of(new CameraEventPolicy.Area(690,0,800,360)));
         check(landscapeFree.equals(new CameraEventPolicy.Area(198,272,246,320)));
         check(CameraEventPolicy.position(screen, 48, 48, 8,
-                List.of(new CameraEventPolicy.Area(114,712,122,760))) == null);
+                List.of(new CameraEventPolicy.Area(114,712,122,760))).equals(first));
         check(CameraEventPolicy.position(screen, 48, 48, 8,
                 List.of(new CameraEventPolicy.Area(122,712,130,760))).equals(first));
         // Camera Go layout from the CI emulator hierarchy (1280x2856): switch,
@@ -82,11 +82,11 @@ public final class CameraEventPolicyTest {
                 new CameraEventPolicy.Area(508, 2628, 772, 2772),
                 new CameraEventPolicy.Area(772, 2628, 1036, 2772),
                 new CameraEventPolicy.Area(568, 2053, 712, 2197));
-        check(CameraEventPolicy.position(goScreen, 192, 192, 32, goControls) == null);
+        check(CameraEventPolicy.position(goScreen, 192, 192, 32, goControls).equals(new CameraEventPolicy.Area(224,2504,416,2696)));
         check(CameraEventPolicy.position(goScreen, 192, 192, 32, goControls, go)
                 .equals(new CameraEventPolicy.Area(32, 2152, 224, 2344)));
         check(CameraEventPolicy.position(goScreen, 192, 192, 32,
-                List.of(new CameraEventPolicy.Area(0, 2100, 300, 2400)), go) == null);
+                List.of(new CameraEventPolicy.Area(0, 2100, 300, 2400)), go).equals(new CameraEventPolicy.Area(32,2152,224,2344)));
         System.out.println("PASS: Pixel Camera and Camera Go scope, secure-launch and placement assertions");
     }
 }
